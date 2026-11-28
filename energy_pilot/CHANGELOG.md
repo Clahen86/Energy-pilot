@@ -2,7 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
-## 0.125.1 – 2026-11-28
+## 0.126.0 – 2026-11-28
+- Your own settings come back: when Energy Pilot takes over the battery (or the car's charger), it writes down how your inverter was set – modes, time slots, programmes, limits, also the registers it writes itself – and puts it all back when you turn control off or a trial ends. Shown under the part in Control. (Not when Energy Pilot only restarts: it takes over again when it's back)
+- Two or more inverters with controls (two Deye in parallel, a Huawei cascade …): the app shows them and you pick which one Energy Pilot steers. With one inverter nothing changes
+- Plain hints for pitfalls found in users' own reports: SolarAssistant's renamed Growatt mode, Home Assistant's built-in GoodWe without Eco control, SolaX remote control entities that are off by default, a new libbi without a charge target, Venus E mini firmware 301
+- Sofar G3 (Solarman): the mode is set before the powers – an ESI only takes them in Passive. Solis (Solis Modbus): the remote control is written again every 4 minutes, as it was seen dropping out after 5
 - Your settings and savings survive a power cut in the middle of saving: files are written whole or not at all, and a broken settings file is read from the copy before – before, Energy Pilot could start from scratch
 - Chargers checked against their integrations' own code: Wallbox no longer pauses when you picked its Pause/resume switch yourself; Hypervolt stops with the option its integration really has and never writes to a schedule session; Peblar is found in other languages and never takes the "always charge" switch; go-e never takes the load balancer's current
 - Zaptec: the current is found on the installation (also with the older charger – circuit – installation), not only on the charger; OCPP with several connectors starts and stops the right connector. A charger with everything on itself works as before

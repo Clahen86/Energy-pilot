@@ -157,8 +157,9 @@ class Controller:
             return
         if part.startswith("car"):
             self._leaving_parts().add(part)
-            if calls := self._charger_hand_back(part):
-                await self._send(self._clamp(calls))
+            calls = self._clamp(self._with_owner(part, self._charger_hand_back(part))) + (self.__dict__.pop("_owner_calls", None) or [])
+            if not calls or await self._send(calls, force=True) == "ok":
+                self._owner_done(part)  # put back (or nothing to put back): the next takeover writes down a fresh one
             return
         if not self.is_battery(part):
             return
@@ -168,19 +169,175 @@ class Controller:
         async with self._lock():
             want = self.intents().get(part)
             if want:
-                await self._hand_back_send(part, self.calls(part, {**want, "intent": "normal"}) + self._restore(part, "normal"))
+                calls = self._with_owner(part, self.calls(part, {**want, "intent": "normal"}) + self._restore(part, "normal"))
+                await self._hand_back_send(part, calls, self.__dict__.pop("_owner_calls", None))
+
+    # ---------- the owner's own settings: written down at takeover, put back when Energy Pilot lets go ----------
+
+    def _owned_controls(self, part: str) -> list[tuple[str, str]]:
+        """(entity, kind) of every setting Energy Pilot may change on this part: its profile's selects, numbers,
+        times and switches. Never a button, an action or a charger's start/stop switch."""
+        out: dict[str, str] = {}
+        if self.is_battery(part):
+            # In the order the profile sets a whole programme (its charge steps first): Growatt wants its mode before
+            # the time slot, a Sofar ME its mode after the windows - the owner's settings go back the same way.
+            steps = self.profile_steps(part) or {}
+            pool = self._pool(part)
+            for intent in ("charge", "export", "hold", "normal", "hold_sun"):
+                for pat, kind, _v in steps.get(intent) or []:
+                    if kind in ("select", "number", "time", "on", "off", "grid") and (e := adapters._find(pat, pool)):
+                        out.setdefault(e, kind)
+        elif part.startswith("car"):
+            # A charger's current only: a mode ("now" in evcc) or a switch would start the car
+            ents = self.entities.get(part) or []
+            prof = adapters.CHARGER_SERVICES.get(self.platforms.get(part) or "") or {}
+            pats = [st[0] for steps in prof.values() if isinstance(steps, list) for st in steps if st[1] == "number"]
+            pats += [adapters.CHARGER_CURRENT] if not prof else []
+            for pat in pats:
+                if (e := next((x for x in ents if adapters.hit(pat, x)), None)) and e.split(".")[0] == "number":
+                    out.setdefault(e, "number")
+        return list(out.items())
+
+    async def _owner_snapshot(self, part: str) -> None:
+        """The owner's settings as they are now - before Energy Pilot's first command (and never again until it lets
+        go, so a restart never takes Energy Pilot's own values for the owner's). Only what can be read."""
+        pending = [p for p in (self.ov.settings.get("owner_pending") or []) if p != part]
+        snaps = dict(self.ov.settings.get("owner_settings") or {})
+        if part not in snaps:
+            values = {}
+            for e, _kind in self._owned_controls(part):
+                st = (self.ha.states.get(e) or {}).get("state")
+                if st not in (None, "", "unknown", "unavailable"):
+                    values[e] = st
+            regs = self.regs_for(part) if self.is_battery(part) else None
+            raw: dict[str, int] = {}
+            if regs:
+                # Only what is written by register (a control the integration has as an entity is above), read now
+                pool = self._pool(part)
+                addrs = sorted({c["addr"] for pat, c in regs["controls"].items() if not adapters._find(pat, pool)})
+                raw = {str(a): w for a, w in (await self._read_now(regs["device"], addrs)).items()}
+                if addrs and not raw:
+                    _LOGGER.warning("%s: the registers couldn't be read - they won't be put back", part)
+            if not values and not raw and not self._owned_controls(part):
+                return  # its controls aren't found yet: written down at a later round
+            # One order for entities and registers together - the profile's (a Sofar ME's mode after its windows)
+            order: list[str] = []
+            pool = self._pool(part) if self.is_battery(part) else []
+            for intent in ("charge", "export", "hold", "normal", "hold_sun"):
+                for pat, _k, _v in (self.profile_steps(part) or {}).get(intent) or [] if self.is_battery(part) else []:
+                    e = adapters._find(pat, pool)
+                    key = e if e in values else (f"reg:{regs['controls'][pat]['addr']}" if regs and pat in regs["controls"]
+                                                 and str(regs["controls"][pat]["addr"]) in raw else None)
+                    if key and key not in order:
+                        order.append(key)
+            order += [k for k in [*values, *(f"reg:{a}" for a in raw)] if k not in order]
+            snaps[part] = {"at": time.time(), "values": values, "regs": raw, "order": order, "device": (regs or {}).get("device")}
+            _LOGGER.info("%s: the owner's own settings written down (%d)", part, len(values) + len(raw))
+        self.ov.save({"owner_settings": snaps, "owner_pending": pending})
+
+    async def _read_now(self, dev: str, addrs: list[int]) -> dict[int, int]:
+        """Registers read at this moment (never the half-hour-old ones)."""
+        out: dict[int, int] = {}
+        rfields = self.service_fields.get(registers.SOLARMAN_READ) or set()
+        rfield = "address" if "address" in rfields or not rfields else "register"
+        domain, service = registers.SOLARMAN_READ.split(".", 1)
+        for start, count in registers.blocks(addrs):
+            try:
+                res = await self.ha.call_service(domain, service, {"device": dev, rfield: start, "count": count}, response=True)
+            except Exception:  # noqa: BLE001
+                return {}
+            for k, v in (((res or {}).get("response", res) if isinstance(res, dict) else None) or {}).items():
+                try:
+                    if int(k) in addrs:
+                        out[int(k)] = int(v)
+                except (TypeError, ValueError):
+                    continue
+        return out
+
+    def _with_owner(self, part: str, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The way back: "normal", but where the owner had a setting of their own, theirs instead - never both for
+        the same control (they would fight over it)."""
+        snap = (self.ov.settings.get("owner_settings") or {}).get(part)
+        if not snap:
+            return calls
+        owner = self._clamp(self._owner_back(part))
+        mine = ({(c.get("data") or {}).get("entity_id") for c in owner} | set(snap.get("values") or {})) - {None}
+        addrs = {(c.get("data") or {}).get("address", (c.get("data") or {}).get("register")) for c in owner if c.get("domain") == "solarman"}
+        keep = [c for c in calls if (c.get("data") or {}).get("entity_id") not in mine
+                and not (c.get("domain") == "solarman" and (c.get("data") or {}).get("address", (c.get("data") or {}).get("register")) in addrs)]
+        self._owner_calls = owner  # sent after these, all of them and in order (see _hand_back_send)
+        return keep
+
+    def _owner_back(self, part: str) -> list[dict[str, Any]]:
+        """The calls that put the owner's settings back, in the order the profile sets a whole programme (entities
+        and registers together). When anything differs, all of it is written: SolarAssistant puts its own time slot
+        over a Growatt's when the mode changes, so a slot that looked right before can be gone after."""
+        snap = (self.ov.settings.get("owner_settings") or {}).get(part)
+        if not snap:
+            return []
+        values, raw = snap.get("values") or {}, dict(snap.get("regs") or {})
+        regs = self.regs_for(part) if self.is_battery(part) else None
+        if raw and (not snap.get("device") or not regs or regs.get("device") != snap["device"]):
+            _LOGGER.warning("%s: the inverter changed since - its registers are not put back", part)
+            raw = {}
+        fields = self.service_fields.get(registers.SOLARMAN_WRITE) or set()
+        field = "address" if "address" in fields or not fields else "register"
+        wdomain, wservice = registers.SOLARMAN_WRITE.split(".", 1)
+        order = snap.get("order") or [*values, *(f"reg:{a}" for a in raw)]
+        calls: list[dict[str, Any]] = []
+        differs = bool(raw)
+        for key in order:
+            if key.startswith("reg:"):
+                a = key[4:]
+                if a in raw:
+                    calls.append({"domain": wdomain, "service": wservice, "data": {"device": snap["device"], field: int(a), "values": [int(raw[a])]}})
+                continue
+            e, v = key, values.get(key)
+            now = (self.ha.states.get(e) or {}).get("state")
+            if v is None or now in (None, "unavailable"):
+                continue  # gone: nothing to write it to
+            dom = e.split(".")[0]
+            try:
+                same = abs(float(now) - float(v)) < 1e-6 if dom == "number" else str(now) == str(v)
+            except (TypeError, ValueError):
+                same = False
+            differs = differs or not same
+            if dom == "number":
+                try:
+                    calls.append({"domain": "number", "service": "set_value", "data": {"entity_id": e, "value": float(v)}})
+                except (TypeError, ValueError):
+                    continue
+            elif dom == "select":
+                calls.append({"domain": "select", "service": "select_option", "data": {"entity_id": e, "option": v}})
+            elif dom == "time":
+                calls.append({"domain": "time", "service": "set_value", "data": {"entity_id": e, "time": v}})
+            elif dom in ("switch", "input_boolean") and v in ("on", "off"):
+                calls.append({"domain": dom, "service": f"turn_{v}", "data": {"entity_id": e}})
+        return calls if differs else []
+
+    def _owner_done(self, part: str) -> None:
+        snaps = dict(self.ov.settings.get("owner_settings") or {})
+        if snaps.pop(part, None) is not None:
+            self.ov.save({"owner_settings": snaps})
 
     # ---------- a hand-back that didn't take ----------
 
     HAND_BACK_GIVE_UP_S = 24 * 3600
 
-    async def _hand_back_send(self, part: str, calls: list[dict[str, Any]]) -> str:
+    async def _hand_back_send(self, part: str, calls: list[dict[str, Any]], owner: list[dict[str, Any]] | None = None) -> str:
         """Send a battery's way back to normal. When the inverter doesn't take it (Solarman drops a write, the link
         is down) it's kept - also over a restart - and tried again every minute (finish_hand_back): a battery is never
         left charging from the grid or selling after Energy Pilot let go."""
         res = await self._send(calls)
+        if owner:
+            # The owner's programme: every step, in its order - not only what differs now (a Growatt's mode change
+            # puts SolarAssistant's slot over the owner's, so the slot is written again after it)
+            res2 = await self._send(owner, force=True)
+            res = res if res != "ok" else res2
+            calls = calls + owner
         if res == "ok":
             self._due_set(part, None)
+            self._owner_done(part)  # put back: the next takeover writes down a fresh one
         elif calls:
             _LOGGER.warning("%s: back to normal not confirmed (%s) - tried again every minute", part, res)
             self._due_set(part, {"calls": calls, "since": time.time(), "tries": 1, "next": time.time() + 60})
@@ -205,6 +362,7 @@ class Controller:
                 if res == "ok":
                     _LOGGER.info("%s: back to normal now confirmed", part)
                     self._due_set(part, None)
+                    self._owner_done(part)
                 else:
                     tries = int(d.get("tries") or 0) + 1
                     self._due_set(part, {**d, "tries": tries, "next": time.time() + (60 if tries < 10 else 600)})
@@ -291,6 +449,12 @@ class Controller:
 
     def set_mode(self, part: str, mode: str) -> None:
         modes = dict(self.ov.settings.get("control") or {})
+        if mode == "control" and self.mode(part) != "control" and part != "generator":
+            # Taking over: the owner's own settings are written down at the first round, before anything is sent
+            pending = sorted(set(self.ov.settings.get("owner_pending") or []) | {part})
+            self.ov.save({"owner_pending": pending})
+        elif mode != "control" and part in (self.ov.settings.get("owner_pending") or []):
+            self.ov.save({"owner_pending": [p for p in self.ov.settings.get("owner_pending") or [] if p != part]})
         modes[part] = mode
         due = dict(self.ov.settings.get("hand_back_due") or {})
         if mode == "control" and due.pop(part, None) is not None:
@@ -387,6 +551,23 @@ class Controller:
                 if pick:
                     found = [e["entity_id"] for e in ctl if e.get("platform") == pick]
                     plat = pick
+            if part == "battery":
+                # Controls on more than one inverter (two Deye in parallel, a cascade of Huawei): which ones are
+                # shown, and once the owner picked one, only that one's (and the devices right above and below it).
+                by_dev: dict[str, int] = {}
+                for e in found:
+                    if (d := (by_id.get(e) or {}).get("device_id")):
+                        by_dev[d] = by_dev.get(d, 0) + 1
+                devs = getattr(self, "_devices", None) or {}
+                pick = self.ov.settings.get("battery_control_device")
+                self.control_devices = [{"id": d, "name": (devs.get(d) or {}).get("name_by_user") or (devs.get(d) or {}).get("name") or d,
+                                         "n": n, "soc": d == dev} for d, n in sorted(by_dev.items())] if len(by_dev) > 1 or pick else []
+                if pick and pick in by_dev:
+                    near = {pick, (devs.get(pick) or {}).get("via_device_id")} | {d for d, i in devs.items() if i.get("via_device_id") == pick}
+                    found = [e for e in found if (by_id.get(e) or {}).get("device_id") in near]
+                    dev = pick  # its services (Huawei, GivEnergy) are sent to this one too
+                    pd = devs.get(pick) or {}
+                    self.model = " ".join(dict.fromkeys(x for x in (pd.get("model"), pd.get("model_id"), pd.get("name")) if x)) or self.model
             # The anchor's own device first: with two inverters on one integration (a Kostal G3 and a Plenticore Plus)
             # a profile's pattern then finds this one's controls, not whichever sorts first.
             own = {e["entity_id"] for e in entities if dev and e.get("device_id") == dev}
@@ -685,6 +866,25 @@ class Controller:
                 regs["raw"][addr] = word
                 c = {**c, "data": {**d, "values": [word]}}
             out.append(c)
+        return out
+
+    def hints(self, part: str = "battery") -> list[str]:
+        """Known pitfalls of this inverter, found in its users' own reports - said plainly in the app."""
+        key, pool = self.profile_key(part), self._pool(part)
+        st = getattr(getattr(self, "ha", None), "states", None) or {}
+        state = lambda e: (st.get(e) or {}).get("state")  # noqa: E731
+        out = []
+        if key == "growatt" and not any(re.search(r"select\..*work_mode_priority$", e) for e in pool) and \
+                any(re.search(r"select\..*output_source_priority$", e) and state(e) == "unavailable" for e in pool):
+            out.append("growatt_renamed")  # SolarAssistant renamed it (Sept. 2023): the old one is left unavailable
+        if key == "goodwe" and self.platforms.get(part) == "goodwe" and not any(re.search(r"eco_mode_(power|soc)$", e) for e in pool):
+            out.append("goodwe_core")  # Home Assistant's own GoodWe has the mode, not its Eco power and level
+        if key == "solax_modbus_rc" and not any(re.search(r"button\..*remotecontrol_trigger", e) for e in pool):
+            out.append("solax_rc_enable")  # its remotecontrol_* entities are off by default
+        if key == "myenergi_libbi" and any(re.search(r"switch\..*charge_from_grid$", e) and state(e) in ("unknown", "unavailable") for e in pool):
+            out.append("libbi_unknown")  # a new libbi without a charge target yet (ha-myenergi #747)
+        if key == "marstek" and re.search(r"\bmini\b", str(getattr(self, "model", "") or ""), re.I):
+            out.append("marstek_mini")  # Venus E mini on firmware 301 refuses Passive
         return out
 
     def regs_for(self, part: str = "battery") -> dict[str, Any] | None:
@@ -1262,6 +1462,8 @@ class Controller:
             mode = self.mode(part)
             if mode == "off":
                 continue
+            if mode == "control" and part in (self.ov.settings.get("owner_pending") or []):
+                await self._owner_snapshot(part)
             prev = self.last.get(part)
             if self.is_battery(part):
                 want = self._guard(part, steady(prev, want))
@@ -1539,7 +1741,11 @@ class Controller:
         """Send the calls - only those whose value isn't already set (some links, like Solarman, drop writes now
         and then, so fewer writes is safer), or all of them when forced. A value that didn't stick is sent once more."""
         todo = list(calls) if force else [c for c in calls if not self._matches(c)]
-        todo = await self._fresh_bits(todo)
+        orig = list(todo)
+        todo = await self._fresh_bits(orig)
+        dropped = len(orig) - len(todo)  # a shared register that couldn't be read first: not written, and not "ok"
+        replaced = [c for c in orig if c not in todo]
+        calls = [c for c in calls if c not in replaced] + [c for c in todo if c not in calls]
         self.last_send_error = None
         for attempt in range(2):
             raised = []
@@ -1556,14 +1762,15 @@ class Controller:
                     if attempt:
                         return f"failed: {c['domain']}.{c['service']}"
             if not todo:
-                return "ok"
+                return "failed: a register couldn't be read before writing" if dropped else "ok"
             await asyncio.sleep(15)
             if part and self._leaves(part):
                 return "stopped"
             # A call that raised is tried once more - a service can't be read back, so it would otherwise count as done.
             todo = [c for c in calls if self._matches(c) is False or c in raised]
+            todo = await self._fresh_bits(todo)  # a shared register read again before it is written again
             if not todo:
-                return "ok"
+                return "failed: a register couldn't be read before writing" if dropped else "ok"
             if not attempt:
                 _LOGGER.info("Not taken, sending again: %s", ", ".join(c["data"].get("entity_id", "") for c in todo))
         return "not_confirmed"
@@ -1746,12 +1953,15 @@ class Controller:
             wants = self.intents()
             for part in ["battery", *self.bat_parts()]:
                 if part in leaving and not self.blocked(part) and (want := wants.get(part)):
-                    await self._hand_back_send(part, self.calls(part, {**want, "intent": "normal"}) + self._restore(part, "normal"))
+                    calls = self._with_owner(part, self.calls(part, {**want, "intent": "normal"}) + self._restore(part, "normal"))
+                    await self._hand_back_send(part, calls, self.__dict__.pop("_owner_calls", None))
         for part in ["car", *self.car_parts()]:
-            if part in leaving and not self.blocked(part) and (calls := self._charger_hand_back(part)):
-                await self._send(self._clamp(calls))
+            if part in leaving and not self.blocked(part):
+                calls = self._clamp(self._with_owner(part, self._charger_hand_back(part))) + (self.__dict__.pop("_owner_calls", None) or [])
+                if not calls or await self._send(calls, force=True) == "ok":
+                    self._owner_done(part)
         modes = {p: "shadow" for p in self.parts()}
-        self.ov.save({"control": modes})
+        self.ov.save({"control": modes, "owner_pending": []})
         self._leaving_parts().clear()
         self.last.clear()
 
@@ -1768,6 +1978,10 @@ class Controller:
                 "calls": self.calls(part, want) if want else [], "log": list(self.log.get(part, []))[:20],
                 "entities": self.entities.get(part, []),
             }
+            if (snap := (self.ov.settings.get("owner_settings") or {}).get(part)):
+                # What is put back when Energy Pilot lets go (shown under the part, folded)
+                out[part]["owner"] = {"at": snap.get("at"), "values": snap.get("values") or {},
+                                      "regs": len(snap.get("regs") or {})}
             if part in names:
                 out[part].update(name=names[part], why=self.more_why.get(part, ""))
             if part.startswith("bat"):
@@ -1785,6 +1999,9 @@ class Controller:
                           "tested_keys": [k for k, p in adapters.PROFILES.items() if p.get("tested")],
                           "model": self.model, "tested": bool(prof.get("tested")) if key != "custom" else None, "check": self.check(),
                           "help": self.missing_help(), "registers": (self.regs_for() or {}).get("definition"),
+                          # several inverters with controls: which one Energy Pilot steers (the owner picks)
+                          "devices": getattr(self, "control_devices", []), "device_chosen": self.ov.settings.get("battery_control_device"),
+                          "hints": self.hints(),
                           # how many other installations with this profile have run the self-test (telemetry.py)
                           "community": ((self.ov.settings.get("community") or {}).get("tested") or {}).get(key or "")}
         # For "Chosen by you": every control in Home Assistant - the inverter's own first - not only the device

@@ -162,9 +162,9 @@ def test_sofar_passive_mode():
     steps = {i: p[i] for i in ("normal", "hold", "charge")}
     assert adapters.missing(adapters.check(steps, so)) == []
     charge = adapters.resolve(p["charge"], so, CTX)
-    assert [c["data"].get("value", c["data"].get("option")) for c in charge] == [2400, 2400, "Passive"]
+    assert [c["data"].get("value", c["data"].get("option")) for c in charge] == [2400, 2400, "Passive", 2400, 2400]  # powers, mode, powers again
     hold = adapters.resolve(p["hold"], so, {**CTX, "max_charge_w": 3000})
-    assert [c["data"].get("value", c["data"].get("option")) for c in hold] == [0, 3000, "Passive"]
+    assert [c["data"].get("value", c["data"].get("option")) for c in hold] == [0, 3000, "Passive", 0, 3000]
     assert adapters.resolve(p["normal"], so, CTX)[0]["data"]["option"] == "Self Use"
 
 

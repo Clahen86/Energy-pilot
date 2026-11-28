@@ -75,3 +75,24 @@ def test_the_plan_never_charges_past_the_maximum():
     p = plan_battery(hours, 20, Battery(capacity_kwh=10, max_charge_kw=5, max_discharge_kw=5, min_soc=20, max_soc=60, grid_max_soc=60))
     assert max(s.soc_end for s in p.steps) <= 60
     assert min(s.soc_end for s in p.steps) >= 20
+
+
+def test_two_inverters_with_controls_can_be_chosen_between():
+    """Controls on two inverters: both are shown to pick from; once picked, only that one's are used."""
+    c = _ctl("20.0", "80.0", other=True)
+    assert [d["id"] for d in c.control_devices] == ["g3", "plus"] and [d["soc"] for d in c.control_devices] == [True, False]
+    reg = [{"entity_id": e, "platform": "kostal_modbus_control", "device_id": "g3"} for e in G3]
+    reg += [{"entity_id": "number.plenticore_a_plus_battery_minimum_soc_limit", "platform": "kostal_modbus_control", "device_id": "plus"}]
+    states = {e["entity_id"]: {"state": "off"} for e in reg}
+
+    class OVPick(OV):
+        settings = {"battery_control_device": "g3"}
+
+    picked = Controller(HA(states, reg), OVPick(), None)
+    asyncio.run(picked.discover())
+    assert "number.plenticore_a_plus_battery_minimum_soc_limit" not in picked.entities["battery"]
+    assert "switch.plenticore_l_g3_charge_start" in picked.entities["battery"]
+
+
+def test_one_inverter_shows_no_choice():
+    assert _ctl("20.0", "80.0").control_devices == []

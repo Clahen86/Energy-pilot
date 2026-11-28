@@ -180,17 +180,27 @@ PROFILES: dict[str, dict[str, Any]] = {
         "match": r"sofar|storage_control_mode",
         "models": r"sofar|\bHYD\b|\bESI\b",
         "normal": [(r"select\..*storage_control_mode$", "select", "Self Use")],
+        # The powers, the mode, the powers again: an ESI takes the powers only once it is in Passive (davidrapan/
+        # ha-solarman #1229), and the others never run on old powers in Passive for a moment
         "hold": [(r"number\..*passive_minimum_battery_power$", "number", "0"),
                  (r"number\..*passive_maximum_battery_power$", "number", "{max_charge_w}"),
-                 (r"select\..*storage_control_mode$", "select", "Passive")],
+                 (r"select\..*storage_control_mode$", "select", "Passive"),
+                 (r"number\..*passive_minimum_battery_power$", "number", "0"),
+                 (r"number\..*passive_maximum_battery_power$", "number", "{max_charge_w}")],
         "charge": [(r"number\..*passive_maximum_battery_power$", "number", "{power_w}"),
                    (r"number\..*passive_minimum_battery_power$", "number", "{power_w}"),
-                   (r"select\..*storage_control_mode$", "select", "Passive")],
+                   (r"select\..*storage_control_mode$", "select", "Passive"),
+                   (r"number\..*passive_maximum_battery_power$", "number", "{power_w}"),
+                   (r"number\..*passive_minimum_battery_power$", "number", "{power_w}")],
         # Selling from the battery (only when the user turns it on): checked in the integration's source.
         "export": [(r"number\..*passive_minimum_battery_power$", "number", "-{power_w}"),
                    (r"number\..*passive_maximum_battery_power$", "number", "-{power_w}"),
-                   (r"select\..*storage_control_mode$", "select", "Passive")],
+                   (r"select\..*storage_control_mode$", "select", "Passive"),
+                   (r"number\..*passive_minimum_battery_power$", "number", "-{power_w}"),
+                   (r"number\..*passive_maximum_battery_power$", "number", "-{power_w}")],
     },
+
+
     # Sofar HYD-ES / ME 3000-SP (= ZCS Azzurro 3000SP) through davidrapan/ha-solarman's sofar_hybrid: no passive power
     # controls, only "Work Mode" (register 0x1200: Auto / Time of Use / Timed / Passive / Peak Shaving) and one timed
     # charge and discharge window with its power (max 3000 W). A grid charge is a timed charge window over the plan's
@@ -889,7 +899,8 @@ PROFILES: dict[str, dict[str, Any]] = {
         "name": "Solis (Solis Modbus)",
         "match": r"solis",
         "source": "integration",
-        "reassert_s": 600,
+        # Written again every 4 minutes: its remote control was seen dropping back to None after about 5 (#352)
+        "reassert_s": 240,
         "keepalive": True,  # the timer only starts again when written - so written even if HA shows the value
         "normal": [(r"select\..*rc_force_charge_discharge$", "select", "None")],
         "hold": [(r"select\..*rc_force_charge_discharge$", "select", "Solis RC Force Battery Charge"),

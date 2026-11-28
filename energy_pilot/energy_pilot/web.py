@@ -326,10 +326,23 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             from .carlist import new_id
 
             body["cars"] = [{**c, "id": c.get("id") or new_id()} for c in body["cars"] if isinstance(c, dict)]
+        c = overview.controller
+        if c and "battery_control_device" in body and (overview.settings.get("hand_back_due") or {}).get("battery"):
+            # an earlier hand-back isn't confirmed yet: its retry must never meet the new inverter's map
+            return web.json_response({"error": "hand_back_pending"}, status=409)
+        if c and "battery_control_device" in body and body["battery_control_device"] != overview.settings.get("battery_control_device") \
+                and c.mode("battery") == "control":
+            # Another inverter chosen while controlling: the one controlled now is let go first (normal, the owner's
+            # settings back), then shadow - control is turned on again for the new one by the owner
+            await c.hand_back("battery")
+            if (overview.settings.get("hand_back_due") or {}).get("battery"):
+                # not let go yet: the choice waits, so the retry never writes the old inverter with the new one's map
+                return web.json_response({"error": "hand_back_pending"}, status=409)
+            c.set_mode("battery", "shadow")
         ua = req.headers.get("User-Agent") or ""
         overview.save(body, "home_assistant" if "HomeAssistant" in ua or "aiohttp" in ua.lower() else "app")
         if overview.controller and ("ev_switch" in body or "chargers" in body or "things" in body or "things_dismissed" in body
-                                    or "roles" in body):
+                                    or "roles" in body or "battery_control_device" in body):
             try:
                 await overview.controller.discover()  # the chosen switch - or a charger picked by its sensors - is used at once
             except Exception:  # noqa: BLE001

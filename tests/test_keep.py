@@ -82,7 +82,7 @@ def test_solis_and_solaredge_timers_are_kept_alive():
     """Their remote control ends when its timer runs out, and only a write starts it again."""
     from energy_pilot import adapters
 
-    for key, every in (("solis_modbus", 600), ("solaredge_modbus_multi", 1800)):
+    for key, every in (("solis_modbus", 240), ("solaredge_modbus_multi", 1800)):
         c, sent = ctl()
         c.profile_key = lambda *a, k=key: k
         c.last["battery"]["t"] -= every + 10
