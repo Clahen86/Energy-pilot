@@ -419,6 +419,7 @@ class Controller:
         skip = {d for d in [getattr(self, "battery_device", None)] if d}
         self.registry = entities  # for Settings → Runs cheaply (what to pick from)
         self._chosen_switches(entities, by_id, skip)
+        self._charger_relatives(entities)  # after the chosen switch: its device's list is the one completed
         try:
             from . import things as _things
 
@@ -486,10 +487,69 @@ class Controller:
         ents = self.entities.get(part) or []
         return bool(self.auto_switch(part)) or any(re.search(adapters.CHARGER_CURRENT, e) for e in ents)
 
-    def onoff(self, part: str) -> bool:
-        """A charger that can only be switched on and off (a Shelly, a smart plug): full power or nothing."""
-        if getattr(self, "platforms", {}).get(part) in adapters.CHARGER_SERVICES:
+    def _charger_relatives(self, entities: list[dict[str, Any]]) -> None:
+        """A known charger whose control sits on a device next to it: Zaptec's current on its installation (the device
+        above the charger), OCPP's start/stop on the connector (a device under the station). Only what its own device
+        lacks, of the same integration - from a device under it only when exactly one has it. A charger that has it
+        all on its own device is left exactly as it was."""
+        devices = getattr(self, "_devices", None) or {}
+        for part in ["car", *self.car_parts()]:
+            plat = self.platforms.get(part)
+            dev = self.car_device if part == "car" else self.car_devices.get(part)
+            prof = adapters.CHARGER_SERVICES.get(plat or "")
+            if not prof or not dev or dev not in devices:
+                continue
+            own = self.entities.get(part) or []
+            pats = {st[0] for steps in prof.values() if isinstance(steps, list) for st in steps if st[1] != "service"}
+            missing = [pt for pt in pats if not any(adapters.hit(pt, e) for e in own)]
+            if not missing:
+                continue
+            parent = devices[dev].get("via_device_id")
+            grand = (devices.get(parent) or {}).get("via_device_id") if parent else None  # Zaptec 0.7: charger, circuit, installation
+            children = {d for d, info in devices.items() if info.get("via_device_id") == dev}
+            ctl = [e for e in entities if not e.get("disabled_by") and e.get("platform") == plat
+                   and e["entity_id"].split(".")[0] in ("select", "number", "switch", "button", "time")]
+            taken = {e for other, ents in self.entities.items() if other != part for e in ents}  # another car's: never
+            ctl = [e for e in ctl if e["entity_id"] not in taken]
+            add = []
+            below: dict[str, list[str]] = {}
+            for pt in missing:
+                up = [e["entity_id"] for up_dev in (parent, grand) if up_dev for e in ctl
+                      if e.get("device_id") == up_dev and adapters.hit(pt, e["entity_id"])]
+                if up:
+                    add.append(up[0])
+                    continue
+                for e in ctl:
+                    if e.get("device_id") in children and adapters.hit(pt, e["entity_id"]):
+                        below.setdefault(e["device_id"], []).append(e["entity_id"])
+            if len(below) == 1:  # all from one connector - never start on one and stop on another
+                add += next(iter(below.values()))
+            if add:
+                self.entities[part] = sorted(set(own) | set(add))
+
+    def _shared_circuit(self, part: str) -> bool:
+        """An Easee that shares its circuit with another Easee (the same site and circuit on their status sensors):
+        the circuit's limit is then left alone - written for one car, it would slow the other one down."""
+        if getattr(self, "platforms", {}).get(part) != "easee":
             return False
+        dev = getattr(self, "car_device", None) if part == "car" else getattr(self, "car_devices", {}).get(part)
+        reg = getattr(self, "_ent_reg", None) or {}
+        states = getattr(getattr(self, "ha", None), "states", None) or {}
+
+        def circuit(entity_id: str) -> tuple | None:
+            a = (states.get(entity_id) or {}).get("attributes") or {}
+            site, c = a.get("site_id", a.get("site.id")), a.get("circuit_id", a.get("circuit.id"))
+            return (site, c) if site not in (None, "") and c not in (None, "") else None  # unknown is never "the same"
+
+        status = [(e, r.get("device_id")) for e, r in reg.items() if r.get("platform") == "easee" and r.get("translation_key") == "easee_status"]
+        mine = next((circuit(e) for e, d in status if d == dev), None)
+        return mine is not None and any(d != dev and circuit(e) == mine for e, d in status)
+
+    def onoff(self, part: str) -> bool:
+        """A charger that can only be switched on and off (a Shelly, a smart plug, or an Ohme / evcc / zappi through
+        its integration's mode): full power or nothing."""
+        if getattr(self, "platforms", {}).get(part) in adapters.CHARGER_SERVICES:
+            return bool(adapters.CHARGER_SERVICES[self.platforms[part]].get("onoff"))
         ents = getattr(self, "entities", {}).get(part) or []
         return bool(ents) and not any(re.search(adapters.CHARGER_CURRENT, e) or re.search(adapters.CHARGER_CURRENT_SELECT, e) for e in ents)
 
@@ -1145,10 +1205,12 @@ class Controller:
         if part.startswith("car") and part != "car":
             return self._phase_call(part, want) + self._clamp(adapters.charger_calls(
                 want["intent"], self.entities.get(part, []), self.platforms.get(part), want["ctx"]["current"],
-                self.car_devices.get(part), self.ha.states, switch=self.auto_switch(part), chosen=self.chosen.get(part)))
+                self.car_devices.get(part), self.ha.states, switch=self.auto_switch(part), chosen=self.chosen.get(part),
+                shared_circuit=self._shared_circuit(part)))
         calls = self._clamp(adapters.charger_calls(
             want["intent"], self.entities["car"], self.platforms["car"], want["ctx"]["current"],
-            getattr(self, "car_device", None), self.ha.states, switch=self.auto_switch("car"), chosen=self.chosen.get("car")))
+            getattr(self, "car_device", None), self.ha.states, switch=self.auto_switch("car"), chosen=self.chosen.get("car"),
+            shared_circuit=self._shared_circuit("car")))
         # The charger test's steps are "start"/"stop" (selftest.py): an option it - or 3 other installations with the
         # same charger - found works is used instead.
         return self._phase_call("car", want) + self._fixed("car", "start" if want["intent"] == "charge" else "stop", calls)

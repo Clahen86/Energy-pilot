@@ -1039,12 +1039,14 @@ CHARGER_SERVICES = {
     # Ohme (built in): no current control - "Charge mode" max charge / paused
     # Handed back to Ohme's own smart charging when Energy Pilot lets go - "max charge" overrides the target set in the
     # Ohme app (Predbat does the same)
-    "ohme": {"charge": [(r"select\..*charge_mode$", "select", "max_charge")], "stop": [(r"select\..*charge_mode$", "select", "paused")],
+    "ohme": {"onoff": True,  # no current from Home Assistant: full power or nothing - the plan knows it
+             "charge": [(r"select\..*charge_mode$", "select", "max_charge")], "stop": [(r"select\..*charge_mode$", "select", "paused")],
              "hand_back": [(r"select\..*charge_mode$", "select", "re:^smart")]},
     # evcc (marq24/ha-evcc): the loadpoint's "Mode" - now / off (evcc keeps its own current and phases)
     # Handed back to evcc's own planning ("smart"; "pv" in evcc before 0.200) when Energy Pilot lets go - else it would
     # stay at "off" or "now" and the owner's evcc plans would stop working.
-    "evcc_intg": {"charge": [(r"select\..*_mode$", "select", "now")], "stop": [(r"select\..*_mode$", "select", "off")],
+    "evcc_intg": {"onoff": True,
+                  "charge": [(r"select\..*_mode$", "select", "now")], "stop": [(r"select\..*_mode$", "select", "off")],
                   "hand_back": [(r"select\..*_mode$", "select", "re:^(smart|pv)$")]},
     # Hypervolt (gndean/home-assistant-hypervolt-charger): "Activation Mode" starts and stops it (Plug and Charge /
     # Schedule Charge - its own schedule then decides, so keep it empty), "Max Current" the speed, Boost = full power
@@ -1055,7 +1057,8 @@ CHARGER_SERVICES = {
                           "stop": [(r"select\..*activation_mode$", "select", "re:^schedule")]},
     # myenergi zappi (CJNE/ha-myenergi): "Charge Mode" Fast / Stopped (no current control)
     # Handed back as Eco+ when Energy Pilot lets go: "Stopped" would end the zappi's own solar diversion (Predbat)
-    "myenergi": {"charge": [(r"select\..*charge_mode$", "select", "Fast")], "stop": [(r"select\..*charge_mode$", "select", "Stopped")],
+    "myenergi": {"onoff": True,
+                 "charge": [(r"select\..*charge_mode$", "select", "Fast")], "stop": [(r"select\..*charge_mode$", "select", "Stopped")],
                  "hand_back": [(r"select\..*charge_mode$", "select", "re:^eco\\+")]},
 }
 
@@ -1371,13 +1374,15 @@ def charger_hand_back(platform: str | None, entities: list[str]) -> list[dict[st
 
 def charger_calls(intent: str, entities: list[str], platform: str | None, current: float,
                   device_id: str | None = None, states: dict[str, Any] | None = None,
-                  switch: str | None = None, chosen: str | None = None) -> list[dict[str, Any]]:
+                  switch: str | None = None, chosen: str | None = None, shared_circuit: bool = False) -> list[dict[str, Any]]:
     """Start at a current, or stop - by the charger integration's own way where known, else its switch and number.
     A switch the user picked (chosen) is used as well with a known integration: an Easee that waits for a start
     ("awaiting start") isn't started by "resume", but by the owner's own start/stop switch."""
     ctx = {"current": round(current), "device_id": device_id or ""}
     if platform in CHARGER_SERVICES:
         calls = resolve(CHARGER_SERVICES[platform][intent], entities, ctx)
+        if shared_circuit:  # another charger on the same circuit: only this charger's own limit
+            calls = [c for c in calls if c.get("service") != "set_circuit_dynamic_limit"]
         if chosen and chosen.split(".")[0] in ("switch", "input_boolean") and \
                 not any((c.get("data") or {}).get("entity_id") == chosen for c in calls):
             # a "pause" switch is on while paused - Wallbox's "pause_resume" is on while charging

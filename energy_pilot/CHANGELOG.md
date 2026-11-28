@@ -5,6 +5,9 @@ Newest first. Each version lists what changed since the one before.
 ## 0.125.1 – 2026-11-28
 - Your settings and savings survive a power cut in the middle of saving: files are written whole or not at all, and a broken settings file is read from the copy before – before, Energy Pilot could start from scratch
 - Chargers checked against their integrations' own code: Wallbox no longer pauses when you picked its Pause/resume switch yourself; Hypervolt stops with the option its integration really has and never writes to a schedule session; Peblar is found in other languages and never takes the "always charge" switch; go-e never takes the load balancer's current
+- Zaptec: the current is found on the installation (also with the older charger – circuit – installation), not only on the charger; OCPP with several connectors starts and stops the right connector. A charger with everything on itself works as before
+- Two Easee chargers on the same circuit: the circuit's limit is left alone, so one car no longer slows the other down. One Easee works as before
+- Ohme, evcc and zappi are planned as what they are: full power when on, nothing when off
 
 ## 0.125.0 – 2026-11-28
 - Works even when your inverter's integration lacks some controls: with the Solarman integration (davidrapan), a Sofar ME 3000-SP / HYD-ES / ZCS 3000SP or a Deye hybrid whose definition file is older or hand-made gets the missing controls written straight to the inverter's registers – the same values the controls would write. Only after reading the registers and checking that they really are that inverter's (its type or serial number, and values that fit); run the test first
