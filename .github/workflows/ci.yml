@@ -26,7 +26,8 @@ jobs:
           python-version: "3.14"  # the newest Home Assistant test harness needs 3.14
       - run: pip install pytest-homeassistant-custom-component home-assistant-frontend  # the integration needs frontend
       # The AI tools' test sets up Home Assistant's conversation: whatever its manifest needs in this version
-      - run: pip install $(python -c "import json, homeassistant.components.conversation as c, pathlib; print(' '.join(json.loads((pathlib.Path(c.__file__).parent / 'manifest.json').read_text()).get('requirements', [])))")
+      # (read as a file: importing the component would need the very packages it lists)
+      - run: pip install $(python -c "import json, pathlib, homeassistant; p = pathlib.Path(homeassistant.__file__).parent / 'components' / 'conversation' / 'manifest.json'; print(' '.join(json.loads(p.read_text()).get('requirements', [])))")
       - run: mkdir -p custom_components && cp -r energy_pilot/integration/energy_pilot custom_components/ && touch custom_components/__init__.py
       - run: python -m pytest -q tests_integration -c /dev/null --rootdir . -o asyncio_mode=auto
 
