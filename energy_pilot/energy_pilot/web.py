@@ -15,6 +15,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+from . import safefile
 from . import adapters
 from .overview import Overview
 from .runner import CONTROL, OFF, SHADOW, Runner
@@ -81,7 +82,7 @@ def panel_password(data_dir: Path) -> str | None:
     if not pw:
         pw = secrets.token_urlsafe(12)
         try:
-            f.write_text(pw)
+            safefile.write(f, pw)
         except OSError:
             pass
     logging.getLogger(__name__).warning("Panel password (any user name; set EP_PASSWORD to choose your own): %s", pw)

@@ -1021,14 +1021,15 @@ CHARGER_SERVICES = {
     "zaptec": {"charge": [(r"number\..*available_current$", "number", "{current}"), (r"button\..*resume_charging$", "press", None)],
                "stop": [(r"button\..*stop_charging$", "press", None)]},
     # go-e (marq24/ha-goecharger-api2): "Requested current" and "Force state" (2 = charge, 1 = don't charge)
-    "goecharger_api2": {"charge": [(r"number\..*_amp$", "number", "{current}"), (r"select\..*_frc$", "select", "2")],
+    # (never the load balancer's "lot_amp")
+    "goecharger_api2": {"charge": [(r"number\.(?!.*lot_amp).*_amp$", "number", "{current}"), (r"select\..*_frc$", "select", "2")],
                         "stop": [(r"select\..*_frc$", "select", "1")]},
     # Wallbox (built in): "Maximum charging current" and "Pause/resume" (on = charging)
     "wallbox": {"charge": [(r"number\..*maximum_charging_current$", "number", "{current}"), (r"switch\..*pause_resume$", "on", None)],
                 "stop": [(r"switch\..*pause_resume$", "off", None)]},
     # Peblar (built in): "Charge limit" and "Charge"
-    "peblar": {"charge": [(r"number\..*charge_limit$", "number", "{current}"), (r"switch\..*_charge$", "on", None)],
-               "stop": [(r"switch\..*_charge$", "off", None)]},
+    "peblar": {"charge": [(r"number\..*charge(_current)?_limit$", "number", "{current}"), (r"switch\.(?!.*always_charge).*_charge$", "on", None)],
+               "stop": [(r"switch\.(?!.*always_charge).*_charge$", "off", None)]},
     # OCPP (lbbrhzn/ocpp): "Maximum Current" and "Charge Control"
     "ocpp": {"charge": [(r"number\..*maximum_current$", "number", "{current}"), (r"switch\..*charge_control$", "on", None)],
              "stop": [(r"switch\..*charge_control$", "off", None)]},
@@ -1048,9 +1049,10 @@ CHARGER_SERVICES = {
     # Hypervolt (gndean/home-assistant-hypervolt-charger): "Activation Mode" starts and stops it (Plug and Charge /
     # Schedule Charge - its own schedule then decides, so keep it empty), "Max Current" the speed, Boost = full power
     # (its Eco modes would only use the sun the house battery leaves)
-    "hypervolt_charger": {"charge": [(r"select\..*charge_mode$", "select", "Boost"), (r"number\..*max_current$", "number", "{current}"),
+    # (the current mode only - never a schedule session's own "charge mode"; the integration's option is "Schedule")
+    "hypervolt_charger": {"charge": [(r"select\.(?!.*schedule_session).*charge_mode$", "select", "Boost"), (r"number\..*max_current$", "number", "{current}"),
                                      (r"select\..*activation_mode$", "select", "Plug and Charge")],
-                          "stop": [(r"select\..*activation_mode$", "select", "Schedule Charge")]},
+                          "stop": [(r"select\..*activation_mode$", "select", "re:^schedule")]},
     # myenergi zappi (CJNE/ha-myenergi): "Charge Mode" Fast / Stopped (no current control)
     # Handed back as Eco+ when Energy Pilot lets go: "Stopped" would end the zappi's own solar diversion (Predbat)
     "myenergi": {"charge": [(r"select\..*charge_mode$", "select", "Fast")], "stop": [(r"select\..*charge_mode$", "select", "Stopped")],
@@ -1376,8 +1378,10 @@ def charger_calls(intent: str, entities: list[str], platform: str | None, curren
     ctx = {"current": round(current), "device_id": device_id or ""}
     if platform in CHARGER_SERVICES:
         calls = resolve(CHARGER_SERVICES[platform][intent], entities, ctx)
-        if chosen and chosen.split(".")[0] in ("switch", "input_boolean"):
-            on = (intent == "charge") != hit(r"pause", chosen)
+        if chosen and chosen.split(".")[0] in ("switch", "input_boolean") and \
+                not any((c.get("data") or {}).get("entity_id") == chosen for c in calls):
+            # a "pause" switch is on while paused - Wallbox's "pause_resume" is on while charging
+            on = (intent == "charge") != (hit(r"pause", chosen) and not hit(r"pause_resume", chosen))
             calls.append({"domain": chosen.split(".")[0], "service": "turn_on" if on else "turn_off", "data": {"entity_id": chosen}})
         return calls
     switch = switch or charger_switch(entities)

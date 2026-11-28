@@ -468,7 +468,7 @@ def test_hypervolt_full_power_at_the_current_and_stops_by_activation_mode():
     assert [(c["data"].get("entity_id"), c["data"].get("option", c["data"].get("value"))) for c in calls] == [
         ("select.hypervolt_charge_mode", "Boost"), ("number.hypervolt_max_current", 16), ("select.hypervolt_activation_mode", "Plug and Charge")]
     stop = adapters.charger_calls("stop", ents, "hypervolt_charger", 16)
-    assert [(c["data"]["entity_id"], c["data"]["option"]) for c in stop] == [("select.hypervolt_activation_mode", "Schedule Charge")]
+    assert [(c["data"]["entity_id"], c["data"]["option"]) for c in stop] == [("select.hypervolt_activation_mode", "re:^schedule")]
 
 
 def test_predbat_holds():
@@ -592,3 +592,21 @@ def test_audit_fixes_names_and_values():
     assert any(adapters.hit(st[0], "time.lux_ab12345678_ac_charge_start1") for st in adapters.PROFILES["luxpython"]["charge"])
     give = [st for st in adapters.PROFILES["givenergy_local"]["export"] if "discharge_power_limit" in st[0]]
     assert give[0][2] == "{power_w}"  # the planned power, not full power
+
+
+def test_charger_audit_fixes():
+    """Found in the chargers' own code (28 November)."""
+    wb = ["number.wb_maximum_charging_current", "switch.wb_pause_resume"]
+    calls = adapters.charger_calls("charge", wb, "wallbox", 10, chosen="switch.wb_pause_resume")
+    sw = [c for c in calls if c["domain"] == "switch"]
+    assert sw == [{"domain": "switch", "service": "turn_on", "data": {"entity_id": "switch.wb_pause_resume"}}]  # once, and on
+    hv = ["select.hv_charge_mode", "select.hv_schedule_session_1_charge_mode", "number.hv_max_current", "select.hv_activation_mode"]
+    charge = adapters.charger_calls("charge", hv, "hypervolt_charger", 16)
+    assert charge[0]["data"]["entity_id"] == "select.hv_charge_mode"
+    stop = adapters.charger_calls("stop", hv, "hypervolt_charger", 16)
+    assert stop[0]["data"]["option"].startswith("re:^schedule")
+    pb = ["switch.peblar_solar_charging_custom_always_charge", "switch.peblar_charge", "number.peblar_charge_current_limit"]
+    calls = adapters.charger_calls("charge", pb, "peblar", 12)
+    assert [c["data"]["entity_id"] for c in calls] == ["number.peblar_charge_current_limit", "switch.peblar_charge"]
+    goe = ["number.goe_lot_amp", "number.goe_amp", "select.goe_frc"]
+    assert adapters.charger_calls("charge", goe, "goecharger_api2", 10)[0]["data"]["entity_id"] == "number.goe_amp"

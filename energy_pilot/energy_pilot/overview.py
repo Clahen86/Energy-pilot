@@ -6,6 +6,8 @@ known name, otherwise a guess from device class and words. A part that isn't fou
 
 from __future__ import annotations
 
+from . import safefile
+
 from datetime import datetime, timedelta
 import json
 import math
@@ -174,7 +176,7 @@ class Overview:
 
     def _load(self) -> dict[str, Any]:
         try:
-            return json.loads(self.file.read_text())
+            return safefile.read_json(self.file)  # a broken file: the copy from before, never a fresh start
         except (OSError, ValueError):
             return {"roles": {}, "battery_kwh": None, "import_limit_kw": 10}
 
@@ -218,7 +220,7 @@ class Overview:
                          # "No thanks" on the automatic-updates card (autoupdate.py)
                          "autoupdate_no", "night_update", "night_update_seen", "trial", "trial_done", "trial_done_seen", "ready_no"):
                 self.settings[key] = value
-        self.file.write_text(json.dumps(self.settings, indent=2))
+        safefile.write_json(self.file, self.settings, backup=True, indent=2)
 
     # ---------- finding the parts ----------
 

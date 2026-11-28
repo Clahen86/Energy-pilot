@@ -22,6 +22,7 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
+from . import safefile
 from .engine import Battery, Hour, plan_battery
 
 _LOGGER = logging.getLogger(__name__)
@@ -37,7 +38,7 @@ class Learning:
         self.state: dict[str, Any] = {"solar_bias": {"cloudy": 1.0, "clear": 1.0}, "house_margin": 0.0, "end_factor": 1.0,
                                       "reports": [], "reviewed": None}
         try:
-            self.state.update(json.loads(self.file.read_text()))
+            self.state.update(safefile.read_json(self.file))
         except (OSError, ValueError):
             pass
         old_learn = self.state.get("end_learn")
@@ -57,7 +58,7 @@ class Learning:
         self.tune_on: Any = None  # () -> bool: the nightly test of its own settings (tune.py) is switched on
 
     def save(self) -> None:
-        self.file.write_text(json.dumps(self.state, indent=1, default=str))
+        safefile.write_json(self.file, self.state, backup=True, indent=1, default=str)
 
     # ---------- what the engine uses ----------
 

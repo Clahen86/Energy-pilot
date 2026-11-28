@@ -13,6 +13,8 @@ Everywhere else: the house's own hourly price against a fixed price at the same 
 Fetched once a week (deals) and once a day (prices); a source that changes or fails just shows nothing."""
 from __future__ import annotations
 
+from . import safefile
+
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import json
@@ -254,7 +256,7 @@ class Tariffs:
 
     def _save(self) -> None:
         try:
-            self.path.write_text(json.dumps(self.c, separators=(",", ":")))
+            safefile.write_json(self.path, self.c, separators=(",", ":"))
         except OSError:
             pass
 

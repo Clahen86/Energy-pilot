@@ -24,6 +24,7 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
+from . import safefile
 from .sources import is_day_off
 
 _LOGGER = logging.getLogger(__name__)
@@ -171,7 +172,7 @@ class PriceModel:
 
     def save(self) -> None:
         try:
-            self.file.write_text(json.dumps({"hist": self.hist, "made": self.made}))
+            safefile.write_json(self.file, {"hist": self.hist, "made": self.made})
         except OSError:
             pass
 

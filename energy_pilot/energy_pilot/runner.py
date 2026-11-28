@@ -28,6 +28,7 @@ import uuid
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
+from . import safefile
 from . import hassapi
 from .ha import HomeAssistant
 
@@ -91,7 +92,7 @@ class Runner:
         if name in self.apps and mode in (SHADOW, CONTROL, OFF):
             old = self.modes.get(name)
             self.modes[name] = mode
-            self._modes_file.write_text(json.dumps(self.modes, indent=2))
+            safefile.write_json(self._modes_file, self.modes, indent=2)
             self.app_log(name, "INFO", f"Mode: {old} -> {mode}")
             if old == OFF and mode != OFF:
                 self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self._start_app(self.apps[name])))

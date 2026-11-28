@@ -18,6 +18,8 @@ all are measured on what was really bought and sold.
 
 from __future__ import annotations
 
+from . import safefile
+
 from datetime import datetime, timedelta
 import json
 import math
@@ -35,7 +37,7 @@ class Ledger:
         self.file = data_dir / "energy_pilot_ledger.json"
         self.state: dict[str, Any] = {"stored_kwh": 0.0, "stored_cost": 0.0, "days": {}, "since": None}
         try:
-            self.state.update(json.loads(self.file.read_text()))
+            self.state.update(safefile.read_json(self.file))
         except (OSError, ValueError):
             pass
         self._seed_all()
@@ -80,7 +82,7 @@ class Ledger:
 
     def save(self) -> None:
         try:
-            self.file.write_text(json.dumps(self.state, indent=1))
+            safefile.write_json(self.file, self.state, backup=True, indent=1)
         except OSError:
             pass
 

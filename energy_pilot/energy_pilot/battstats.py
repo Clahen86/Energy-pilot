@@ -6,6 +6,8 @@ Only what was really seen counts - a gap (a restart) ends a run rather than brid
 
 from __future__ import annotations
 
+from . import safefile
+
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -22,7 +24,7 @@ class BattStats:
         self.file = data_dir / "energy_pilot_battstats.json"
         self.state: dict[str, Any] = {"hours": {}, "best": None, "evenings": {}}
         try:
-            self.state.update(json.loads(self.file.read_text()))
+            self.state.update(safefile.read_json(self.file))
         except (OSError, ValueError):
             pass
         self._at: datetime | None = None
@@ -32,7 +34,7 @@ class BattStats:
 
     def save(self) -> None:
         try:
-            self.file.write_text(json.dumps(self.state))
+            safefile.write_json(self.file, self.state, backup=True)
         except OSError:
             pass
 
