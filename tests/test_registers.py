@@ -181,3 +181,23 @@ def test_shared_bits_are_read_just_before_they_are_written():
 def test_by_register_only_this_inverters_own_controls():
     c = _deye_ctl(None)
     assert c._pool() == ["number.mine_program_1_soc"]  # the second inverter's control is never mixed in
+
+
+def test_a_register_the_inverter_ignored_is_found_and_written_again():
+    from energy_pilot import control as C
+
+    held = {0x1200: 0}
+
+    async def call_service(domain, service, data, response=False):
+        if service == "read_holding_registers":
+            return {"response": {str(a): held.get(a, 0) for a in range(data["address"], data["address"] + data["count"])}}
+        return None  # a write the inverter quietly ignores
+
+    c = C.Controller.__new__(C.Controller)
+    c.ha = SimpleNamespace(states={}, call_service=call_service)
+    c.services = {registers.SOLARMAN_READ, registers.SOLARMAN_WRITE}
+    c.service_fields = {}
+    w = {"domain": "solarman", "service": "write_multiple_registers", "data": {"device": "d", "address": 0x1200, "values": [2]}}
+    assert asyncio.run(c._registers_off([w])) == [w]
+    held[0x1200] = 2  # it took it
+    assert asyncio.run(c._registers_off([w])) == []

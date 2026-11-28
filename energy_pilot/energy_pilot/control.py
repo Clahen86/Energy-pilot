@@ -839,6 +839,23 @@ class Controller:
             out["definition"] = " / ".join(dict.fromkeys(v["definition"] for v in registers.MAPS[use]))
         return out
 
+    async def _registers_off(self, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Of the register writes just sent, those the inverter doesn't hold now (read back). A register that can't be
+        read back is taken as written - as before."""
+        writes = [c for c in calls if c.get("domain") == "solarman" and c.get("service") == "write_multiple_registers"
+                  and (c.get("data") or {}).get("values")]
+        if not writes or registers.SOLARMAN_READ not in (self.services or set()):
+            return []
+        off = []
+        for dev in {(c["data"]).get("device") for c in writes}:
+            mine = [c for c in writes if c["data"].get("device") == dev]
+            addr = lambda c: c["data"].get("address", c["data"].get("register"))  # noqa: E731
+            now = await self._read_now(dev, sorted({addr(c) for c in mine}))
+            off += [c for c in mine if addr(c) in now and now[addr(c)] != int(c["data"]["values"][0])]
+        if off:
+            _LOGGER.info("The inverter didn't take %d register write(s) - sent again", len(off))
+        return off
+
     async def _fresh_bits(self, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """A register shared with other settings (a single-phase Deye programme's charge source is its two lowest
         bits): read just before it is written, so the other bits are kept as the inverter has them now."""
@@ -879,6 +896,9 @@ class Controller:
             out.append("growatt_renamed")  # SolarAssistant renamed it (Sept. 2023): the old one is left unavailable
         if key == "goodwe" and self.platforms.get(part) == "goodwe" and not any(re.search(r"eco_mode_(power|soc)$", e) for e in pool):
             out.append("goodwe_core")  # Home Assistant's own GoodWe has the mode, not its Eco power and level
+        if key == "goodwe" and re.search(r"\bET\b|-ET\b|K-ET", str(getattr(self, "model", "") or "")) and \
+                any(re.search(r"ems_mode$", e) for e in pool):
+            out.append("goodwe_et_ems")  # some ET firmware ignores the Eco level (#466): its EMS mode does it right
         if key == "solax_modbus_rc" and not any(re.search(r"button\..*remotecontrol_trigger", e) for e in pool):
             out.append("solax_rc_enable")  # its remotecontrol_* entities are off by default
         if key == "myenergi_libbi" and any(re.search(r"switch\..*charge_from_grid$", e) and state(e) in ("unknown", "unavailable") for e in pool):
@@ -1767,7 +1787,9 @@ class Controller:
             if part and self._leaves(part):
                 return "stopped"
             # A call that raised is tried once more - a service can't be read back, so it would otherwise count as done.
-            todo = [c for c in calls if self._matches(c) is False or c in raised]
+            # A register written straight to the inverter is read back: one it quietly ignored is written again too.
+            off = await self._registers_off([c for c in todo if c not in raised])
+            todo = [c for c in calls if self._matches(c) is False or c in raised or c in off]
             todo = await self._fresh_bits(todo)  # a shared register read again before it is written again
             if not todo:
                 return "failed: a register couldn't be read before writing" if dropped else "ok"
