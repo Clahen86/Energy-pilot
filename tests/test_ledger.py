@@ -25,7 +25,7 @@ def test_grid_then_sun_lowers_the_average(tmp_path):
     run(led, [{"battery": 3000, "pv": 4000, "house": 1000, "soc": 80}] * 60, 2.0)
     assert round(led.summary(T)["avg_cost"], 2) == 1.0
     # discharging keeps the average
-    run(led, [{"battery": -2000, "pv": 0, "house": 2000, "soc": 60}] * 60, 3.0)
+    run(led, [{"battery": -2000, "pv": 0, "house": 2000, "soc": 80}] * 60, 3.0)
     assert round(led.summary(T)["avg_cost"], 2) == 1.0 and round(led.state["stored_kwh"], 1) == 4.0
 
 

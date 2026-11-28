@@ -661,13 +661,14 @@ class Overview:
         # Positive battery = charging (Growatt reports discharge as negative). Grid: positive = buying.
         if house is not None and ev and self.engine and self.engine.ev_in_house():
             house = max(0.0, house - ev)  # the car is in the house's sensor: it is shown (and planned) on its own
+        measured_grid = grid is not None  # from a meter, not worked out from the others below
         if grid is None and None not in (pv, house):
             grid = (house or 0) + (ev or 0) + (batt or 0) - (pv or 0)
         if house is None and None not in (pv, grid):
             house = max(0.0, (pv or 0) + (grid or 0) - (batt or 0) - (ev or 0))  # what's left is the house
         return {
             "pv": pv, "sun": sun, "other": other, "house": house, "battery": batt, "soc": soc, "grid": grid, "ev": ev, "plug": plug,
-            "batteries": packs, "cars": cars,
+            "batteries": packs, "cars": cars, "grid_measured": measured_grid,
             "has": {"pv": pv is not None, "battery": soc is not None or batt is not None, "grid": grid is not None,
                     "ev": r["ev_power"] is not None or r["ev_plug"] is not None},
         }
@@ -974,7 +975,9 @@ class Overview:
                           key=lambda h: h["price"])[:3]
         return {"now": now.isoformat(), "hours": rows,
                 "price_min": min(prices) if prices else None, "price_max": max(prices) if prices else None,
-                "cheapest": sorted(h["t"] for h in cheapest)}
+                "cheapest": sorted(h["t"] for h in cheapest),
+                # the one cheapest coming hour (the earliest when two cost the same) - not just the first of the three
+                "cheapest_one": cheapest[0]["t"] if cheapest else None}
 
     def _ready_hm(self, value: Any) -> Any:
         """A "ready at" sensor as the local "HH:MM" the page shows: evcc's plan time is a whole timestamp in UTC

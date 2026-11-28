@@ -158,6 +158,7 @@ async def main() -> None:
                 if (not controller.discovered or not controller.entities["battery"] and not controller.entities["car"] or int(asyncio.get_running_loop().time()) % 3600 < 300
                         or any(p not in controller.entities for p in controller.car_parts() + controller.bat_parts())):  # a charger or battery was just added
                     await controller.discover()
+                    await engine.refresh_counters()  # which kWh counters the battery has (battcount.py)
                 engine.run()
                 await engine.review()
                 await controller.tick()
@@ -266,8 +267,13 @@ async def main() -> None:
                         raw = None
                     engine.watch_sign(raw, overview.flow().get("soc"))
                 f = overview.flow()
+                try:  # the battery's own kWh counters, once they have shown they agree with its power (battcount.py)
+                    counted = engine.batt_counters.step(ha.states, f.get("battery"), __import__("time").time(),
+                                                        max(b.max_charge_kw, b.max_discharge_kw))
+                except Exception:  # noqa: BLE001 - the ledger goes on from the power, as before
+                    counted = None
                 engine.ledger.tick(now, f, price, sell, b.capacity_kwh, b.min_soc, b.efficiency,
-                                   st.get("solar_value") or "free", b.max_charge_kw, b.max_discharge_kw)
+                                   st.get("solar_value") or "free", b.max_charge_kw, b.max_discharge_kw, counted=counted)
                 engine.battstats.tick(now, f, b.min_soc)
                 engine.price_model.remember(prices, now)
                 ev = overview.ev() or {}
@@ -322,7 +328,8 @@ async def main() -> None:
                             overview.save({"chargers": conf})
                 engine._was_plugged_extra = {i: bool(x.get("plug")) for i, x in enumerate(extra)}
                 engine.batt_learn.see(f.get("battery"), f.get("soc"), 30 / 3600)
-                engine.ac_steps.see(__import__("time").time(), f)
+                if f.get("grid_measured"):
+                    engine.ac_steps.see(__import__("time").time(), f)  # only on a real grid meter: a worked-out grid jumps by 1:1
                 engine.batt_learn.see_temp(f.get("battery"), f.get("soc"), engine.battery_temp())
                 engine.grid_peak.see(now, f.get("grid"))
                 engine.export_cap.see(now, f.get("grid"))

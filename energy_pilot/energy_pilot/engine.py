@@ -641,7 +641,10 @@ class Engine:
         self.batt_learn = BatteryLearner(self.learning.state)
         from .acsteps import AcSteps
 
-        self.ac_steps = AcSteps(self.learning.state)  # the real round trip, from the grid (shown, not used yet)
+        self.ac_steps = AcSteps(self.learning.state)  # the real round trip, from the grid (shown, and leaned on)
+        from .battcount import BatteryCounters
+
+        self.batt_counters = BatteryCounters(self.learning.state)  # the battery's own kWh counters (battcount.py)
         from .checks import GridPeak
 
         self.grid_peak = GridPeak(self.learning.state)  # the most the house has really bought
@@ -803,7 +806,9 @@ class Engine:
             min_soc=min_soc, max_soc=max_soc, grid_charge=grid, import_limit_kw=float(s["import_limit_kw"]) if s.get("import_limit_kw") else None,
             quiet=frozenset(self.quiet_hours("battery")),
             # the type's (or what other batteries like it on this inverter give), until it has seen the real one
-            efficiency=self.batt_learn.efficiency(self._shared_eff(kind) or TYPES[kind]["eff"]),
+            # Then the round trip measured on the grid, leaning in as the jumps come (acsteps.py) - only with a real
+            # grid meter: a grid worked out from the others jumps by exactly what the battery does
+            efficiency=self._efficiency(kind),
             export=self.can_export(),
             wear=self.wear(cap),
             export_limit_kw=float(s["export_limit_kw"]) if s.get("export_limit_kw") else self.export_cap.kw(),
@@ -816,6 +821,17 @@ class Engine:
             ac_kw=None if more else self.inverter_ac_kw(ctl),  # one inverter: its own AC power
             ac_sun=not more and bool(ctl and hasattr(ctl, "sun_through_ac") and ctl.sun_through_ac()),
         )
+
+    def _efficiency(self, kind: str) -> float:
+        from .batterytype import TYPES
+
+        base = self.batt_learn.efficiency(self._shared_eff(kind) or TYPES[kind]["eff"])
+        if not self.ov.role("grid_power") or not hasattr(self, "ac_steps"):
+            return base
+        try:
+            return self.ac_steps.blended(base, self.batt_learn._medians())
+        except Exception:  # noqa: BLE001 - never in the way of a plan
+            return base
 
     def inverter_ac_kw(self, ctl: Any) -> float | None:
         """The inverter's AC power where it can be read (a rated-power sensor of its integration, or its model's
@@ -1277,6 +1293,23 @@ class Engine:
         t = getattr(self, "net_down_since", None)
         return time.time() - t if t else None
 
+    async def refresh_counters(self) -> None:
+        """Which kWh counters the battery has: the Energy dashboard's battery first, then its inverter's own."""
+        from .battcount import candidates
+
+        try:
+            prefs = await self.ha.command({"type": "energy/get_prefs"})
+        except Exception:  # noqa: BLE001
+            prefs = {}
+        bats = [x for x in (prefs or {}).get("energy_sources") or [] if x.get("type") == "battery"]
+        ctl = getattr(self.ov, "controller", None)
+        reg = list((getattr(ctl, "_ent_reg", None) or {}).values())
+        try:
+            found = candidates(reg, self.ha.states, self.ov.role("battery_soc"), bats[0] if len(bats) == 1 else None)
+        except Exception:  # noqa: BLE001
+            return
+        self.batt_counters.use(found)
+
     async def refresh_ha_solar(self) -> None:
         """The solar forecasts set up in Home Assistant's Energy dashboard (Forecast.Solar, Open-Meteo, Solcast …),
         hour by hour - the same numbers the Energy dashboard shows. Their sensors alone don't carry the hours."""
@@ -1573,6 +1606,7 @@ class Engine:
         return {"house": self.mixer.info("house"), "sun": self.mixer.info("sun"), "price": self.mixer.info("price"),
                 "battery": self.batt_learn.info(0.92), "car": self.habits.info(),
                 "ac": self.ac_steps.info(self.batt_learn._medians()),
+                "counters": self.batt_counters.info(),  # the battery's own kWh counters and whether they're trusted
                 "curve": self._curve_info(),
                 "common": self._common_info(common),
                 "sky": self.sky.info(self.home()),

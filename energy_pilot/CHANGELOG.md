@@ -2,6 +2,13 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.127.0 – 2026-11-29
+- What the power in your battery cost is now worked out from your inverter's own kWh counters when it has them – found by themselves (the Energy dashboard's battery first, then your inverter's own), and only used after they have shown they agree with the battery's power both ways. A counter that stops, jumps or no longer agrees is let go, and the battery's power is used as before
+- The cost price follows the battery's level: power in the battery the ledger couldn't follow (from before it started, or a missed charge) is taken in when the battery has stood still for half an hour, and shown as estimated
+- The battery's round trip measured on the grid is now used by the plan, a little more with each measurement (between 75 % and 97 %), and only with a real grid meter
+- "Cheapest hour" shows the cheapest coming hour – before, it could show the first of the cheapest hours. Companion 1.4.1
+- Registers written straight to a Solarman inverter are read back to check they took; a hint for GoodWe ET without its EMS controls
+
 ## 0.126.0 – 2026-11-28
 - Your own settings come back: when Energy Pilot takes over the battery (or the car's charger), it writes down how your inverter was set – modes, time slots, programmes, limits, also the registers it writes itself – and puts it all back when you turn control off or a trial ends. Shown under the part in Control. (Not when Energy Pilot only restarts: it takes over again when it's back)
 - Two or more inverters with controls (two Deye in parallel, a Huawei cascade …): the app shows them and you pick which one Energy Pilot steers. With one inverter nothing changes

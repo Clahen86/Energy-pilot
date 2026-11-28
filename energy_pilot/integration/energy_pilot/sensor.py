@@ -117,6 +117,10 @@ class Cheapest(PilotEntity, SensorEntity):
 
     @property
     def native_value(self):
+        # The cheapest of them (Energy Pilot 0.127+), not the first in time; an older Energy Pilot: the first
+        one = dt_util.parse_datetime(str((self.d.get("plan") or {}).get("cheapest_one") or ""))
+        if one and one.timestamp() + 3600 > dt_util.now().timestamp():
+            return one
         c = self._coming()
         return c[0] if c else None
 

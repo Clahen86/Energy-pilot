@@ -6,7 +6,8 @@ or stops, the grid jumps by what the battery really takes or gives - the house d
 Each clean jump gives the share grid/battery for that way; the medians correct the kWh per percent point the battery
 learner has seen (blend.BatteryLearner), and their ratio is the round trip from socket to socket.
 
-Step 1 only measures and shows it: the plan doesn't use it yet.
+Step 2 (0.127): the plan uses it, little by little - from a few jumps each way it moves from what the plan had
+(the type's, or the learner's) towards the measured round trip as more jumps come, within 75-97 %.
 """
 
 from __future__ import annotations
@@ -16,6 +17,9 @@ from typing import Any
 
 KEEP = 40  # jumps kept per way
 NEED = 8  # jumps per way before a number is shown
+START = 3  # jumps per way before the plan begins to lean on it
+LEAN = 8  # how fast: with n jumps on the thinner side it counts n / (n + LEAN)
+LOW, HIGH = 0.75, 0.97  # never outside these, whatever one odd set of jumps says
 MIN_JUMP_W = 700
 MAX_GAP_S = 75  # samples further apart than this don't make a jump
 STEADY_BATT_W = 100
@@ -63,17 +67,31 @@ class AcSteps:
             return None  # from charging straight to discharging: the two losses mixed
         share = dg / db
         self.win = [s2, s3]  # the same jump isn't counted twice
-        if not 0.6 <= share <= 1.4:
-            return None  # something else in the house moved too
+        if not 0.6 <= share <= 1.4 or abs(share - 1.0) <= 0.003:
+            return None  # something else in the house moved too - or exactly 1:1, a grid worked out, not measured
         self.s[way] = (self.s.get(way) or [])[-(KEEP - 1):] + [[round(share, 3), round(abs(db))]]
         return way, share
 
     def shares(self) -> tuple[float, float, int] | None:
         """(grid/battery when charging, when discharging, jumps on the thinner side), once there are enough."""
-        a, b = self.s.get("in") or [], self.s.get("out") or []
+        a, b = _measured(self.s.get("in")), _measured(self.s.get("out"))
         if len(a) < NEED or len(b) < NEED:
             return None
         return median(x[0] for x in a), median(x[0] for x in b), min(len(a), len(b))
+
+    def blended(self, base: float, pp: tuple[float, float, int] | None) -> float:
+        """The round trip the plan uses: base until there are START jumps each way, then leaning towards the measured
+        one with every jump (n / (n + LEAN)), kept within LOW-HIGH."""
+        # (a jump of exactly 1:1 is a grid worked out from the others, not measured - never counted here)
+        a, b = _measured(self.s.get("in")), _measured(self.s.get("out"))
+        n = min(len(a), len(b))
+        if n < START or not pp:
+            return base
+        rt = (pp[1] * median(x[0] for x in b)) / (pp[0] * median(x[0] for x in a))
+        if not 0.5 <= rt <= 1.0:
+            return base  # not a round trip at all (a computed grid, a wrong sign): not used
+        w = n / (n + LEAN)
+        return round(min(HIGH, max(LOW, (1 - w) * base + w * rt)), 3)
 
     def round_trip(self, pp: tuple[float, float, int] | None) -> float | None:
         """Socket to socket: the battery's kWh per point out (corrected) over in (corrected). pp from BatteryLearner."""
@@ -84,8 +102,9 @@ class AcSteps:
         return round(rt, 3) if 0.5 <= rt <= 1.0 else None
 
     def info(self, pp: tuple[float, float, int] | None) -> dict[str, Any]:
-        a, b = self.s.get("in") or [], self.s.get("out") or []
-        out: dict[str, Any] = {"in": len(a), "out": len(b), "need": NEED, "round_trip": self.round_trip(pp)}
+        a, b = _measured(self.s.get("in")), _measured(self.s.get("out"))
+        out: dict[str, Any] = {"in": len(a), "out": len(b), "need": NEED, "round_trip": self.round_trip(pp),
+                               "start": START}
         if sh := self.shares():
             out.update(share_in=round(sh[0], 3), share_out=round(sh[1], 3))
         for way, rows in (("in", a), ("out", b)):  # low and high power apart: the inverter's fixed loss weighs at low
@@ -95,3 +114,8 @@ class AcSteps:
             if len(hi) >= 5:
                 out[f"{way}_high"] = round(median(hi), 3)
         return out
+
+
+def _measured(jumps: list | None) -> list:
+    """The jumps a grid meter measured: one of exactly 1:1 is a grid worked out from the others (from before 0.127)."""
+    return [x for x in jumps or [] if abs(x[0] - 1.0) > 0.003]
