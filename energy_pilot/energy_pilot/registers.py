@@ -22,7 +22,7 @@ SOLARMAN_READ = "solarman.read_holding_registers"
 _SOFAR_ME = {
     "definition": "Sofar HYD 3000~6000-ES | ME 3000-SP",
     "identify": None,  # its definition has no model register: the serial number below, and the seven values, must fit
-    "serial": (0x2001, 7),  # ASCII, two characters a register
+    "serial": (0x2001, 7),  # ASCII, two characters a register - required: seven zeros alone could be another Sofar
     "controls": {
         r"select\..*(?<!energy_pattern_)work_mode$": {"addr": 0x1200, "lookup": {"Auto": 0, "Time of Use": 1, "Timed": 2, "Passive": 3, "Peak Shaving": 4}},
         r"time\..*timed_charge_start$": {"addr": 0x1201, "time": 256},
@@ -124,8 +124,32 @@ def identified(variant: dict, raw: dict[int, int], known_serial: str | None = No
         sn = serial(variant, raw)
         if not sn:
             return False
-        return not known_serial or known_serial.strip().upper() in sn.upper() or sn.upper() in known_serial.strip().upper()
+        known = _inverter_serial(known_serial)
+        return not known or known in sn.upper() or sn.upper() in known
     return False
+
+
+def _inverter_serial(known: str | None) -> str | None:
+    """Home Assistant's serial number, when it is the inverter's: Solarman gives the logger's (the WiFi stick, only
+    digits) when the definition file has no serial-number sensor - never the same as the inverter's own."""
+    k = (known or "").strip().upper()
+    return k if k and not k.isdigit() else None
+
+
+def reason(key: str, raw: dict[int, int], known_serial: str | None = None) -> str:
+    """Why the registers weren't used, in a few words for the app and the diagnosis: the serial number that doesn't
+    match, or the controls whose values don't fit (with what the inverter holds)."""
+    for variant in MAPS.get(key) or []:
+        if not identified(variant, raw, known_serial):
+            if not variant.get("serial"):
+                continue  # (a Deye whose type register says another model: the next variant)
+            sn = serial(variant, raw)
+            return f"serial {sn} ≠ {_inverter_serial(known_serial)}" if sn else "serial none"
+        bad = [f"{nice(pat)}={raw.get(c['addr'])}" for pat, c in variant["controls"].items()
+               if c["addr"] not in raw or not fits(c, raw[c["addr"]])]
+        if bad:
+            return "values " + ", ".join(bad)
+    return "type"  # no variant's type register fits (a Deye of another kind)
 
 
 def pick(key: str, raw: dict[int, int], known_serial: str | None = None) -> dict | None:

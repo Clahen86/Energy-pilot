@@ -2020,6 +2020,21 @@ const T_FUSEPH = {
   sv: { t: "Huvudsäkring per fas", h: "Din mätare visar varje fas: batteriet och bilen drar ner innan en fas når säkringen" },
   nb: { t: "Hovedsikring per fase", h: "Måleren din viser hver fase: batteriet og bilen skrur ned før en fase når sikringen" },
 };
+// Why the inverter's registers couldn't stand in for the missing controls (registers.py) - unread, its serial, a value
+const T_REGWHY = {
+  da: { t: "Registrene blev ikke brugt: {w}", unread: "de kunne ikke læses", serial: "serienummeret passer ikke", values: "en værdi passer ikke", type: "typen passer ikke" },
+  en: { t: "The registers weren't used: {w}", unread: "they couldn't be read", serial: "the serial number doesn't match", values: "a value doesn't fit", type: "the type doesn't match" },
+  de: { t: "Die Register wurden nicht genutzt: {w}", unread: "sie ließen sich nicht lesen", serial: "die Seriennummer passt nicht", values: "ein Wert passt nicht", type: "der Typ passt nicht" },
+  fr: { t: "Les registres n'ont pas été utilisés : {w}", unread: "lecture impossible", serial: "le numéro de série ne correspond pas", values: "une valeur ne correspond pas", type: "le type ne correspond pas" },
+  nl: { t: "De registers zijn niet gebruikt: {w}", unread: "ze konden niet gelezen worden", serial: "het serienummer klopt niet", values: "een waarde past niet", type: "het type klopt niet" },
+  sv: { t: "Registren användes inte: {w}", unread: "de gick inte att läsa", serial: "serienumret stämmer inte", values: "ett värde passar inte", type: "typen stämmer inte" },
+  nb: { t: "Registrene ble ikke brukt: {w}", unread: "de kunne ikke leses", serial: "serienummeret stemmer ikke", values: "en verdi passer ikke", type: "typen stemmer ikke" },
+};
+function regWhy(w) {
+  if (!w) return "";
+  const k = T_REGWHY[L] || T_REGWHY.en, kind = String(w).split(" ")[0], detail = String(w).slice(kind.length).trim();
+  return `<br><span class="muted">${esc(k.t.replace("{w}", (k[kind] || w) + (detail ? ` (${detail})` : "")))}</span>`;
+}
 // The battery's round trip as the plan uses it: the measured one on the grid (acsteps.py) leaned in, else learned/datasheet
 const T_AC = {
   da: { grid: "målt på nettet · {n} målinger", wait: "måler … {a} af {n}" },
@@ -2241,7 +2256,7 @@ function describe(part, want) {
 function checkView(pr = control.profile) {
   const c = T.ctl;
   if ((!pr?.check || !Object.keys(pr.check).length) && pr?.help) {  // no profile to check yet: still what to do
-    return `<div class="help-miss">${esc(c.helpLooks.replace("{name}", pr.help.name).replace("{list}", pr.help.missing.join(", ")))}${pr.help.definition ? `<br>${esc(c.helpSolarman.replace("{def}", pr.help.definition))}` : ""}</div>`;
+    return `<div class="help-miss">${esc(c.helpLooks.replace("{name}", pr.help.name).replace("{list}", pr.help.missing.join(", ")))}${pr.help.definition ? `<br>${esc(c.helpSolarman.replace("{def}", pr.help.definition))}` : ""}${regWhy(pr.help.why)}</div>`;
   }
   if (!pr?.check || !Object.keys(pr.check).length) return "";
   const miss = Object.values(pr.check).reduce((n, r) => n + r.missing.length, 0);
@@ -2253,7 +2268,7 @@ function checkView(pr = control.profile) {
     ${pr.tested === false ? `<div class="muted warn">${c.untested}</div>` : ""}
     ${Object.entries(pr.check).map(([i, r]) => `<div class="chk-i"><b>${c.intents[i] || i}</b><table>${r.found.map((x) => row(x, true)).join("")}${r.missing.map((x) => row(x, false)).join("")}</table></div>`).join("")}
     ${pr.registers ? `<div class="muted">${esc(c.byRegister.replace("{def}", pr.registers))}</div>` : ""}
-    ${pr.help ? `<div class="help-miss">${esc(c.helpLooks.replace("{name}", pr.help.name).replace("{list}", pr.help.missing.join(", ")))}${pr.help.definition ? `<br>${esc(c.helpSolarman.replace("{def}", pr.help.definition))}` : ""}</div>` : ""}
+    ${pr.help ? `<div class="help-miss">${esc(c.helpLooks.replace("{name}", pr.help.name).replace("{list}", pr.help.missing.join(", ")))}${pr.help.definition ? `<br>${esc(c.helpSolarman.replace("{def}", pr.help.definition))}` : ""}${regWhy(pr.help.why)}</div>` : ""}
     ${miss && !pr.help?.definition ? `<div class="muted">${c.missingHint}</div>` : ""}</details>`;
 }
 /** Ready to take over? Three plain checks before "Control" - so the switch from shadow feels safe. */

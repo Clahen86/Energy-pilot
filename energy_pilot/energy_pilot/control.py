@@ -96,6 +96,7 @@ class Controller:
         # Profiles whose missing controls were found in the inverter's own registers (registers.py): key -> what
         # resolve() needs ("controls", "raw", "device", "field"). Read again at most every half hour.
         self.regs: dict[str, dict[str, Any]] = {}
+        self.regs_why: dict[str, str] = {}  # profile key -> why its registers weren't used (shown in the app)
         self._regs_at: dict[tuple[str, str], tuple[float, dict[str, Any] | None]] = {}
         self.last: dict[str, dict[str, Any]] = {}
         self.log: dict[str, deque] = {"battery": deque(maxlen=60), "car": deque(maxlen=60), "generator": deque(maxlen=60)}
@@ -750,6 +751,7 @@ class Controller:
         """A Solarman inverter whose definition file lacks the profile's controls (a personalized or older YAML): its
         registers read, and each profile they fit can write them itself (registers.py). Read at most every half hour."""
         found: dict[str, dict[str, Any]] = {}
+        self.regs_why = {}  # rebuilt every round (from the cache): never an old inverter's reason
         dev, model = getattr(self, "battery_device", None), str(self.model or "")
         svc = self.services or set()
         if self.platforms.get("battery") == "solarman" and dev and registers.SOLARMAN_WRITE in svc and registers.SOLARMAN_READ in svc:
@@ -776,8 +778,10 @@ class Controller:
                 if time.time() - at > 1800:
                     got = await self._probe(key, dev, rfield)
                     cache[(dev, key)] = (time.time(), got)
-                if got:
+                if got and got.get("controls"):
                     found[key] = {**got, "device": dev, "field": field}
+                elif got:
+                    self.regs_why[key] = got.get("why") or "values"
         self.regs = found
 
     async def _probe(self, key: str, dev: str, rfield: str) -> dict[str, Any] | None:
@@ -802,18 +806,23 @@ class Controller:
             return True
 
         known = getattr(self, "battery_serial", "") or None
+        read_any = False
         for variant in registers.MAPS[key]:
             ident = variant.get("identify")
             first = [ident[0]] if ident else list(range(variant["serial"][0], variant["serial"][0] + variant["serial"][1]))
-            if not await read(first) or not registers.identified(variant, raw, known):
+            ok = await read(first)
+            read_any = read_any or ok
+            if not ok or not registers.identified(variant, raw, known):
                 continue
             if not await read(registers.addresses(variant)):
                 continue
+            read_any = True
             if registers.pick(key, raw, known) is variant:
                 _LOGGER.info("%s's missing controls are written to its registers (%s)", key, variant["definition"])
                 return {"controls": variant["controls"], "raw": raw, "definition": variant["definition"]}
-        _LOGGER.info("The registers don't look like %s - not written by register", key)
-        return None
+        why = registers.reason(key, raw, known) if read_any else "unread"
+        _LOGGER.info("The registers don't look like %s - not written by register (%s)", key, why)
+        return {"why": why}  # (the reason is shown; nothing is written)
 
     def missing_help(self, part: str = "battery") -> dict[str, Any] | None:
         """What is missing, said plainly: the profile made for this inverter's model (also when another one is
@@ -837,6 +846,8 @@ class Controller:
                                "other": bool(made_for and made_for != key)}
         if self.platforms.get(part) == "solarman" and use in registers.MAPS:
             out["definition"] = " / ".join(dict.fromkeys(v["definition"] for v in registers.MAPS[use]))
+            if why := (getattr(self, "regs_why", None) or {}).get(use):
+                out["why"] = why  # why the registers couldn't stand in for the missing controls
         return out
 
     async def _registers_off(self, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -42,7 +42,9 @@ def test_only_registers_that_fit_are_used():
     assert registers.pick("sofar_me", {**SOFAR_OK, 0x1201: 0x1A00}) is None  # 26:00 is no time
     assert registers.pick("sofar_me", {k: v for k, v in SOFAR_OK.items() if k != 0x1206}) is None  # not all read
     zeros = {a: 0 for a in SOFAR_OK}
-    assert registers.pick("sofar_me", zeros) is None  # seven zeros and no serial number: could be anything
+    assert registers.pick("sofar_me", zeros) is None  # seven zeros and no serial number: could be another Sofar
+    # Home Assistant's serial is the WiFi logger's (only digits): never the inverter's, so not compared
+    assert registers.pick("sofar_me", SOFAR_OK, known_serial="2712345678") is not None
     assert registers.pick("sofar_me", SOFAR_OK, known_serial="ZM1ES030AB1234") is not None
     assert registers.pick("sofar_me", SOFAR_OK, known_serial="SOMETHINGELSE") is None  # another inverter
     deye = {a: 0 for a in registers.addresses(registers.MAPS["solarman"][1])}
@@ -120,6 +122,7 @@ def test_registers_that_dont_fit_say_what_to_do():
     h = c.missing_help()
     assert h["name"].startswith("Sofar ME 3000-SP") and h["other"] and "Work Mode" in h["missing"]
     assert h["definition"] == "Sofar HYD 3000~6000-ES | ME 3000-SP"
+    assert h["why"] == "serial none"  # and why, for the app and the diagnosis (99s are no serial number)
 
 
 def test_a_sofar_g3_with_all_its_controls_is_never_read_by_register():
@@ -201,3 +204,28 @@ def test_a_register_the_inverter_ignored_is_found_and_written_again():
     assert asyncio.run(c._registers_off([w])) == [w]
     held[0x1200] = 2  # it took it
     assert asyncio.run(c._registers_off([w])) == []
+
+
+def test_why_the_registers_were_not_used():
+    assert registers.reason("sofar_me", SOFAR_OK, "OTHERSERIAL1").startswith("serial ZM1ES030AB1234")
+    assert registers.reason("sofar_me", {**SOFAR_OK, 0x1205: 9000}) == "values Timed Charge Power=9000"
+    assert registers.reason("sofar_me", {a: 0 for a in SOFAR_OK}) == "serial none"
+    deye = {a: 0 for a in registers.addresses(registers.MAPS["solarman"][1])}
+    assert registers.reason("solarman", {**deye, 0x0000: 0x0002}) == "type"  # no KeyError on a variant without serial
+    from energy_pilot import control as C
+
+    async def call_service(domain, service, data, response=False):
+        raise RuntimeError("timeout")
+
+    c = C.Controller.__new__(C.Controller)
+    c.ha = SimpleNamespace(states={}, call_service=call_service)
+    c.ov = SimpleNamespace(settings={"inverter_profile": "sofar_me"}, save=lambda d, who: None)
+    c.entities = {"battery": ["select.zcs_inverter_status"], "car": []}
+    c.platforms = {"battery": "solarman", "car": None}
+    c.model = "MIO zcs"
+    c.battery_device = "dev1"
+    c.services = {registers.SOLARMAN_READ, registers.SOLARMAN_WRITE}
+    c.service_fields = {}
+    c.bat_info = {}
+    asyncio.run(c._read_registers())
+    assert c.regs == {} and c.missing_help()["why"] == "unread"
