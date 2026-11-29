@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.128.1 – 2026-11-29
+- Solarman inverters with a personal definition file (ZCS 3000SP / Sofar ME 3000-SP): the logger's serial number, which Home Assistant shows when the file has no serial-number sensor, is no longer compared with the inverter's own – so its registers can be used for the missing controls
+- When the registers still can't be used, the app says why: they couldn't be read, the serial number doesn't match, or a value doesn't fit (and which)
+
 ## 0.128.0 – 2026-11-29
 - New action for automations: `energy_pilot.charge_to` fills the battery to a level by a time, with an optional date – in the cheapest hours before it, once, then back to normal. Energy Pilot keeps control, so you don't have to turn it off before a planned power cut. `energy_pilot.cancel_charge_to` drops it; it shows under Battery targets, where ✕ removes it. Companion 1.5.0
 - A battery target is reached by its time, not a slot later, and one between two steps of the plan (95 %) is reached exactly
