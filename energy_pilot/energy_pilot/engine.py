@@ -822,6 +822,12 @@ class Engine:
             ac_sun=not more and bool(ctl and hasattr(ctl, "sun_through_ac") and ctl.sun_through_ac()),
         )
 
+    def _used_eff(self) -> float | None:
+        try:
+            return round(self._efficiency(self.battery_type()["type"]), 3)
+        except Exception:  # noqa: BLE001 - only shown
+            return None
+
     def _efficiency(self, kind: str) -> float:
         from .batterytype import TYPES
 
@@ -1605,6 +1611,7 @@ class Engine:
 
         return {"house": self.mixer.info("house"), "sun": self.mixer.info("sun"), "price": self.mixer.info("price"),
                 "battery": self.batt_learn.info(0.92), "car": self.habits.info(),
+                "used_eff": self._used_eff(),  # what the plan really uses (the measured one leaned in)
                 "ac": self.ac_steps.info(self.batt_learn._medians()),
                 "counters": self.batt_counters.info(),  # the battery's own kWh counters and whether they're trusted
                 "curve": self._curve_info(),

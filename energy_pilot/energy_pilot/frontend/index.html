@@ -246,8 +246,8 @@
   .tou { margin:4px 0 0; padding:4px 12px 12px; border-radius:16px; background:var(--surface2); }
   .period { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0; border-top:1px solid var(--line); }
   .pname { flex:1; min-width:120px; font:600 14px system-ui; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:7px 9px; } .numin.sm { width:62px; font-size:14px; padding:6px; } .unitin { display:flex; align-items:center; gap:6px; } .unitin i { font-style:normal; color:var(--muted); font-size:13px; min-width:26px; } .times2 { display:flex; align-items:center; gap:6px; } .times2 input { font-size:15px; padding:5px 6px; } .times2 i { color:var(--muted); font-style:normal; }
-  .lrow { display:flex; align-items:baseline; gap:10px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; }
-  .lrow span { flex:1; } .lrow b { font-weight:650; } .lrow b.good { color:var(--ok); } .lrow em { font-style:normal; font-size:12px; color:var(--muted); min-width:90px; text-align:right; }
+  .lrow { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; }
+  .lrow span { flex:1; } .lrow b { font-weight:650; } .lrow b.good { color:var(--ok); } .lrow em { font-style:normal; font-size:12px; color:var(--muted); text-align:right; overflow-wrap:anywhere; } .lrow em:empty { display:none; } @media (max-width:480px) { .lrow em { flex-basis:100%; text-align:left; } }
   .sec-head { display:flex; gap:12px; align-items:center; margin-bottom:4px; }
   .sec-ic { width:36px; height:36px; border-radius:11px; display:grid; place-items:center; flex:none; background:color-mix(in srgb, var(--sc) 15%, transparent); color:var(--sc); }
   .sec-ic svg { width:19px; height:19px; } .sec-head b { display:block; font-size:16px; font-weight:650; } .sec-head span { font-size:12.5px; color:var(--muted); }
@@ -2006,8 +2006,7 @@ function blendRows() {
   return `<div class="eyebrow" style="margin:16px 0 6px"><span>${k.title}</span></div>
     ${who(b.house, "house", "kWh/t")}${who(b.sun, "sun", "kWh/t")}${who(b.price, "price", SYM() + "/kWh")}
     ${b.battery.capacity ? `<div class="lrow"><span>${k.cap}</span><b>${num(b.battery.capacity, 1)} kWh</b><em>${k.capH}</em></div>` : ""}
-    <div class="lrow"><span>${k.eff}</span><b>${Math.round(b.battery.efficiency * 100)} %</b><em>${b.battery.seen ? k.effSeen.replace("{n}", b.battery.seen) : k.datasheet}</em></div>
-    ${acRow(b.ac)}${cntRow(b.counters)}
+    ${effRow(b)}${cntRow(b.counters)}
     ${curveCard(b.curve)}
     ${data.ev ? `<div class="lrow"><span>${k.car}</span><b>${days ? k.carDays.replace("{n}", days) : k.carNone}</b><em>${car.need_seen ? k.carNeed.replace("{n}", car.need_seen) : ""}</em></div>` : ""}`;
 }
@@ -2021,35 +2020,37 @@ const T_FUSEPH = {
   sv: { t: "Huvudsäkring per fas", h: "Din mätare visar varje fas: batteriet och bilen drar ner innan en fas når säkringen" },
   nb: { t: "Hovedsikring per fase", h: "Måleren din viser hver fase: batteriet og bilen skrur ned før en fase når sikringen" },
 };
-// The round trip measured on the grid (acsteps.py) - shown only, the plan doesn't use it yet
+// The battery's round trip as the plan uses it: the measured one on the grid (acsteps.py) leaned in, else learned/datasheet
 const T_AC = {
-  da: { t: "Målt på nettet", h: "Planen bruger det gradvist", wait: "måler … {a} af {n} spring" },
-  en: { t: "Measured on the grid", h: "The plan leans on it more with each jump", wait: "measuring … {a} of {n} jumps" },
-  de: { t: "Am Netz gemessen", h: "Der Plan nutzt es schrittweise", wait: "misst … {a} von {n} Sprüngen" },
-  fr: { t: "Mesuré sur le réseau", h: "Le plan l'utilise peu à peu", wait: "mesure … {a} sur {n} sauts" },
-  nl: { t: "Gemeten op het net", h: "Het plan gebruikt het geleidelijk", wait: "meet … {a} van {n} sprongen" },
-  sv: { t: "Uppmätt på nätet", h: "Planen använder det gradvis", wait: "mäter … {a} av {n} hopp" },
-  nb: { t: "Målt på nettet", h: "Planen bruker det gradvis", wait: "måler … {a} av {n} hopp" },
+  da: { grid: "målt på nettet · {n} målinger", wait: "måler … {a} af {n}" },
+  en: { grid: "measured on the grid · {n} measurements", wait: "measuring … {a} of {n}" },
+  de: { grid: "am Netz gemessen · {n} Messungen", wait: "misst … {a} von {n}" },
+  fr: { grid: "mesuré sur le réseau · {n} mesures", wait: "mesure … {a} sur {n}" },
+  nl: { grid: "gemeten op het net · {n} metingen", wait: "meet … {a} van {n}" },
+  sv: { grid: "uppmätt på nätet · {n} mätningar", wait: "mäter … {a} av {n}" },
+  nb: { grid: "målt på nettet · {n} målinger", wait: "måler … {a} av {n}" },
 };
 const T_CNT = {
-  da: { t: "Batteriets tællere", ok: "bruges – målt af inverteren", wait: "tjekkes … {a} af {n}", h: "{i} / {o}" },
-  en: { t: "The battery's counters", ok: "in use – measured by the inverter", wait: "checking … {a} of {n}", h: "{i} / {o}" },
-  de: { t: "Zähler der Batterie", ok: "in Gebrauch – vom Wechselrichter gemessen", wait: "wird geprüft … {a} von {n}", h: "{i} / {o}" },
-  fr: { t: "Compteurs de la batterie", ok: "utilisés – mesurés par l'onduleur", wait: "vérification … {a} sur {n}", h: "{i} / {o}" },
-  nl: { t: "Tellers van de batterij", ok: "in gebruik – gemeten door de omvormer", wait: "wordt gecontroleerd … {a} van {n}", h: "{i} / {o}" },
-  sv: { t: "Batteriets räknare", ok: "används – uppmätt av växelriktaren", wait: "kontrolleras … {a} av {n}", h: "{i} / {o}" },
-  nb: { t: "Batteriets tellere", ok: "i bruk – målt av vekselretteren", wait: "sjekkes … {a} av {n}", h: "{i} / {o}" },
+  da: { t: "Mængde i batteriet", ok: "inverterens tællere", pw: "batteriets effekt", wait: "tællere tjekkes … {a} af {n}" },
+  en: { t: "Amount in the battery", ok: "the inverter's counters", pw: "the battery's power", wait: "counters checked … {a} of {n}" },
+  de: { t: "Menge in der Batterie", ok: "Zähler des Wechselrichters", pw: "Leistung der Batterie", wait: "Zähler geprüft … {a} von {n}" },
+  fr: { t: "Quantité dans la batterie", ok: "compteurs de l'onduleur", pw: "puissance de la batterie", wait: "compteurs vérifiés … {a} sur {n}" },
+  nl: { t: "Hoeveelheid in de batterij", ok: "tellers van de omvormer", pw: "vermogen van de batterij", wait: "tellers gecontroleerd … {a} van {n}" },
+  sv: { t: "Mängd i batteriet", ok: "växelriktarens räknare", pw: "batteriets effekt", wait: "räknare kontrolleras … {a} av {n}" },
+  nb: { t: "Mengde i batteriet", ok: "vekselretterens tellere", pw: "batteriets effekt", wait: "tellere sjekkes … {a} av {n}" },
 };
 function cntRow(c) {
   if (!c || !c.in) return "";
   const k = T_CNT[L] || T_CNT.en, got = Math.min(...(c.checks || [0, 0]));
-  return `<div class="lrow"><span>${k.t}</span><b>${c.verified ? k.ok : k.wait.replace("{a}", Math.min(got, c.need)).replace("{n}", c.need)}</b><em>${esc(k.h.replace("{i}", c.in).replace("{o}", c.out))}</em></div>`;
+  return `<div class="lrow"><span>${k.t}</span><b>${c.verified ? k.ok : k.pw}</b><em>${c.verified ? "" : k.wait.replace("{a}", Math.min(got, c.need)).replace("{n}", c.need)}</em></div>`;
 }
-function acRow(ac) {
-  if (!ac || !(ac.in || ac.out)) return "";
-  const k = T_AC[L] || T_AC.en, got = Math.min(ac.in, ac.out);
-  const val = ac.round_trip != null ? `${Math.round(ac.round_trip * 100)} %` : k.wait.replace("{a}", Math.min(got, ac.need)).replace("{n}", ac.need);
-  return `<div class="lrow"><span>${k.t}</span><b>${val}</b><em>${ac.round_trip != null ? k.h : ""}</em></div>`;
+function effRow(b) {
+  const k = T.blend, a = T_AC[L] || T_AC.en, ac = b.ac || {}, n = Math.min(ac.in || 0, ac.out || 0);
+  const used = b.used_eff ?? b.battery.efficiency, leaned = ac.round_trip != null && n >= (ac.start || 3);
+  const why = leaned ? a.grid.replace("{n}", (ac.in || 0) + (ac.out || 0))
+    : ac.in || ac.out ? a.wait.replace("{a}", Math.min(n, ac.start || 3)).replace("{n}", ac.start || 3)
+    : b.battery.seen ? k.effSeen.replace("{n}", b.battery.seen) : k.datasheet;
+  return `<div class="lrow"><span>${k.eff}</span><b>${Math.round(used * 100)} %</b><em>${why}</em></div>`;
 }
 const T_CURVE = {
   da: { title: "Batteriets ladekurve", hint: "Hvor hurtigt det lader ved hvert niveau – lært af dit eget batteri", shared: "Lært af batterier som dit, indtil dit eget er lært", warm: "Varmt", cold: "Koldt (under 5 °C)", cool: "Køligt (5–15 °C)", now: "Batteriet er {t} °C nu", level: "Batteriniveau", speed: "Ladefart" },
