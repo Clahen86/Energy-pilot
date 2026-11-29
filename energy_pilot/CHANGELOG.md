@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.128.2 – 2026-11-29
+- SolaX G4 (SolaX Modbus): while Energy Pilot holds the battery, the inverter stays in Self Use with its discharge floor raised to the level now – the battery doesn't discharge, but the sun keeps charging it instead of going to the grid. Your own floor is put back when Energy Pilot lets go. Before, the hold stopped solar charging too
+- That floor is kept in the inverter's permanent memory, so it is only rewritten when the battery has moved 3 %
+
 ## 0.128.1 – 2026-11-29
 - Solarman inverters with a personal definition file (ZCS 3000SP / Sofar ME 3000-SP): the logger's serial number, which Home Assistant shows when the file has no serial-number sensor, is no longer compared with the inverter's own – so its registers can be used for the missing controls
 - When the registers still can't be used, the app says why: they couldn't be read, the serial number doesn't match, or a value doesn't fit (and which)
