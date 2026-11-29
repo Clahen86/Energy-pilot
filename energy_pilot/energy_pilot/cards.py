@@ -122,6 +122,7 @@ class Cards:
             "roles": {**o.roles(), **{k: v for k in ("pv_power", "other_power") if len(v := o.role_all(k)) > 1}}, "decision": decision, "plan": snap["plan"]["hours"],
             "price_min": snap["plan"]["price_min"], "price_max": snap["plan"]["price_max"], "cheapest": snap["plan"]["cheapest"],
             "battery_sign": o.battery_sign(),
+            "grid_sign": o.grid_sign(),  # (SolaX/Solis PCC count buying as minus: the card turns it like the app)
             # how long the battery lasts (runtime.py) - to the nearest 10 minutes, so it isn't written every round
             "runtime": _runtime(snap.get("runtime")),
             "solar": snap["solar"], "house_today": snap["house_today"], "ev": snap["ev"], "cars": _cars(snap.get("cars")), "version": self.version,

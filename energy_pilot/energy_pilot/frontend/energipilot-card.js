@@ -253,7 +253,8 @@ class EnergipilotCard extends HTMLElement {
     const rawBatt = this._w(r.battery_power);
     const sun = this._w(r.pv_power), other = r.other_power ? this._w(r.other_power) : null;  // other power (wind …): with the sun
     const pv = other == null ? sun : (sun || 0) + Math.max(0, other), house = this._w(r.house_power), batt = rawBatt == null ? null : rawBatt * sign, soc = this._num(r.battery_soc);
-    let grid = this._w(r.grid_power); const ev = this._w(r.ev_power);
+    const gsign = this._hass.states[SENSOR]?.attributes?.grid_sign || 1;  // SolaX/Solis PCC count buying as minus
+    let grid = this._w(r.grid_power); if (grid != null) grid *= gsign; const ev = this._w(r.ev_power);
     const ps = r.ev_plug ? String(this._hass.states[r.ev_plug]?.state || "").toLowerCase() : null;
     const plug = ps == null ? null : ps === "on" || /^(charg|plug|connect|wait|paus|suspend|ready|finish|complete|occupied)/.test(ps);  // an "on" or a charger's own state
     if (grid == null && pv != null && house != null) grid = house + (ev || 0) + (batt || 0) - pv;
