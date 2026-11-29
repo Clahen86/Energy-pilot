@@ -187,6 +187,16 @@ To slags prognoser side om side, og den bedste bestemmer:
   normal / dyr), **batteriets sundhed** (hvad det rummer mod det, der står på det) og **Problem** (tændt når noget skal ses på).
 - **Knapper og kontakter:** *Lad nu*, *Klar kl.*, *Lad til*, *100 % til næste tur* og *Batteri-/Bil-styring*
   (Skygge / Styrer / Fra) – og det samme for hver ekstra bil, plus *Bil i laderen* når du har flere biler end ladebokse.
+- **En handling til dine automationer:** `energy_pilot.charge_to` fylder batteriet til et niveau inden et klokkeslæt (og
+  en dato) – i de billigste timer før, én gang, derefter som normalt. Smart før en planlagt strømafbrydelse:
+  ```yaml
+  action: energy_pilot.charge_to
+  data:
+    soc: 95
+    time: "06:00"
+    date: "2026-12-14"   # valgfri – uden den: næste gang klokken er 06:00
+  ```
+  `energy_pilot.cancel_charge_to` fjerner det igen. Det vises under *Mål for batteriet* i panelet, hvor ✕ fjerner det.
 - **Et indstillingstjek**, der forklarer med almindelige ord, når en indstilling ødelægger planen – med et tryk til at rette den.
 
 - **Spørg din AI med dine egne ord** – "kan jeg starte opvasken nu?", "hvorfor lader batteriet ikke?", "hvor meget har vi sparet i denne måned?". Integrationen giver Home Assistants AI-assistenter (Google, ChatGPT, Claude eller en lokal) værktøjer til at slå det op. Slå **Energy Pilot** til én gang i assistentens indstillinger. Læser kun – uden AI ændrer intet sig.

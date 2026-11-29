@@ -181,5 +181,29 @@
         "name": "Problem"
       }
     }
+  },
+  "services": {
+    "charge_to": {
+      "name": "Batterie laden auf",
+      "description": "Energy Pilot lädt die Batterie bis zur Uhrzeit auf diesen Stand, in den günstigsten Stunden davor - einmal, danach wie gewohnt. Z. B. vor einer geplanten Stromabschaltung.",
+      "fields": {
+        "soc": {
+          "name": "Stand",
+          "description": "Mindestens so viel in der Batterie"
+        },
+        "time": {
+          "name": "Bis",
+          "description": "Uhrzeit, zu der er erreicht sein muss"
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Leer = das nächste Mal, wenn es so spät ist"
+        }
+      }
+    },
+    "cancel_charge_to": {
+      "name": "Laden auf abbrechen",
+      "description": "Entfernt alle \"Batterie laden auf\"-Ziele"
+    }
   }
 }

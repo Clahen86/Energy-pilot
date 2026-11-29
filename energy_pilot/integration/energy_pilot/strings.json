@@ -181,5 +181,29 @@
         "name": "Problem"
       }
     }
+  },
+  "services": {
+    "charge_to": {
+      "name": "Charge battery to",
+      "description": "Energy Pilot fills the battery to this level by the time, in the cheapest hours before it - once, then back to normal. For a planned power cut, for example.",
+      "fields": {
+        "soc": {
+          "name": "Level",
+          "description": "At least this much in the battery"
+        },
+        "time": {
+          "name": "By",
+          "description": "The time it must be reached"
+        },
+        "date": {
+          "name": "Date",
+          "description": "Leave empty for the next time it is that time"
+        }
+      }
+    },
+    "cancel_charge_to": {
+      "name": "Cancel charge to",
+      "description": "Drops all \"charge battery to\" targets"
+    }
   }
 }

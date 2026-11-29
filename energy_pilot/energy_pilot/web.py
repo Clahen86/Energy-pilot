@@ -645,6 +645,52 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         await c.tick()
         return web.json_response(c.status())
 
+    async def charge_to(req: web.Request) -> web.Response:
+        """"Charge the battery to X % by HH:MM" (and a date) - from an automation, e.g. before a planned power cut.
+        Energy Pilot keeps control and fills it in the cheapest hours before then, once. {"clear": true} drops them."""
+        from datetime import UTC, date as _date, time as _time, timedelta as _td
+
+        from .engine import add_once, once_targets
+
+        body = await req.json() if req.can_read_body else {}
+        tz = ZoneInfo(runner.ha.config.get("time_zone") or "UTC")
+        now = datetime.now(tz)
+        if body.get("clear"):
+            overview.save({"battery_once": []})
+        elif body.get("remove"):  # one of them, by its time (the panel's ✕) - the rest as they are now
+            overview.save({"battery_once": [x for x in overview.settings.get("battery_once") or [] if x.get("at") != body["remove"]]})
+        else:
+            try:
+                soc = float(body["soc"])
+                hh, mm, *ss = (int(x) for x in str(body["time"]).split(":")[:3])
+                day = _date.fromisoformat(str(body["date"])[:10]) if body.get("date") else now.date()
+                at = datetime.combine(day, _time(hh, mm, ss[0] if ss else 0), tz)
+            except (KeyError, TypeError, ValueError):
+                return web.json_response({"error": "soc, time (HH:MM) and maybe date (YYYY-MM-DD)"}, status=400)
+            # (compared as moments: the same zone on both sides compares the clock, which repeats when it goes back)
+            if not body.get("date") and at.timestamp() <= now.timestamp():
+                if at.replace(fold=1).timestamp() > now.timestamp():
+                    at = at.replace(fold=1)  # the clock going back: the second 02:30 is still to come
+                else:
+                    at = datetime.combine(day + _td(days=1), at.time(), tz)  # no date: the next time it is that time
+            at = at.astimezone(UTC).astimezone(tz)  # a time the clock skips (spring forward) becomes the real one after
+            if not 5 <= soc <= 100 or not now.timestamp() < at.timestamp() <= (now + _td(days=14)).timestamp():
+                return web.json_response({"error": "soc 5-100, a time within the next 14 days"}, status=400)
+            overview.save({"battery_once": add_once(overview.settings.get("battery_once"), soc, at, now)})
+        if overview.engine:
+            try:
+                overview.engine.run()
+            except Exception:  # noqa: BLE001 - the next round plans it
+                pass
+        s, out = overview.settings, {"ok": True, "targets": [{"at": a.isoformat(), "soc": v} for a, v in once_targets(overview.settings, now)]}
+        try:
+            grid_ok = overview.engine.settings().grid_charge if overview.engine else True
+        except Exception:  # noqa: BLE001
+            grid_ok = s.get("grid_charge") is not False
+        if not grid_ok:
+            out["warning"] = "Charging from the grid is off in Energy Pilot: only the sun can fill the battery"
+        return web.json_response(out)
+
     async def trial_post(req: web.Request) -> web.Response:
         """"Try control for 24 hours" / "Not now" / "Keep controlling" / "Stop" / "OK" (trial.py)."""
         from . import trial
@@ -824,6 +870,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
     app.router.add_get("/api/control", control_status)
     app.router.add_get("/api/entity_info", entity_info)
     app.router.add_post("/api/control", control_mode)
+    app.router.add_post("/api/charge_to", charge_to)
     app.router.add_post("/api/control/release", control_release)
     app.router.add_post("/api/trial", trial_post)
     app.router.add_post("/api/ev", ev)

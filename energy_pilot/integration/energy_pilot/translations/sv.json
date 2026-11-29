@@ -181,5 +181,29 @@
         "name": "Problem"
       }
     }
+  },
+  "services": {
+    "charge_to": {
+      "name": "Ladda batteriet till",
+      "description": "Energy Pilot laddar batteriet till den här nivån före tiden, under de billigaste timmarna innan - en gång, sedan som vanligt. T.ex. före ett planerat strömavbrott.",
+      "fields": {
+        "soc": {
+          "name": "Nivå",
+          "description": "Minst så mycket i batteriet"
+        },
+        "time": {
+          "name": "Före",
+          "description": "Tiden då den ska vara nådd"
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Tomt = nästa gång klockan är det"
+        }
+      }
+    },
+    "cancel_charge_to": {
+      "name": "Avbryt ladda till",
+      "description": "Tar bort alla \"ladda batteriet till\"-mål"
+    }
   }
 }

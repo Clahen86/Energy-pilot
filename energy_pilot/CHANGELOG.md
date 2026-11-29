@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.128.0 – 2026-11-29
+- New action for automations: `energy_pilot.charge_to` fills the battery to a level by a time, with an optional date – in the cheapest hours before it, once, then back to normal. Energy Pilot keeps control, so you don't have to turn it off before a planned power cut. `energy_pilot.cancel_charge_to` drops it; it shows under Battery targets, where ✕ removes it. Companion 1.5.0
+- A battery target is reached by its time, not a slot later, and one between two steps of the plan (95 %) is reached exactly
+- A target just past the known prices is planned for already, so it isn't left too late when the next prices come
+
 ## 0.127.1 – 2026-11-29
 - Learning shows only what is used: the battery's efficiency is the one the plan works with (with where it comes from), and "Amount in the battery" says whether the inverter's counters or the battery's power is used
 - Rows in Learning wrap neatly on a phone instead of squeezing long names

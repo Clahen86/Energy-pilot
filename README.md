@@ -192,6 +192,16 @@ Two ways of forecasting side by side, and the better one decides:
   normal / dear), **battery health** (what it holds against its label) and **Problem** (on when something needs a look).
 - **Buttons and switches:** *Charge now*, *Ready at*, *Charge to*, *100 % for next trip* and *Battery/Car control*
   (Shadow / Control / Off) – and the same for every extra car, plus *Car in charger* when you have more cars than chargers.
+- **An action for your automations:** `energy_pilot.charge_to` fills the battery to a level by a time (and a date) – in
+  the cheapest hours before it, once, then back to normal. Handy before a planned power cut:
+  ```yaml
+  action: energy_pilot.charge_to
+  data:
+    soc: 95
+    time: "06:00"
+    date: "2026-12-14"   # optional – without it, the next time it's 06:00
+  ```
+  `energy_pilot.cancel_charge_to` drops it again. It shows under *Battery targets* in the panel, where ✕ removes it.
 - **A settings check** that explains in plain words when a setting spoils the plan, with a one-tap fix.
 - **Ask your AI in your own words** – "can I start the dishwasher now?", "why isn't the battery charging?", "how much did we save this month?". The integration gives Home Assistant's AI assistants (Google, ChatGPT, Claude or a local one) tools to look it up. Turn on **Energy Pilot** once in the assistant's settings. Only reads – without an AI nothing changes.
 

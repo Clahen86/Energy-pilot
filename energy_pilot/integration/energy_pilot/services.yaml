@@ -1,0 +1,21 @@
+charge_to:
+  fields:
+    soc:
+      required: true
+      example: 95
+      selector:
+        number:
+          min: 5
+          max: 100
+          step: 5
+          unit_of_measurement: "%"
+    time:
+      required: true
+      example: "06:00"
+      selector:
+        time:
+    date:
+      required: false
+      selector:
+        date:
+cancel_charge_to:

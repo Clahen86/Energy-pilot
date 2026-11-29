@@ -181,5 +181,29 @@
         "name": "Probleem"
       }
     }
+  },
+  "services": {
+    "charge_to": {
+      "name": "Batterij laden tot",
+      "description": "Energy Pilot laadt de batterij tot dit niveau vóór het tijdstip, in de goedkoopste uren ervoor - één keer, daarna zoals gewoonlijk. Bijv. vóór een geplande stroomonderbreking.",
+      "fields": {
+        "soc": {
+          "name": "Niveau",
+          "description": "Minstens zoveel in de batterij"
+        },
+        "time": {
+          "name": "Voor",
+          "description": "Het tijdstip waarop het bereikt moet zijn"
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Leeg = de volgende keer dat het die tijd is"
+        }
+      }
+    },
+    "cancel_charge_to": {
+      "name": "Laden tot annuleren",
+      "description": "Verwijdert alle \"batterij laden tot\"-doelen"
+    }
   }
 }

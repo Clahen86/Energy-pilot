@@ -112,6 +112,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if undo := llm_tools.register(hass):  # the tools your AI may look things up with (turned on in the AI's settings)
         entry.async_on_unload(undo)
 
+    _services(hass)
+
     # An extra car added, removed, renamed or given its level in the app: its entities follow (a reload).
     seen = _cars_key(pilot.data)
 
@@ -123,6 +125,53 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
+def _services(hass: HomeAssistant) -> None:
+    """energy_pilot.charge_to / cancel_charge_to - "charge the battery to X % by then" for automations (a planned power
+    cut): Energy Pilot keeps control and fills it in the cheapest hours before, once."""
+    import voluptuous as vol
+
+    from homeassistant.core import ServiceCall
+    from homeassistant.exceptions import HomeAssistantError
+    import homeassistant.helpers.config_validation as cv
+
+    if hass.services.has_service(DOMAIN, "charge_to"):
+        return
+
+    async def _send(body: dict[str, Any]) -> None:
+        entries = [e for e in hass.config_entries.async_entries(DOMAIN) if getattr(e, "runtime_data", None)]
+        if not entries:
+            raise HomeAssistantError("Energy Pilot isn't set up")
+        pilot: Pilot = entries[0].runtime_data
+        try:
+            async with pilot.session.post(f"{pilot.url}/api/charge_to", json=body, timeout=aiohttp.ClientTimeout(total=20)) as r:
+                if r.status == 400:
+                    raise HomeAssistantError(f"Energy Pilot: {(await r.json()).get('error')}")
+                if r.status == 404:
+                    raise HomeAssistantError("Update the Energy Pilot app to use this action")
+                r.raise_for_status()
+                if warn := (await r.json()).get("warning"):
+                    _LOGGER.warning("Energy Pilot: %s", warn)
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise HomeAssistantError(f"Energy Pilot isn't answering: {err}") from err
+        await pilot.async_request_refresh()
+
+    async def charge_to(call: ServiceCall) -> None:
+        body: dict[str, Any] = {"soc": call.data["soc"], "time": call.data["time"].strftime("%H:%M:%S")}
+        if call.data.get("date"):
+            body["date"] = call.data["date"].isoformat()
+        await _send(body)
+
+    async def cancel(_call: ServiceCall) -> None:
+        await _send({"clear": True})
+
+    hass.services.async_register(DOMAIN, "charge_to", charge_to, schema=vol.Schema({
+        vol.Required("soc"): vol.All(vol.Coerce(float), vol.Range(min=5, max=100)),
+        vol.Required("time"): cv.time,
+        vol.Optional("date"): cv.date,
+    }))
+    hass.services.async_register(DOMAIN, "cancel_charge_to", cancel)
+
+
 def _cars_key(data: dict[str, Any] | None) -> list:
     ev = (data or {}).get("ev") or {}
     return [bool(ev.get("car")), bool(ev.get("soc_known"))] + [
@@ -130,4 +179,4 @@ def _cars_key(data: dict[str, Any] | None) -> list:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)  # the actions stay (they say if it's gone)

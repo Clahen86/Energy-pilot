@@ -2030,6 +2030,12 @@ const T_AC = {
   sv: { grid: "uppmätt på nätet · {n} mätningar", wait: "mäter … {a} av {n}" },
   nb: { grid: "målt på nettet · {n} målinger", wait: "måler … {a} av {n}" },
 };
+// "Charge to X % by then" from an automation (the energy_pilot.charge_to action) - once
+const T_ONCE = {
+  da: { t: "Én gang: {s} % inden {d} kl. {t}" }, en: { t: "Once: {s} % by {d} {t}" }, de: { t: "Einmal: {s} % bis {d} {t} Uhr" },
+  fr: { t: "Une fois : {s} % avant {d} {t}" }, nl: { t: "Eén keer: {s} % vóór {d} {t}" }, sv: { t: "En gång: {s} % före {d} kl. {t}" },
+  nb: { t: "Én gang: {s} % før {d} kl. {t}" },
+};
 const T_CNT = {
   da: { t: "Mængde i batteriet", ok: "inverterens tællere", pw: "batteriets effekt", wait: "tællere tjekkes … {a} af {n}" },
   en: { t: "Amount in the battery", ok: "the inverter's counters", pw: "the battery's power", wait: "counters checked … {a} of {n}" },
@@ -2947,7 +2953,9 @@ function styleView() {
   };
   const targetsRow = () => {
     const ts = v.battery_targets || [];
-    return row(T.btg.title, T.btg.hint, `<div class="btargets">${ts.map((t, i) => `<span class="times2"><input type="time" data-btt="${i}" value="${esc(t.time || "")}"><span class="unitin"><input class="numin" type="number" inputmode="numeric" min="5" max="100" step="5" data-bts="${i}" value="${t.soc ?? ""}" placeholder="80"><i>%</i></span><button class="link" data-btdel="${i}" aria-label="${T.btg.del}">✕</button></span>`).join("")}<button class="link" data-btadd>${T.btg.add}</button></div>`);
+    const once = (v.battery_once || []).filter((x) => new Date(x.at) > new Date()), o = T_ONCE[L] || T_ONCE.en;
+    const onceHtml = once.map((x) => { const d = new Date(x.at); return `<span class="times2"><span>${o.t.replace("{s}", Math.round(x.soc)).replace("{d}", d.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "numeric" })).replace("{t}", d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }))}</span><button class="link" data-oncedel="${esc(x.at)}" aria-label="${T.btg.del}">✕</button></span>`; }).join("");
+    return row(T.btg.title, T.btg.hint, `<div class="btargets">${onceHtml}${ts.map((t, i) => `<span class="times2"><input type="time" data-btt="${i}" value="${esc(t.time || "")}"><span class="unitin"><input class="numin" type="number" inputmode="numeric" min="5" max="100" step="5" data-bts="${i}" value="${t.soc ?? ""}" placeholder="80"><i>%</i></span><button class="link" data-btdel="${i}" aria-label="${T.btg.del}">✕</button></span>`).join("")}<button class="link" data-btadd>${T.btg.add}</button></div>`);
   };
   const SC = { battery: "var(--batt)", car: "var(--car)", bolt: "var(--sun)", grid: "var(--grid)", pause: "var(--muted)" };
   const adv = (id, body) => body.trim() ? `<details class="adv" data-adv="${id}" ${advOpen.has(id) ? "open" : ""}><summary>${T.chk.adv}</summary>${body}</details>` : "";
@@ -3385,6 +3393,9 @@ function wire() {
   document.querySelectorAll("[data-sharehours]").forEach((b) => b.onclick = async () => { await api("/api/settings", { share_hours: b.dataset.sharehours === "1" }); await load(); render(); });
   document.querySelectorAll("[data-bool]").forEach((b) => b.onclick = () => { const cur = settings.settings[b.dataset.bool] ?? (b.dataset.def === "true"); saveSet({ [b.dataset.bool]: !cur }); });
   document.querySelectorAll("[data-num]").forEach((i) => i.onchange = () => saveSet({ [i.dataset.num]: i.value === "" ? null : Number(i.value.replace(",", ".")) }));
+  document.querySelectorAll("[data-oncedel]").forEach((b) => b.onclick = async () => {
+    await api("/api/charge_to", { remove: b.dataset.oncedel }); settings = await api("/api/settings"); await load(); render();
+  });
   const bts = () => (settings?.settings?.battery_targets || []).map((t) => ({ ...t }));
   document.querySelector("[data-btadd]")?.addEventListener("click", () => saveSet({ battery_targets: [...bts(), { time: "07:00", soc: 80 }] }));
   document.querySelectorAll("[data-btdel]").forEach((b) => b.onclick = () => saveSet({ battery_targets: bts().filter((_, i) => i !== +b.dataset.btdel) }));

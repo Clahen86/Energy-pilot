@@ -218,7 +218,7 @@ class Overview:
                          # which savings the card shows (battery / sun and battery)
                          "saved_view", "report_notes",
                          # "No thanks" on the automatic-updates card (autoupdate.py)
-                         "autoupdate_no", "night_update", "night_update_seen", "trial", "trial_done", "trial_done_seen", "ready_no"):
+                         "battery_once", "autoupdate_no", "night_update", "night_update_seen", "trial", "trial_done", "trial_done_seen", "ready_no"):
                 self.settings[key] = value
         safefile.write_json(self.file, self.settings, backup=True, indent=2)
 

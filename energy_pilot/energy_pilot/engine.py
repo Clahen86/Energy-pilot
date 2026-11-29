@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 import asyncio
 import copy
 import logging
+import bisect
 import math
 import re
 from statistics import median
@@ -225,8 +226,13 @@ def end_price(hours: list[Hour], b: Battery) -> float:
 TARGET_PENALTY = 1000.0  # per % short of a target, times the dearest price: a target wins over any saving
 
 
-def target_levels(hours: list[Hour], targets: tuple, at: tuple = ()) -> dict[int, float]:
-    """Slot boundary (index i = before slot i, n = after the last) -> the least % the user wants there."""
+def target_levels(hours: list[Hour], targets: tuple, at: tuple = (), pct_per_h: float | None = None,
+                  cap: float = 100.0) -> dict[int, float]:
+    """Slot boundary (index i = before slot i, n = after the last) -> the least % the user wants there.
+
+    A target at a given time (a storm, "charge to X % by then") counts at the last boundary before it - reached in
+    time, not a slot late. One past the known prices: by their end, what can't still go in after them (pct_per_h:
+    how fast it charges) - so it isn't left too late when the next prices come."""
     if not hours or not (targets or at):
         return {}
     start, end = hours[0].start, hours[-1].start + timedelta(hours=hours[-1].length)
@@ -234,8 +240,12 @@ def target_levels(hours: list[Hour], targets: tuple, at: tuple = ()) -> dict[int
     req: dict[int, float] = {}
     for t, soc in at:
         if start < t <= end:
-            i = next(x for x in range(1, len(bounds)) if bounds[x] >= t)
+            i = max(1, max(x for x in range(len(bounds)) if bounds[x] <= t))
             req[i] = max(req.get(i, 0.0), float(soc))
+        elif t > end and pct_per_h:
+            need = min(float(soc) - pct_per_h * (t - end).total_seconds() / 3600, cap)  # (not past the grid limit yet)
+            if need > 0:
+                req[len(bounds) - 1] = max(req.get(len(bounds) - 1, 0.0), need)
     for hh, mm, soc in targets:
         base = start.replace(hour=int(hh), minute=int(mm), second=0, microsecond=0)
         for k in range(-1, 4):
@@ -308,6 +318,12 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
     kwh = lambda pct: pct / 100 * b.capacity_kwh  # noqa: E731
     if end_value is None:
         end_value = median(h.price for h in hours) * eff  # what a kWh left over will be worth later
+    req = target_levels(hours, b.targets, b.at, b.max_charge_kw * eff / b.capacity_kwh * 100 * 0.8 if b.capacity_kwh else None,
+                        b.grid_max_soc)
+    # A target between two levels (95 % with 2 % steps from 10 %) is a level of its own - else only 94 % is reached
+    extra = sorted({round(v, 4) for v in req.values() if b.min_soc < v < b.max_soc} - set(levels))
+    if extra:
+        levels = sorted(set(levels) | set(extra))
     n, m = len(hours), len(levels)
     INF = float("inf")
     pct_step = step_pct / 100 * b.capacity_kwh  # kWh between two levels
@@ -319,17 +335,17 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
     push = 5 * max(1.0, max(abs(h.price) for h in hours))
     best = [[INF] * m for _ in range(n + 1)]
     choice: list[list[tuple[int, str, float, float, float]]] = [[(0, "hold", 0.0, 0.0, 0.0)] * m for _ in range(n)]
-    req = target_levels(hours, b.targets, b.at)
     pen = TARGET_PENALTY * max(1.0, max(h.price for h in hours))
     for j, lv in enumerate(levels):
         best[n][j] = -(kwh(lv) - kwh(b.min_soc)) * end_value + max(0.0, req.get(n, 0.0) - lv) * pen
     for i in range(n - 1, -1, -1):
         h = hours[i]
         # Only the levels the battery can reach in this slot (a quarter of an hour moves it a quarter as far).
-        up = int(b.max_charge_kw * h.length * eff / pct_step) + 2
-        down = int(b.max_discharge_kw * h.length / pct_step) + 2
+        # By the level's value, not its place: a target's own level between two steps doesn't shorten the reach.
+        up = (int(b.max_charge_kw * h.length * eff / pct_step) + 2) * step_pct
+        down = (int(b.max_discharge_kw * h.length / pct_step) + 2) * step_pct
         for j, lv in enumerate(levels):
-            for k in range(max(0, j - down), min(m, j + up + 1)):
+            for k in range(bisect.bisect_left(levels, lv - down - 1e-9), bisect.bisect_right(levels, lv + up + 1e-9)):
                 nxt = levels[k]
                 delta = kwh(nxt) - kwh(lv)  # + stored, - taken out (energy in the battery)
                 if forced[i] == "hold" and k != j or forced[i] == "charge" and delta < 0 or forced[i] == "sell" and delta > 0:
@@ -502,6 +518,25 @@ def battery_targets(s: dict[str, Any]) -> tuple:
         if 0 <= hh < 24 and 0 <= mm < 60 and 0 < soc <= 100:
             out.append((hh, mm, soc))
     return tuple(out)
+
+
+def once_targets(s: dict[str, Any], now: datetime) -> tuple:
+    """"Charge to X % by then" from an automation (the charge_to action): (datetime, soc) still to come."""
+    out = []
+    for t in s.get("battery_once") or []:
+        try:
+            at, soc = datetime.fromisoformat(str(t.get("at"))), float(t.get("soc"))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if at.tzinfo and at > now and 0 < soc <= 100:
+            out.append((at, soc))
+    return tuple(out)
+
+
+def add_once(items: list | None, soc: float, at: datetime, now: datetime) -> list:
+    """The one-off targets with a new one: those passed are dropped, one at the same time replaced, five at most."""
+    keep = [x for x in once_targets({"battery_once": items}, now) if x[0].timestamp() != at.timestamp()] + [(at, soc)]
+    return [{"at": a.isoformat(), "soc": round(v, 1)} for a, v in sorted(keep)[:5]]
 
 
 # ---------- car plan ----------
@@ -792,7 +827,11 @@ class Engine:
         from . import storm as _storm
 
         storm_at = _storm.targets(getattr(self, "storm", None), s) if s.get("storm") else ()
-        grid_max = max([self.grid_max_soc(kind)] + [t[2] for t in targets] + [x[1] for x in storm_at])  # a target may go past the limit
+        now_tz = datetime.now(self.tz)
+        once = once_targets(s, now_tz)  # "charge to X % by then" (the charge_to action, from an automation)
+        grid_max = max([self.grid_max_soc(kind)] + [t[2] for t in targets] + [x[1] for x in storm_at]  # a target may go past the limit
+                       + [x[1] for x in once if x[0] <= now_tz + timedelta(hours=36)])  # (one days off: not yet - else it fills up now)
+        storm_at = tuple(storm_at) + once
         # The inverter's own SoC limits (a Kostal's minimum and maximum): the battery won't go past them, so neither does the plan.
         try:
             low, high = ctl.soc_limits()

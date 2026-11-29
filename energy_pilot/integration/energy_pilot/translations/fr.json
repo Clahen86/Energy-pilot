@@ -181,5 +181,29 @@
         "name": "Problème"
       }
     }
+  },
+  "services": {
+    "charge_to": {
+      "name": "Charger la batterie à",
+      "description": "Energy Pilot charge la batterie à ce niveau avant l'heure, aux heures les moins chères - une fois, puis comme d'habitude. Par ex. avant une coupure prévue.",
+      "fields": {
+        "soc": {
+          "name": "Niveau",
+          "description": "Au moins autant dans la batterie"
+        },
+        "time": {
+          "name": "Avant",
+          "description": "L'heure à laquelle il doit être atteint"
+        },
+        "date": {
+          "name": "Date",
+          "description": "Vide = la prochaine fois qu'il est cette heure"
+        }
+      }
+    },
+    "cancel_charge_to": {
+      "name": "Annuler charger à",
+      "description": "Supprime tous les objectifs \"charger la batterie à\""
+    }
   }
 }
