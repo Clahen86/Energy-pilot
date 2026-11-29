@@ -2,6 +2,9 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.128.3 – 2026-11-29
+- "Saving the power for later" now names the next hours the battery is kept for (e.g. "today 16–21"), not the dearest hour anywhere in the plan, which could be tomorrow after a night's charge
+
 ## 0.128.2 – 2026-11-29
 - SolaX G4 (SolaX Modbus): while Energy Pilot holds the battery, the inverter stays in Self Use with its discharge floor raised to the level now – the battery doesn't discharge, but the sun keeps charging it instead of going to the grid. Your own floor is put back when Energy Pilot lets go. Before, the hold stopped solar charging too
 - That floor is kept in the inverter's permanent memory, so it is only rewritten when the battery has moved 3 %
