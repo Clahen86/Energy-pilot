@@ -1976,7 +1976,17 @@ function carCard(ev, f) {
     ev.cap != null && !ev.soc_known ? `<div class="evrow"><div class="t"><b>${T.atMost}</b><span>${T.xPerCharge}</span></div><div class="range"><input type="range" min="0" max="${ev.cap_max || 100}" step="1" value="${ev.cap}" data-ev="cap"><b id="capv" class="rtn">${num(ev.cap, 0)} kWh</b></div></div>` : ""].join("");
   const btn = ev.manual != null ? `<button class="evnow ${ev.manual ? "on" : ""}" data-ev="manual" aria-label="${T.chargeNow}"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M13 2.5 5.5 13.5H12l-1 8 7.5-11H12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>${ev.manual ? esc(C.stop) : T.chargeNow}</button>` : "";
   return `<div class="card fade evcard"><div class="rthd"><svg viewBox="0 0 64 28" class="rti" style="color:var(--car);width:24px">${CAR_IC}</svg>${T.carTitle}${ev.session_kwh != null ? `<span class="r rtn" style="font-weight:500;color:var(--muted)">${num(ev.session_kwh, 1)} kWh ${T.session}</span>` : ""}</div>
-    ${hero}${flowLine}${graph}${sess}<div class="rtsec" style="padding-top:4px">${rows}</div>${btn}</div>`;
+    ${hero}${carShort(data?.engine?.car)}${flowLine}${graph}${sess}<div class="rtsec" style="padding-top:4px">${rows}</div>${btn}</div>`;
+}
+function carShort(plan) {
+  // The car won't be ready in time: said plainly on its card (what the planned hours leave short, and when it leaves)
+  if (!plan?.short_kwh || !plan.ready) return "";
+  const at = new Date(plan.ready).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+  const t = ({ da: "Når ikke helt: mangler ca. {x} kWh kl. {t}", en: "Won't quite make it: about {x} kWh short at {t}",
+    de: "Reicht nicht ganz: etwa {x} kWh fehlen um {t}", fr: "Pas tout à fait : il manquera env. {x} kWh à {t}",
+    nl: "Net niet: ongeveer {x} kWh tekort om {t}", sv: "Räcker inte helt: cirka {x} kWh saknas kl. {t}",
+    nb: "Rekker ikke helt: mangler ca. {x} kWh kl. {t}" })[L] || "Won't quite make it: about {x} kWh short at {t}";
+  return `<p class="pnote warn">⚠️ ${esc(t.replace("{x}", num(plan.short_kwh, 1)).replace("{t}", at))}</p>`;
 }
 function evSocHtml(ev, compact = false) {
   const E = T.evs, soc = ev.soc, tg = ev.target, every = ev.everyday;
@@ -2989,6 +2999,7 @@ function moreCars() {
     <div class="car"><span style="color:${charging ? "var(--car)" : "var(--faint)"}">${CAR_ART}</span>
       <div><div class="st">${charging ? `${T.charging} ${kw(x.power)}` : x.plug ? T.plugged : T.notPlugged}</div>
       <div class="muted">${x.plug ? (hrs.length ? c.planned.replace("{x}", hrs.join(", ")) : c.none) : T.xPlugIn}</div></div></div>
+    ${x.plug ? carShort(p) : ""}
     ${carPick(`car${i + 2}`, cv.car)}
     ${cv.soc_known ? carSocHtml(cv) : ""}
     <div class="ctl"><div class="t"><b>${T.chargeNow}</b><span>${T.xFullSpeed}</span></div><button class="toggle car ${cf.now ? "on" : ""}" data-chgnow="${i}"></button></div>

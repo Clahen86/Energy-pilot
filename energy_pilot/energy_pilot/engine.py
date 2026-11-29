@@ -81,6 +81,23 @@ def over_cap(hours: list[Hour], p: Plan, cap: float) -> list[Hour]:
     return out
 
 
+def shortfall(hours: list[Hour], chosen: list[datetime], kw: float, need: float, ready: datetime | None,
+              now: datetime | None = None) -> dict[str, Any]:
+    """When the car must be ready: what the planned hours won't get it (kWh) - said, not hidden. Nothing when it
+    gets there, or when no time is set (it then simply charges within the day). Only the time of each slot between
+    now and leaving counts (a slot half gone, or running past the time it leaves, gives that much less)."""
+    if not ready or need <= 0:
+        return {}
+    at = set(chosen)
+    got = 0.0
+    for h in hours:
+        if h.start in at:
+            a, b = max(h.start, now or h.start), min(h.start + timedelta(hours=h.length), ready)
+            got += kw * max(0.0, (b - a).total_seconds() / 3600)
+    short = need - got
+    return {"short_kwh": round(short, 1), "ready": ready.isoformat()} if short > 0.5 else {"ready": ready.isoformat()}
+
+
 def known_first(rows: list[dict]) -> list[float]:
     """The prices the plan counts on: a guessed one ("est": tomorrow's before they're out) capped at the dearest known
     price ahead. Holding the battery for later then always rests on a known price - a guess that tomorrow is dear
@@ -1841,7 +1858,8 @@ class Engine:
                 skip = {datetime.fromisoformat(x["t"]) for x in result["battery"]["steps"] if x["action"] == "charge_sun"}
             car_plan = self._car(hours, now, f, skip)
         if car_plan:
-            result["car"] = {"hours": car_plan["hours"], "need_kwh": car_plan["need"], "slot_min": slot_min}
+            result["car"] = {"hours": car_plan["hours"], "need_kwh": car_plan["need"], "slot_min": slot_min,
+                             **{k: car_plan[k] for k in ("short_kwh", "ready") if k in car_plan}}
         result["cars"] = self._more_cars(hours, now, f, car_plan, slot_min)
         try:
             result["things"] = self._things(hours, now, result, car_plan)
@@ -1920,7 +1938,8 @@ class Engine:
                 chosen = None
         if chosen is None:
             chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=st.get("ev_mode") == "solar", skip=skip, pins=pins)
-        return {"hours": [t.isoformat() for t in chosen], "set": set(chosen), "need": round(max(0.0, need), 1)}
+        return {"hours": [t.isoformat() for t in chosen], "set": set(chosen), "need": round(max(0.0, need), 1),
+                **shortfall(hours, chosen, kw, need, None if ev.get("manual") else ready, now)}
 
     def _ghost_plans(self, hours: list[Hour], now: datetime, f: dict[str, Any], slot_min: int) -> None:
         """A charger in shadow, just plugged in: the charge Energy Pilot would make, kept for comparison."""
@@ -1974,16 +1993,38 @@ class Engine:
             for t in car_plan["set"]:
                 load[t] = load.get(t, 0.0) + car_kw(self)
         quiet = self.quiet_hours("car")
-        out = []
-        for i, (c, now_c) in enumerate(zip(more, f.get("cars") or [{}] * len(more))):
+        cars = list(zip(more, f.get("cars") or [{}] * len(more)))
+        out: list[dict[str, Any] | None] = [None] * len(cars)
+
+        def wants(c: dict[str, Any], now_c: dict[str, Any]) -> tuple[float, float, datetime | None]:
+            kw = float(c.get("charger_kw") or 7.4)
+            need = chargers.need(c, now_c)
+            if c.get("now"):
+                return kw, need, now + timedelta(hours=need / kw + 0.25)  # charge now: straight away, whatever the price
+            return kw, need, chargers.ready_at(c, now)
+
+        def order(i: int) -> tuple:
+            """Who gets the fuse's headroom first: a car with hours the user pinned to charge (those are used
+            whatever comes), then cars that must be ready by a time - the one with least time to spare first - then
+            the rest as listed."""
+            c, now_c = cars[i]
+            if not now_c.get("plug"):
+                return (3, 0.0, i)
+            pinned = any(v == "charge" for v in car_pins(st, f"car{i + 2}").values())
+            kw, need, ready = wants(c, now_c)
+            if pinned:
+                return (0, 0.0, i)
+            if not ready:
+                return (2, 0.0, i)
+            return (1, (ready - now).total_seconds() / 3600 - need / kw, i)
+
+        for i in sorted(range(len(cars)), key=order):
+            c, now_c = cars[i]
             kw = float(c.get("charger_kw") or 7.4)
             entry = {"name": c.get("name") or "", "plug": bool(now_c.get("plug")), "hours": [], "need_kwh": 0.0, "slot_min": slot_min}
+            out[i] = entry
             if now_c.get("plug"):
-                need = chargers.need(c, now_c)
-                if c.get("now"):
-                    ready = now + timedelta(hours=need / kw + 0.25)  # charge now: straight away, whatever the price
-                else:
-                    ready = chargers.ready_at(c, now)
+                kw, need, ready = wants(c, now_c)
                 skip = {h.start for h in hours if h.start.hour in quiet}
                 if limit is not None:  # never more than the main fuse: house + the other cars + this one
                     skip |= {h.start for h in hours if h.house / h.length + load.get(h.start, 0.0) + kw > limit + 1e-9}
@@ -1991,9 +2032,8 @@ class Engine:
                                   pins=car_pins(st, f"car{i + 2}"))
                 for t in chosen:
                     load[t] = load.get(t, 0.0) + kw
-                entry.update(hours=[t.isoformat() for t in chosen], need_kwh=round(need, 1))
-            out.append(entry)
-        return out
+                entry.update(hours=[t.isoformat() for t in chosen], need_kwh=round(need, 1), **shortfall(hours, chosen, kw, need, None if c.get("now") else ready, now))
+        return [e for e in out if e is not None]
 
     def _compare(self) -> None:
         """How often the engine agrees with the system that controls today (when there is one)."""
