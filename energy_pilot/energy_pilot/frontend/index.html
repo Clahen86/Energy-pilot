@@ -368,6 +368,28 @@
 .ochips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
 .ochip { border: 1px solid var(--line2, #ddd); background: transparent; color: inherit; border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; }
 .ochip.on { background: var(--accent, #0B7A70); border-color: var(--accent, #0B7A70); color: #fff; }
+  /* Ask Energy Pilot: a chat in the app's own look - bubbles, a round send button, ideas to tap */
+  .asklog { display:flex; flex-direction:column; gap:8px; }
+  .askq { align-self:flex-end; max-width:85%; padding:8px 13px; border-radius:18px 18px 5px 18px; font-size:14px;
+    background:color-mix(in srgb, var(--accent) 18%, transparent); color:var(--text); }
+  .aska { align-self:flex-start; max-width:92%; padding:10px 14px; border-radius:18px 18px 18px 5px; font-size:14.5px; line-height:1.45;
+    background:var(--surface2); border:1px solid var(--line); }
+  .aska.err { color:var(--muted); }
+  .askdots span { display:inline-block; width:6px; height:6px; margin:0 2px; border-radius:50%; background:var(--muted); animation:askdot 1.2s infinite ease-in-out; }
+  .askdots span:nth-child(2) { animation-delay:.15s; } .askdots span:nth-child(3) { animation-delay:.3s; }
+  @keyframes askdot { 0%, 80%, 100% { opacity:.25; transform:translateY(0); } 40% { opacity:1; transform:translateY(-3px); } }
+  .askchips { display:flex; flex-wrap:wrap; gap:6px; }
+  .askchip { font:inherit; font-size:13px; color:var(--text); background:var(--surface2); border:1px solid var(--line); border-radius:999px; padding:7px 12px; cursor:pointer; }
+  .askchip:hover { border-color:var(--line2); }
+  .askbar { display:flex; align-items:center; gap:6px; margin-top:12px; padding:5px 5px 5px 16px; border-radius:999px;
+    background:var(--surface2); border:1px solid var(--line2); transition:border-color .2s; }
+  .askbar:focus-within { border-color:color-mix(in srgb, var(--accent) 60%, transparent); }
+  .askbar input { flex:1; min-width:0; border:0; outline:0; background:none; color:var(--text); font:inherit; font-size:15px; padding:8px 0; }
+  .askbar input::placeholder { color:var(--faint); }
+  .asksend { flex:none; width:38px; height:38px; border:0; border-radius:50%; display:grid; place-items:center; cursor:pointer; color:#fff;
+    background:linear-gradient(135deg, var(--accent), #22d3ee); }
+  .asksend:disabled { opacity:.4; cursor:default; }
+  .askby { text-transform:none; letter-spacing:0; font-weight:500; color:var(--faint); }
 </style>
 </head>
 <body>
@@ -723,12 +745,12 @@ const T_CMAN = {  // the user's own hours for the car in the plan
 T.cman = T_CMAN[L] || T_CMAN.en;
 const T_SW = {
   da: { t: "Styring", h: "Kontakten der starter og stopper laderen", auto: "Find selv", used: "Bruger: {x}", none: "Ingen fundet – vælg kontakten, der tænder laderen", onoff: "Kun tænd/sluk: lader med fuld effekt – på sol kun når der er nok til det hele" },
-  en: { t: "Control", h: "The switch that starts and stops the charger", auto: "Find by itself", used: "Using: {x}", none: "None found – pick the switch that turns the charger on", onoff: "On/off only: charges at full power – on sun only when there's enough for all of it" },
-  de: { t: "Steuerung", h: "Der Schalter, der die Wallbox startet und stoppt", auto: "Selbst finden", used: "Verwendet: {x}", none: "Nichts gefunden – wähle den Schalter, der die Wallbox einschaltet", onoff: "Nur ein/aus: lädt mit voller Leistung – mit Sonne nur, wenn es für alles reicht" },
-  fr: { t: "Pilotage", h: "L'interrupteur qui démarre et arrête la borne", auto: "Trouver seul", used: "Utilise : {x}", none: "Rien trouvé – choisissez l'interrupteur qui allume la borne", onoff: "Marche/arrêt seulement : charge à pleine puissance – au soleil seulement s'il y en a assez" },
-  nl: { t: "Bediening", h: "De schakelaar die de lader start en stopt", auto: "Zelf zoeken", used: "Gebruikt: {x}", none: "Niets gevonden – kies de schakelaar die de lader aanzet", onoff: "Alleen aan/uit: laadt op vol vermogen – op zon alleen als er genoeg is voor alles" },
-  sv: { t: "Styrning", h: "Brytaren som startar och stoppar laddboxen", auto: "Hitta själv", used: "Använder: {x}", none: "Ingen hittad – välj brytaren som slår på laddboxen", onoff: "Bara på/av: laddar med full effekt – på sol bara när det räcker till allt" },
-  nb: { t: "Styring", h: "Bryteren som starter og stopper laderen", auto: "Finn selv", used: "Bruker: {x}", none: "Ingen funnet – velg bryteren som slår på laderen", onoff: "Bare av/på: lader med full effekt – på sol bare når det holder til alt" },
+  en: { t: "Control", ideas: ["Why is the battery doing this?", "When is power cheapest?", "What did I save today?"], h: "The switch that starts and stops the charger", auto: "Find by itself", used: "Using: {x}", none: "None found – pick the switch that turns the charger on", onoff: "On/off only: charges at full power – on sun only when there's enough for all of it" },
+  de: { t: "Steuerung", ideas: ["Warum macht die Batterie das?", "Wann ist Strom am günstigsten?", "Was habe ich heute gespart?"], h: "Der Schalter, der die Wallbox startet und stoppt", auto: "Selbst finden", used: "Verwendet: {x}", none: "Nichts gefunden – wähle den Schalter, der die Wallbox einschaltet", onoff: "Nur ein/aus: lädt mit voller Leistung – mit Sonne nur, wenn es für alles reicht" },
+  fr: { t: "Pilotage", ideas: ["Pourquoi la batterie fait-elle ça ?", "Quand l'électricité est-elle la moins chère ?", "Combien ai-je économisé aujourd'hui ?"], h: "L'interrupteur qui démarre et arrête la borne", auto: "Trouver seul", used: "Utilise : {x}", none: "Rien trouvé – choisissez l'interrupteur qui allume la borne", onoff: "Marche/arrêt seulement : charge à pleine puissance – au soleil seulement s'il y en a assez" },
+  nl: { t: "Bediening", ideas: ["Waarom doet de batterij dit?", "Wanneer is stroom het goedkoopst?", "Wat heb ik vandaag bespaard?"], h: "De schakelaar die de lader start en stopt", auto: "Zelf zoeken", used: "Gebruikt: {x}", none: "Niets gevonden – kies de schakelaar die de lader aanzet", onoff: "Alleen aan/uit: laadt op vol vermogen – op zon alleen als er genoeg is voor alles" },
+  sv: { t: "Styrning", ideas: ["Varför gör batteriet så här?", "När är strömmen billigast?", "Vad har jag sparat i dag?"], h: "Brytaren som startar och stoppar laddboxen", auto: "Hitta själv", used: "Använder: {x}", none: "Ingen hittad – välj brytaren som slår på laddboxen", onoff: "Bara på/av: laddar med full effekt – på sol bara när det räcker till allt" },
+  nb: { t: "Styring", ideas: ["Hvorfor gjør batteriet dette?", "Når er strømmen billigst?", "Hva har jeg spart i dag?"], h: "Bryteren som starter og stopper laderen", auto: "Finn selv", used: "Bruker: {x}", none: "Ingen funnet – velg bryteren som slår på laderen", onoff: "Bare av/på: lader med full effekt – på sol bare når det holder til alt" },
 };
 T.sw = T_SW[L] || T_SW.en;
 const GROUPS = { sun: ["pv_power", "other_power", "solar_today", "solar_tomorrow"], battery: ["battery_soc", "battery_power", "battery_plan"],
@@ -1635,7 +1657,7 @@ function home() {
 }
 // Ask in your own words - answered by the AI set up in Home Assistant (ask.py); not shown without one
 const T_ASK = {
-  da: { t: "Spørg Energy Pilot", ph: "Fx: hvorfor lader batteriet ikke nu?", b: "Spørg", wait: "Tænker …", err: "AI'en i Home Assistant svarer ikke lige nu" },
+  da: { t: "Spørg Energy Pilot", ideas: ["Hvorfor gør batteriet det, det gør?", "Hvornår er strømmen billigst?", "Hvad har jeg sparet i dag?"], ph: "Fx: hvorfor lader batteriet ikke nu?", b: "Spørg", wait: "Tænker …", err: "AI'en i Home Assistant svarer ikke lige nu" },
   en: { t: "Ask Energy Pilot", ph: "E.g. why isn't the battery charging now?", b: "Ask", wait: "Thinking …", err: "The AI in Home Assistant isn't answering right now" },
   de: { t: "Frag Energy Pilot", ph: "Z. B.: Warum lädt die Batterie gerade nicht?", b: "Fragen", wait: "Denkt nach …", err: "Die KI in Home Assistant antwortet gerade nicht" },
   fr: { t: "Demandez à Energy Pilot", ph: "Ex. : pourquoi la batterie ne charge-t-elle pas ?", b: "Demander", wait: "Réflexion …", err: "L'IA de Home Assistant ne répond pas pour le moment" },
@@ -1648,24 +1670,30 @@ function askCard() {
   if (askAvail === null) { askAvail = false; api("/api/ask").then((r) => { askAvail = !!(r && r.available); askBy = (r && r.by) || ""; if (askAvail) render(); }).catch(() => { askAvail = null; }); }
   if (!askAvail) return "";
   const k = T_ASK[L] || T_ASK.en;
-  const log = askLog.slice(-3).map((x) => `<p class="muted" style="margin:8px 0 2px">${esc(x.q)}</p><p style="margin:0">${x.a == null ? k.wait : esc(x.a)}</p>`).join("");
-  return `<div class="card fade"><div class="eyebrow"><span>💬 ${k.t}</span>${askBy ? `<span>${esc(askBy)}</span>` : ""}</div>${log}
-    <form data-askform style="display:flex;gap:8px;margin-top:10px"><input id="ep-ask" type="text" maxlength="300" placeholder="${esc(k.ph)}" value="${esc(askDraft)}" style="flex:1;min-width:0" ${askBusy ? "disabled" : ""}><button class="stgo" style="margin:0;width:auto" ${askBusy ? "disabled" : ""}>${k.b}</button></form></div>`;
+  const dots = '<span class="askdots" aria-label="' + esc(k.wait) + '"><span></span><span></span><span></span></span>';
+  const log = askLog.slice(-3).map((x) => `<div class="askq">${esc(x.q)}</div><div class="aska${x.err ? " err" : ""}">${x.a == null ? dots : esc(x.a)}</div>`).join("");
+  const ideas = askLog.length ? "" : `<div class="askchips">${(k.ideas || []).map((q) => `<button type="button" class="askchip" data-askidea="${esc(q)}">${esc(q)}</button>`).join("")}</div>`;
+  const send = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  return `<div class="card fade"><div class="eyebrow"><span>${k.t}</span>${askBy ? `<span class="askby">${esc(askBy)}</span>` : ""}</div>
+    ${log ? `<div class="asklog">${log}</div>` : ideas}
+    <form data-askform class="askbar"><input id="ep-ask" type="text" maxlength="300" enterkeyhint="send" autocomplete="off" placeholder="${esc(k.ph)}" value="${esc(askDraft)}" ${askBusy ? "disabled" : ""}><button class="asksend" aria-label="${esc(k.b)}" ${askBusy ? "disabled" : ""}>${send}</button></form></div>`;
 }
 function wireAsk() {
   const f = document.querySelector("[data-askform]");
   if (!f) return;
   const inp0 = document.getElementById("ep-ask");
   inp0.oninput = () => { askDraft = inp0.value; };  // kept through a refresh of the page
-  f.onsubmit = async (e) => {
-    e.preventDefault();
-    const inp = document.getElementById("ep-ask"), q = (inp.value || "").trim();
+  const ask = async (q) => {
+    q = (q || "").trim();
     if (!q || askBusy) return;
     const k = T_ASK[L] || T_ASK.en, row = { q, a: null };
     askLog.push(row); askBusy = true; askDraft = ""; render();
     const r = await api("/api/ask", { text: q, lang: L }).catch(() => null);
-    row.a = r && r.answer ? r.answer : k.err; askBusy = false; render();
+    if (r && r.answer) row.a = r.answer; else { row.a = k.err; row.err = true; }
+    askBusy = false; render();
   };
+  f.onsubmit = (e) => { e.preventDefault(); ask(document.getElementById("ep-ask").value); };
+  document.querySelectorAll("[data-askidea]").forEach((b) => { b.onclick = () => ask(b.dataset.askidea); });
 }
 function genCard() {
   const g = data.engine?.generator, k = T.gen;
