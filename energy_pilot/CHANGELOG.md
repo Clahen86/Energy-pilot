@@ -2,6 +2,13 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.130.0 – 2026-11-29
+- Guard: with a Tesla Powerwall or an Enphase battery, the Energy Pilot integration in Home Assistant puts the battery back to normal by itself if Energy Pilot hasn't answered for 10 minutes – once, only plain settings, and kept over a restart of Home Assistant. Shown under Control (needs integration 1.6.0)
+- A guessed price (tomorrow's, before the market publishes it) never counts dearer than the dearest known price, so a guess alone never keeps the battery from covering this evening
+- Cars: when the car won't be ready by its time, its card says how many kWh it will be short. With several chargers, the car with the least time to spare gets the main fuse's room first
+- Water heater with its tank temperature measured: learns how fast the tank cools and rests in the dear hours as long as it holds the heat (1–8 h), never lets the water fall below 45 °C, and – where its target can be set – heats 8 °C extra in the cheap hours just before a rest. The temperature is shown on its card
+- Self-test: a full car (or one at its own charge limit) is skipped as full instead of failed, and a charger that doesn't start is explained as such
+
 ## 0.129.2 – 2026-11-29
 - Dashboard card: on meters that count buying as minus (SolaX/Solis PCC …), the grid now shows buying as buying – turned the same way as in the app
 - Ask Energy Pilot has a new look: a chat with bubbles, a round send button and three questions to tap
