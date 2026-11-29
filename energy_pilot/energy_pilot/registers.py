@@ -17,12 +17,14 @@ from typing import Any
 
 SOLARMAN_WRITE = "solarman.write_multiple_registers"
 SOLARMAN_READ = "solarman.read_holding_registers"
+SOLARMAN_READ_INPUT = "solarman.read_input_registers"
 
 # ---------- Sofar HYD-ES / ME 3000-SP / ZCS Azzurro 3000SP: sofar_hybrid.yaml ----------
 _SOFAR_ME = {
     "definition": "Sofar HYD 3000~6000-ES | ME 3000-SP",
     "identify": None,  # its definition has no model register: the serial number below, and the seven values, must fit
     "serial": (0x2001, 7),  # ASCII, two characters a register - required: seven zeros alone could be another Sofar
+    "serial_input": True,  # (an input register, function 0x04 - read as holding the inverter refuses it: "unread")
     "controls": {
         r"select\..*(?<!energy_pattern_)work_mode$": {"addr": 0x1200, "lookup": {"Auto": 0, "Time of Use": 1, "Timed": 2, "Passive": 3, "Peak Shaving": 4}},
         r"time\..*timed_charge_start$": {"addr": 0x1201, "time": 256},

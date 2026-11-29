@@ -229,3 +229,28 @@ def test_why_the_registers_were_not_used():
     c.bat_info = {}
     asyncio.run(c._read_registers())
     assert c.regs == {} and c.missing_help()["why"] == "unread"
+
+
+def test_sofar_serial_is_read_from_its_input_registers():
+    """Sofar keeps its serial number in input registers (function 0x04): read as holding, the inverter refuses it."""
+    from energy_pilot import control as C
+
+    async def call_service(domain, service, data, response=False):
+        a, n = data["address"], data["count"]
+        is_serial = 0x2001 <= a <= 0x2007
+        if is_serial != (service == "read_input_registers"):
+            raise RuntimeError("illegal data address")
+        return {"response": {str(r): SOFAR_OK[r] for r in range(a, a + n) if r in SOFAR_OK}}
+
+    c = C.Controller.__new__(C.Controller)
+    c.ha = SimpleNamespace(states={}, call_service=call_service)
+    c.ov = SimpleNamespace(settings={"inverter_profile": "sofar_me"}, save=lambda d, who: None)
+    c.entities = {"battery": ["select.zcs_inverter_status"], "car": []}
+    c.platforms = {"battery": "solarman", "car": None}
+    c.model = "MIO zcs"
+    c.battery_device = "dev1"
+    c.services = {registers.SOLARMAN_READ, registers.SOLARMAN_READ_INPUT, registers.SOLARMAN_WRITE}
+    c.service_fields = {}
+    c.bat_info = {}
+    asyncio.run(c._read_registers())
+    assert "sofar_me" in c.regs

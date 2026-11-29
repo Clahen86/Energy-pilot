@@ -805,10 +805,10 @@ class Controller:
         raw: dict[int, int] = {}
         domain, service = registers.SOLARMAN_READ.split(".", 1)
 
-        async def read(addrs: list[int]) -> bool:
+        async def read(addrs: list[int], svc: str = service) -> bool:
             for start, count in registers.blocks([a for a in addrs if a not in raw]):
                 try:
-                    res = await self.ha.call_service(domain, service, {"device": dev, rfield: start, "count": count}, response=True)
+                    res = await self.ha.call_service(domain, svc, {"device": dev, rfield: start, "count": count}, response=True)
                 except Exception:  # noqa: BLE001 - asleep, offline, or not this variant's registers
                     _LOGGER.debug("Could not read registers %s+%s", start, count, exc_info=True)
                     return False
@@ -825,7 +825,9 @@ class Controller:
         for variant in registers.MAPS[key]:
             ident = variant.get("identify")
             first = [ident[0]] if ident else list(range(variant["serial"][0], variant["serial"][0] + variant["serial"][1]))
-            ok = await read(first)
+            # Sofar's serial number is an input register (function 0x04): read with the input service where there is one
+            inp = variant.get("serial_input") and not ident and registers.SOLARMAN_READ_INPUT in (self.services or set())
+            ok = await read(first, registers.SOLARMAN_READ_INPUT.split(".", 1)[1] if inp else service)
             read_any = read_any or ok
             if not ok or not registers.identified(variant, raw, known):
                 continue
