@@ -2,6 +2,9 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.129.1 – 2026-11-29
+- Sofar ME 3000-SP / HYD-ES / ZCS 3000SP: the serial number is now read from the inverter's input registers, where it is. It was read as holding registers, which the inverter refused, so the controls written by register were never used ("they couldn't be read")
+
 ## 0.129.0 – 2026-11-29
 - Ask Energy Pilot in your own words on the front page – "why isn't the battery charging?" – answered by an AI Task you already have in Home Assistant (Google, OpenAI, a local one), from what Energy Pilot knows now. An AI Task only writes text, so it can't switch anything. No AI Task, no box – no API key in Energy Pilot
 - Share your own profile: when "Chosen by you" passes the self-test (normal, hold and charge), one tap sends it to the developer as ready code – only the controls as patterns and the test, no names – so the next version finds that inverter by itself for everyone
