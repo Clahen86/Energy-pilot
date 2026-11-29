@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.129.2 – 2026-11-29
+- Dashboard card: on meters that count buying as minus (SolaX/Solis PCC …), the grid now shows buying as buying – turned the same way as in the app
+- Ask Energy Pilot has a new look: a chat with bubbles, a round send button and three questions to tap
+
 ## 0.129.1 – 2026-11-29
 - Sofar ME 3000-SP / HYD-ES / ZCS 3000SP: the serial number is now read from the inverter's input registers, where it is. It was read as holding registers, which the inverter refused, so the controls written by register were never used ("they couldn't be read")
 
