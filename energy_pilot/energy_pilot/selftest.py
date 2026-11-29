@@ -94,6 +94,10 @@ def _expect_car(step: str, f: dict[str, Any], base: dict[str, Any]) -> bool | No
     return ev < 200  # stop
 
 
+CAR_FULL = 98        # a car this full isn't tested: it takes no power
+CAR_FULL_AFTER = 80  # no reaction at this level: the car's own charge limit, not the charger
+
+
 class SelfTest:
     def __init__(self, controller: Any, overview: Any) -> None:
         self.ctl, self.ov = controller, overview
@@ -409,6 +413,14 @@ class SelfTest:
             # using it all - the control worked, selling is just limited here (#61). Not a fault.
             self._result(part, intent, "skipped", why="export_limited", seen={k: f.get(k) for k in ("battery", "grid") if f})
             return
+        if part == "car" and why == "no_reaction":
+            soc = self._car_soc()
+            if soc is not None and soc >= CAR_FULL_AFTER:
+                # A full car (or one at its own charge limit) doesn't take power - the charger did nothing wrong (most
+                # of the shared "start: no reaction")
+                self._result(part, intent, "skipped", why="car_full", seen={"soc": soc})
+                return
+            why = "car_no_reaction"  # (said about the charger and the car, not "the battery")
         if why == "rejected" and err and not offline_kind:
             offline_kind = error_kind(err)  # for the developer: what kind of refusal (no names)
         rejected = [{"entity": c["data"].get("entity_id"), "value": c["data"].get("option", c["data"].get("value"))}
@@ -469,6 +481,14 @@ class SelfTest:
             calls = self.ctl.calls("battery", {"intent": intent, "ctx": c})
             await self._step("battery", intent, calls, lambda fl, b, i=intent: _expect(i, fl, b), wait_s, base)
 
+    def _car_soc(self) -> float | None:
+        """The car's own level (%), when Home Assistant knows it."""
+        try:
+            v = self.ov._ev_soc().get("soc")
+            return float(v) if v is not None else None
+        except Exception:  # noqa: BLE001 - no car level: tested as before
+            return None
+
     async def _car(self) -> None:
         base: dict[str, Any] = {}
         top = 16
@@ -477,6 +497,11 @@ class SelfTest:
         if self.ov.flow().get("plug") is False:
             for step in ("start", "low", "stop"):
                 self._result("car", step, "skipped", why="not_plugged")
+            return
+        soc = self._car_soc()
+        if soc is not None and soc >= CAR_FULL:
+            for step in ("start", "low", "stop"):
+                self._result("car", step, "skipped", why="car_full", seen={"soc": soc})
             return
         for step, intent, amps in (("start", "charge", top), ("low", "charge", 6), ("stop", "stop", top)):
             if self._stop:
