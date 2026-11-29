@@ -16,6 +16,10 @@ switched off in the dearest hours - at most 4 a day, never in sun - so it heats 
 With a temperature of its own in Home Assistant (a water_heater, or a target-temperature number on its device), a
 water heater also heats extra on the sun: while the house sells sun for little (half the price of buying or less) its
 target goes up 10 °C - the tank stores the sun as heat - and back to the owner's own when the sun is gone.
+With the tank's own temperature measured as well, it knows instead of guessing: it learns how fast the tank cools while
+it rests, rests longer in the dear hours when the tank holds its heat (up to 8 h) or shorter when it doesn't, never
+lets the water fall below 45 °C (switched on again at once), and - where its target can be set - heats 8 °C extra in
+the cheap hours just before a rest, so the tank carries the heat through. Its own legionella programme is never touched.
 How much each thing takes and how long is learned from the runs seen (the median of the last ten, from three runs).
 """
 
@@ -34,6 +38,31 @@ BOOST_C = 10  # the tank is heated this much above the owner's own target on the
 BOOST_MAX_C = 75  # never above this (or the control's own maximum)
 BOOST_W = 800  # selling at least this much ...
 BOOST_S = 5 * 60  # ... for this long starts it; buying (or no surplus) this long ends it
+# With the tank's own temperature measured (a water_heater's current temperature, or a temperature sensor on its device):
+MIN_C = 45.0  # never let the water get colder than this while it rests (or 5 °C under a lower own target)
+OFF_MAX_H = 8  # a well insulated tank may rest this long in the dear hours - learned from how fast it cools
+PRE_C = 8  # heated this much above the owner's target in the cheap hours just before a rest (when its target can be set)
+PRE_H = 2  # ... in these hours before the rest
+PRE_MAX_C = 65
+TANK_WORDS = re.compile(r"water|tank|top|vand|vann|vatten|wasser|boiler|beholder|bereder|speicher", re.I)
+NOT_TANK = re.compile(r"ambient|room|rum|inlet|indlob|outlet|udlob|outdoor|ude|cpu|board|chip|internal", re.I)
+STALE_S = 3 * 3600  # a temperature not updated for this long isn't trusted
+
+
+def _fresh(st: dict[str, Any]) -> bool:
+    """Updated within STALE_S (a state without a time - as in the tests - counts as fresh)."""
+    when = st.get("last_updated") or st.get("last_reported")
+    if not when:
+        return True
+    try:
+        t = datetime.fromisoformat(str(when).replace("Z", "+00:00"))
+        from datetime import timezone
+
+        return (datetime.now(timezone.utc) - t.astimezone(timezone.utc)).total_seconds() < STALE_S
+    except ValueError:
+        return True
+
+
 TEMP_WORDS = re.compile(r"(target|set_?point|setpoint|soll|onsket|ønsket|desired|set)_?(water_?)?temp", re.I)
 RUN_W = 15  # a machine above this draws power: it runs
 IDLE_W = 5  # below this it rests
@@ -181,7 +210,7 @@ class Things:
                 p["slot_h"] = chosen[0].length if chosen else None
                 take([h.start for h in chosen], kw)
             elif t.get("kind") == "heater":
-                p.update(self._heater_off(hours, now, left))
+                p.update(self._heater_off(hours, now, left, self.off_budget(tid)))
             elif t.get("kind") == "machine":
                 if s.get("armed") and not s.get("running") and not s.get("start_sent"):
                     p.update(self._machine_start(ok, now, until, minutes, kw, mode, sunny, cost))
@@ -207,9 +236,9 @@ class Things:
         return out
 
     @staticmethod
-    def _heater_off(hours: list[Any], now: datetime, left: dict[datetime, float]) -> dict[str, Any]:
+    def _heater_off(hours: list[Any], now: datetime, left: dict[datetime, float], budget: float = HEATER_OFF_H) -> dict[str, Any]:
         """The dearest hours of the coming day for a water heater to rest in - only where clearly dearer than usual and
-        without sun to spare; at most HEATER_OFF_H hours."""
+        without sun to spare; at most `budget` hours (HEATER_OFF_H, or what the tank holds - off_budget)."""
         day = [h for h in hours if h.start + timedelta(hours=h.length) > now and h.start < now + timedelta(hours=24)]
         if len(day) < 4:
             return {"off": [], "slot_h": None}
@@ -217,11 +246,11 @@ class Things:
         dear = [h for h in sorted(day, key=lambda h: -h.price) if h.price >= usual * 1.2 and left.get(h.start, 0.0) < 0.1]
         off, got = [], 0.0
         for h in dear:
-            if got + h.length > HEATER_OFF_H + 1e-9:
+            if got + h.length > budget + 1e-9:
                 break
             off.append(h)
             got += h.length
-        return {"off": sorted(h.start.isoformat() for h in off), "slot_h": off[0].length if off else None}
+        return {"off": sorted(h.start.isoformat() for h in off), "slot_h": off[0].length if off else None, "usual": usual}
 
     @staticmethod
     def _machine_start(ok: list[Any], now: datetime, until: datetime, minutes: float, kw: float, mode: str,
@@ -261,6 +290,7 @@ class Things:
                 if t.get("kind") == "pump":
                     await self._tick_pump(ha, t, now, price, sell, grid_w, dt_s, act)
                 elif t.get("kind") == "heater":
+                    await self._pre_heat(ha, t, now, price, act)  # (first: its target back before the switch goes off)
                     await self._tick_heater(ha, t, now, act)
                     await self._sun_boost(ha, t, now, price, sell, grid_w, act)
                 elif t.get("kind") == "machine":
@@ -381,17 +411,95 @@ class Things:
             return
         rest = self._in_off(tid, now)
         on = (ha.states.get(sw) or {}).get("state") == "on"
+        temp = self.water_temp(t, ha.states)
+        s["temp"] = round(temp, 1) if temp is not None else None
+        if temp is not None:
+            self._learn_cooling(s, temp, now, resting=bool(s.get("off_by_us")) and not on)
         if not rest:
-            s["by_hand"] = False
+            s["by_hand"] = s["cold"] = False
         elif on and s.get("off_by_us"):
             s["by_hand"] = True  # someone wanted hot water now
+        if rest and temp is not None and temp <= float(s.get("min_c") or MIN_C):
+            s["cold"] = True  # the water got too cold: heated again at once, until the rest is over
+        if rest and temp is None and s.get("cool") and self._rested_h(tid, now) > HEATER_OFF_H:
+            s["cold"] = True  # a long rest counted on the temperature, and it can't be read now: no longer than before
         if not act:
             return
-        want = not rest or bool(s.get("by_hand"))
+        want = not rest or bool(s.get("by_hand")) or bool(s.get("cold"))
         if await self._switch(ha, sw, want, now):
             s["off_by_us"] = not want
         elif want:
             s["off_by_us"] = False
+
+    def off_budget(self, tid: str) -> float:
+        """How long the tank may rest: from the last measured temperature and how fast it was seen to cool (°C an
+        hour) - down to the lowest it may get. HEATER_OFF_H until both are known."""
+        s = self.st(tid)
+        temp, cool, low = s.get("temp"), s.get("cool"), s.get("min_c") or MIN_C
+        if temp is None or not cool or cool <= 0:
+            return HEATER_OFF_H
+        return max(1.0, min(OFF_MAX_H, (float(temp) - float(low)) / float(cool)))
+
+    def water_temp(self, t: dict[str, Any], states: dict[str, Any]) -> float | None:
+        """The tank's measured temperature: a sensor chosen for it, the water_heater's current temperature, or a
+        temperature sensor on its device. None when none of them tells (then it runs as before)."""
+        cands: list[str] = []
+        dev = t.get("device")
+        if dev:
+            ids = [r["entity_id"] for r in (getattr(self, "registry", None) or []) if r.get("device_id") == dev
+                   and not r.get("disabled_by") and str(r.get("entity_id", "")).startswith("sensor.")
+                   and not NOT_TANK.search(str(r.get("entity_id")))]
+            cands = sorted(ids, key=lambda e: not TANK_WORDS.search(e))  # the tank's own first
+        if t.get("temp_sensor"):
+            cands = [t["temp_sensor"]]  # chosen by the user: that one only
+        elif (e := self.temp_control(t, states)) and e.startswith("water_heater."):
+            st = states.get(e) or {}
+            v = (st.get("attributes") or {}).get("current_temperature")
+            if isinstance(v, (int, float)) and 5 <= v <= 95 and _fresh(st):
+                return float(v)
+        for e in cands:
+            st = states.get(e) or {}
+            if ((st.get("attributes") or {}).get("device_class") != "temperature" and e != t.get("temp_sensor")) or not _fresh(st):
+                continue
+            try:
+                v = float(st.get("state"))
+            except (TypeError, ValueError):
+                continue
+            if str((st.get("attributes") or {}).get("unit_of_measurement") or "°C").endswith("F"):
+                v = (v - 32) * 5 / 9
+            if 5 <= v <= 95:
+                return v
+        return None
+
+    def _rested_h(self, tid: str, now: datetime) -> float:
+        """How long the current run of rest hours has lasted."""
+        p = self.plans.get(tid) or {}
+        length = timedelta(hours=p.get("slot_h") or 1)
+        starts = sorted(datetime.fromisoformat(x) for x in p.get("off") or [])
+        begin = None
+        for x in starts:
+            if x <= now:
+                begin = x if begin is None or x - prev_end > timedelta(0) else begin
+                prev_end = x + length
+        return (now - begin).total_seconds() / 3600 if begin else 0.0
+
+    @staticmethod
+    def _learn_cooling(s: dict[str, Any], temp: float, now: datetime, resting: bool) -> None:
+        """How fast the tank cools while it rests (°C an hour): each rest of 45 min or more, from where it started to
+        where it ended, smoothed over the rests (hot water drawn meanwhile makes a rest look colder: the smoothing and
+        the 1-8 h bounds keep one shower from deciding)."""
+        if resting:
+            if s.get("rest_c0") is None:
+                s["rest_c0"], s["rest_t0"] = temp, now.isoformat()
+            return
+        if s.get("rest_c0") is None:
+            return
+        hours = (now - datetime.fromisoformat(s["rest_t0"])).total_seconds() / 3600
+        drop = float(s["rest_c0"]) - temp
+        s["rest_c0"] = s["rest_t0"] = None
+        if hours >= 0.75 and drop > 0:
+            rate = min(10.0, drop / hours)
+            s["cool"] = round(rate if not s.get("cool") else 0.7 * float(s["cool"]) + 0.3 * rate, 2)
 
     def temp_control(self, t: dict[str, Any], states: dict[str, Any]) -> str | None:
         """The water heater's own temperature: a water_heater entity, or a target-temperature number, on its device
@@ -405,12 +513,56 @@ class Things:
         return next((i for i in ids if i.startswith("water_heater.")), None) or \
             next((i for i in ids if i.startswith("number.") and TEMP_WORDS.search(i)), None)
 
+    async def _pre_heat(self, ha: Any, t: dict[str, Any], now: datetime, price: float | None, act: bool) -> None:
+        """Heat ahead of a rest: in the cheap hours just before it, the target PRE_C above the owner's own, so the tank
+        carries the heat through the dear hours - and the owner's own target back when the rest begins (the switch
+        is off then; after it, the tank heats to the owner's own as always). Only with the tank's temperature measured
+        and a target that can be set; never while the sun boost has it, never above PRE_MAX_C."""
+        s, e = self.st(t["id"]), self.temp_control(t, ha.states)
+        if not e or not t.get("switch"):
+            return
+        st = ha.states.get(e) or {}
+        a = st.get("attributes") or {}
+        heater = e.startswith("water_heater.")
+        try:
+            cur = float(a.get("temperature") if heater else st.get("state"))
+        except (TypeError, ValueError):
+            return
+        pre = s.get("pre_from") is not None
+        if pre and abs(cur - float(s.get("pre_to") or cur)) > 1.5:
+            s["pre_from"] = s["pre_to"] = None  # the owner changed it meanwhile: theirs now, nothing to put back
+            return
+        if not pre and s.get("boost_from") is None:
+            s["min_c"] = MIN_C if cur >= MIN_C + 5 else max(30.0, cur - 5)  # a lower own target: a lower floor
+        p = self.plans.get(t["id"]) or {}
+        starts = [datetime.fromisoformat(x) for x in p.get("off") or []]
+        soon = any(now < x <= now + timedelta(hours=PRE_H) for x in starts)
+        usual = p.get("usual")
+        want = (act and not self._in_off(t["id"], now) and soon and self.water_temp(t, ha.states) is not None
+                and s.get("boost_from") is None and price is not None and usual is not None and price <= usual)
+        if want == pre:
+            return
+        # (giving the owner's target back is done in shadow too: it undoes Energy Pilot's own change)
+        if want:
+            top = min(PRE_MAX_C, float(a.get("max_temp") or a.get("max") or PRE_MAX_C))
+            to = min(top, cur + PRE_C)
+            if to <= cur + 0.5:
+                return
+        else:
+            to = float(s["pre_from"])
+        if heater:
+            await ha.call_service("water_heater", "set_temperature", {"entity_id": e, "temperature": to})
+        else:
+            await ha.call_service("number", "set_value", {"entity_id": e, "value": to})
+        # Kept only once it was sent: a write that failed (raised) is tried again next round
+        s["pre_from"], s["pre_to"] = (cur, to) if want else (None, None)
+
     async def _sun_boost(self, ha: Any, t: dict[str, Any], now: datetime, price: float | None, sell: float,
                          grid_w: float | None, act: bool) -> None:
         """Heat extra on the sun the house would sell for little: the target 10 °C up, back when the sun is gone."""
         s, e = self.st(t["id"]), self.temp_control(t, ha.states)
-        if not e or grid_w is None:
-            return
+        if not e or grid_w is None or s.get("pre_from") is not None:
+            return  # (heating ahead of a rest: that has the target now)
         st = ha.states.get(e) or {}
         a = st.get("attributes") or {}
         heater = e.startswith("water_heater.")
@@ -541,7 +693,8 @@ class Things:
                 status = "done" if self.full_today(tid, now) else "running" if self._in_hours(tid, now) else \
                     "planned" if p.get("hours") else "idle"
             elif t.get("kind") == "heater":
-                status = "pause" if self._in_off(tid, now) else "sun_boost" if s.get("boost_from") is not None else "heat"
+                status = ("cold" if s.get("cold") else "pause") if self._in_off(tid, now) else "sun_boost" if s.get("boost_from") is not None \
+                    else "pre_heat" if s.get("pre_from") is not None else "heat"
             elif t.get("kind") == "machine":
                 status = "running" if s.get("running") else "waiting_start" if s.get("start_sent") else \
                     "planned" if s.get("armed") and p.get("start") else "armed" if s.get("armed") else \
@@ -555,7 +708,7 @@ class Things:
                         "minutes": round(minutes), "learned": self.learned(tid), "last": s.get("last"),
                         "done_at": s.get("done"), "armed": bool(s.get("armed")), "paused": bool(s.get("paused")),
                         "resume": bool(t.get("resume") and t.get("switch") and t.get("power")), "off": p.get("off") or [],
-                        "run_h": round(self.ran_today(tid, now) / 60, 1), "need_h": self.pump_hours(t) if t.get("kind") == "pump" else None})
+                        "run_h": round(self.ran_today(tid, now) / 60, 1), "temp": s.get("temp") if t.get("kind") == "heater" else None, "need_h": self.pump_hours(t) if t.get("kind") == "pump" else None})
         return out
 
 
