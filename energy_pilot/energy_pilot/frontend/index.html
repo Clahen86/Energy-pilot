@@ -1462,7 +1462,7 @@ function rtTap(e) {
     <rect x="${bx}" y="${Math.max(10, py - 48)}" width="${w}" height="40" rx="10" fill="var(--surface)" fill-opacity=".94" stroke="var(--line2)"/>
     <text x="${bx + 10}" y="${Math.max(10, py - 48) + 16}" font-size="10.5" font-weight="800" fill="var(--text)">${R.hm(c.t)} · ${num(c.soc, 0)} %</text><text x="${bx + 10}" y="${Math.max(10, py - 48) + 31}" font-size="9.5" fill="var(--muted)">${what}</text>`;
 }
-// Why the battery is kept: the dearest hours in the plan where it will be used - "For tomorrow 17–20 at up to 3.30 kr · now 2.15 kr"
+// Why the battery is kept: the next hours it will be used in, dearer than now - "For today 16–20 at up to 3.68 kr · now 2.19 kr"
 const T_HF = {
   da: { e: "batteriet regnes {e} % effektivt", f: "Til {d} {a}–{b} til op til {p} · nu {n}", today: "i dag", tomorrow: "i morgen" },
   en: { e: "battery counted {e} % efficient", f: "For {d} {a}–{b} at up to {p} · now {n}", today: "today", tomorrow: "tomorrow" },
@@ -1480,12 +1480,17 @@ function holdFor(d) {
     if (h.soc < p.soc - 0.5) use.push({ i, t, price: h.price });  // the battery is used in this hour
   }
   if (!use.length || d.price?.now == null) return "";
-  const top = use.reduce((a, b) => (b.price > a.price ? b : a));
-  if (top.price <= d.price.now) return "";  // nothing dearer ahead: the plain reason says enough
-  const near = new Set(use.filter((u) => u.price >= top.price * 0.9).map((u) => u.i));
-  let a = top.i, b = top.i;
-  while (near.has(a - 1)) a--;
-  while (near.has(b + 1)) b++;
+  // The next stretch the battery is kept for - the first run of hours it is used in that is dearer than now (this
+  // evening), not the dearest anywhere in the plan (tomorrow's peak, after a night's charge in between)
+  const runs = [];
+  for (const u of use) {
+    const last = runs[runs.length - 1];
+    if (last && u.i === last[last.length - 1].i + 1) last.push(u); else runs.push([u]);
+  }
+  const run = runs.find((r) => Math.max(...r.map((u) => u.price)) > d.price.now);
+  if (!run) return "";  // nothing dearer ahead: the plain reason says enough
+  const top = run.reduce((a, b) => (b.price > a.price ? b : a));
+  const a = run[0].i, b = run[run.length - 1].i;
   const x = T_HF[L] || T_HF.en, start = new Date(hrs[a].t), end = new Date(new Date(hrs[b].t).getTime() + 3600e3);
   const day = start.toDateString() === new Date().toDateString() ? x.today : x.tomorrow;
   const hh = (dt) => String(dt.getHours()).padStart(2, "0");
