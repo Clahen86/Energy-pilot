@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.127.1 – 2026-11-29
+- Learning shows only what is used: the battery's efficiency is the one the plan works with (with where it comes from), and "Amount in the battery" says whether the inverter's counters or the battery's power is used
+- Rows in Learning wrap neatly on a phone instead of squeezing long names
+
 ## 0.127.0 – 2026-11-29
 - What the power in your battery cost is now worked out from your inverter's own kWh counters when it has them – found by themselves (the Energy dashboard's battery first, then your inverter's own), and only used after they have shown they agree with the battery's power both ways. A counter that stops, jumps or no longer agrees is let go, and the battery's power is used as before
 - The cost price follows the battery's level: power in the battery the ledger couldn't follow (from before it started, or a missed charge) is taken in when the battery has stood still for half an hour, and shown as estimated
