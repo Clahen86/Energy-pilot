@@ -200,6 +200,9 @@ To slags prognoser side om side, og den bedste bestemmer:
 - **Et indstillingstjek**, der forklarer med almindelige ord, når en indstilling ødelægger planen – med et tryk til at rette den.
 
 - **Spørg din AI med dine egne ord** – "kan jeg starte opvasken nu?", "hvorfor lader batteriet ikke?", "hvor meget har vi sparet i denne måned?". Integrationen giver Home Assistants AI-assistenter (Google, ChatGPT, Claude eller en lokal) værktøjer til at slå det op. Slå **Energy Pilot** til én gang i assistentens indstillinger. Læser kun – uden AI ændrer intet sig.
+- **Spørg Energy Pilot** direkte på forsiden – svaret kommer fra en AI-opgave (AI Task), du allerede har i Home Assistant
+  (Google, OpenAI, en lokal), ud fra det Energy Pilot ved lige nu. En AI-opgave skriver kun tekst: den kan ikke tænde eller
+  slukke noget. Ingen AI-opgave, ingen boks.
 
 ### 🧩 Flere opsætninger – flere batterier og ladere, off-grid, effekttarif
 
@@ -245,7 +248,8 @@ Marketplace (HACS): [energy-pilot-companion](https://github.com/Clahen86/energy-
 ## Mærker
 
 Alt går gennem enhedens egen Home Assistant-integration. Ingen profil til din? Vælg selv dens kontroller – eller dine
-egne scripts – for hvert trin under Indstillinger → Husbatteri → Inverter-styring → Selv valgt.<br>
+egne scripts – for hvert trin under Indstillinger → Husbatteri → Inverter-styring → Selv valgt. Når den består selvtesten,
+deler ét tryk den, så næste version finder den inverter af sig selv for alle (kun styringerne – ingen navne).<br>
 ✅ kører i rigtig brug · 🧪 bygget ud fra integrationens egen kode, venter på en betatester med udstyret
 
 | | |

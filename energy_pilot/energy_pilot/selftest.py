@@ -115,7 +115,23 @@ class SelfTest:
         s["can"] = self.can()
         s["fixes"] = self.fixes_list()
         s["report_url"] = self.report_url() if s.get("results") else None
+        s["share"] = self.share_info(s)
         return s
+
+    def share_info(self, s: dict[str, Any]) -> dict[str, Any] | None:
+        """An own profile ("Chosen by you") that passed normal, hold and charge on the real system: it may be shared
+        with one tap (profileshare.py). None: nothing to offer."""
+        from . import profileshare
+
+        if s.get("running") or self.ctl.profile_key("battery") != "custom" or not profileshare.passed(s.get("results") or []):
+            return None
+        custom = self.ov.settings.get("custom_profile") or {}
+        if not all(custom.get(i) for i in profileshare.NEEDED):
+            return None
+        if s.get("profile_sig") != profileshare.signature(custom):
+            return None  # changed since the test: test it again first
+        return {"shared": self.ov.settings.get("profile_shared") == profileshare.signature(custom),
+                "model": str(getattr(self.ctl, "model", "") or "") or None}
 
     def can(self) -> dict[str, Any]:
         """What can be tested now - and why not."""
@@ -144,7 +160,11 @@ class SelfTest:
         if not parts:
             return False
         self._stop = False
-        self._save(parts=parts, results=[], step=None, started=time.time(), finished=None, restored=None, stopped=False)
+        from . import profileshare
+
+        custom = self.ov.settings.get("custom_profile") or {}  # the own profile as tested (sharing: not a later change)
+        self._save(parts=parts, results=[], step=None, started=time.time(), finished=None, restored=None, stopped=False,
+                   profile_sig=profileshare.signature(custom) if self.ctl.profile_key("battery") == "custom" else None)
         self._task = asyncio.create_task(self._run(parts))
         return True
 

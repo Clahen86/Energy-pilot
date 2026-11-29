@@ -772,6 +772,72 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             asyncio.create_task(cu.test())
         return web.json_response({"ok": True})
 
+    async def ask_get(_req: web.Request) -> web.Response:
+        """Whether the "Ask" box is shown: only with an AI set up in Home Assistant (ask.py)."""
+        from . import ask
+
+        ai = ask.agent(runner.ha.states)
+        return web.json_response({"available": bool(ai), "by": ai[1] if ai else None})
+
+    async def ask_post(req: web.Request) -> web.Response:
+        """A question in your own words, answered by Home Assistant's own AI from what Energy Pilot knows now."""
+        from datetime import datetime as _dt
+        from zoneinfo import ZoneInfo as _Z
+
+        from . import ask
+
+        body = await req.json() if req.can_read_body else {}
+        q = str(body.get("text") or "").strip()
+        if not q:
+            return web.json_response({"error": "empty"}, status=400)
+        lg = str(body.get("lang") or "en")[:2]
+        now = _dt.now(_Z(runner.ha.config.get("time_zone") or "UTC"))
+        view = overview.snapshot(lg)
+        view["currency"] = runner.ha.config.get("currency") or ""
+        try:
+            view["ledger"] = overview.engine.ledger.summary(now) if overview.engine else {}
+        except Exception:  # noqa: BLE001
+            view["ledger"] = {}
+        try:
+            res = await ask.answer(runner.ha, q, view, now, lg)
+        except Exception as err:  # noqa: BLE001 - the AI busy or offline: said so
+            return web.json_response({"error": "ai_failed", "detail": str(err)[:200]}, status=502)
+        return web.json_response(res, status=200 if "answer" in res else 503)
+
+    async def share_profile(req: web.Request) -> web.Response:
+        """"Share it": an own profile that passed the self-test goes to the developer as a ready piece of code
+        (profileshare.py) - the same way as a report, and only when the user presses it."""
+        import aiohttp
+
+        from . import profileshare
+
+        t = getattr(overview, "selftest", None)
+        st = t.status() if t else {}
+        if not st.get("share") or not REPORT_URL:
+            return web.json_response({"error": "not_ready"}, status=400)
+        body = await req.json() if req.can_read_body else {}
+        c = overview.controller
+        custom = overview.settings.get("custom_profile") or {}
+        model = str(getattr(c, "model", "") or "") or None
+        platform = (getattr(c, "platforms", {}) or {}).get("battery")
+        # Only the profile as patterns, the model and the test's own results - no diagnosis, no names, no install id
+        diag = {"version": overview.snapshot("en").get("version") or "", "settings": {},
+                "ha": {"country": runner.ha.config.get("country")}}
+        test = {"results": [{k: r.get(k) for k in ("part", "step", "result")} for r in st.get("results") or []]}
+        payload = {"note": profileshare.note(custom, model, platform, str(body.get("lang") or "")[:5], test["results"]),
+                   "test": test, "diagnostics": diag, "images": [], "profile": "custom", "lang": str(body.get("lang") or "")[:5]}
+        try:
+            async with aiohttp.ClientSession() as s:
+                async with s.post(REPORT_URL, json=payload, headers={"x-ep-client": "energy-pilot"},
+                                  timeout=aiohttp.ClientTimeout(total=60)) as r:
+                    res = await r.json(content_type=None)
+                    if r.status != 200:
+                        return web.json_response({"error": res.get("error") or f"http_{r.status}"}, status=502)
+        except Exception as err:  # noqa: BLE001
+            return web.json_response({"error": "unreachable", "detail": str(err)[:200]}, status=502)
+        overview.save({"profile_shared": profileshare.signature(custom)})
+        return web.json_response({"ok": True, "id": res.get("id")})
+
     async def report(req: web.Request) -> web.Response:
         """'Send to the developer': the test result and the diagnostics go to the report receiver (report-worker/),
         which files them in a private repository - no GitHub account needed. Only when the user presses it."""
@@ -860,6 +926,9 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         return web.json_response({**res, "replies": tel.visible()}, status=200 if res.get("ok") else 502)
 
     app.router.add_post("/api/report", report)
+    app.router.add_post("/api/share_profile", share_profile)
+    app.router.add_get("/api/ask", ask_get)
+    app.router.add_post("/api/ask", ask_post)
     app.router.add_post("/api/curtail_test", curtail_test)
     app.router.add_get("/api/replies", replies_get)
     app.router.add_post("/api/replies", replies_post)

@@ -204,6 +204,9 @@ Two ways of forecasting side by side, and the better one decides:
   `energy_pilot.cancel_charge_to` drops it again. It shows under *Battery targets* in the panel, where ✕ removes it.
 - **A settings check** that explains in plain words when a setting spoils the plan, with a one-tap fix.
 - **Ask your AI in your own words** – "can I start the dishwasher now?", "why isn't the battery charging?", "how much did we save this month?". The integration gives Home Assistant's AI assistants (Google, ChatGPT, Claude or a local one) tools to look it up. Turn on **Energy Pilot** once in the assistant's settings. Only reads – without an AI nothing changes.
+- **Ask Energy Pilot** right on the front page – the answer comes from an AI Task you already have in Home Assistant
+  (Google, OpenAI, a local one), from what Energy Pilot knows now. An AI Task only writes text: it can't switch anything.
+  No AI Task, no box.
 
 ### 🧩 More setups – several batteries and chargers, off-grid, power tariffs
 
@@ -252,7 +255,8 @@ Marketplace (HACS): [energy-pilot-companion](https://github.com/Clahen86/energy-
 ## Brands
 
 Everything goes through the device's own Home Assistant integration. No profile for yours? Pick its controls yourself –
-or your own scripts – for each step under Settings → House battery → Inverter control → Chosen by you.<br>
+or your own scripts – for each step under Settings → House battery → Inverter control → Chosen by you. When it passes the
+self-test, one tap shares it, so the next version finds that inverter by itself for everyone (only the controls – no names).<br>
 ✅ runs in real use · 🧪 built from the integration's own code, waiting for a beta tester with the hardware
 
 | | |

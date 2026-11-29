@@ -1618,6 +1618,7 @@ function home() {
       <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(dec.text)}</h2><p>${esc(reason)}</p>${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}
       ${dec.other ? `<p class="muted">${esc(T.otherSays.replace("{x}", dec.other.text.toLowerCase()))}</p>` : ""}
       ${dec.reason ? `<details><summary>${T.why}</summary>${esc(dec.reason)}</details>` : ""}</div></div>` : ""}
+    ${askCard()}
     <div class="metrics fade">${metrics}</div>
     ${savedCard()}
     ${whatIfCard()}
@@ -1631,6 +1632,40 @@ function home() {
     ${thingsCard()}
     ${d.plan && d.plan.cheapest && d.plan.cheapest.length ? `<div class="card fade"><div class="eyebrow"><span>${T.cheapest}</span><button class="link" data-tab="plan">${(T_SEEPLAN[L] || T_SEEPLAN.en)} →</button></div>
       <div class="chips">${d.plan.cheapest.map((t) => `<span class="chip good">${clock(t)}</span>`).join("")}</div></div>` : ""}`;
+}
+// Ask in your own words - answered by the AI set up in Home Assistant (ask.py); not shown without one
+const T_ASK = {
+  da: { t: "Spørg Energy Pilot", ph: "Fx: hvorfor lader batteriet ikke nu?", b: "Spørg", wait: "Tænker …", err: "AI'en i Home Assistant svarer ikke lige nu" },
+  en: { t: "Ask Energy Pilot", ph: "E.g. why isn't the battery charging now?", b: "Ask", wait: "Thinking …", err: "The AI in Home Assistant isn't answering right now" },
+  de: { t: "Frag Energy Pilot", ph: "Z. B.: Warum lädt die Batterie gerade nicht?", b: "Fragen", wait: "Denkt nach …", err: "Die KI in Home Assistant antwortet gerade nicht" },
+  fr: { t: "Demandez à Energy Pilot", ph: "Ex. : pourquoi la batterie ne charge-t-elle pas ?", b: "Demander", wait: "Réflexion …", err: "L'IA de Home Assistant ne répond pas pour le moment" },
+  nl: { t: "Vraag het Energy Pilot", ph: "Bijv.: waarom laadt de batterij nu niet?", b: "Vraag", wait: "Denkt na …", err: "De AI in Home Assistant antwoordt nu niet" },
+  sv: { t: "Fråga Energy Pilot", ph: "T.ex.: varför laddar inte batteriet nu?", b: "Fråga", wait: "Tänker …", err: "AI:n i Home Assistant svarar inte just nu" },
+  nb: { t: "Spør Energy Pilot", ph: "F.eks.: hvorfor lader ikke batteriet nå?", b: "Spør", wait: "Tenker …", err: "AI-en i Home Assistant svarer ikke akkurat nå" },
+};
+let askAvail = null, askLog = [], askBusy = false, askDraft = "", askBy = "";
+function askCard() {
+  if (askAvail === null) { askAvail = false; api("/api/ask").then((r) => { askAvail = !!(r && r.available); askBy = (r && r.by) || ""; if (askAvail) render(); }).catch(() => { askAvail = null; }); }
+  if (!askAvail) return "";
+  const k = T_ASK[L] || T_ASK.en;
+  const log = askLog.slice(-3).map((x) => `<p class="muted" style="margin:8px 0 2px">${esc(x.q)}</p><p style="margin:0">${x.a == null ? k.wait : esc(x.a)}</p>`).join("");
+  return `<div class="card fade"><div class="eyebrow"><span>💬 ${k.t}</span>${askBy ? `<span>${esc(askBy)}</span>` : ""}</div>${log}
+    <form data-askform style="display:flex;gap:8px;margin-top:10px"><input id="ep-ask" type="text" maxlength="300" placeholder="${esc(k.ph)}" value="${esc(askDraft)}" style="flex:1;min-width:0" ${askBusy ? "disabled" : ""}><button class="stgo" style="margin:0;width:auto" ${askBusy ? "disabled" : ""}>${k.b}</button></form></div>`;
+}
+function wireAsk() {
+  const f = document.querySelector("[data-askform]");
+  if (!f) return;
+  const inp0 = document.getElementById("ep-ask");
+  inp0.oninput = () => { askDraft = inp0.value; };  // kept through a refresh of the page
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const inp = document.getElementById("ep-ask"), q = (inp.value || "").trim();
+    if (!q || askBusy) return;
+    const k = T_ASK[L] || T_ASK.en, row = { q, a: null };
+    askLog.push(row); askBusy = true; askDraft = ""; render();
+    const r = await api("/api/ask", { text: q, lang: L }).catch(() => null);
+    row.a = r && r.answer ? r.answer : k.err; askBusy = false; render();
+  };
 }
 function genCard() {
   const g = data.engine?.generator, k = T.gen;
@@ -2709,13 +2744,36 @@ function testCard() {
       ${left.length ? `<div class="stnote warn">${t.left.replace("{x}", left.map((x) => `${esc(x.entity)} = ${esc(x.value)}`).join(", "))}</div>` : `<div class="muted" style="margin-top:8px">${t.back}</div>`}
       <button class="ghostbtn" style="margin-top:8px" data-st-clear>${t.again}</button>`;
   }
-  return `<div class="card fade stcard">${head}<ul class="ststeps">${rows.join("")}</ul>${foot}</div>`;
+  return `<div class="card fade stcard">${head}<ul class="ststeps">${rows.join("")}</ul>${foot}${shareRow(s)}</div>`;
+}
+// An own profile that passed: one tap sends it to the developer, so others with the same inverter get it (profileshare.py)
+const T_PSHARE = {
+  da: { t: "Det virker! Del din opsætning", h: "Så får andre med {m} den af sig selv i næste version. Kun styringerne og testen sendes – ingen navne.", b: "Del", done: "Tak – den er sendt til udvikleren 🙏", err: "Kunne ikke sendes – prøv igen senere" },
+  en: { t: "It works! Share your setup", h: "Then others with {m} get it by themselves in the next version. Only the controls and the test are sent – no names.", b: "Share", done: "Thanks – it's on its way to the developer 🙏", err: "Couldn't be sent – try again later" },
+  de: { t: "Es funktioniert! Teile deine Einrichtung", h: "Dann bekommen andere mit {m} sie in der nächsten Version von selbst. Nur die Steuerungen und der Test werden gesendet – keine Namen.", b: "Teilen", done: "Danke – sie ist unterwegs zum Entwickler 🙏", err: "Konnte nicht gesendet werden – später erneut versuchen" },
+  fr: { t: "Ça marche ! Partagez votre configuration", h: "D'autres avec {m} l'auront d'eux-mêmes dans la prochaine version. Seuls les contrôles et le test sont envoyés – aucun nom.", b: "Partager", done: "Merci – elle est en route vers le développeur 🙏", err: "Envoi impossible – réessayez plus tard" },
+  nl: { t: "Het werkt! Deel je instellingen", h: "Dan krijgen anderen met {m} ze vanzelf in de volgende versie. Alleen de bedieningen en de test worden verstuurd – geen namen.", b: "Delen", done: "Bedankt – ze is onderweg naar de ontwikkelaar 🙏", err: "Kon niet worden verstuurd – probeer het later opnieuw" },
+  sv: { t: "Det fungerar! Dela din inställning", h: "Då får andra med {m} den av sig själv i nästa version. Bara styrningarna och testet skickas – inga namn.", b: "Dela", done: "Tack – den är på väg till utvecklaren 🙏", err: "Kunde inte skickas – försök igen senare" },
+  nb: { t: "Det virker! Del oppsettet ditt", h: "Da får andre med {m} det av seg selv i neste versjon. Bare styringene og testen sendes – ingen navn.", b: "Del", done: "Takk – det er sendt til utvikleren 🙏", err: "Kunne ikke sendes – prøv igjen senere" },
+};
+let shareState = null;
+function shareRow(s) {
+  const sh = s && s.share, k = T_PSHARE[L] || T_PSHARE.en;
+  if (!sh) return "";
+  if (sh.shared || shareState === "done") return `<div class="stnote">${k.done}</div>`;
+  return `<div class="stnote"><b>${k.t}</b><br>${esc(k.h.replace("{m}", sh.model || "your inverter"))}${shareState === "err" ? `<br>${k.err}` : ""}</div>
+    <button class="stgo" data-st-share ${shareState === "busy" ? "disabled" : ""}>${k.b}</button>`;
 }
 function wireTest() {
+  $("[data-st-share]")?.addEventListener("click", async () => {
+    shareState = "busy"; render();
+    const r = await api("/api/share_profile", { lang: L }).catch(() => ({}));
+    shareState = r && r.ok ? "done" : "err"; selftest = await api("/api/selftest"); render();
+  });
   document.querySelectorAll("[data-st-part]").forEach((b) => b.onclick = () => { const p = b.dataset.stPart; stParts.has(p) ? stParts.delete(p) : stParts.add(p); render(); });
   $("[data-st-start]")?.addEventListener("click", async () => { selftest = await api("/api/selftest", { action: "start", parts: [...stParts] }); render(); });
   $("[data-st-stop]")?.addEventListener("click", async () => { selftest = await api("/api/selftest", { action: "stop" }); render(); });
-  $("[data-st-clear]")?.addEventListener("click", async () => { stParts = null; repState = null; selftest = await api("/api/selftest", { action: "clear" }); render(); });
+  $("[data-st-clear]")?.addEventListener("click", async () => { stParts = null; repState = null; shareState = null; selftest = await api("/api/selftest", { action: "clear" }); render(); });
   document.querySelectorAll("[data-st-undo]").forEach((b) => b.onclick = async () => {
     const [part, intent, entity] = b.dataset.stUndo.split("|");
     selftest = await api("/api/selftest", { action: "undo", part, intent, entity }); render();
@@ -3328,6 +3386,7 @@ function patch() {
 function wire() {
   wireThings();
   wireTest();
+  wireAsk();
   wireFix();
   wireRep();
   wireTariffs();
