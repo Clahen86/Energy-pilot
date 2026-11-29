@@ -81,6 +81,15 @@ def over_cap(hours: list[Hour], p: Plan, cap: float) -> list[Hour]:
     return out
 
 
+def known_first(rows: list[dict]) -> list[float]:
+    """The prices the plan counts on: a guessed one ("est": tomorrow's before they're out) capped at the dearest known
+    price ahead. Holding the battery for later then always rests on a known price - a guess that tomorrow is dear
+    never by itself stops it covering tonight's dear hours. The guess is still shown as it is."""
+    known = [r["price"] for r in rows if not r.get("est")]
+    top = max(known) if known else None
+    return [min(r["price"], top) if r.get("est") and top is not None else r["price"] for r in rows]
+
+
 def computed_house(grid: dict, pv: dict, batt: dict, ev: dict, grid_sign: int = 1, batt_sign: int = 1) -> list[tuple[datetime, float]]:
     """kW per hour: grid (buying +) + sun - battery (charging +) - car; never below 0.
     An hour the battery has no history for is left out: counted as 0 its charging would look like house use
@@ -1715,7 +1724,10 @@ class Engine:
         self.sun_now = (times[0], sun[0]) if times else None
         sun = _sky.adjust(self.sky.fresh(), self.home(), times, sun, now, self.weather)
         end_f, margin = L.plan_settings()
-        hours = [Hour(t, r["price"], self.sell_at(sells, t, sell), house[i] + (margin if dear is not None and r["price"] >= dear else 0.0), sun[i])
+        # Guessed prices (tomorrow's, before the market publishes them) only look ahead: never dearer than the dearest
+        # known one - so a guess alone never keeps the battery from covering this evening.
+        plan_prices = known_first(rows)
+        hours = [Hour(t, plan_prices[i], self.sell_at(sells, t, sell), house[i] + (margin if dear is not None and r["price"] >= dear else 0.0), sun[i])
                  for i, (t, r) in enumerate(zip(times, rows))]
         L.expect([{"t": times[0].isoformat(), "house": house[0], "sun": hours[0].sun, "price": rows[0]["price"], "cloud": clouds[0],
                    "house_s": simple[0], "house_m": ml[0], "house_c": common[0], "sun_s": sun_simple[0], "sun_m": sun_ml.get(times[0]),
