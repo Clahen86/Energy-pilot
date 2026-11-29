@@ -2,6 +2,9 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.130.1 – 2026-11-29
+- "Saved yesterday" now counts what is left in the battery at the end of the day, at what refilling it costs. A day that ended with more in the battery than it started (power bought for the next day) could show a loss
+
 ## 0.130.0 – 2026-11-29
 - Guard: with a Tesla Powerwall or an Enphase battery, the Energy Pilot integration in Home Assistant puts the battery back to normal by itself if Energy Pilot hasn't answered for 10 minutes – once, only plain settings, and kept over a restart of Home Assistant. Shown under Control (needs integration 1.6.0)
 - A guessed price (tomorrow's, before the market publishes it) never counts dearer than the dearest known price, so a guess alone never keeps the battery from covering this evening
