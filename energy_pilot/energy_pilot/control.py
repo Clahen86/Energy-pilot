@@ -36,9 +36,24 @@ RATE_BAND = 5  # % of the charge power: a smaller change while charging isn't wr
 TARGET_BAND = 3  # % on the stop level, likewise - as long as the battery isn't close to the old one
 
 
-def steady(prev: dict | None, want: dict) -> dict:
+HOLD_BAND = 3  # % - holding, the level written as the floor follows the battery only in steps this big
+
+
+def steady(prev: dict | None, want: dict, eeprom_floor: bool = False) -> dict:
     """While the battery charges from the grid, small changes in the power and the stop level are left out: the old
-    values are kept, so nothing new is written. A change of intent, or a bigger step, goes through as always."""
+    values are kept, so nothing new is written. A change of intent, or a bigger step, goes through as always.
+
+    Holding too, for a profile whose hold writes the level now as a floor kept in EEPROM (SolaX G4's Self Use floor):
+    not rewritten at every percent the sun adds - EEPROM wears with every write (#56)."""
+    if eeprom_floor and prev and prev.get("intent") == "hold" and want.get("intent") == "hold":
+        old, new = prev.get("ctx") or {}, dict(want.get("ctx") or {})
+        try:
+            if abs(float(new["soc"]) - float(old["soc"])) < HOLD_BAND:
+                new["soc"] = old["soc"]
+                return {**want, "ctx": new}
+        except (KeyError, TypeError, ValueError):
+            pass
+        return want
     if not prev or prev.get("intent") != "charge" or want.get("intent") != "charge":
         return want
     old, new = prev.get("ctx") or {}, dict(want.get("ctx") or {})
@@ -1013,6 +1028,13 @@ class Controller:
             return True
         return sell >= bat.efficiency * min(later) - 2 * bat.wear
 
+    def _eeprom_floor(self, part: str) -> bool:
+        """The profile's hold writes a floor kept in EEPROM (rewritten only in steps, see steady)."""
+        try:
+            return bool((adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("eeprom_floor"))
+        except AttributeError:  # (not set up yet)
+            return False
+
     def profile_steps(self, part: str = "battery") -> dict[str, list] | None:
         key = self.profile_key(part)
         if key == "custom" and part == "battery":
@@ -1021,7 +1043,12 @@ class Controller:
             steps = {i: v for i, v in steps.items() if v or i != "export"}
             return steps if any(steps.values()) else None
         p = adapters.PROFILES.get(key or "")
-        return {i: p[i] for i in ("normal", "hold", "hold_sun", "charge", "export") if i in p} if p else None
+        if not p:
+            return None
+        steps = {i: p[i] for i in ("normal", "hold", "hold_sun", "charge", "export") if i in p}
+        if p.get("hold_without") and not adapters._find(p["hold_without"][0], self._pool(part)):
+            steps["hold"] = p["hold_without"][1]  # its integration lacks the control the better hold needs
+        return steps
 
     def max_power_kw(self, part: str = "battery") -> float | None:
         """The most the inverter lets the battery charge or discharge, in kW - a profile's "max_power" sensor (Kostal
@@ -1497,7 +1524,7 @@ class Controller:
                 await self._owner_snapshot(part)
             prev = self.last.get(part)
             if self.is_battery(part):
-                want = self._guard(part, steady(prev, want))
+                want = self._guard(part, steady(prev, want, self._eeprom_floor(part)))
             calls = self.calls(part, want)
             prof = self._prof(part)
             # Changed when something else would be written: the level or a clock in the context that no call uses

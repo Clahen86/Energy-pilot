@@ -442,8 +442,18 @@ PROFILES: dict[str, dict[str, Any]] = {
     "solax_modbus": {
         "name": "SolaX (Modbus)",
         "match": r"solax",
-        "normal": [(r"select\..*charger_use_mode$", "select", "Self Use Mode")],
-        "hold": [(r"select\..*charger_use_mode$", "select", "Manual Mode"), (r"select\..*manual_mode_select(_\d+)?$", "select", "Stop Charge and Discharge")],
+        # Holding is Self Use with its discharge floor raised to the level now: the battery doesn't discharge, but the
+        # sun still fills it. Manual Mode's "Stop Charge and Discharge" stopped the sun too - with no selling, the
+        # surplus went to the grid for nothing (#56). The owner's own floor is put back when Energy Pilot lets go.
+        "normal": [(r"select\..*charger_use_mode$", "select", "Self Use Mode"),
+                   (r"number\..*selfuse_discharge_min_soc$", "number", "{min_soc}")],
+        "hold": [(r"select\..*charger_use_mode$", "select", "Self Use Mode"),
+                 (r"number\..*selfuse_discharge_min_soc$", "number", "{soc}")],  # the level now (above it could charge from the grid)
+        # An older integration without that number: the hold it had before (no discharge, and no charge either)
+        "hold_without": (r"number\..*selfuse_discharge_min_soc$",
+                         [(r"select\..*charger_use_mode$", "select", "Manual Mode"), (r"select\..*manual_mode_select(_\d+)?$", "select", "Stop Charge and Discharge")]),
+        "optional": [r"number\..*selfuse_discharge_min_soc$"],
+        "eeprom_floor": True,  # that floor is kept in EEPROM (SolaX protocol ★): rewritten in steps of 3 % only
         "charge": [(r"select\..*charger_use_mode$", "select", "Manual Mode"), (r"select\..*manual_mode_select(_\d+)?$", "select", "Force Charge")],
         # Selling from the battery (only when the user turns it on): checked in the integration's source.
         "export": [(r"select\..*charger_use_mode$", "select", "Manual Mode"),

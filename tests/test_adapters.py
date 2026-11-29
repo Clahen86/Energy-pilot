@@ -26,8 +26,16 @@ def test_growatt_from_your_entities():
 def test_other_brands_and_custom():
     solax = ["select.solax_charger_use_mode", "select.solax_manual_mode_select"]
     assert adapters.guess_profile(solax, {"solax_modbus"}) == "solax_modbus"
-    hold = adapters.resolve(adapters.PROFILES["solax_modbus"]["hold"], solax, CTX)
-    assert [c["data"]["option"] for c in hold] == ["Manual Mode", "Stop Charge and Discharge"]
+    p = adapters.PROFILES["solax_modbus"]
+    old = adapters.resolve(p["hold_without"][1], solax, CTX)  # an integration without the discharge floor: as before
+    assert [c["data"]["option"] for c in old] == ["Manual Mode", "Stop Charge and Discharge"]
+    # with it (#56): Self Use, the floor at the level now - no discharge, and the sun still charges (no selling)
+    g4 = solax + ["number.solax_selfuse_discharge_min_soc"]
+    assert adapters.guess_profile(g4, {"solax_modbus"}) == "solax_modbus"
+    hold = adapters.resolve(p["hold"], g4, CTX)
+    assert hold[0]["data"]["option"] == "Self Use Mode"
+    assert hold[1]["data"] == {"entity_id": "number.solax_selfuse_discharge_min_soc", "value": 62}
+    assert adapters.resolve(p["normal"], g4, CTX)[1]["data"]["value"] == 10
     huawei = adapters.resolve(adapters.PROFILES["huawei_solar"]["charge"], [], {**CTX, "device_id": "abc123"})
     assert huawei == [{"domain": "huawei_solar", "service": "forcible_charge_soc", "data": {"device_id": "abc123", "target_soc": 90, "power": 2400}}]
     custom = adapters.resolve([("select.my_inverter_mode", "select", "Force"), ("number.my_target", "number", "{target}")],
@@ -610,3 +618,28 @@ def test_charger_audit_fixes():
     assert [c["data"]["entity_id"] for c in calls] == ["number.peblar_charge_current_limit", "switch.peblar_charge"]
     goe = ["number.goe_lot_amp", "number.goe_amp", "select.goe_frc"]
     assert adapters.charger_calls("charge", goe, "goecharger_api2", 10)[0]["data"]["entity_id"] == "number.goe_amp"
+
+
+def test_solax_hold_falls_back_without_the_discharge_floor():
+    from types import SimpleNamespace
+
+    from energy_pilot import control as C
+
+    c = C.Controller.__new__(C.Controller)
+    c.ov = SimpleNamespace(settings={"inverter_profile": "solax_modbus"})
+    c.platforms = {"battery": "solax_modbus", "car": None}
+    c.entities = {"battery": ["select.solax_charger_use_mode", "select.solax_manual_mode_select"], "car": []}
+    assert c.profile_steps()["hold"] == adapters.PROFILES["solax_modbus"]["hold_without"][1]
+    c.entities["battery"].append("number.solax_selfuse_discharge_min_soc")
+    assert c.profile_steps()["hold"] == adapters.PROFILES["solax_modbus"]["hold"]
+
+
+def test_a_hold_rewrites_its_floor_only_in_steps():
+    from energy_pilot.control import steady
+
+    prev = {"intent": "hold", "ctx": {"soc": 62}}
+    assert steady(prev, {"intent": "hold", "ctx": {"soc": 64}}, True)["ctx"]["soc"] == 62  # the sun added 2 %: not rewritten
+    assert steady(prev, {"intent": "hold", "ctx": {"soc": 66}}, True)["ctx"]["soc"] == 66
+    assert steady(prev, {"intent": "normal", "ctx": {"soc": 63}}, True)["ctx"]["soc"] == 63
+    assert steady(prev, {"intent": "hold", "ctx": {"soc": 63}})["ctx"]["soc"] == 63  # other profiles: as before
+    assert adapters.PROFILES["solax_modbus"]["eeprom_floor"]
