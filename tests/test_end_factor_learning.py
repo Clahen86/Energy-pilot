@@ -76,3 +76,14 @@ def test_a_tie_reset_keeps_the_nightly_test(tmp_path):
         {"end_learn": 2, "end_factor": 0.9, "tune": {"f": 1.0, "m": 0.05, "log": [{"d": "2026-11-24"}]}}))
     L = Learning(tmp_path)
     assert L.end_factor == 1.0 and L.state["tune"]["log"] == [{"d": "2026-11-24"}]
+
+
+def test_the_days_saving_counts_what_is_left_in_the_battery(tmp_path):
+    keys, prices, house = danish_day()
+    L = Learning(tmp_path)
+    for k in keys:
+        L.expect([{"t": k + ":00:00+01:00", "house": 1.4, "sun": 0.0, "price": prices[k], "cloud": 80}])
+    b = Battery(capacity_kwh=11.5, max_charge_kw=3, max_discharge_kw=3, efficiency=0.88)
+    rep = L.review(datetime(2026, 11, 24, tzinfo=TZ), house, {}, b, prices, 8)
+    # the saving is the plain difference plus what the battery holds more at the end (bought for tomorrow, not lost)
+    assert abs(rep["saving"] - (rep["cost_without"] - rep["cost"] + rep["stored"])) < 0.02

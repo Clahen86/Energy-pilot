@@ -185,7 +185,11 @@ class Learning:
             best = min(costs, key=lambda f: (round(costs[f], 2), abs(f - 1.0)))
             self.state["end_factor"] = round(0.75 * self.end_factor + 0.25 * best, 3)
             p = plan_battery(hours, soc_start, battery, end_value=base * self.end_factor)
-            report.update(saving=p.saving, cost=p.cost, cost_without=p.cost_without, best_factor=best)
+            # What the battery holds more (or less) at the end of the day counts at what refilling it costs: power
+            # bought for tomorrow isn't lost (a day ending at 30 % from 8 % showed a saving below nothing)
+            end = p.steps[-1].soc_end if p.steps else soc_start
+            stored = round((end - soc_start) / 100 * battery.capacity_kwh * base, 2)
+            report.update(saving=round(p.saving + stored, 2), stored=stored, cost=p.cost, cost_without=p.cost_without, best_factor=best)
         # Both ways of forecasting, each against what really happened (for the blend).
         for kind, real in (("house", house), ("sun", self.unlimited(pv))):
             for way, col in (("simple", f"{kind}_s"), ("ml", f"{kind}_m")) + ((("common", "house_c"),) if kind == "house" else ()):
