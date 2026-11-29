@@ -2027,6 +2027,29 @@ class Controller:
         self._leaving_parts().clear()
         self.last.clear()
 
+    def fallback(self, part: str, want: dict[str, Any] | None) -> list[dict[str, Any]] | None:
+        """The guard's way back (the Energy Pilot integration in Home Assistant): the calls that put a battery back to
+        normal, while Energy Pilot holds it in another mode. Many inverters keep a forced mode until told otherwise
+        (a Powerwall's reserve, Enphase's grid charging) - should Energy Pilot stop answering, Home Assistant sends
+        these by itself. None: nothing to guard (not controlling, or already normal)."""
+        if not self.is_battery(part) or self.mode(part) != "control" or self.blocked(part) or not want:
+            return None
+        if not (adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("guard"):
+            return None  # only where "normal" is the same few plain settings every time (not a Victron setpoint, a
+            # Deye register word or a power that follows the house): there sending it blind is safe
+        sent = (getattr(self, "last", None) or {}).get(part) or {}
+        if want.get("intent") == "normal" and (not sent or (sent.get("intent") == "normal" and sent.get("result") == "ok")):
+            return None  # normal, and normal was what was sent last - and taken
+        try:
+            calls = self.calls(part, {**want, "intent": "normal"})
+        except Exception:  # noqa: BLE001 - no way back worked out: nothing to send
+            return None
+        return [{"domain": c["domain"], "service": c["service"], "data": c.get("data") or {}} for c in calls] or None
+
+    def guarded(self) -> bool:
+        """The integration asked in with the guard on within the last two minutes."""
+        return time.time() - float(getattr(self, "guard_seen", 0) or 0) < 120
+
     def status(self) -> dict[str, Any]:
         wants = self.intents()
         out = {}
@@ -2046,12 +2069,17 @@ class Controller:
                                       "regs": len(snap.get("regs") or {})}
             if part in names:
                 out[part].update(name=names[part], why=self.more_why.get(part, ""))
+            if (fb := self.fallback(part, want)) is not None:
+                out[part]["fallback"] = fb
+            if self.is_battery(part):
+                out[part]["guardable"] = bool((adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("guard"))
             if part.startswith("bat"):
                 key = self.profile_key(part)
                 prof = adapters.PROFILES.get(key or "") or {}
                 out[part].update(name=self._extra_battery(part).get("name") or "", profile={
                     "key": key, "name": prof.get("name"), "model": (self.bat_info.get(part) or {}).get("model"),
                     "tested": bool(prof.get("tested")) if key else None, "check": self.check(part)})
+        out["guard"] = self.guarded()
         out["car_parts"] = self.car_parts()
         out["bat_parts"] = self.bat_parts()
         key = self.profile_key()

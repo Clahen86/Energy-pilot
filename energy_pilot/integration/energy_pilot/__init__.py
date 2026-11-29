@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 import logging
+from time import monotonic  # (not "import time": the time platform module takes that name in this package)
 from typing import Any
 
 import aiohttp
@@ -74,26 +75,129 @@ async def _card(hass: HomeAssistant) -> None:
         _LOGGER.debug("Could not tidy the old card resource", exc_info=True)
 
 
+GUARD_AFTER_S = 600  # Energy Pilot silent this long (an update restarts it in a minute or two): the battery back to normal
+GUARD_NOTE = "energy_pilot_guard"
+# Only plain settings may be sent by the guard - never anything else, whatever the app's answer says
+ALLOWED = {("number", "set_value"), ("select", "select_option"), ("switch", "turn_on"), ("switch", "turn_off")}
+
+
+class Guard:
+    """The way back to normal, and sending it once when the app has been silent for GUARD_AFTER_S."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        from homeassistant.helpers.storage import Store
+
+        self.hass = hass
+        self.store = Store(hass, 1, f"{DOMAIN}.guard")
+        self.fallback: dict[str, list[dict[str, Any]]] = {}
+        self.since: float | None = None  # silent since (monotonic)
+        self.task = None
+        self.loaded = False
+
+    async def load(self) -> None:
+        if not self.loaded:
+            self.loaded = True
+            got = await self.store.async_load() or {}
+            self.fallback = got.get("fallback") or {}
+
+    async def answered(self, control: dict[str, Any]) -> None:
+        await self.load()
+        self.since = None
+        if self.task and not self.task.done():
+            self.task.cancel()  # back while sending: the app has the last word
+        fb = guard_calls(control)
+        if fb != self.fallback:
+            self.fallback = fb
+            await self.store.async_save({"fallback": fb})
+        from homeassistant.components import persistent_notification
+
+        persistent_notification.async_dismiss(self.hass, GUARD_NOTE)
+
+    def silent(self) -> None:
+        now = monotonic()
+        if self.since is None:
+            self.since = now
+        if self.fallback and now - self.since >= GUARD_AFTER_S and not (self.task and not self.task.done()):
+            calls = [c for part in sorted(self.fallback) for c in self.fallback[part]]
+            self.task = self.hass.async_create_task(self._send(calls))
+
+    async def _send(self, calls: list[dict[str, Any]]) -> None:
+        """In order, one at a time (an inverter takes one change at a time); then says what happened."""
+        import asyncio
+
+        from homeassistant.components import persistent_notification
+
+        _LOGGER.warning("Energy Pilot hasn't answered for %d minutes - the battery is put back to normal (%d calls)",
+                        GUARD_AFTER_S // 60, len(calls))
+        failed = 0
+        for c in calls:
+            try:
+                await self.hass.services.async_call(c["domain"], c["service"], dict(c.get("data") or {}), blocking=True)
+            except Exception as err:  # noqa: BLE001 - the rest is still sent
+                failed += 1
+                _LOGGER.warning("Energy Pilot guard: %s.%s failed: %s", c.get("domain"), c.get("service"), err)
+            await asyncio.sleep(1.5)
+        # Sent: not again (kept on disk until now, so a restart halfway sends it all again)
+        self.fallback = {}
+        await self.store.async_save({"fallback": {}})
+        da = str(self.hass.config.language or "").startswith(("da", "nb", "no"))
+        if failed == len(calls):
+            msg = ("Energy Pilot har ikke svaret i 10 minutter, og batteriet kunne ikke sættes tilbage til normal. "
+                   "Se efter i batteriets egen app." if da else
+                   "Energy Pilot hasn't answered for 10 minutes, and the battery couldn't be put back to normal. "
+                   "Check the battery's own app.")
+        elif failed:
+            msg = (f"Energy Pilot har ikke svaret i 10 minutter. Batteriet blev sat tilbage til normal, men {failed} af "
+                   f"{len(calls)} indstillinger blev ikke taget imod – se efter i batteriets egen app."
+                   if da else f"Energy Pilot hasn't answered for 10 minutes. The battery was put back to normal, but {failed} "
+                   f"of {len(calls)} settings weren't taken - check the battery's own app.")
+        else:
+            msg = ("Energy Pilot har ikke svaret i 10 minutter, så batteriet er sat tilbage til normal drift. "
+                   "Energy Pilot styrer igen, så snart den kører." if da else
+                   "Energy Pilot hasn't answered for 10 minutes, so the battery was put back to normal. "
+                   "Energy Pilot takes over again as soon as it runs.")
+        persistent_notification.async_create(self.hass, msg, title="Energy Pilot", notification_id=GUARD_NOTE)
+
+
 class Pilot(DataUpdateCoordinator[dict[str, Any]]):
-    """Asks the app every 15 seconds; sends what the buttons are set to."""
+    """Asks the app every 15 seconds; sends what the buttons are set to.
+
+    And keeps guard: while Energy Pilot holds a battery in a forced mode on an inverter that keeps it until told
+    otherwise (a Powerwall's reserve, Enphase's grid charging), the app says how to put it back to normal. Should the
+    app stop answering for 10 minutes (crashed, stopped, its machine gone), Home Assistant sends that by itself, once,
+    and says so. The way back is kept on disk, so it holds over a restart of Home Assistant too. When the app answers
+    again it takes over as before."""
 
     def __init__(self, hass: HomeAssistant, url: str) -> None:
         super().__init__(hass, _LOGGER, name=DOMAIN, update_interval=timedelta(seconds=15))
         self.url = url.rstrip("/")
         self.session = async_get_clientsession(hass)
+        self.guard = Guard(hass)
 
     async def _async_update_data(self) -> dict[str, Any]:
+        t = aiohttp.ClientTimeout(total=10)
         try:
-            async with self.session.get(f"{self.url}/api/overview", timeout=aiohttp.ClientTimeout(total=10)) as r:
+            # The control status first: the guard goes by it alone (the app answering), not by the other two
+            async with self.session.get(f"{self.url}/api/control", headers={"X-EP-Guard": "1"}, timeout=t) as r:
+                control = await r.json() if r.status == 200 else None
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            self.guard.silent()
+            raise UpdateFailed(f"Energy Pilot isn't answering: {err}") from err
+        if control is None:
+            self.guard.silent()  # an answer without the status: the way back kept, the clock not reset
+            control = {}
+        else:
+            await self.guard.answered(control)
+        try:
+            async with self.session.get(f"{self.url}/api/overview", timeout=t) as r:
                 r.raise_for_status()
                 data = await r.json()
-            async with self.session.get(f"{self.url}/api/settings", timeout=aiohttp.ClientTimeout(total=10)) as r:
+            async with self.session.get(f"{self.url}/api/settings", timeout=t) as r:
                 data["settings_full"] = (await r.json()).get("settings", {})
-            async with self.session.get(f"{self.url}/api/control", timeout=aiohttp.ClientTimeout(total=10)) as r:
-                data["control"] = await r.json() if r.status == 200 else {}
-            return data
         except (aiohttp.ClientError, TimeoutError) as err:
             raise UpdateFailed(f"Energy Pilot isn't answering: {err}") from err
+        data["control"] = control
+        return data
 
     async def post(self, path: str, body: dict[str, Any]) -> None:
         async with self.session.post(f"{self.url}{path}", json=body, timeout=aiohttp.ClientTimeout(total=20)) as r:
@@ -101,8 +205,25 @@ class Pilot(DataUpdateCoordinator[dict[str, Any]]):
         await self.async_request_refresh()
 
 
+def guard_calls(control: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """part -> the calls that put it back to normal, from the app's control status (only the parts it holds now)."""
+    out = {}
+    for part, st in (control or {}).items():
+        fb = st.get("fallback") if isinstance(st, dict) else None
+        if isinstance(fb, list) and fb:
+            out[part] = [c for c in fb if isinstance(c, dict) and (c.get("domain"), c.get("service")) in ALLOWED
+                         and isinstance(c.get("data"), dict)
+                         and str(c["data"].get("entity_id") or "").startswith(f"{c['domain']}.")]
+    return {k: v for k, v in out.items() if v}
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     pilot = Pilot(hass, entry.data["url"])
+    # The guard from before a restart: kept while the app doesn't answer (setup is then tried again and again by
+    # Home Assistant - the same guard, so its clock runs on)
+    guards = hass.data.setdefault(DOMAIN, {}).setdefault("guards", {})
+    pilot.guard = guards.setdefault(entry.entry_id, pilot.guard)
+    await pilot.guard.load()
     await pilot.async_config_entry_first_refresh()
     entry.runtime_data = pilot
     await _card(hass)

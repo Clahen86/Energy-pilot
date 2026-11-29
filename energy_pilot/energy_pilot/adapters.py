@@ -284,6 +284,9 @@ PROFILES: dict[str, dict[str, Any]] = {
         "charge": [(r"switch\..*(allow_charging_from_grid|grid_charging)$", "on", None), (r"number\..*backup_reserve(_percent)?$", "number", "{target}"),
                    (r"select\..*(operation_mode|default_real_mode)$", "select", "self_consumption")],
         "optional": [r"select\..*(operation_mode|default_real_mode)$"],
+        # A Powerwall keeps its reserve and grid charging until told otherwise: the integration in Home Assistant puts
+        # it back to normal should Energy Pilot stop (control.fallback)
+        "guard": True,
     },
     # Enphase IQ Battery (Envoy, built-in integration): storage mode, reserve level and "Charge from grid".
     "enphase_envoy": {
@@ -297,6 +300,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "charge": [(r"switch\..*charge_from_grid$", "on", None), (r"number\..*reserve.*(level|soc)$", "number", "{target}"),
                    (r"select\..*storage_mode$", "select", "self_consumption")],
         "optional": [r"select\..*storage_mode$"],
+        "guard": True,  # (keeps "Charge from grid" and its reserve until told otherwise - as the Powerwall)
     },
     # Victron ESS (GX via Modbus). The grid setpoint is left alone, so the owner's own setting stays.
     "victron": {

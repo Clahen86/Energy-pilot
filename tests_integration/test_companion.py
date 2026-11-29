@@ -84,3 +84,42 @@ def test_best_start_never_bridges_a_gap_and_counts_only_the_sun_it_covers():
     assert dish["avg_price"] == 0.5 and dish["uses_own_sun"]
     half = best_start([h(0, 1.0), h(1, 1.0), h(2, 9.0)], 2.5)
     assert half["avg_price"] > 1.0  # 2.5 hours reach into the dear third hour
+
+
+async def test_guard_puts_the_battery_back_when_the_app_stops(hass: HomeAssistant, aioclient_mock):
+    from unittest.mock import patch
+
+    import aiohttp
+
+    fb = [{"domain": "number", "service": "set_value", "data": {"entity_id": "number.pw_backup_reserve", "value": 20}},
+          {"domain": "homeassistant", "service": "restart", "data": {}},  # never sent: only plain settings
+          {"domain": "lock", "service": "unlock", "data": {"entity_id": "lock.door"}},
+          {"domain": "switch", "service": "turn_off", "data": {"entity_id": "lock.door"}}]  # (another domain's entity)
+    aioclient_mock.get(f"{URL}/api/overview", json=OV)
+    aioclient_mock.get(f"{URL}/api/settings", json={"settings": {}})
+    aioclient_mock.get(f"{URL}/api/control", json={"battery": {"mode": "control", "fallback": fb}, "guard": True})
+    e = MockConfigEntry(domain="energy_pilot", data={"url": URL}, unique_id="energy_pilot")
+    e.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(e.entry_id)
+    await hass.async_block_till_done()
+    pilot = e.runtime_data
+    assert pilot.guard.fallback == {"battery": [fb[0]]}
+
+    sent = []
+
+    async def call(_self, domain, service, data=None, blocking=False, **_kw):
+        sent.append((domain, service, data))
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{URL}/api/control", exc=aiohttp.ClientError("gone"))
+    with patch.object(type(hass.services), "async_call", new=call):
+        await pilot.async_refresh()
+        await hass.async_block_till_done()
+        assert not sent  # a short silence (an update restarting it): nothing sent
+        pilot.guard.since -= 601
+        await pilot.async_refresh()
+        await hass.async_block_till_done()
+        assert sent == [("number", "set_value", {"entity_id": "number.pw_backup_reserve", "value": 20})]
+        await pilot.async_refresh()
+        await hass.async_block_till_done()
+        assert len(sent) == 1  # once

@@ -8,6 +8,7 @@ import hmac
 import logging
 import os
 import secrets
+import time
 
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -628,8 +629,10 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                       "name": a.get("friendly_name")}
         return web.json_response(out)
 
-    async def control_status(_req: web.Request) -> web.Response:
+    async def control_status(req: web.Request) -> web.Response:
         c = overview.controller
+        if c and req.headers.get("X-EP-Guard"):
+            c.guard_seen = time.time()  # the integration keeps the way back and sends it, should Energy Pilot stop
         return web.json_response(c.status() if c else {})
 
     async def control_mode(req: web.Request) -> web.Response:

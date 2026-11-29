@@ -495,6 +495,7 @@ const T_ALL = {
       missingHint: "Vælg en anden profil under Indstillinger → Husbatteri, eller \"Selv valgt\" og peg på kontrollerne selv.",
       helpLooks: "Ligner {name}. Mangler på din inverter: {list}.",
       ownerBack: "Dine egne indstillinger ({n}) fra {t} lægges tilbage, når Energipilot slipper.",
+      guardOn: "Vagt: stopper Energipilot, sætter Home Assistant selv batteriet tilbage til normal efter 10 min.", guardOff: "Med Energipilot-integrationen i Home Assistant (nyeste version) holder den vagt: stopper appen, sættes batteriet selv tilbage til normal.",
       devPick: "Der er styringer på flere invertere – hvilken skal Energipilot styre?",
       devAll: "Alle (som nu)",
       devSoc: "den med batteriniveauet",
@@ -630,6 +631,7 @@ const T_ALL = {
       missingHint: "Pick another profile under Settings → House battery, or \"Chosen by you\" and point to the controls yourself.",
       helpLooks: "Looks like {name}. Missing on your inverter: {list}.",
       ownerBack: "Your own settings ({n}) from {t} are put back when Energy Pilot lets go.",
+      guardOn: "Guard: should Energy Pilot stop, Home Assistant puts the battery back to normal by itself after 10 min.", guardOff: "With the Energy Pilot integration in Home Assistant (latest version) it keeps guard: should the app stop, the battery goes back to normal by itself.",
       devPick: "Controls were found on more than one inverter – which one should Energy Pilot steer?",
       devAll: "All (as now)",
       devSoc: "the one with the battery level",
@@ -2357,6 +2359,7 @@ function controlView() {
     return `<div class="cpart"><div class="cp-head"><span class="sec-ic" style="--sc:${key.startsWith("car") ? "var(--car)" : "var(--batt)"}">${icon(ic)}</span><div><b>${title}</b>
         <span>${st.now ? `${c.now}: ${describe(key, st.now)}` : ""}${st.blocked ? `${st.now ? "<br>" : ""}<em class="blk">${c.blocked[st.blocked]}</em>` : ""}</span></div></div>
       ${st.mode === "shadow" && key !== "generator" ? readyList(st) : ""}
+      ${st.mode === "control" && st.guardable ? `<div class="muted" style="margin:8px 0 2px">🛡️ ${control.guard ? c.guardOn : c.guardOff}</div>` : ""}
       ${st.mode !== "control" && key.startsWith("car") ? ghostView(key) : ""}
       <div class="seg">${["shadow", "control", "off"].map((m) => `<button class="${m} ${st.mode === m ? "on" : ""}" data-cpart="${key}" data-cmode="${m}" ${m === "control" && st.blocked ? "disabled" : ""}>${T.modes[m]}</button>`).join("")}</div>
       ${st.owner ? `<details class="more"><summary>${esc((c.ownerBack || "").replace("{n}", Object.keys(st.owner.values).length + st.owner.regs).replace("{t}", new Date(st.owner.at * 1000).toLocaleString()))}</summary><table>${Object.entries(st.owner.values).map(([e, v]) => `<tr><td>${esc(e)}</td><td>${esc(v)}</td></tr>`).join("")}</table></details>` : ""}
