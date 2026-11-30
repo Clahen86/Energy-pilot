@@ -2,6 +2,9 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.130.5 – 2026-11-30
+- Battery plan: when the battery covers the house, the plan now counts that it covers all of it, the way the inverter really does. Before, it planned to use a little in many cheaper day hours, while the battery really covered everything then and ran empty before the dearest evening hours. Now the dearest hours get the battery first, and what is left goes to the next dearest
+
 ## 0.130.4 – 2026-11-30
 - Sofar ME 3000-SP / ZCS 3000SP: Work Mode and the timed charge and discharge settings are written together in one go – one by one, the inverter refused them
 - Self-test: when a step fails, a real "Send report" button now sits right under the message

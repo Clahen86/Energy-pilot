@@ -306,8 +306,8 @@ def plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: float
     # slot without a finite way through took the first choice by default). Such a slot is left out - not followed.
     hours = [h for h in hours if h.length and h.length > 0 and all(
         isinstance(v, (int, float)) and math.isfinite(v) for v in (h.price, h.sell, h.house, h.sun))]
-    if not hours:
-        return Plan()
+    if not hours or not b.capacity_kwh or b.capacity_kwh <= 0:
+        return Plan()  # (no battery size: nothing to plan - and every step below divides by it)
     if b.peak_kw is None or not b.peak_price:
         return _plan_battery(hours, soc_now, b, end_value, step_pct, None)[0]
     free = _plan_battery(hours, soc_now, b, end_value, step_pct, None)
@@ -402,17 +402,10 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                     if b.ac_kw is not None and out + sun_ac > b.ac_kw * h.length + 1e-9:
                         continue  # never more out than the inverter can turn into AC
                     need = max(0.0, h.house - h.sun)
-                    action = "discharge"
-                    if out > need + 1e-9:
-                        if forced[i] == "sell" or b.export and h.sell > 0 and h.start not in b.no_export and h.sell >= refill - 1e-9:
-                            action = "export"  # sells what the house doesn't use
-                        elif need <= 0 or (kwh(lv) - kwh(levels[k + 1])) * eff >= need - 1e-9:
-                            continue  # no exporting from the battery (a smaller step already covers the house)
-                        else:
-                            # The step that just covers the house: it covers it, no more. Only the smallest step was
-                            # allowed before - so an hour where the house takes 1.8 kWh and one 2 % step gives 0.9
-                            # bought the rest from the grid in the plan, while the battery really covers it all.
-                            out = need
+                    if not (out > need + 1e-9 and (forced[i] == "sell" or b.export and h.sell > 0 and h.start not in b.no_export
+                                                   and h.sell >= refill - 1e-9)):
+                        continue  # covering the house is weighed below, the way the inverter really does it
+                    action = "export"  # sells what the house doesn't use
                     grid = h.house - h.sun - out
                     if action == "export" and b.export_limit_kw is not None and -grid > b.export_limit_kw * h.length + 1e-9:
                         continue  # more than may go out on the grid
@@ -449,6 +442,38 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                 if total < best[i][j] - 1e-12:
                     best[i][j] = total
                     choice[i][j] = (k, action, grid, cost, soft)
+            # Covering the house from the battery, as the inverter really does it: once it discharges it covers ALL of
+            # the house, until the battery is at its floor or at its full power - it can't give a little and buy the
+            # rest. The plan took any step before: a step of 0.1 kWh in many day slots where the house took 0.25, so
+            # the battery really ran empty before the dear evening it was meant for. The level after it lies between
+            # two of the plan's levels: it is valued between them (in proportion), so rounding never makes energy for
+            # nothing; the plan carries on from the nearest (it is made again with the real level soon anyway).
+            if forced[i] not in ("hold", "charge") and h.start not in b.no_discharge and b.capacity_kwh > 0:
+                need = max(0.0, h.house - h.sun)
+                sun_ac = max(0.0, h.sun) if b.ac_sun else 0.0
+                most = b.max_discharge_kw * h.length * eff
+                if b.ac_kw is not None:
+                    most = min(most, b.ac_kw * h.length - sun_ac)
+                take = max(0.0, min(need, (kwh(lv) - kwh(b.min_soc)) * eff, most))
+                if take > 1e-9:
+                    after = kwh(lv) - take / eff
+                    pa = after / b.capacity_kwh * 100
+                    k = bisect.bisect_left(levels, pa)
+                    if k >= m or k > 0 and abs(kwh(levels[k - 1]) - after) <= abs(kwh(levels[k]) - after):
+                        k -= 1
+                    grid = h.house - h.sun - take
+                    cost = grid * h.price + take / eff * b.wear
+                    soft = 0.0
+                    if cap is not None and b.peak_price and h.start not in b.peak_free and grid / h.length > cap:
+                        soft = (grid / h.length - cap) * b.peak_price
+                    # what the rest is worth from there: between its two neighbouring levels, in proportion
+                    lo = min(max(0, bisect.bisect_right(levels, pa) - 1), m - 2) if m > 1 else 0
+                    w = 0.0 if m < 2 else min(1.0, max(0.0, (pa - levels[lo]) / (levels[lo + 1] - levels[lo])))
+                    ahead = best[i + 1][lo] if w <= 0 else (1 - w) * best[i + 1][lo] + w * best[i + 1][lo + 1]
+                    total = cost + soft + ahead
+                    if total <= best[i][j] + 1e-9:  # a tie: use it now (the battery's worth later is a guess)
+                        best[i][j] = total
+                        choice[i][j] = (k, "discharge", grid, cost, soft)
         if i in req and i > 0:
             for j, lv in enumerate(levels):
                 if lv < req[i]:
