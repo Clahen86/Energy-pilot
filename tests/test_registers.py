@@ -98,7 +98,8 @@ def test_the_zcs_from_issue_60_gets_its_own_profile_and_writes_registers():
     assert saved == {"inverter_profile": "sofar_me"}
     assert adapters.missing(c.check()) == [] and c.missing_help() is None
     calls = adapters.resolve(adapters.PROFILES["sofar_me"]["hold"], c._pool(), CTX, c.regs_for())
-    assert calls and calls[-1]["data"] == {"device": "dev1", "address": 0x1200, "values": [2]}
+    assert calls and calls[-1]["data"]["address"] == 0x1200 and calls[-1]["data"]["values"][0] == 2  # Timed, in one block
+    assert len(calls[-1]["data"]["values"]) == 7
 
 
 def test_registers_that_dont_fit_say_what_to_do():

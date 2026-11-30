@@ -25,6 +25,9 @@ _SOFAR_ME = {
     "identify": None,  # its definition has no model register: the serial number below, and the seven values, must fit
     "serial": (0x2001, 7),  # ASCII, two characters a register - required: seven zeros alone could be another Sofar
     "serial_input": True,  # (an input register, function 0x04 - read as holding the inverter refuses it: "unread")
+    # Work Mode and the timed settings are one block: written one by one, the inverter refuses them ("bad value") -
+    # the ME 3000-SP takes them together in one write, as its owners do by hand.
+    "block": (0x1200, 7),
     "controls": {
         r"select\..*(?<!energy_pattern_)work_mode$": {"addr": 0x1200, "lookup": {"Auto": 0, "Time of Use": 1, "Timed": 2, "Passive": 3, "Peak Shaving": 4}},
         r"time\..*timed_charge_start$": {"addr": 0x1201, "time": 256},
@@ -70,6 +73,33 @@ MAPS: dict[str, list[dict]] = {
         _deye("Deye P3 (three phase)", {0x0005, 0x0500, 0x0006, 0x0007, 0x0600, 0x0008, 0x0601}, _P, mask=False),
     ],
 }
+
+
+def merge(calls: list[dict], block: tuple[int, int] | None, raw: dict[int, int] | None, field: str = "address") -> list[dict]:
+    """Single-register writes inside the inverter's block, merged into one write of the whole block (the addresses
+    not written this time keep the inverter's own value). Without a value for every address it stays as it was."""
+    if not block:
+        return calls
+    start, count = block
+    span = range(start, start + count)
+    mine = [c for c in calls if c.get("domain") == "solarman" and len((c.get("data") or {}).get("values") or []) == 1
+            and (c["data"].get(field, c["data"].get("address", c["data"].get("register")))) in span]
+    if len(mine) < 2 or len({c["data"].get("device") for c in mine}) != 1:
+        return calls
+    words = {c["data"].get(field, c["data"].get("address", c["data"].get("register"))): int(c["data"]["values"][0]) for c in mine}
+    known = {**{int(k): int(v) for k, v in (raw or {}).items()}, **words}
+    if any(a not in known for a in span):
+        return calls
+    one = {**mine[-1], "data": {"device": mine[0]["data"].get("device"), field: start, "values": [known[a] for a in span]}}
+    out, done = [], False
+    for c in calls:
+        if c in mine:
+            if c is mine[-1] and not done:
+                out.append(one)
+                done = True
+            continue
+        out.append(c)
+    return out
 
 
 def addresses(variant: dict) -> list[int]:

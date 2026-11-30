@@ -2783,7 +2783,9 @@ function testCard() {
   else {
     const bad = res.some((r) => r.result === "failed"), fixed = res.filter((r) => r.result === "fixed").length;
     const left = (s.restored && s.restored.left) || [];
-    foot = `${bad ? `<div class="stnote warn">${t.failNote}</div>` : fixed ? `<div class="stnote">${t.fixedNote.replace("{n}", fixed)}</div>` : `<div class="stnote">${t.allOk}</div>`}
+    // The note asks to send the result: the button to do it right under it (it looked like a button, but wasn't one)
+    const send = repState ? reportBlock(s.report_url || null) : `<button class="stgo" style="margin-top:8px" data-rep-open>${TR.send}</button>`;
+    foot = `${bad ? `<div class="stnote warn">${t.failNote}</div>${send}` : fixed ? `<div class="stnote">${t.fixedNote.replace("{n}", fixed)}</div>` : `<div class="stnote">${t.allOk}</div>`}
       ${left.length ? `<div class="stnote warn">${t.left.replace("{x}", left.map((x) => `${esc(x.entity)} = ${esc(x.value)}`).join(", "))}</div>` : `<div class="muted" style="margin-top:8px">${t.back}</div>`}
       <button class="ghostbtn" style="margin-top:8px" data-st-clear>${t.again}</button>`;
   }

@@ -1279,6 +1279,9 @@ def resolve(steps: list, entities: list[str], ctx: dict[str, Any], regs: dict[st
         elif kind == "time":  # a time entity (SolaX Gen3's charge window): "HH:MM" from the context
             t = str(fill(value, ctx))
             calls.append({"domain": "time", "service": "set_value", "data": {"entity_id": entity, "time": t if t.count(":") == 2 else t + ":00"}})
+    if regs and regs.get("block"):
+        # only a whole block (every value from this plan) - never filled from readings up to half an hour old
+        calls = registers.merge(calls, regs["block"], None, regs.get("field") or "address")
     return calls
 
 

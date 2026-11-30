@@ -333,6 +333,8 @@ class Controller:
                 calls.append({"domain": "time", "service": "set_value", "data": {"entity_id": e, "time": v}})
             elif dom in ("switch", "input_boolean") and v in ("on", "off"):
                 calls.append({"domain": dom, "service": f"turn_{v}", "data": {"entity_id": e}})
+        if calls and regs and regs.get("block"):  # put back as the inverter takes it: its block in one write
+            calls = registers.merge(calls, regs["block"], {int(a): int(w) for a, w in raw.items()}, field)
         return calls if differs else []
 
     def _owner_done(self, part: str) -> None:
@@ -840,7 +842,7 @@ class Controller:
             read_any = True
             if registers.pick(key, raw, known) is variant:
                 _LOGGER.info("%s's missing controls are written to its registers (%s)", key, variant["definition"])
-                return {"controls": variant["controls"], "raw": raw, "definition": variant["definition"]}
+                return {"controls": variant["controls"], "raw": raw, "definition": variant["definition"], "block": variant.get("block")}
         why = registers.reason(key, raw, known) if read_any else "unread"
         _LOGGER.info("The registers don't look like %s - not written by register (%s)", key, why)
         return {"why": why}  # (the reason is shown; nothing is written)
@@ -882,8 +884,8 @@ class Controller:
         for dev in {(c["data"]).get("device") for c in writes}:
             mine = [c for c in writes if c["data"].get("device") == dev]
             addr = lambda c: c["data"].get("address", c["data"].get("register"))  # noqa: E731
-            now = await self._read_now(dev, sorted({addr(c) for c in mine}))
-            off += [c for c in mine if addr(c) in now and now[addr(c)] != int(c["data"]["values"][0])]
+            now = await self._read_now(dev, sorted({addr(c) + i for c in mine for i in range(len(c["data"]["values"]))}))
+            off += [c for c in mine if any(addr(c) + i in now and now[addr(c) + i] != int(v) for i, v in enumerate(c["data"]["values"]))]
         if off:
             _LOGGER.info("The inverter didn't take %d register write(s) - sent again", len(off))
         return off
