@@ -120,6 +120,10 @@ class Controller:
         self._sun_on_more: dict[str, bool] = {}
         self.more_why: dict[str, str] = {}
         self._sun_on = False  # the car is charging on the sun's surplus (for the start/stop margin)
+        from .battfull import Spill
+
+        self.spill = Spill()  # the house battery takes no more of the sun - the car may have it (battfull.py)
+        self._short_since: dict[str, float] = {}  # when each car's sun began falling short of its lowest step
         self._phase_at: dict[str, float] = {}  # when each charger last changed between 1 and 3 phases
         self.car_why = ""
         self.lone_ok: dict[str, bool] = {}  # a charger's only switch may start it (found on its own device)
@@ -1292,6 +1296,7 @@ class Controller:
         g = res.get("generator")
         if g and self.ov.settings.get("offgrid"):
             out["generator"] = {"intent": "run" if g.get("run") else "off", "ctx": {"why": g.get("why")}}
+        reserve = self._batt_reserve(f, (out.get("battery") or {}).get("intent"))
         if self.ov.ev() is not None:
             tz = ZoneInfo(self.ha.config.get("time_zone") or "UTC")
             car = res.get("car") or {}
@@ -1320,19 +1325,62 @@ class Controller:
                 else:
                     need = 0.0  # at its limit: it stops, in the sun too (spares the battery)
             st["onoff"] = self.onoff("car")
-            if self.engine and f.get("soc") is not None:
-                bat = self.engine.settings()
-                if not bat.grid_charge and f["soc"] < bat.max_soc - 1:
-                    st["batt_sun_w"] = bat.max_charge_kw * 1000  # only the sun can fill it: it gets the sun first
+            if reserve is not None:
+                st["batt_sun_w"] = reserve  # only the sun can fill it: it gets the sun first (what it takes - battfull.py)
             st["phase_room_a"] = getattr(self.ov, "phase_room_a", lambda: None)()  # the main fuse per phase (carspeed.py)
             st["min_a"] = adapters.lowest_amps(getattr(self, "entities", {}).get("car", []), getattr(getattr(self, "ha", None), "states", {}))
             st.update(self._phase_settings("car", st))
-            d = decide(f, st, hour in planned, manual, need, self._sun_on)
+            d = decide(f, st, hour in planned, manual, need, self._sun_on and self._short_ok("car"))
             self._sun_on, self.car_why = d["sun"], d["why"]
+            self._short_seen("car", d)
             self._phase_seen("car", st, d.get("phases"))
             out["car"] = {"intent": "charge" if d["charge"] else "stop", "ctx": {"current": d["current"], **({"phases": d["phases"]} if d.get("phases") else {})}}
-        out.update(self._more_intents(f, res, out.get("car")))
+        out.update(self._more_intents(f, res, out.get("car"), reserve))
         return out
+
+    SHORT_S = 300  # a car on the sun may fall short of its lowest step this long (a cloud) - then it stops
+
+    def _batt_reserve(self, f: dict[str, Any], policy: Any) -> float | None:
+        """The sun kept for the house battery before a car gets any (W) - None when it isn't kept (it may charge from
+        the grid, or it is full). The battery's full charge power, or less when it takes less (battfull.py)."""
+        from .battfull import limit_w
+
+        if not self.engine or f.get("soc") is None:
+            return None
+        if getattr(self, "spill", None) is None:
+            from .battfull import Spill
+
+            self.spill = Spill()
+        full = self.spill.update(f, policy, time.time())
+        bat = self.engine.settings()
+        if bat.grid_charge or f["soc"] >= bat.max_soc - 1:
+            return None
+        w = bat.max_charge_kw * 1000
+        cap = None
+        if not f.get("batteries"):  # one battery: its own limit (with more, one pack's limit isn't all of them)
+            try:
+                cap = limit_w(self.ha.states, self._battery_volt())
+            except Exception:  # noqa: BLE001
+                cap = None
+        if cap is not None:
+            w = min(w, cap)
+        if full is not None:
+            w = min(w, full)
+        return w
+
+    def _short_ok(self, part: str) -> bool:
+        """A car on the sun keeps its margin below the lowest step only for a while: a cloud is bridged, but it
+        doesn't go on taking from the battery or the grid on "Sun"."""
+        since = getattr(self, "_short_since", {}).get(part)
+        return since is None or time.time() - since < self.SHORT_S
+
+    def _short_seen(self, part: str, d: dict[str, Any]) -> None:
+        if not hasattr(self, "_short_since"):
+            self._short_since = {}
+        if d.get("sun") and d.get("short"):
+            self._short_since.setdefault(part, time.time())
+        else:
+            self._short_since.pop(part, None)
 
     def _share(self, want: dict[str, Any], f: dict[str, Any]) -> dict[str, dict[str, Any]]:
         """More batteries: the same thing to all - the same level to charge to or hold at - with the power shared by
@@ -1369,7 +1417,8 @@ class Controller:
             out[part] = {"intent": want["intent"], "ctx": c}
         return out
 
-    def _more_intents(self, f: dict[str, Any], res: dict[str, Any], first: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
+    def _more_intents(self, f: dict[str, Any], res: dict[str, Any], first: dict[str, Any] | None,
+                      reserve: float | None = None) -> dict[str, dict[str, Any]]:
         """The extra chargers, one after the other: charger 1 comes first, then 2 … - the sun's surplus and the room
         under the main fuse that the chargers before have taken are gone for the next. So the last one is turned
         down (and stopped) first."""
@@ -1410,10 +1459,13 @@ class Controller:
                   "ev_follow_sun": c.get("follow_sun", st.get("ev_follow_sun", bool(self.ov.role("pv_power")))), "onoff": self.onoff(part),
                   "min_a": adapters.lowest_amps(getattr(self, "entities", {}).get(part, []), getattr(getattr(self, "ha", None), "states", {}))}
             cs["ev_mode"] = c.get("mode")  # each charger's own Cheapest/Sun choice
+            if reserve is not None:
+                cs["batt_sun_w"] = reserve  # the same sun kept for the house battery as for charger 1
             cs.update(self._phase_settings(part, cs))
             need = float((plan or {}).get("need_kwh") if (plan or {}).get("need_kwh") is not None else 1.0)
-            d = decide(flow, cs, planned, bool(c.get("now")), need, self._sun_on_more.get(part, False))
+            d = decide(flow, cs, planned, bool(c.get("now")), need, self._sun_on_more.get(part, False) and self._short_ok(part))
             self._sun_on_more[part], self.more_why[part] = d["sun"], d["why"]
+            self._short_seen(part, d)
             self._phase_seen(part, cs, d.get("phases"))
             want = {"intent": "charge" if d["charge"] else "stop", "ctx": {"current": d["current"], **({"phases": d["phases"]} if d.get("phases") else {})}}
             out[part] = want

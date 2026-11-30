@@ -2,7 +2,9 @@
 
 - Follow the sun (setting, on by default with solar): the current follows what the sun has left over after the house
   and the house battery's charging, from 6 A up to the charger's setting. With a clear surplus the car also charges
-  outside the planned hours, so little is sold cheaply. A small margin keeps it from switching on and off.
+  outside the planned hours, so little is sold cheaply. A small margin keeps it from switching on and off;
+  below its lowest step for more than 5 minutes it stops (control.py) - a cloud is bridged, a sunset isn't. The
+  house battery's sun share is what it really takes (battfull.py), so a full battery doesn't keep the car waiting.
 - Planned hours without much sun (cheap night hours, or charging now): full speed. In "Sun" mode the planned
   (sunny) hours charge only on the surplus actually there - a cloud never makes it buy from the grid. "Charge now"
   still charges at full speed.
@@ -107,4 +109,8 @@ def decide(flow: dict[str, Any], s: dict[str, Any], planned: bool, manual: bool,
         fit = int((float(peak) * 1000 - others) // per_a)
         if fit < amps and lo < max_a:
             amps, why = max(lo, fit), why + "+peak"
-    return {"charge": charge, "current": amps, "sun": sun, "why": why, "phases": phases if switch else None}
+    # "sun" only when it really charges on the sun (not "charge now"); "short": the sun is under its lowest step -
+    # bridged by the margin for a while (a cloud), then stopped (control.py).
+    on_sun = why.startswith("sun")
+    return {"charge": charge, "current": amps, "sun": on_sun, "short": on_sun and surplus < min_w, "why": why,
+            "phases": phases if switch else None}

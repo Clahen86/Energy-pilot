@@ -2,6 +2,12 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.130.2 – 2026-11-30
+- A car on "Sun" no longer waits for a battery that is full in practice: when the house sells sun while the battery takes almost nothing (many stop near 98 %, or slow down near full), the car gets that sun. The battery keeps what it takes and gets the sun first again when it takes more
+- Uses the battery's own charge limit when the inverter reports it
+- On "Sun", a car below its lowest charging step keeps going through a cloud for up to 5 minutes, then stops – it no longer goes on taking a little from the battery or the grid
+- Extra chargers keep the same sun for the house battery as charger 1
+
 ## 0.130.1 – 2026-11-29
 - "Saved yesterday" now counts what is left in the battery at the end of the day, at what refilling it costs. A day that ended with more in the battery than it started (power bought for the next day) could show a loss
 
