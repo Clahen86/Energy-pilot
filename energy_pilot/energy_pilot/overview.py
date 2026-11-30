@@ -1004,7 +1004,7 @@ class Overview:
         # Without helpers of its own, the car's buttons are Energy Pilot's (its settings); with a list of cars, the
         # ready time and "at most" are the car's in the charger.
         return {"manual": val("ev_manual") == "on" if r["ev_manual"] else bool(self.settings.get("ev_now")),
-                "ready": (car.get("ready") or "") if car else self._ready_hm(val("ev_ready")) if r["ev_ready"] else self.settings.get("ev_ready"),
+                "ready": (car.get("ready") or "") if car else self._ready_hm(val("ev_ready")) if r["ev_ready"] else (self.settings.get("ev_ready") or ""),
                 "cap": (car.get("need_kwh") or 20) if car else _num(st.get(r["ev_cap"])) if r["ev_cap"] else self.settings.get("ev_need_kwh"),
                 "car": carlist.view(self.settings, "car"),
                 "cap_max": ((st.get(r["ev_cap"]) or {}).get("attributes") or {}).get("max") if r["ev_cap"] else None,
