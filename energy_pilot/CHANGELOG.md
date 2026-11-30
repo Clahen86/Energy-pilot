@@ -2,6 +2,9 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.130.8 – 2026-11-30
+- Car: the "Ready at" field is always on the car card, also without a helper or a list of cars – before, it only showed once a time was saved, and a time could only be saved in that field. Energy Pilot keeps the time itself
+
 ## 0.130.7 – 2026-11-30
 - Sofar ME 3000-SP / ZCS 3000SP: a time window not in use is now a valid minute at 0 W, not 00:00–00:00, which the inverter refused together with the whole write. If the inverter still won't take its timed settings in one write, they are written one at a time (Auto first, the mode last), and that is remembered for this inverter
 - Test your system: a step fails at once when the inverter refuses a register write – before, a battery that was resting anyway could pass "hold". Settings written straight to the inverter's registers are saved before the test and put back after it
