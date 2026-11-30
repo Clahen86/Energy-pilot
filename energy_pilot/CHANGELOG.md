@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.130.7 – 2026-11-30
+- Sofar ME 3000-SP / ZCS 3000SP: a time window not in use is now a valid minute at 0 W, not 00:00–00:00, which the inverter refused together with the whole write. If the inverter still won't take its timed settings in one write, they are written one at a time (Auto first, the mode last), and that is remembered for this inverter
+- Test your system: a step fails at once when the inverter refuses a register write – before, a battery that was resting anyway could pass "hold". Settings written straight to the inverter's registers are saved before the test and put back after it
+
 ## 0.130.6 – 2026-11-30
 - Electricity deals (Denmark): deals with a fixed monthly sum and nothing per kWh are no longer compared – their use limit isn't in the public data, so they always looked cheapest for a house. Intro prices that only last a few months are left out too. Your own deal is still shown, whatever it is
 - The sensor "House use today" (used so far plus the rest of today's forecast) no longer counts as a meter in Home Assistant's statistics, which took every small dip for a new meter. Old wrong totals can be removed under Developer tools → Statistics

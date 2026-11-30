@@ -42,7 +42,8 @@ def test_resolve_writes_the_block_for_the_me_profile():
     steps = adapters.PROFILES["sofar_me"]["charge"]
     regs = {"controls": registers.MAPS["sofar_me"][0]["controls"], "raw": RAW, "device": "d1", "field": "address",
             "block": registers.MAPS["sofar_me"][0]["block"]}
-    ctx = {"power_w": 1000, "target": 80, "rate": 1, "now_from": "11:00", "now_to": "15:00"}
+    ctx = {"power_w": 1000, "target": 80, "rate": 1, "now_from": "11:00", "now_to": "15:00", "lease_from": "11:00",
+           "lease_to": "15:00", "park1_from": "23:00", "park1_to": "23:01", "park2_from": "23:30", "park2_to": "23:31"}
     calls = adapters.resolve(steps, [], ctx, regs)
     regs_calls = [c for c in calls if c["domain"] == "solarman"]
     assert len(regs_calls) == 1 and regs_calls[0]["data"]["address"] == 0x1200 and len(regs_calls[0]["data"]["values"]) == 7

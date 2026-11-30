@@ -204,24 +204,28 @@ PROFILES: dict[str, dict[str, Any]] = {
     # Sofar HYD-ES / ME 3000-SP (= ZCS Azzurro 3000SP) through davidrapan/ha-solarman's sofar_hybrid: no passive power
     # controls, only "Work Mode" (register 0x1200: Auto / Time of Use / Timed / Passive / Peak Shaving) and one timed
     # charge and discharge window with its power (max 3000 W). A grid charge is a timed charge window over the plan's
-    # block (it ends by itself); hold is Timed with both windows shut. Not yet tested on a real inverter - the
-    # self-test shows whether Timed with shut windows really stands still on this firmware.
+    # block (it ends by itself); hold is Timed with both windows parked at 0 W. Not yet tested on a real inverter - the
+    # self-test shows whether Timed with parked windows really stands still on this firmware. Should the inverter
+    # refuse the seven registers in one write, they are written one by one, the mode last (control._split).
     "sofar_me": {
         "name": "Sofar ME 3000-SP / HYD-ES / ZCS 3000SP (Solarman)",
         "match": r"timed_charge_power|timed_discharge_power",
         "models": r"sofar|zcs|azzurro|\bME ?3000|HYD.*ES",
         # Normal is the inverter's own Auto: the timed windows Energy Pilot left are ignored there.
         "normal": [(r"select\..*(?<!energy_pattern_)work_mode$", "select", "Auto")],
+        # A window not in use is parked: a minute far from now at 0 W. Start = end (00:00-00:00) is refused by the
+        # ME 3000-SP ("not an allowable value", #79) - and with it the whole write.
         "hold": [(r"number\..*timed_charge_power$", "number", "0"),
                  (r"number\..*timed_discharge_power$", "number", "0"),
-                 (r"time\..*timed_charge_start$", "time", "00:00"), (r"time\..*timed_charge_end$", "time", "00:00"),
-                 (r"time\..*timed_discharge_start$", "time", "00:00"), (r"time\..*timed_discharge_end$", "time", "00:00"),
+                 (r"time\..*timed_charge_start$", "time", "{park1_from}"), (r"time\..*timed_charge_end$", "time", "{park1_to}"),
+                 (r"time\..*timed_discharge_start$", "time", "{park2_from}"), (r"time\..*timed_discharge_end$", "time", "{park2_to}"),
                  (r"select\..*(?<!energy_pattern_)work_mode$", "select", "Timed")],
         # The windows first, then the powers, the mode last: an inverter already in Timed never charges at a new
         # power in an old window, and no discharge window or power is left over from before.
         "charge": [(r"number\..*timed_discharge_power$", "number", "0"),
-                   (r"time\..*timed_discharge_start$", "time", "00:00"), (r"time\..*timed_discharge_end$", "time", "00:00"),
-                   (r"time\..*timed_charge_start$", "time", "{now_from}"), (r"time\..*timed_charge_end$", "time", "{now_to}"),
+                   (r"time\..*timed_discharge_start$", "time", "{park2_from}"), (r"time\..*timed_discharge_end$", "time", "{park2_to}"),
+                   # the lease: within today, around now, and it runs out by itself
+                   (r"time\..*timed_charge_start$", "time", "{lease_from}"), (r"time\..*timed_charge_end$", "time", "{lease_to}"),
                    (r"number\..*timed_charge_power$", "number", "{power_w}"),
                    (r"select\..*(?<!energy_pattern_)work_mode$", "select", "Timed")],
     },
@@ -1143,7 +1147,20 @@ def alpha_windows(now: Any, start: Any = None, end: Any = None) -> dict[str, str
         lease[k + "_h"], lease[k + "_m"] = (int(x) for x in lease[k].split(":"))
     return {**win, **lease,
             "park_c_from": hm(q + timedelta(hours=12)), "park_c_to": hm(q + timedelta(hours=12, minutes=15)),
-            "park_d_from": hm(q + timedelta(hours=12, minutes=30)), "park_d_to": hm(q + timedelta(hours=12, minutes=45))}
+            "park_d_from": hm(q + timedelta(hours=12, minutes=30)), "park_d_to": hm(q + timedelta(hours=12, minutes=45)),
+            **_park_minutes(q)}
+
+
+def _park_minutes(q: Any) -> dict[str, str]:
+    """Two one-minute windows about 12 h from now, apart and within one day (Sofar ME: a window not in use)."""
+    from datetime import timedelta
+
+    p = q + timedelta(hours=12)
+    if p.hour == 23 and p.minute > 0:
+        p = p.replace(minute=0)  # never over midnight
+    hm = lambda d: d.strftime("%H:%M")  # noqa: E731
+    return {"park1_from": hm(p), "park1_to": hm(p + timedelta(minutes=1)),
+            "park2_from": hm(p + timedelta(minutes=30)), "park2_to": hm(p + timedelta(minutes=31))}
 
 
 def fill(value: Any, ctx: dict[str, Any]) -> Any:

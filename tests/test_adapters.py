@@ -408,7 +408,8 @@ def test_alphaess_windows_never_overlap_and_carry_power():
 
     w = adapters.alpha_windows(datetime(2026, 11, 14, 11, 22))
     assert {k: v for k, v in w.items() if not k.endswith(("_h", "_m"))} == {"now_from": "10:45", "now_to": "15:15", "now2_from": "00:00", "now2_to": "00:00", "park_c_from": "23:15", "park_c_to": "23:30",
-                 "park_d_from": "23:45", "park_d_to": "00:00", "lease_from": "09:15", "lease_to": "12:30"}
+                 "park_d_from": "23:45", "park_d_to": "00:00", "lease_from": "09:15", "lease_to": "12:30",
+                 "park1_from": "23:00", "park1_to": "23:01", "park2_from": "23:30", "park2_to": "23:31"}
     ctx = {"serial": "ALD1", "min_soc": 10, "soc": 43, "target": 80, "power_w": 2500, "max_charge_w": 3000, "max_power_w": 3000, **w}
     prof = adapters.PROFILES["alphaess"]
     for intent in ("normal", "hold", "charge"):
@@ -551,7 +552,8 @@ def test_sofar_me3000_zcs_through_solarman():
             "time.zcs_timed_discharge_end", "number.zcs_timed_charge_power", "number.zcs_timed_discharge_power"]
     assert adapters.guess_profile(ents, {"solarman"}, "sofar_hybrid") == "sofar_me"
     p = adapters.PROFILES["sofar_me"]
-    ctx = {**CTX, "now_from": "02:00", "now_to": "05:00"}
+    ctx = {**CTX, "lease_from": "02:00", "lease_to": "05:00", "park1_from": "14:00", "park1_to": "14:01",
+           "park2_from": "14:30", "park2_to": "14:31"}
     charge = {c["data"]["entity_id"]: c["data"] for c in adapters.resolve(p["charge"], ents, ctx)}
     assert charge["number.zcs_timed_charge_power"]["value"] == 2400
     assert charge["time.zcs_timed_charge_start"]["time"] == "02:00:00" and charge["time.zcs_timed_charge_end"]["time"] == "05:00:00"
@@ -560,7 +562,11 @@ def test_sofar_me3000_zcs_through_solarman():
     assert order[-1] == "select.zcs_work_mode" and order.index("time.zcs_timed_charge_end") < order.index("number.zcs_timed_charge_power")
     assert charge["number.zcs_timed_discharge_power"]["value"] == 0
     hold = {c["data"]["entity_id"]: c["data"] for c in adapters.resolve(p["hold"], ents, ctx)}
-    assert hold["number.zcs_timed_discharge_power"]["value"] == 0 and hold["time.zcs_timed_charge_end"]["time"] == "00:00:00"
+    assert hold["number.zcs_timed_discharge_power"]["value"] == 0 and hold["time.zcs_timed_charge_end"]["time"] == "14:01:00"
+    # never a window that starts where it ends (00:00-00:00): the ME 3000-SP refuses the whole write (#79)
+    for steps in (hold, charge):
+        for w in ("charge", "discharge"):
+            assert steps[f"time.zcs_timed_{w}_start"]["time"] != steps[f"time.zcs_timed_{w}_end"]["time"]
     assert adapters.resolve(p["normal"], ents, ctx)[0]["data"]["option"] == "Auto"
 
 

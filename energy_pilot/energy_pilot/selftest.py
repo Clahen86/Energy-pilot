@@ -216,6 +216,7 @@ class SelfTest:
         self.ctl.testing = set(parts)
         try:
             snap = self._snapshot(parts)
+            snap.update(await self._reg_snapshot(parts))
             self._mem = snap  # kept here too: put back even if the file can't hold it
             self._save(saved=snap)
             if snap and self.state.get("saved") != snap:
@@ -273,10 +274,42 @@ class SelfTest:
                     out[e] = v
         return out
 
+    async def _reg_snapshot(self, parts: list[str]) -> dict[str, str]:
+        """The registers the test may write straight to the inverter (a Sofar ME's timed program), read now - put back
+        afterwards like the entities. Keys: "reg:<field>:<device>:<address>"."""
+        regs = self.ctl.regs_for("battery") if "battery" in parts and hasattr(self.ctl, "regs_for") else None
+        if not regs or not regs.get("device"):
+            return {}
+        try:
+            pool = self.ctl._pool("battery")
+            addrs = sorted({c["addr"] for pat, c in regs["controls"].items() if not _adapters()._find(pat, pool)})
+            raw = await self.ctl._read_now(regs["device"], addrs) if addrs else {}
+        except Exception:  # noqa: BLE001
+            raw = {}
+        if addrs and set(raw) != set(addrs):
+            # never write what couldn't be put back
+            raise RuntimeError("the inverter's registers could not be read - nothing is tried")
+        field = regs.get("field") or "address"
+        return {f"reg:{field}:{regs['device']}:{a}": str(w) for a, w in raw.items()}
+
     @staticmethod
     def _restore_calls(saved: dict[str, str]) -> list[dict[str, Any]]:
         calls = []
+        regs = sorted(((k.split(":", 3), v) for k, v in saved.items() if k.startswith("reg:")), key=lambda x: int(x[0][3]))
+        addrs = [int(r[3]) for r, _ in regs]
+        if regs and addrs == list(range(addrs[0], addrs[0] + len(addrs))) and len({r[2] for r, _ in regs}) == 1:
+            # one run of registers (a Sofar ME's timed program): back in one write, the way it takes them (control._send
+            # writes it register by register, the mode last, if the inverter refuses that)
+            (_r, field, dev, _a) = regs[0][0]
+            calls.append({"domain": "solarman", "service": "write_multiple_registers",
+                          "data": {"device": dev, field: addrs[0], "values": [int(v) for _, v in regs]}})
+        else:
+            for (_r, field, dev, addr), v in regs[1:] + regs[:1]:  # the first register (a mode) last
+                calls.append({"domain": "solarman", "service": "write_multiple_registers",
+                              "data": {"device": dev, field: int(addr), "values": [int(v)]}})
         for e, v in saved.items():
+            if e.startswith("reg:"):
+                continue
             d = e.split(".")[0]
             if d == "select":
                 calls.append({"domain": "select", "service": "select_option", "data": {"entity_id": e, "option": v}})
@@ -300,8 +333,10 @@ class SelfTest:
         left = [c["data"]["entity_id"] for c in calls if self.ctl._matches(c) is False]
         # What is offline now (the charger's integration gone) goes back by itself once it returns (retry_pending).
         pending = {e: saved[e] for e in left if self._offline(e)}
+        regs_left = [{"entity": f"register 0x{int(k.split(':')[3]):04X}", "value": v} for k, v in saved.items()
+                     if k.startswith("reg:") and str(result).startswith("failed")]  # said, never silently dropped
         self._mem = {}
-        self._save(saved={}, restored={"result": result, "left": [{"entity": e, "value": saved[e]} for e in left],
+        self._save(saved={}, restored={"result": result, "left": [{"entity": e, "value": saved[e]} for e in left] + regs_left,
                                        "pending": pending or None, "pending_since": time.time() if pending else None})
 
     async def retry_pending(self) -> None:
@@ -365,15 +400,23 @@ class SelfTest:
         before = {c["data"]["entity_id"] for c in calls if isinstance((c.get("data") or {}).get("entity_id"), str)
                   and self._offline(c["data"]["entity_id"])}
         sent = await self.ctl._send(calls, force=True)
-        await self._wake(part, intent)
-        ok, f = await self._watch(check, wait_s, base)
+        split = {"writes": "one_by_one"} if getattr(self.ctl, "last_split", False) is True else {}
+        # A register write the inverter refused: failed, whatever the battery happens to be doing (a hold "passed" on a
+        # battery that was resting anyway - #79)
+        reg_refused = str(sent).startswith("failed: solarman.") or (
+            sent == "not_confirmed" and all(c.get("domain") == "solarman" for c in calls))  # read back twice: not taken
+        if reg_refused:
+            ok, f = False, self.ov.flow() or {}
+        else:
+            await self._wake(part, intent)
+            ok, f = await self._watch(check, wait_s, base)
         if ok:
-            self._result(part, intent, "ok")
+            self._result(part, intent, "ok", **split)
             return
         if self._stop:
             return
         # Not right: try the control's other options, one at a time.
-        for c, opt in self._alternatives(calls):
+        for c, opt in ([] if reg_refused else self._alternatives(calls)):
             if self._stop:
                 return
             self._save(step={"part": part, "step": intent, "since": time.time(), "trying": {"entity": c["data"]["entity_id"], "option": opt}})
@@ -434,7 +477,7 @@ class SelfTest:
         rejected = [{"entity": c["data"].get("entity_id"), "value": c["data"].get("option", c["data"].get("value"))}
                     for c in calls if self.ctl._matches(c) is False]
         self._result(part, intent, "failed", why=why, rejected=rejected, error=err,
-                     seen={k: f.get(k) for k in ("battery", "grid", "ev") if f}, **({"offline": offline_kind} if offline_kind else {}))
+                     seen={k: f.get(k) for k in ("battery", "grid", "ev") if f}, **({"offline": offline_kind} if offline_kind else {}), **split)
 
     def _alternatives(self, calls: list[dict[str, Any]]) -> list[tuple[dict[str, Any], str]]:
         """Other safe options for the selects in a step, the most alike first; at most a handful in all."""

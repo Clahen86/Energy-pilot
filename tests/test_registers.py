@@ -6,7 +6,8 @@ from types import SimpleNamespace
 from energy_pilot import adapters, registers
 
 CTX = {"min_soc": 10, "soc": 62, "target": 90, "power_w": 2400, "max_charge_w": 3000, "now_from": "07:30",
-       "now_to": "09:00", "grid_charge": True, "charge_a": 50}
+       "now_to": "09:00", "grid_charge": True, "charge_a": 50, "lease_from": "07:30", "lease_to": "09:00",
+       "park1_from": "23:00", "park1_to": "23:01", "park2_from": "23:30", "park2_to": "23:31"}
 SOFAR_OK = {0x1200: 0, 0x1201: 0, 0x1202: 0, 0x1203: 0x1600, 0x1204: 0x1700, 0x1205: 1500, 0x1206: 0}
 SERIAL = {0x2001 + i: int.from_bytes(b"ZM1ES030AB1234"[2 * i:2 * i + 2], "big") for i in range(7)}
 SOFAR_OK.update(SERIAL)

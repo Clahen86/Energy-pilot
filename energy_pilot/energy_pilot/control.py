@@ -96,6 +96,10 @@ def safe_shared_fix(intent: str, frm: str, to: str) -> bool:
 
 NOT_TAKEN = 3  # rounds in a row the inverter didn't take the commands: the user is told
 
+
+class _OneByOne(Exception):
+    """An inverter known to take its register block only one register at a time (control._send)."""
+
 class Controller:
     # (also on the class: tests build a Controller without __init__)
     regs: dict[str, dict[str, Any]] = {}
@@ -1861,15 +1865,30 @@ class Controller:
         replaced = [c for c in orig if c not in todo]
         calls = [c for c in calls if c not in replaced] + [c for c in todo if c not in calls]
         self.last_send_error = None
+        self.last_split = False
         for attempt in range(2):
             raised = []
-            for c in todo:
+            for c in list(todo):
                 if part and self._leaves(part):
                     return "stopped"  # shadow chosen meanwhile: nothing more of this round is written (the hand-back has the last word)
+                singles = self._split(c) if not attempt else []
+                one_by_one = bool(singles) and (c["data"].get("device") in (self.ov.settings.get("reg_single") or {}))
                 try:
+                    if one_by_one:
+                        raise _OneByOne  # this inverter is known to refuse the block: straight to single writes
                     await self.ha.call_service(c["domain"], c["service"], dict(c["data"]))
                     await asyncio.sleep(1.5)  # inverters take one change at a time
                 except Exception as err:  # noqa: BLE001
+                    if singles:
+                        if not await self._send_singles(singles):
+                            return f"failed: {c['domain']}.{c['service']}"  # (never the refused block again: left in Auto)
+                        # Refused in one write, taken register by register (kept that way for this inverter). Read
+                        # back as what was meant - the passing Auto at the start is not a setting.
+                        mode = singles[-1]
+                        meant = [s for s in singles[:-1] if s["data"] != {**mode["data"], "values": [0]}] + [mode]
+                        todo[todo.index(c):todo.index(c) + 1] = meant
+                        calls = [y for x in calls for y in (meant if x == c else [x])]
+                        continue
                     _LOGGER.warning("Control call %s.%s failed: %s", c["domain"], c["service"], err)
                     self.last_send_error = f"{c['domain']}.{c['service']}: {err}"[:300]
                     raised.append(c)
@@ -1890,6 +1909,43 @@ class Controller:
             if not attempt:
                 _LOGGER.info("Not taken, sending again: %s", ", ".join(c["data"].get("entity_id", "") for c in todo))
         return "not_confirmed"
+
+    @staticmethod
+    def _split(c: dict[str, Any]) -> list[dict[str, Any]]:  # (the block is still merged: written apart in _send)
+        """A block written to the inverter's registers in one go, as single writes: the first register (the mode) last,
+        so the inverter only switches once the settings under it are in place. [] when it isn't such a block."""
+        d = c.get("data") or {}
+        vals = d.get("values") or []
+        if c.get("domain") != "solarman" or c.get("service") != "write_multiple_registers" or len(vals) < 2:
+            return []
+        field = "address" if "address" in d else "register"
+        one = lambda i, v=None: {**c, "data": {**d, field: int(d[field]) + i, "values": [vals[i] if v is None else v]}}  # noqa: E731
+        # Auto (0) first: the inverter is never left running half-set windows should a write in between fail
+        return ([one(0, 0)] if vals[0] != 0 else []) + [one(i) for i in range(1, len(vals))] + [one(0)]
+
+    async def _send_singles(self, singles: list[dict[str, Any]]) -> bool:
+        """The single writes, in order; True when the inverter took every one (then it is remembered for this inverter)."""
+        try:
+            for x in singles:
+                await self.ha.call_service(x["domain"], x["service"], dict(x["data"]))
+                await asyncio.sleep(1.5)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("The inverter refused its registers one by one too: %s", err)
+            self.last_send_error = f"solarman.write_multiple_registers: {err}"[:300]
+            first = singles[-1]  # the mode register: back to Auto, whatever was written before
+            try:
+                await self.ha.call_service(first["domain"], first["service"], {**first["data"], "values": [0]})
+            except Exception:  # noqa: BLE001 - the next round tries again
+                pass
+            return False
+        dev = (singles[0].get("data") or {}).get("device")
+        one = dict(self.ov.settings.get("reg_single") or {})
+        if dev and dev not in one:
+            one[dev] = time.time()
+            self.ov.save({"reg_single": one})
+            _LOGGER.info("The inverter refused its registers in one write but took them one by one - written that way from now on")
+        self.last_split = True
+        return True
 
     def _matches(self, c: dict[str, Any]) -> bool | None:
         """Has this control the wanted value already? None: it can't be read back (a switch, a service)."""
