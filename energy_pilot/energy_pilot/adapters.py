@@ -1027,6 +1027,10 @@ PROFILES: dict[str, dict[str, Any]] = {
 
 # Chargers: almost every integration has a switch to start/stop and a number for the current.
 CHARGER_SWITCH = r"switch\..*(charg|enable|is_enabled|charge_control|charging_allowed|start_stop|pause|resume)"
+# Switches on a charger that don't start or stop it: a mode, a lock, a light, a schedule … ("charger_operation_mode")
+NOT_CHARGER_SWITCH = r"(?<![a-z0-9])(?:mode|operation|lock|locked|schedul\w*|timer|leds?|light|display|sound|notif\w*|eco|" \
+                     r"boost|smart|solar|sun|phases?|balanc\w*|cable|update|debug|restart|reboot|discharg\w*|v2g|grid|" \
+                     r"limit|price)(?![a-z0-9])"
 CHARGER_CURRENT = r"number\..*(current|ampere|amp|charging_limit|dynamic_limit)"
 CHARGER_CURRENT_SELECT = r"select\..*(current|ampere|courant|strom)"  # VEVOR (Tuya) and others: the current as a list
 # Chargers by integration - from each integration's own source code. The current is in amps; {device_id} is the
@@ -1380,13 +1384,21 @@ def lowest_amps(entities: list[str], states: dict[str, Any] | None) -> int | Non
     return None
 
 
+def _not_start(e: str) -> bool:
+    """A charger's switch that doesn't start it (a mode, a lock, a light): told by the integration's own key when
+    there is one, else by the end of the id - not the device's name in front ("smart_charger_enabled" is a start)."""
+    key = ALIASES.get(e)
+    tail = "_".join(e.split(".", 1)[-1].split("_")[-2:])
+    return bool(re.search(NOT_CHARGER_SWITCH, key if key else tail))
+
+
 def charger_switch(entities: list[str], lone_ok: bool = False) -> str | None:
     """The switch that starts and stops the charger: one named for it - or, on the charger's (or its power meter's)
     own device, its only switch (a Shelly or a smart plug the charger is plugged into)."""
-    named = next((e for e in entities if hit(CHARGER_SWITCH, e)), None)
+    named = next((e for e in entities if hit(CHARGER_SWITCH, e) and not _not_start(e)), None)
     if named or not lone_ok:
         return named
-    switches = [e for e in entities if e.startswith("switch.")]
+    switches = [e for e in entities if e.startswith("switch.") and not _not_start(e)]
     return switches[0] if len(switches) == 1 else None
 
 

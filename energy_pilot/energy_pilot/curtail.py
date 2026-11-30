@@ -98,6 +98,35 @@ class Curtail:
             return str(c.get("value") or "") or None
         return None
 
+    def _fit(self, e: str, v: str) -> tuple[str | None, bool]:
+        """The value as the entity takes it: a number inside its min/max on its step, an option it has. Returns
+        (value, exact) - exact False when it had to be moved; None when it can't be set at all."""
+        a = (self.ha.states.get(e) or {}).get("attributes") or {}
+        if e.startswith("number."):
+            try:
+                n = float(v)
+            except (TypeError, ValueError):
+                return None, False
+            lo, hi, step = (a.get(k) for k in ("min", "max", "step"))
+            m = n
+            try:
+                if lo is not None:
+                    m = max(m, float(lo))
+                if hi is not None:
+                    m = min(m, float(hi))
+                if step and float(step) > 0:
+                    base = float(lo or 0)
+                    m = base + round((m - base) / float(step)) * float(step)
+                    if hi is not None:
+                        m = min(m, float(hi))
+            except (TypeError, ValueError):
+                m = n
+            m = round(m, 6)
+            return (str(int(m)) if float(m).is_integer() else str(m)), abs(m - n) < 1e-6
+        if e.startswith("select.") and a.get("options") and v not in a["options"]:
+            return None, False
+        return v, True
+
     async def _set(self, e: str, v: str) -> bool:
         try:
             if e.startswith("number."):
@@ -108,8 +137,11 @@ class Curtail:
             elif e.startswith("switch."):
                 await self.ha.call_service("switch", f"turn_{'on' if v == 'on' else 'off'}", {"entity_id": e})
             return True
-        except Exception:  # noqa: BLE001
-            _LOGGER.warning("Could not set %s", e, exc_info=True)
+        except Exception as err:  # noqa: BLE001 - the inverter said no (shown, not an error in Energy Pilot itself)
+            from .selftest import error_kind
+
+            _LOGGER.warning("Could not set %s to %s: %s", e, v, err)
+            self.last = {**(self.last or {}), "failed": error_kind(f"{e.split('.')[0]}.set: {err}")}
             return False
 
     async def tick(self) -> None:
@@ -139,11 +171,19 @@ class Curtail:
         if want and busy:
             return
         if want:
+            # A stop the setting can't take (an export limit that can't go to 0, an option it doesn't have) isn't
+            # written over and over: shown as not possible here instead - and selling isn't shown as stopped.
+            fits = [(e, *self._fit(e, v)) for e, v in self.targets()]
+            bad = [e for e, v, exact in fits if v is None or not exact]
+            if bad:
+                self.last = {**self.last, "unsupported": bad[0]}
+            if not any(v is not None and exact for _e, v, exact in fits):
+                return
             if saved is None:
                 saved = {e: st for e, _v in self.targets() if (st := (self.ha.states.get(e) or {}).get("state")) not in (None, "unknown", "unavailable")}
                 self.ov.save({"curtail_saved": saved})  # the owner's own values, put back afterwards
             again = time.time() - float(c.get("_t") or 0) > RESET_S
-            todo = [(e, v) for e, v in self.targets() if again or (self.ha.states.get(e) or {}).get("state") != v]
+            todo = [(e, v) for e, v, exact in fits if v is not None and exact and (again or not self._shows(e, v))]
             ok = [await self._set(e, v) for e, v in todo]
             if todo and all(ok):
                 _LOGGER.info("Selling stopped - the price is %s", sell)
@@ -201,6 +241,8 @@ class Curtail:
         res["grid_before"] = grid
         if not self.targets():
             res["result"] = "no_setting"
+        elif bad := [e for e, v in self.targets() if not self._fit(e, v)[1]]:
+            res["result"], res["unsupported"] = "rejected", bad[0]  # it can't take that value - tested as a refusal
         elif grid is None or grid > -150:
             res["result"] = "no_sun"  # nothing is sold right now - nothing to see
         else:

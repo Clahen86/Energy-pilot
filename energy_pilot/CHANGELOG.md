@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.130.3 – 2026-11-30
+- Stop selling: a value is kept inside what the setting allows. An export limit that can't go down to 0 is no longer written again and again – it is shown as not possible here, and selling isn't shown as stopped
+- Chargers: a switch for a mode, a lock, a light or a schedule is never picked to start and stop charging
+- Self-test: a charger that was slow to confirm no longer counts as "refused", "offline" only when it was offline before the test step, and a charger that only switches on and off skips the slow-charging step
+
 ## 0.130.2 – 2026-11-30
 - A car on "Sun" no longer waits for a battery that is full in practice: when the house sells sun while the battery takes almost nothing (many stop near 98 %, or slow down near full), the car gets that sun. The battery keeps what it takes and gets the sun first again when it takes more
 - Uses the battery's own charge limit when the inverter reports it

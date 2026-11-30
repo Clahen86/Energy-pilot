@@ -360,6 +360,10 @@ class SelfTest:
             n = len((getattr(self.ctl, "entities", None) or {}).get(part) or [])
             self._result(part, intent, "failed", why="no_controls", offline=f"{plat}:{n}"[:50])
             return
+        # Offline before anything was sent: only then is "offline" the reason - a control that drops away after a
+        # write that went through (a charger's switch only there while it charges) keeps the real reason.
+        before = {c["data"]["entity_id"] for c in calls if isinstance((c.get("data") or {}).get("entity_id"), str)
+                  and self._offline(c["data"]["entity_id"])}
         sent = await self.ctl._send(calls, force=True)
         await self._wake(part, intent)
         ok, f = await self._watch(check, wait_s, base)
@@ -383,15 +387,19 @@ class SelfTest:
                 self.ov.save({"profile_fixes": fx})
                 self._result(part, intent, "fixed", entity=e, option_from=c["data"]["option"], option_to=opt)
                 return
-        why = "rejected" if sent != "ok" else ("no_reaction" if ok is False else "no_data")
-        gone = [c["data"]["entity_id"] for c in calls if isinstance(c["data"].get("entity_id"), str) and self._offline(c["data"]["entity_id"])]
+        # Sent, but the value wasn't seen back ("not_confirmed": a slow cloud, a control that shows something else) is
+        # not a refusal - judged by what the power did, like a confirmed write.
+        refused = sent != "ok" and sent != "not_confirmed"
+        why = "rejected" if refused else ("no_reaction" if ok is False else "no_data")
+        gone = [c["data"]["entity_id"] for c in calls if isinstance(c["data"].get("entity_id"), str) and self._offline(c["data"]["entity_id"])
+                and (refused or c["data"]["entity_id"] in before)]
         offline_kind = None
         if gone:
             why = "offline"  # the device's integration went away in Home Assistant (e.g. evcc unreachable), not a refusal
             # which kind of control (for the developer): its domain and the integration's own key - never the user's name
             reg = (getattr(self.ctl, "_ent_reg", None) or {}).get(gone[0]) or {}
             offline_kind = f"{gone[0].split('.')[0]}:{reg.get('translation_key') or '?'}"
-        err = getattr(self.ctl, "last_send_error", None) if sent != "ok" else None
+        err = getattr(self.ctl, "last_send_error", None) if refused else None
         from .checks import ALPHA_PERIOD
         if err and ALPHA_PERIOD.search(err):
             why = "alpha_period"  # AlphaESS changes only a period that exists: one has to be made in its app first
@@ -503,11 +511,17 @@ class SelfTest:
             for step in ("start", "low", "stop"):
                 self._result("car", step, "skipped", why="car_full", seen={"soc": soc})
             return
+        onoff = bool(getattr(self.ctl, "onoff", lambda _p: False)("car"))
         for step, intent, amps in (("start", "charge", top), ("low", "charge", 6), ("stop", "stop", top)):
             if self._stop:
                 return
+            if step == "low" and onoff:
+                continue
             calls = self.ctl.calls("car", {"intent": intent, "ctx": {"current": amps}})
             await self._step("car", step, calls, lambda fl, b, s=step: _expect_car(s, fl, b), WAIT_S["car"], base)
+            if step == "start" and onoff:
+                # Full power or nothing: there is no slower charging to test (it failed as "no reaction")
+                self._result("car", "low", "skipped", why="onoff")
             if step == "start":
                 base["ev_high"] = self.ov.flow().get("ev")
                 if not base["ev_high"] or base["ev_high"] < 1000:

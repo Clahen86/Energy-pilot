@@ -752,7 +752,7 @@ class Controller:
         if getattr(self, "platforms", {}).get(part) in adapters.CHARGER_SERVICES:
             return bool(adapters.CHARGER_SERVICES[self.platforms[part]].get("onoff"))
         ents = getattr(self, "entities", {}).get(part) or []
-        return bool(ents) and not any(re.search(adapters.CHARGER_CURRENT, e) or re.search(adapters.CHARGER_CURRENT_SELECT, e) for e in ents)
+        return bool(ents) and not any(adapters.hit(adapters.CHARGER_CURRENT, e) or adapters.hit(adapters.CHARGER_CURRENT_SELECT, e) for e in ents)
 
     def auto_switch(self, part: str) -> str | None:
         """The switch this charger is started and stopped with now - chosen, or found by itself."""
