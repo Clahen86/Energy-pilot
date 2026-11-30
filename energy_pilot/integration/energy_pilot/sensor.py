@@ -139,8 +139,9 @@ class Energy(PilotEntity, SensorEntity):
     def __init__(self, p, key, get):
         super().__init__(p, key)
         self.get = get
-        if key == "house_today":
-            self._attr_state_class = SensorStateClass.TOTAL_INCREASING  # starts over at midnight
+        # (no state class for house_today: it is today's use so far plus the forecast for the rest of the day, so it
+        # can go down - as "total_increasing" Home Assistant took every dip for a new meter and its statistics counted
+        # 60-127 kWh a day)
 
     @property
     def native_value(self):

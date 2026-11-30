@@ -36,6 +36,7 @@ EDS = "https://api.energidataservice.dk/dataset/DayAheadPrices"
 OCTOPUS = "https://api.octopus.energy/v1/products/"
 UK_WANT = ("AGILE", "GO-VAR", "COSY", "VAR-", "SNUG", "FLUX-IMPORT")  # import deals any house can take
 WEEK, DAY = 7 * 86400, 86400
+OFFERS_V = 2  # the deals as read from elpris.dk: fetched again when this changes (2: flat sums and intro offers marked)
 MIN_DAYS = 7
 HEADERS = {"User-Agent": "EnergyPilot (Home Assistant add-on)"}
 
@@ -69,10 +70,17 @@ def dk_offers(data: dict[str, Any], today: str) -> list[dict[str, Any]]:
         if not parts:
             continue
         sup = p.get("supplier") or {}
+        spot = bool(cur.get("additionalNordPoolSpot"))
+        # Not compared (still choosable as the user's own): a flat monthly sum with nothing per kWh ("Lejlighed Fast
+        # 389 kr. md") has a use limit elpris.dk doesn't give - for a house it looked free per kWh and always won; an
+        # intro offer's price only lasts a few months.
+        skip = ("flat" if not spot and all(abs(a) < 1e-9 for _, _, a in parts) and (_f(cur.get("subscription")) or 0) > 0
+                else "intro" if p.get("introOffer") else None)
         out.append({"id": f"dk:{p.get('productId')}-{p.get('productVariantId') or 0}", "name": str(p.get("name") or ""),
                     "supplier": _name(str(sup.get("name") or "")), "url": p.get("orderUrl") or sup.get("homepageUrl") or "",
                     "kind": "spot" if cur.get("additionalNordPoolSpot") else "fixed", "spot": bool(cur.get("additionalNordPoolSpot")),
-                    "parts": parts, "monthly": round((_f(cur.get("subscription")) or 0.0) * 1.25, 2)})
+                    "parts": parts, "monthly": round((_f(cur.get("subscription")) or 0.0) * 1.25, 2),
+                    **({"skip": skip} if skip else {})})
     return out
 
 
@@ -204,11 +212,14 @@ def compare(days: list, b: Any | None, tz: Any, offers: list[dict[str, Any]], sp
         fixed_shape = [c + 1.0 for c in common]
         shapes["spot"], shapes["fixed"] = run(spot_shape), run(fixed_shape)
         for o in offers:
+            if o.get("skip") and o["id"] != current:
+                continue  # a flat sum or an intro price: not a fair comparison (the user's own is still shown)
             bought = shapes["spot" if o["spot"] else "fixed"]
             cost = sum(kwh * (c + (s * 1.25 if o["spot"] else 0.0) + dk_part(o, t.hour))
                        for kwh, c, s, (t, _) in zip(bought, common, sp, rows))
             result["deals"].append({"id": o["id"], "name": o["name"], "supplier": o["supplier"], "url": o["url"],
-                                    "kind": o["kind"], "cost": round((cost + o["monthly"] * n_days / 30) * per_month)})
+                                    "kind": o["kind"], "cost": round((cost + o["monthly"] * n_days / 30) * per_month),
+                                    **({"skip": o["skip"]} if o.get("skip") else {})})
     elif uk_rates:  # UK: each Octopus deal its own plan (a handful)
         for code, info in uk_rates.items():
             rates = info["rates"]
@@ -236,8 +247,11 @@ def compare(days: list, b: Any | None, tz: Any, offers: list[dict[str, Any]], sp
     result["deals"].sort(key=lambda d: d["cost"])
     result["mode"] = "deals"
     result["current"] = next((d for d in result["deals"] if d["id"] == current), None)
-    result["best"] = result["deals"][:3]
-    result["count"] = len(sched) if sched and not offers and not uk_rates else len(result["deals"])
+    fair = [d for d in result["deals"] if not d.get("skip")]  # one's own flat sum or intro price: shown, never ranked
+    if not fair:
+        return None
+    result["best"] = fair[:3]
+    result["count"] = len(sched) if sched and not offers and not uk_rates else len(fair)
     del result["deals"]
     return result
 
@@ -287,13 +301,13 @@ class Tariffs:
                             _gone(f"{country} deals")
                         self.c["sched_at"] = now
                 if country == "DK" and area in DK_AREA:
-                    if now - self.c.get("offers_at", 0) > WEEK or self.c.get("area") != area:
+                    if now - self.c.get("offers_at", 0) > WEEK or self.c.get("area") != area or self.c.get("offers_v") != OFFERS_V:
                         async with s.get(ELPRIS.format(area=DK_AREA[area]), timeout=aiohttp.ClientTimeout(total=60)) as r:
                             r.raise_for_status()
                             data = await r.json(content_type=None)
                         offers = dk_offers(data, datetime.now().date().isoformat())
                         if offers or not self.c.get("offers"):  # a changed file keeps last week's deals
-                            self.c.update(offers=offers, area=area)
+                            self.c.update(offers=offers, area=area, offers_v=OFFERS_V)
                         if not offers:
                             _gone("elpris.dk deals")
                         self.c["offers_at"] = now

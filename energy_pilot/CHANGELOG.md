@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.130.6 – 2026-11-30
+- Electricity deals (Denmark): deals with a fixed monthly sum and nothing per kWh are no longer compared – their use limit isn't in the public data, so they always looked cheapest for a house. Intro prices that only last a few months are left out too. Your own deal is still shown, whatever it is
+- The sensor "House use today" (used so far plus the rest of today's forecast) no longer counts as a meter in Home Assistant's statistics, which took every small dip for a new meter. Old wrong totals can be removed under Developer tools → Statistics
+- Companion 1.6.1
+
 ## 0.130.5 – 2026-11-30
 - Battery plan: when the battery covers the house, the plan now counts that it covers all of it, the way the inverter really does. Before, it planned to use a little in many cheaper day hours, while the battery really covered everything then and ran empty before the dearest evening hours. Now the dearest hours get the battery first, and what is left goes to the next dearest
 

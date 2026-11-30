@@ -87,3 +87,24 @@ def test_time_of_use_deals_each_planned_and_own_shown(tmp_path):
     b = Battery(capacity_kwh=10, max_charge_kw=5, max_discharge_kw=5, min_soc=10, grid_charge=True)
     r = compare(h.days("2026-11-09"), b, TZ, [], {}, "au:flat", None, [flat, tou])
     assert r["best"][0]["id"] == "au:tou" and r["current"]["id"] == "au:flat" and r["count"] == 2
+
+
+def test_a_flat_monthly_sum_and_an_intro_price_are_not_compared(tmp_path):
+    """A flat 389 kr. a month with nothing per kWh (made for flats, its use limit not on elpris.dk) looked free per kWh
+    for a house and always came out cheapest; an intro price only lasts a few months. Both stay choosable as one's own."""
+    flat = {"productId": 5, "name": "Lejlighed Fast 389 kr. md", "private1": True, "supplier": {"name": "E"},
+            "productPrices": [{"subscription": 311.2, "additionalNordPoolSpot": False, "validFrom": "2026-01-01",
+                               "matrix": [{"hoursFrom": 0, "hoursTo": 24, "volumeFrom": 0, "amount": 0.0}]}]}
+    intro = {"productId": 6, "name": "Intro El", "private1": True, "introOffer": True, "supplier": {"name": "F"},
+             "productPrices": [{"subscription": 0.0, "additionalNordPoolSpot": True, "validFrom": "2026-01-01",
+                                "matrix": [{"hoursFrom": 0, "hoursTo": 24, "volumeFrom": 0, "amount": 0.0}]}]}
+    offers = dk_offers({"products": ELPRIS["products"] + [flat, intro]}, "2026-11-22")
+    assert {o["name"]: o.get("skip") for o in offers}["Lejlighed Fast 389 kr. md"] == "flat"
+    assert {o["name"]: o.get("skip") for o in offers}["Intro El"] == "intro"
+    h, spot = _history(tmp_path)
+    b = Battery(capacity_kwh=10, max_charge_kw=3, max_discharge_kw=3, efficiency=0.9)
+    r = compare(h.days("2026-11-09"), b, TZ, offers, spot, "dk:1-0")
+    assert r["best"][0]["id"] == "dk:1-0" and r["count"] == 3  # the flat sum and the intro price aren't in it
+    mine = compare(h.days("2026-11-09"), b, TZ, offers, spot, "dk:6-0")
+    assert mine["current"]["id"] == "dk:6-0"  # one's own intro deal is still shown ...
+    assert all(d["id"] != "dk:6-0" for d in mine["best"]) and mine["count"] == 3  # ... but never ranked
