@@ -102,6 +102,14 @@
   .badge.live i { background:var(--ok); box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); animation:pulse 2s infinite; }
   @keyframes pulse { 50% { box-shadow:0 0 0 6px transparent; } }
   .card { background:var(--surface); border:1px solid var(--line); border-radius:22px; padding:18px; margin-top:12px; }
+  .arrfoot { display:flex; justify-content:center; align-items:center; gap:18px; margin:18px 0 6px; }
+  .arrhint { text-align:center; margin:12px 0 0; font-size:13px; }
+  .arrw { position:relative; margin-top:12px; } .arrw > .arrc > *:first-child { margin-top:0; }
+  .arrw > .arrc { pointer-events:none; max-height:180px; overflow:hidden; border-radius:22px; }
+  .arrw.off > .arrc { opacity:.35; filter:grayscale(1); }
+  .arrbar { position:absolute; top:8px; right:8px; z-index:3; display:flex; gap:6px; }
+  .arrbar button { width:38px; height:38px; border-radius:12px; border:1px solid var(--line); background:var(--surface); color:var(--text); font-size:18px; display:grid; place-items:center; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.18); }
+  .arrbar button:disabled { opacity:.3; cursor:default; }
   .eyebrow { font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); margin:0 0 12px; display:flex; align-items:center; justify-content:space-between; }
   .muted { color:var(--muted); font-size:13px; }
   .ic { width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vertical-align:-3px; }
@@ -1639,25 +1647,93 @@ function home() {
     d.house_today != null ? metric("house", T.houseToday, num(d.house_today, 1), "kWh",
       d.house_other != null ? `${d.house_other_appdaemon ? (T.xYourAD) : (T.xOtherForecast)}: ${num(d.house_other, 1)}` : (T.xExpected)) : "",
   ].join("");
-  return `${whatsNewCard()}${updateCard()}${autoUpdCard()}${testNudge()}${trialCard()}<div class="card flow fade" id="flowcard">${sceneSvg()}<div id="flow">${flowSvg(f)}</div></div>
-    ${dec ? `<div class="card status fade" style="--c:${DECCOL[dec.kind]}"><div class="dotc">${icon(DECICON[dec.kind])}</div>
+  const parts = {
+    flow: `<div class="card flow fade" id="flowcard">${sceneSvg()}<div id="flow">${flowSvg(f)}</div></div>`,
+    status: `${dec ? `<div class="card status fade" style="--c:${DECCOL[dec.kind]}"><div class="dotc">${icon(DECICON[dec.kind])}</div>
       <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(dec.text)}</h2><p>${esc(reason)}</p>${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}
       ${dec.other ? `<p class="muted">${esc(T.otherSays.replace("{x}", dec.other.text.toLowerCase()))}</p>` : ""}
-      ${dec.reason ? `<details><summary>${T.why}</summary>${esc(dec.reason)}</details>` : ""}</div></div>` : ""}
-    ${askCard()}
-    <div class="metrics fade">${metrics}</div>
-    ${savedCard()}
-    ${whatIfCard()}
-    ${tariffCard()}
-    ${d.ev ? carCard(d.ev, f) : ""}
-    ${shareCard()}
-    ${moveCard()}
-    ${moreCars()}
-    ${runtimeCard()}
-    ${genCard()}
-    ${thingsCard()}
-    ${d.plan && d.plan.cheapest && d.plan.cheapest.length ? `<div class="card fade"><div class="eyebrow"><span>${T.cheapest}</span><button class="link" data-tab="plan">${(T_SEEPLAN[L] || T_SEEPLAN.en)} →</button></div>
-      <div class="chips">${d.plan.cheapest.map((t) => `<span class="chip good">${clock(t)}</span>`).join("")}</div></div>` : ""}`;
+      ${dec.reason ? `<details><summary>${T.why}</summary>${esc(dec.reason)}</details>` : ""}</div></div>` : ""}`,
+    ask: askCard(),
+    metrics: `<div class="metrics fade">${metrics}</div>`,
+    saved: savedCard(),
+    whatif: whatIfCard(),
+    tariff: tariffCard(),
+    car: d.ev ? carCard(d.ev, f) : "",
+    share: shareCard(),
+    move: moveCard(),
+    cars: moreCars(),
+    runtime: runtimeCard(),
+    gen: genCard(),
+    things: thingsCard(),
+    cheapest: `${d.plan && d.plan.cheapest && d.plan.cheapest.length ? `<div class="card fade"><div class="eyebrow"><span>${T.cheapest}</span><button class="link" data-tab="plan">${(T_SEEPLAN[L] || T_SEEPLAN.en)} →</button></div>
+      <div class="chips">${d.plan.cheapest.map((t) => `<span class="chip good">${clock(t)}</span>`).join("")}</div></div>` : ""}`,
+  };
+  return `${whatsNewCard()}${updateCard()}${autoUpdCard()}${testNudge()}${trialCard()}${arranged(parts)}`;
+}
+// Your own order of the cards on the front page (and the ones you'd rather not see): "Arrange cards" at the bottom
+// gives each card ↑/↓ and an eye. Kept in Energy Pilot (settings.home_cards), so it is the same on every phone. A
+// card that comes with an update takes its usual place.
+const HOME_ORDER = ["flow", "status", "ask", "metrics", "saved", "whatif", "tariff", "car", "share", "move", "cars", "runtime", "gen", "things", "cheapest"];
+const T_ARR = {
+  da: { b: "Ret rækkefølge", done: "Færdig", reset: "Nulstil", up: "Flyt op", down: "Flyt ned", hide: "Skjul", show: "Vis", hint: "Flyt kortene med pilene – øjet skjuler et kort" },
+  en: { b: "Arrange cards", done: "Done", reset: "Reset", up: "Move up", down: "Move down", hide: "Hide", show: "Show", hint: "Move the cards with the arrows – the eye hides a card" },
+  de: { b: "Karten anordnen", done: "Fertig", reset: "Zurücksetzen", up: "Nach oben", down: "Nach unten", hide: "Ausblenden", show: "Anzeigen", hint: "Verschiebe die Karten mit den Pfeilen – das Auge blendet eine Karte aus" },
+  fr: { b: "Organiser les cartes", done: "Terminé", reset: "Réinitialiser", up: "Monter", down: "Descendre", hide: "Masquer", show: "Afficher", hint: "Déplacez les cartes avec les flèches – l'œil masque une carte" },
+  nl: { b: "Kaarten ordenen", done: "Klaar", reset: "Herstellen", up: "Omhoog", down: "Omlaag", hide: "Verbergen", show: "Tonen", hint: "Verplaats de kaarten met de pijlen – het oog verbergt een kaart" },
+  sv: { b: "Ordna korten", done: "Klar", reset: "Återställ", up: "Flytta upp", down: "Flytta ned", hide: "Dölj", show: "Visa", hint: "Flytta korten med pilarna – ögat döljer ett kort" },
+  nb: { b: "Ordne kortene", done: "Ferdig", reset: "Tilbakestill", up: "Flytt opp", down: "Flytt ned", hide: "Skjul", show: "Vis", hint: "Flytt kortene med pilene – øyet skjuler et kort" },
+};
+let arranging = false;
+function homeOrder() {
+  const saved = ((data.settings || {}).home_cards || {}).order;
+  const out = (Array.isArray(saved) ? saved : []).filter((k, i, a) => HOME_ORDER.includes(k) && a.indexOf(k) === i);
+  HOME_ORDER.forEach((k, i) => {  // a card the saved order doesn't know: after the one it usually follows
+    if (out.includes(k)) return;
+    const before = HOME_ORDER.slice(0, i).reverse().find((x) => out.includes(x));
+    out.splice(before ? out.indexOf(before) + 1 : 0, 0, k);
+  });
+  return out;
+}
+function homeHidden() {
+  const h = ((data.settings || {}).home_cards || {}).hidden;
+  return Array.isArray(h) ? h : [];
+}
+function arranged(parts) {
+  const order = homeOrder(), hidden = homeHidden(), k = T_ARR[L] || T_ARR.en;
+  const eye = (off) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${off ? '<path d="M3 3l18 18"/>' : ""}</svg>`;
+  if (!arranging) {
+    return order.filter((x) => !hidden.includes(x)).map((x) => parts[x] || "").join("") +
+      `<div class="arrfoot"><button class="link" data-arr="on">${k.b}</button></div>`;
+  }
+  const shown = order.filter((x) => parts[x]);
+  return `<p class="muted arrhint">${k.hint}</p>` + shown.map((x, i) => {
+    const off = hidden.includes(x);
+    return `<div class="arrw${off ? " off" : ""}"><div class="arrbar">
+      <button data-arr="up:${x}" aria-label="${k.up}" ${i ? "" : "disabled"}>↑</button>
+      <button data-arr="down:${x}" aria-label="${k.down}" ${i < shown.length - 1 ? "" : "disabled"}>↓</button>
+      <button data-arr="eye:${x}" aria-label="${off ? k.show : k.hide}">${eye(off)}</button></div>
+      <div class="arrc">${parts[x]}</div></div>`;
+  }).join("") + `<div class="arrfoot"><button class="link" data-arr="reset">${k.reset}</button><button class="cta" style="width:auto;margin:0;padding:12px 28px" data-arr="off">${k.done}</button></div>`;
+}
+function wireArrange() {
+  document.querySelectorAll("[data-arr]").forEach((b) => b.addEventListener("click", () => {
+    const [act, key] = b.dataset.arr.split(":");
+    if (act === "on" || act === "off") { arranging = act === "on"; render(); if (arranging) window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    let order = homeOrder(), hidden = homeHidden();
+    if (act === "reset") { order = [...HOME_ORDER]; hidden = []; }
+    else if (act === "eye") hidden = hidden.includes(key) ? hidden.filter((x) => x !== key) : [...hidden, key];
+    else {  // past the cards that aren't on the page now (no car, no AI …)
+      const here = [...document.querySelectorAll("[data-arr^='up:']")].map((e) => e.dataset.arr.slice(3));
+      const j = here.indexOf(key), other = here[act === "up" ? j - 1 : j + 1];
+      if (other == null) return;
+      const a = order.indexOf(key), c = order.indexOf(other);
+      order[a] = other; order[c] = key;
+    }
+    const cards = act === "reset" ? null : { order, hidden };
+    data.settings = { ...(data.settings || {}), home_cards: cards };
+    render();
+    api("/api/settings", { home_cards: cards }).catch(() => {});
+  }));
 }
 // Ask in your own words - answered by the AI set up in Home Assistant (ask.py); not shown without one
 const T_ASK = {
@@ -3430,6 +3506,7 @@ function patch() {
   if (ring) ring.setAttribute("stroke-dashoffset", 2 * Math.PI * 38 * (1 - (f.soc || 0) / 100));
 }
 function wire() {
+  wireArrange();
   wireThings();
   wireTest();
   wireAsk();
