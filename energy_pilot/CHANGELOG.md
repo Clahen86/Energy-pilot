@@ -2,6 +2,9 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.131.0 – 2026-11-30
+- Front page: "Arrange cards" at the bottom lets you put the cards in your own order with arrows, and hide the ones you don't need with the eye. The order is kept in Energy Pilot, so it's the same on every phone. "Reset" brings the usual order back, and new cards from updates take their usual place
+
 ## 0.130.8 – 2026-11-30
 - Car: the "Ready at" field is always on the car card, also without a helper or a list of cars – before, it only showed once a time was saved, and a time could only be saved in that field. Energy Pilot keeps the time itself
 
