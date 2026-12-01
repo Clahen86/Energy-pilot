@@ -7,7 +7,7 @@
 
 [![Version](https://img.shields.io/github/v/tag/Clahen86/Energy-pilot?label=version&color=7c6cff)](https://github.com/Clahen86/Energy-pilot/releases)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-app-41BDF5?logo=homeassistant&logoColor=white)](#installation)
-[![Sprog](https://img.shields.io/badge/sprog-7-3ddc97)](#godt-at-vide)
+[![Sprog](https://img.shields.io/badge/sprog-8-3ddc97)](#godt-at-vide)
 [![Licens: MIT](https://img.shields.io/badge/licens-MIT-lightgrey)](LICENSE)
 
 [Installation](#installation) · [Funktioner](#funktioner) · [Dashboard-kort](#dashboard-kort) · [Mærker](#mærker) · [Spørgsmål](#spørgsmål) · 🇬🇧 [English](README.md)
@@ -81,7 +81,10 @@ Automatisk opdatering er dit valg – den foreslår det kun.
   dag, hvor solen ellers ville gå tabt.
 - **Dine egne timer** – tryk på en time i planen og vælg *Lad her*, *Sælg her* eller *Gem strømmen*. Planen planlægger
   resten omkring den; *Automatisk* giver timen tilbage.
-- **Octopus Power Down-sessioner** (UK) meldes til af sig selv, og batteriet gemmer strøm til dem.
+- **Octopus Power Down-sessioner** (UK) meldes til af sig selv, og batteriet gemmer strøm til dem. **Gratis strøm**
+  (Power Up) planlægges som gratis, så batteriet og bilen lader i den tid.
+- **Axle Energy-events** (UK) findes gennem Home Assistants Axle-integration: batteriet er fuldt inden et
+  eksport-event, Axle styrer det under eventet, og Energy Pilot tager over igen, når det slutter.
 
 <p align="center"><img src="docs/hours_da.png" width="380" alt="Dine egne timer i planen"> <img src="docs/curve_da.png" width="380" alt="Batteriets ladekurve"></p>
 - **Aldrig en halv kommando** – mangler en kontrol, styrer den ikke og siger, hvad der mangler.
@@ -180,7 +183,11 @@ To slags prognoser side om side, og den bedste bestemmer:
 <p align="center"><img src="docs/test_da.png" width="300" alt="Test dit system"> <img src="docs/help_da.png" width="300" alt="Få hjælp"></p>
 
 ### 🏠 Inde i Home Assistant
-- Et panel i sidepanelet på 7 sprog, lyst og mørkt – med det rigtige vejr, årstider og højtider i energibilledet.
+- Et panel i sidepanelet på 8 sprog, lyst og mørkt – med det rigtige vejr, årstider og højtider i energibilledet.
+- **En rolig forside**: energiflowet, hvad batteriet gør nu og næste skridt, besparelsen og bilen – resten ét tryk væk
+  under *Vis mere*.
+- **Hvad den gjorde i dag** – en tynd strimmel under planen viser time for time, hvad batteriet gjorde, med et mærke
+  hvor det ikke fulgte.
 - **Dashboard-kort** til energiflow, batteri, bil og plan.
 - **Sensorer** til dine egne automationer: beslutningen nu, næste opladning af batteri og bil, næste salg, **billigste
   time** (start opvaskeren der), hvad batteriet har sparet, og hvad strømmen i det kostede, **prisniveau** (billig /
@@ -314,6 +321,6 @@ billede. Det kræver ingen GitHub-konto. Du kan også *Hente diagnosefil* dér o
 ## Godt at vide
 
 - 🧪-profilerne er ikke prøvet på rigtige anlæg endnu – kør **Test dit system** først, og tryk *Få hjælp* for at sende mig resultatet.
-- Sprog: dansk, engelsk, tysk, fransk, hollandsk, svensk og norsk – følger Home Assistants sprog.
+- Sprog: dansk, engelsk, tysk, fransk, hollandsk, svensk, norsk og italiensk – følger Home Assistants sprog.
 
 MIT-licens.
