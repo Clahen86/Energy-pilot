@@ -368,16 +368,21 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
 
             body["cars"] = [{**c, "id": c.get("id") or new_id()} for c in body["cars"] if isinstance(c, dict)]
         c = overview.controller
-        if c and "battery_control_device" in body and (overview.settings.get("hand_back_due") or {}).get("battery"):
-            # an earlier hand-back isn't confirmed yet: its retry must never meet the new inverter's map
+
+        def by_register() -> bool:
+            # A retry written by register depends on the inverter's map: only that one must never meet the new map.
+            # A retry of entity values (Victron's, everyone's on entities) stands on its own - the choice is kept (#86:
+            # the choice jumped back to "All" while the old hand-back waited)
+            due = (overview.settings.get("hand_back_due") or {}).get("battery") or {}
+            return any(x.get("domain") == "solarman" for x in due.get("calls") or [])
+        if c and "battery_control_device" in body and by_register():
             return web.json_response({"error": "hand_back_pending"}, status=409)
         if c and "battery_control_device" in body and body["battery_control_device"] != overview.settings.get("battery_control_device") \
                 and c.mode("battery") == "control":
             # Another inverter chosen while controlling: the one controlled now is let go first (normal, the owner's
             # settings back), then shadow - control is turned on again for the new one by the owner
             await c.hand_back("battery")
-            if (overview.settings.get("hand_back_due") or {}).get("battery"):
-                # not let go yet: the choice waits, so the retry never writes the old inverter with the new one's map
+            if by_register():
                 return web.json_response({"error": "hand_back_pending"}, status=409)
             c.set_mode("battery", "shadow")
         body = clean_settings(body)

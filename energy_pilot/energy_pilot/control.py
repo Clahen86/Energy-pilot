@@ -240,8 +240,8 @@ class Controller:
             values = {}
             for e, _kind in self._owned_controls(part):
                 st = (self.ha.states.get(e) or {}).get("state")
-                if st not in (None, "", "unknown", "unavailable"):
-                    values[e] = st
+                if st not in (None, "", "unknown", "unavailable") and self._owner_values({"values": {e: st}}):
+                    values[e] = st  # (a selling setpoint or a limit of 0 left by Energy Pilot isn't the owner's)
             regs = self.regs_for(part) if self.is_battery(part) else None
             raw: dict[str, int] = {}
             if regs:
@@ -287,6 +287,35 @@ class Controller:
                     continue
         return out
 
+    @classmethod
+    def _safe_back(cls, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """A way back never sells or stops charging: a grid setpoint below 0 is written as 0, a charge/discharge
+        limit of 0 left out (the inverter keeps the normal one)."""
+        out = []
+        for c in calls:
+            d = c.get("data") or {}
+            e, v = str(d.get("entity_id") or ""), d.get("value")
+            if c.get("service") == "set_value" and _negative(e, v):
+                c = {**c, "data": {**d, "value": 0}}
+            elif c.get("service") == "set_value" and re.search(r"max(imum)?_(dis)?charge_(power|current)", e) and _num(v) == 0:
+                continue
+            out.append(c)
+        return out
+
+    @staticmethod
+    def _owner_values(snap: dict[str, Any]) -> dict[str, Any]:
+        """The owner's values as they may be put back: never one that is Energy Pilot's own order left from before (a
+        grid setpoint selling, a charge or discharge limit of 0 from a hold) - those would sell the battery or stop it
+        charging after letting go (#86). Such a control simply gets the normal value."""
+        out = {}
+        for e, v in (snap.get("values") or {}).items():
+            if _negative(e, v):
+                continue
+            if re.search(r"max(imum)?_(dis)?charge_(power|current)", e) and _num(v) == 0:
+                continue
+            out[e] = v
+        return out
+
     def _with_owner(self, part: str, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """The way back: "normal", but where the owner had a setting of their own, theirs instead - never both for
         the same control (they would fight over it)."""
@@ -294,7 +323,7 @@ class Controller:
         if not snap:
             return calls
         owner = self._clamp(self._owner_back(part))
-        mine = ({(c.get("data") or {}).get("entity_id") for c in owner} | set(snap.get("values") or {})) - {None}
+        mine = ({(c.get("data") or {}).get("entity_id") for c in owner} | set(self._owner_values(snap))) - {None}
         addrs = {(c.get("data") or {}).get("address", (c.get("data") or {}).get("register")) for c in owner if c.get("domain") == "solarman"}
         keep = [c for c in calls if (c.get("data") or {}).get("entity_id") not in mine
                 and not (c.get("domain") == "solarman" and (c.get("data") or {}).get("address", (c.get("data") or {}).get("register")) in addrs)]
@@ -309,7 +338,7 @@ class Controller:
         snap = (self.ov.settings.get("owner_settings") or {}).get(part)
         if not snap:
             return []
-        values, raw = snap.get("values") or {}, dict(snap.get("regs") or {})
+        values, raw = self._owner_values(snap), dict(snap.get("regs") or {})
         regs = self.regs_for(part) if self.is_battery(part) else None
         if raw and (not snap.get("device") or not regs or regs.get("device") != snap["device"]):
             _LOGGER.warning("%s: the inverter changed since - its registers are not put back", part)
@@ -369,6 +398,8 @@ class Controller:
         """Send a battery's way back to normal. When the inverter doesn't take it (Solarman drops a write, the link
         is down) it's kept - also over a restart - and tried again every minute (finish_hand_back): a battery is never
         left charging from the grid or selling after Energy Pilot let go."""
+        calls = self._safe_back(calls)
+        owner = self._safe_back(owner) if owner else owner
         normal_calls = calls
         res = await self._send(calls)
         if owner:
@@ -408,7 +439,7 @@ class Controller:
                 if (part in getattr(self, "testing", set()) or part in self._leaving_parts() or now_t < float(d.get("next") or 0)
                         or self.axle_hold(part)):
                     continue  # (in an Axle event: put back when it ends)
-                calls = d.get("calls") or []
+                calls = self._safe_back(d.get("calls") or [])  # (one kept by an older version may hold a sale)
                 if d.get("owner_retry"):
                     self.__dict__.setdefault("_owner_missing", set()).discard(part)
                     calls = calls + self._clamp(self._owner_back(part))  # read again: what is back now is written

@@ -88,3 +88,28 @@ def test_a_heater_rested_by_us_is_switched_on_in_shadow():
             called.append((s, data["entity_id"]))
     asyncio.run(t._tick_heater(HA(), {"id": "h", "switch": "switch.tank"}, datetime.now(), act=False))
     assert called == [("turn_on", "switch.tank")] and t.state["h"]["off_by_us"] is False
+
+
+def test_the_test_puts_a_selling_setpoint_back_for_normal():
+    """#87 (Victron): after the export step the grid setpoint stayed at -4700, so normal still sold."""
+    from energy_pilot.control import Controller
+    c = Controller.__new__(Controller)
+    c.ha = SimpleNamespace(states={"number.ess_ac_grid_setpoint": {"state": "-4700"}}, config={})
+    c.ov = SimpleNamespace(settings={}, save=lambda d: c.ov.settings.update(d))
+    c.profile_key = lambda part: "victron"
+    c._pool = lambda part: ["number.ess_ac_grid_setpoint"]
+    calls = c._restore("battery", "normal")
+    assert calls == [{"domain": "number", "service": "set_value", "data": {"entity_id": "number.ess_ac_grid_setpoint", "value": 0}}]
+
+
+def test_letting_go_never_sells_or_stops_charging():
+    """#86 (Victron): the owner's values held Energy Pilot's own -5500 W setpoint and a charge limit of 0."""
+    from energy_pilot.control import Controller
+    calls = [{"domain": "number", "service": "set_value", "data": {"entity_id": "number.ess_maximum_charge_power", "value": 0}},
+             {"domain": "switch", "service": "turn_off", "data": {"entity_id": "switch.ess_force_charge"}},
+             {"domain": "number", "service": "set_value", "data": {"entity_id": "number.ess_ac_grid_setpoint", "value": -5500}}]
+    out = Controller._safe_back(calls)
+    assert [c["data"]["entity_id"] for c in out] == ["switch.ess_force_charge", "number.ess_ac_grid_setpoint"]
+    assert out[1]["data"]["value"] == 0
+    assert Controller._owner_values({"values": {"number.ess_ac_grid_setpoint": "-5500", "number.ess_maximum_charge_power": "0",
+                                                "select.mode": "Optimised"}}) == {"select.mode": "Optimised"}

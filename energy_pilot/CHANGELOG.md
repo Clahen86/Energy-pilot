@@ -2,6 +2,12 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.137.1 – 2026-12-01
+
+- Letting go never sells or stops charging: a grid setpoint below zero or a charge limit of 0 left from an earlier order is no longer taken for your own setting and put back (Victron).
+- Picking which inverter to steer no longer jumps back to "All" while Energy Pilot controls.
+- The self-test's normal step after selling sets Victron's grid setpoint back to 0, so it no longer fails with "no reaction".
+
 ## 0.137.0 – 2026-12-01
 
 - "Next" under what the battery does now: the plan's next change, for example "Next: charge from the grid 02:00–04:00".
