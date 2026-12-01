@@ -263,6 +263,15 @@ async function fixes(env) {
   const f = await env.DB.prepare("SELECT profile, intent, opt_from AS 'from', opt_to AS 'to' FROM confirmed WHERE approved = 1").all();
   const t = await env.DB.prepare("SELECT profile, SUM(ok) AS ok, COUNT(*) AS n FROM tests GROUP BY profile").all();
   const tested = Object.fromEntries((t.results || []).map((r) => [r.profile, { ok: r.ok, n: r.n }]));
+  // Each home's newest test with its version: the app counts only tests made with the profile as it is now, so
+  // failures fixed since don't count against a brand
+  try {
+    const v = await env.DB.prepare("SELECT profile, version, ok FROM tests WHERE part = 'battery' OR part = 'car' ORDER BY day DESC").all();
+    for (const r of v.results || []) {
+      const x = (tested[r.profile] = tested[r.profile] || { ok: 0, n: 0 });
+      (x.runs = x.runs || []).length < 500 && x.runs.push([r.version || "", r.ok ? 1 : 0]);
+    }
+  } catch { /* an older table */ }
   // orders that worked in daily control, per profile: how many installations saw each (last 60 days)
   try {
     const o = await env.DB.prepare("SELECT profile, intent, COUNT(DISTINCT install) AS n FROM observed WHERE day >= ?1 GROUP BY profile, intent")

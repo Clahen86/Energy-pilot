@@ -567,6 +567,8 @@ class Controller:
             return "no_profile"
         if self.is_battery(part) and adapters.missing(self.check(part)):
             return "missing_controls"
+        if self.is_battery(part) and supplier_runs_battery(self.ha.states):
+            return "supplier"  # Octopus Intelligent Flux runs the battery itself: two at once would fight
         if self.is_battery(part) and self.ov.settings.get("offgrid"):
             return "offgrid"  # no grid to charge from: the inverter runs the battery, the engine runs the generator
         if part == "generator" and not self.ov.role("generator_switch"):
@@ -2289,17 +2291,49 @@ class Controller:
         these by itself. None: nothing to guard (not controlling, or already normal)."""
         if not self.is_battery(part) or self.mode(part) != "control" or self.blocked(part) or not want:
             return None
-        if not (adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("guard"):
-            return None  # only where "normal" is the same few plain settings every time (not a Victron setpoint, a
-            # Deye register word or a power that follows the house): there sending it blind is safe
+        if not self.guardable(part) or self.axle_hold(part):
+            return None  # (in an Axle event Axle runs it: never set back behind its back)
         sent = (getattr(self, "last", None) or {}).get(part) or {}
         if want.get("intent") == "normal" and (not sent or (sent.get("intent") == "normal" and sent.get("result") == "ok")):
             return None  # normal, and normal was what was sent last - and taken
         try:
-            calls = self.calls(part, {**want, "intent": "normal"})
+            # (a grid setpoint left selling goes back to 0 too - Victron; never a sale or a charge limit of 0)
+            calls = self._safe_back(self.calls(part, {**want, "intent": "normal"}) + self._restore(part, "normal"))
         except Exception:  # noqa: BLE001 - no way back worked out: nothing to send
             return None
+        plain = {("number", "set_value"), ("select", "select_option"), ("switch", "turn_on"), ("switch", "turn_off")}
+        if any((c.get("domain"), c.get("service")) not in plain for c in calls):
+            return None  # a register or a service: not sent blind
         return [{"domain": c["domain"], "service": c["service"], "data": c.get("data") or {}} for c in calls] or None
+
+    def proven(self, key: str | None) -> dict[str, Any] | None:
+        """How the profile does in other homes (their newest self-test, shared anonymously): only tests made with
+        the profile as it is now. Proven: passed in PROVEN_HOMES homes, with at most one in four failing."""
+        t = ((self.ov.settings.get("community") or {}).get("tested") or {}).get(key or "")
+        if not t:
+            return None
+        runs = t.get("runs")
+        if not isinstance(runs, list):
+            return t  # an older server: its totals as before
+        since = _ver((adapters.PROFILES.get(key or "") or {}).get("changed") or TESTS_FROM)
+        now = [r for r in runs if isinstance(r, list) and len(r) == 2 and _ver(r[0]) >= since]
+        ok = sum(1 for r in now if r[1])
+        bad = len(now) - ok
+        return {**{k: v for k, v in t.items() if k != "runs"}, "ok": ok, "n": len(now),
+                "proven": ok >= PROVEN_HOMES and bad * 3 <= ok}  # (at most one in four failing)
+
+    def guardable(self, part: str) -> bool:
+        """Home Assistant may put this battery back to normal by itself if Energy Pilot stops answering (the
+        integration's guard): every inverter whose "normal" is a few plain settings - not one written by register,
+        through a service, or with a power that follows the house (sent blind later it could be wrong). A profile
+        can say no with "guard": False."""
+        prof = adapters.PROFILES.get(self.profile_key(part) or "") or {}
+        if prof.get("guard") is not None:
+            return bool(prof["guard"])
+        normal = prof.get("normal") or []
+        if not normal or "{house_w}" in str(normal) or self.regs_for(part):
+            return False
+        return all(kind in ("number", "select", "on", "off", "grid") for _pat, kind, _v in normal)
 
     def guarded(self) -> bool:
         """The integration asked in with the guard on within the last two minutes."""
@@ -2327,7 +2361,7 @@ class Controller:
             if (fb := self.fallback(part, want)) is not None:
                 out[part]["fallback"] = fb
             if self.is_battery(part):
-                out[part]["guardable"] = bool((adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("guard"))
+                out[part]["guardable"] = self.guardable(part)
             if part.startswith("bat"):
                 key = self.profile_key(part)
                 prof = adapters.PROFILES.get(key or "") or {}
@@ -2348,13 +2382,44 @@ class Controller:
                           "devices": getattr(self, "control_devices", []), "device_chosen": self.ov.settings.get("battery_control_device"),
                           "hints": self.hints(),
                           # how many other installations with this profile have run the self-test (telemetry.py)
-                          "community": ((self.ov.settings.get("community") or {}).get("tested") or {}).get(key or "")}
+                          "community": self.proven(key)}
+        if key != "custom" and not out["profile"]["tested"] and (out["profile"]["community"] or {}).get("proven"):
+            out["profile"]["tested"] = True  # passed in enough homes with the profile as it is now
         # For "Chosen by you": every control in Home Assistant - the inverter's own first - not only the device
         # the battery level was found on (that could be the wrong one, e.g. a car).
         own = set(self.entities["battery"])
         everything = [e for e in self.ha.states if e.split(".")[0] in ("select", "number", "switch", "button", "time", "script")]
         out["profile"]["all_controls"] = sorted(own) + sorted(e for e in everything if e not in own)
         return out
+
+
+# Tests count from this version on (the control rework): earlier failures, fixed since, don't count against a brand.
+# A profile changed later counts from its own version (adapters' "changed").
+TESTS_FROM = "0.134.0"
+PROVEN_HOMES = 3
+
+
+def _ver(v: Any) -> tuple:
+    try:
+        return tuple(int(x) for x in str(v).split(".")[:3])
+    except ValueError:
+        return (0,)
+
+
+def supplier_runs_battery(states: dict[str, Any]) -> bool:
+    """A supplier that steers the home battery by itself is on the tariff: Octopus Intelligent Flux (its tariff code,
+    "INTELLI-FLUX", in the Octopus Energy integration). Then Energy Pilot plans and shows, but never writes the
+    battery - as with another system planning it."""
+    for e, st in states.items():
+        if not e.startswith(("sensor.octopus_energy_", "event.octopus_energy_")):
+            continue
+        if (st or {}).get("state") in (None, "unavailable", "unknown"):
+            continue  # an old meter's entity keeps its tariff: only a live one counts
+        a = (st or {}).get("attributes") or {}
+        for k in ("tariff", "tariff_code"):
+            if "INTELLI-FLUX" in str(a.get(k) or "").upper():
+                return True
+    return False
 
 
 def _num(v: Any) -> float | None:

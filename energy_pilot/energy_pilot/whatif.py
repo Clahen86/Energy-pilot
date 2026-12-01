@@ -87,3 +87,32 @@ def compute(days: list, b: Any, tz: Any) -> dict[str, Any] | None:
     per_month = 30 / len(days)
     return {"days": len(days), "more_kwh": MORE_KWH, "more_sun_pct": round((MORE_SUN - 1) * 100),
             **{k: round(v * per_month) for k, v in tot.items()}}
+
+
+BUY_KWH = (5, 10)  # the sizes a home without a battery is shown
+
+
+def compute_buy(days: list, b: Any, tz: Any) -> dict[str, Any] | None:
+    """For a home without a battery: what a 5 and a 10 kWh battery would have saved, run on its own last days (its use,
+    its sun, its prices) - per month and as a year (the month times twelve: winter and summer differ, so "about")."""
+    from .engine import Hour, plan_battery
+
+    if len(days) < MIN_DAYS:
+        return None
+    hours = [Hour(datetime.fromisoformat(k + ":00").replace(tzinfo=tz), r["price"], r["sell"], r["house"], r["sun"])
+             for day in days for k, r in day]
+    end = median(h.price for h in hours) * math.sqrt(0.9)
+    per_month = 30 / len(days)
+    out: dict[str, Any] = {"days": len(days), "sizes": {}}
+    none = None
+    for kwh in BUY_KWH:
+        bb = replace(b, capacity_kwh=float(kwh), max_charge_kw=kwh / 2, max_discharge_kw=kwh / 2, min_soc=10, max_soc=100,
+                     grid_max_soc=100, efficiency=0.9, grid_charge=True, taper=(), ac_kw=None, force={}, targets=(), at=(),
+                     peak_kw=None, peak_price=0.0, peak_free=frozenset())  # (energy only: a power tariff isn't scaled up)
+        p = plan_battery(hours, bb.min_soc, bb, end_value=end, step_pct=2)
+        left = ((p.steps[-1].soc_end if p.steps else bb.min_soc) - bb.min_soc) / 100 * bb.capacity_kwh
+        none = p.cost_without
+        saved = (p.cost_without - (p.cost - left * end)) * per_month
+        out["sizes"][str(kwh)] = {"month": round(saved), "year": round(saved * 12)}
+    out["none"] = round((none or 0) * per_month)
+    return out

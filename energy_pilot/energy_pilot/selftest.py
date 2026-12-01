@@ -141,8 +141,12 @@ class SelfTest:
         """What can be tested now - and why not."""
         f = self.ov.flow()
         out: dict[str, Any] = {}
+        from .control import supplier_runs_battery
+
         if self.ctl.profile_steps("battery") and (f.get("has") or {}).get("battery"):
             out["battery"] = None if f.get("battery") is not None else "no_power"
+            if supplier_runs_battery(self.ctl.ha.states):
+                out["battery"] = "supplier"  # Octopus Intelligent Flux runs it: no test that would fight it
         else:
             out["battery"] = "no_battery"
         if self.ctl.entities.get("car") or self.ctl.platforms.get("car"):

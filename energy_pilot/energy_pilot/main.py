@@ -220,6 +220,23 @@ async def main() -> None:
 
     asyncio.create_task(run_car())
 
+    from .alerts import Alerts
+
+    overview.alerts = Alerts(overview)
+
+    async def run_alerts() -> None:
+        """Every minute: a message when something needs the owner (alerts.py) - only to the phones they picked."""
+        await ha.connected.wait()
+        await asyncio.sleep(120)
+        while True:
+            try:
+                await overview.alerts.tick(datetime.now(engine.tz))
+            except Exception:  # noqa: BLE001
+                logging.getLogger("energy_pilot.alerts").debug("Alerts round failed", exc_info=True)
+            await asyncio.sleep(60)
+
+    asyncio.create_task(run_alerts())
+
     from .nightupdate import NightUpdate
 
     night_update = NightUpdate(overview, ha)

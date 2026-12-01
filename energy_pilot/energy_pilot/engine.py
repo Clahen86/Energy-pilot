@@ -825,7 +825,10 @@ class Engine:
             return
         self._whatif_day = today
         try:
-            self.whatif = await asyncio.to_thread(whatif.compute, hourly.days(today), self.settings(), self.tz)
+            if (self.ov.flow() or {}).get("has", {}).get("battery"):
+                self.whatif = await asyncio.to_thread(whatif.compute, hourly.days(today), self.settings(), self.tz)
+            else:  # no battery yet: would one pay? (on its own use and prices)
+                self.whatif = {"buy": await asyncio.to_thread(whatif.compute_buy, hourly.days(today), self.settings(), self.tz)}
         except Exception:  # noqa: BLE001 - a comparison never stops the plan
             _LOGGER.debug("What-if failed", exc_info=True)
 

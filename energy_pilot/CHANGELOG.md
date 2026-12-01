@@ -2,6 +2,14 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.139.0 – 2026-12-01
+
+- Safe if Energy Pilot stops: with the companion integration, Home Assistant puts the battery back to normal by itself after 10 minutes without an answer – now for most inverters (those whose normal is a few plain settings), not only Powerwall and Enphase.
+- Messages only when something needs you: the car won't be ready, the battery wasn't handed back, no prices for two hours, or the battery did the opposite of what it was told. Pick your phones under Settings → Messages (none until you pick).
+- Octopus Intelligent Flux runs the battery itself: Energy Pilot finds it and only plans and shows, so the two never fight.
+- "Tested" counts only tests made with the profile as it is now, and a brand is marked tested by itself once it has passed in three homes.
+- No battery yet? "Would a battery pay?" shows what a 5 and a 10 kWh battery would have saved, worked out on your own home's last days.
+
 ## 0.138.3 – 2026-12-01
 
 - OCPP chargers: a switch already on is no longer turned on again, which the charger took as a new start and refused (the self-test's "low" step failed).
