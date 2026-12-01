@@ -305,11 +305,16 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         # (Lynk & Co wasn't on the list, and its "charger connection status" couldn't be picked).
         socs = {overview.role("ev_soc")} | {c.get("soc") for c in overview.settings.get("cars") or [] if isinstance(c, dict)}
         car_platforms = (set(CAR_PLATFORMS) | {(reg.get(e) or {}).get("platform") for e in socs if e}) - {"ocpp", "evcc_intg", None}
-        words = _re.compile(r"plug|cable|kabel|connect|charging_state|charge_state|charger_state|charging_status|ladekabel|stik")
+        # (in every language the car's integration names it: Renault's "prise"/"branchement", a German "Stecker" …)
+        words = _re.compile(r"plug|cable|kabel|connect|charging_state|charge_state|charger_state|charging_status|ladekabel|stik|"
+                            r"prise|branch|stecker|angeschlossen|spina|presa|collegat|laddkabel|kontakt|ansluten|tilkoblet", _re.I)
         chargers_own = {overview.role("ev_plug")} | {c.get("plug") for c in extras(overview.settings)}
         out = []
         for e, s in runner.ha.states.items():
-            if not (e.startswith("binary_sensor.") or e.startswith("sensor.")) or e in chargers_own or not words.search(e):
+            a = s.get("attributes") or {}
+            named = words.search(e) or words.search(str(a.get("friendly_name") or ""))
+            plug_class = a.get("device_class") in ("plug", "battery_charging")  # what HA itself calls it, any language
+            if not (e.startswith("binary_sensor.") or e.startswith("sensor.")) or e in chargers_own or not (named or plug_class):
                 continue
             if (reg.get(e) or {}).get("platform") not in car_platforms:
                 continue

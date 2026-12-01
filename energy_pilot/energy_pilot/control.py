@@ -1636,7 +1636,13 @@ class Controller:
                     lo, hi = float(a.get("min", "-inf")), float(a.get("max", "inf"))
                 except (TypeError, ValueError):
                     continue
-                v = min(hi, max(lo, d["value"]))
+                want = d["value"]
+                v = min(hi, max(lo, want))
+                bound = max(abs(lo), abs(hi)) if math.isfinite(lo) and math.isfinite(hi) else math.inf
+                if math.isfinite(bound) and bound > 0 and abs(want) >= 3 * bound:
+                    # Far outside what the control takes (3152 W asked of one that goes to 200): another unit (0.1 kW,
+                    # %), not a value to cut to the limit - written as the limit it could mean full power (#92)
+                    self.__dict__.setdefault("unit_off", {})[d.get("entity_id")] = {"want": want, "lo": lo, "hi": hi, "t": time.time()}
                 d["value"] = int(v) if float(v).is_integer() else v
         return calls
 
@@ -1702,6 +1708,17 @@ class Controller:
             if self.is_battery(part):
                 want = self._guard(part, steady(prev, want, self._eeprom_floor(part)))
             calls = self.calls(part, want)
+            off = self.__dict__.get("unit_off") or {}
+            if self.is_battery(part) and want.get("intent") in ("charge", "export") and any(
+                    (c.get("data") or {}).get("entity_id") in off and time.time() - off[c["data"]["entity_id"]]["t"] < 5 for c in calls):
+                # a power that doesn't fit the control: the battery runs as normal (the inverter's own way) instead
+                # of being given the control's limit - and the self-check says why
+                if (prev or {}).get("intent") != "normal" or not getattr(self, "_unit_logged", False):
+                    _LOGGER.warning("%s: the power doesn't fit %s (another unit?) - the battery runs as normal", part,
+                                    ", ".join(off))
+                    self._unit_logged = True
+                want = {**want, "intent": "normal"}
+                calls = self.calls(part, want)
             prof = self._prof(part)
             # Changed when something else would be written: the level or a clock in the context that no call uses
             # (the battery's level while it charges) is no reason to write the same values again. An inverter that
@@ -2223,6 +2240,10 @@ class Controller:
                         "vals": {"list": ", ".join(e for ids in gone.values() for e in ids)}})
         if getattr(self, "car_stuck", {}).get("car"):
             out.append({"key": "charger_stuck", "level": "info", "vals": {}, "goto": "car"})
+        for e, u in (self.__dict__.get("unit_off") or {}).items():
+            if now_t - u["t"] < 3600:
+                out.append({"key": "unit_off", "level": "warn", "goto": "battery",
+                            "vals": {"e": e, "want": round(u["want"]), "lo": round(u["lo"]), "hi": round(u["hi"])}})
         pm = str((self.ha.states.get("select.predbat_mode") or {}).get("state") or "")
         if self.mode("battery") == "control" and pm and pm.lower() not in ("monitor", "unavailable", "unknown"):
             out.append({"key": "predbat_on", "level": "warn", "vals": {"mode": pm}, "goto": "battery"})

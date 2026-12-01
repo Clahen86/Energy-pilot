@@ -78,3 +78,16 @@ def test_a_learned_lowest_current_is_kept():
     assert c.min_amps("car") == 7
     c.ov.settings = {}
     assert c.min_amps("car") == 6
+
+
+def test_a_power_far_outside_the_control_runs_normal():
+    """#92 (Solinteg): 3152 W written to a control that goes -200..200 was cut to -200 = full power."""
+    c = Controller.__new__(Controller)
+    c.ha = SimpleNamespace(states={"number.x_power_target": {"state": "0", "attributes": {"min": -200, "max": 200}}})
+    calls = [{"domain": "number", "service": "set_value", "data": {"entity_id": "number.x_power_target", "value": -3152}}]
+    c._clamp(calls)
+    assert "number.x_power_target" in c.unit_off and c.unit_off["number.x_power_target"]["want"] == -3152
+    ok = Controller.__new__(Controller)
+    ok.ha = SimpleNamespace(states={"number.y": {"state": "0", "attributes": {"min": -12000, "max": 12000}}})
+    ok._clamp([{"domain": "number", "service": "set_value", "data": {"entity_id": "number.y", "value": -3152}}])
+    assert not getattr(ok, "unit_off", None)

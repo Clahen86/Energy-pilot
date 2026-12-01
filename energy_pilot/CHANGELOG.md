@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.140.4 – 2026-12-01
+
+- A power far outside what the inverter's control allows (3152 W asked of one that goes to 200) is no longer cut to the limit, which could mean full power. The battery runs as normal instead, and "Things to check" says the control probably uses another unit.
+- The car's own "plugged in" sensor is found in any language (Renault's "Prise", a German "Stecker" …) and by what Home Assistant calls it, not only by English names.
+
 ## 0.140.3 – 2026-12-01
 
 - A feed-in price as high as the buy price is flagged under "Things to check" – it's nearly always the buy price chosen by mistake – with one tap to remove it.
