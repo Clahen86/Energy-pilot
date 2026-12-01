@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.138.2 – 2026-12-01
+
+- The front page picks what matters now: the energy flow and what the battery does always, the car when it's plugged in or charging, an appliance waiting or running, the battery when it runs short – filled up to five cards in your own order. The rest is under "Show more".
+
 ## 0.138.1 – 2026-12-01
 
 - "Show more" also when you arranged the cards yourself: your first four cards in your own order, the rest one tap away.

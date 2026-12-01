@@ -1924,10 +1924,11 @@ function arranged(parts) {
   const eye = (off) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${off ? '<path d="M3 3l18 18"/>' : ""}</svg>`;
   if (!arranging) {
     const shown = order.filter((x) => !hidden.includes(x) && parts[x]);
-    // A short front page: the flow, what it does now, the savings and the car - the rest one tap away. When the owner
-    // arranged the cards: their first four, in their order.
-    const own = Array.isArray(((data.settings || {}).home_cards || {}).order);
-    const main = own ? shown.slice(0, HOME_MAIN.length) : shown.filter((x) => HOME_MAIN.includes(x) || (x === "gen" && data.settings?.offgrid));
+    // A short front page: the flow and what it does now always, then what matters right now (the car plugged in, an
+    // appliance waiting, the battery running short) - filled up to five with the next cards in the owner's order.
+    const pick = new Set(shown.filter((x) => HOME_ALWAYS.includes(x) || homeMatters(x)));
+    for (const x of shown) { if (pick.size >= HOME_MAX) break; pick.add(x); }
+    const main = shown.filter((x) => pick.has(x));
     const rest = shown.filter((x) => !main.includes(x));
     let open = false;
     try { open = localStorage.getItem("ep_more") === "1"; } catch (e) { /* private mode */ }
@@ -1946,7 +1947,15 @@ function arranged(parts) {
       <div class="arrc">${parts[x]}</div></div>`;
   }).join("") + `<div class="arrfoot"><button class="link" data-arr="reset">${k.reset}</button><button class="cta" style="width:auto;margin:0;padding:12px 28px" data-arr="off">${k.done}</button></div>`;
 }
-const HOME_MAIN = ["flow", "status", "saved", "car"];
+const HOME_ALWAYS = ["flow", "status"], HOME_MAX = 5;
+function homeMatters(x) {
+  const d = data || {}, f = d.flow || {};
+  if (x === "car" || x === "cars") return !!(f.plug || d.ev?.manual || (d.engine?.car?.hours || []).length || (f.cars || []).some((c) => c.plug));
+  if (x === "things") return (d.engine?.things || []).some((t) => ["running", "armed", "planned"].includes(t.status));
+  if (x === "runtime") { const r = d.runtime || {}; return !!(r.empty || r.storm || (r.until && new Date(r.until) - Date.now() < 3 * 3600000)); }
+  if (x === "gen") return !!d.settings?.offgrid;
+  return false;
+}
 function wireArrange() {
   document.querySelector("[data-more]")?.addEventListener("click", () => {
     try { localStorage.setItem("ep_more", localStorage.getItem("ep_more") === "1" ? "0" : "1"); } catch (e) { /* private mode */ }
