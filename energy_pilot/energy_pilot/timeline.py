@@ -76,3 +76,78 @@ class Timeline:
     def last(self, hours: float = 48) -> list[dict[str, Any]]:
         since = time.time() - hours * 3600
         return [r for r in self.rows if r.get("t", 0) >= since]
+
+
+def today(rows: Any, tz: Any, now: datetime | None = None, keep: int = 5) -> list[dict[str, Any]]:
+    """What Energy Pilot did with the battery today, in plain runs: charged from the grid, held the power, sold - from
+    when to when, the level before and after, the price, and whether the battery really did it (measured). Only runs of
+    at least 10 minutes; "normal" (the battery's own way) isn't listed. The newest `keep`."""
+    now = now or datetime.now(tz)
+    day0 = now.astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    runs: list[dict[str, Any]] = []
+    for r in rows:
+        t = r.get("t") or 0
+        if t < day0:
+            continue
+        mode, want = ((r.get("do") or {}).get("battery") or [None, None])[:2]
+        if want not in ("charge", "hold", "export"):
+            want = None
+        last = runs[-1] if runs else None
+        if last and last["do"] == want and last["mode"] == mode and t - last["_t1"] <= 600:
+            last["_t1"], last["_rows"] = t, last["_rows"] + [r]
+            continue
+        runs.append({"do": want, "mode": mode, "_t0": t, "_t1": t, "_rows": [r]})
+    # The same order again after a short break (a few minutes of "normal" while the plan's slot changed): one run - five
+    # "kept the power" lines in a morning read as noise
+    merged: list[dict[str, Any]] = []
+    short = lambda r: r["_t1"] - r["_t0"] < (1200 if r["do"] == "hold" else 300)  # a hold of a few minutes: only the slot changing
+    for run in (r for r in runs if r["do"] is not None and not short(r)):
+        last = merged[-1] if merged else None
+        if last and last["do"] == run["do"] and last["mode"] == run["mode"] and run["_t0"] - last["_t1"] <= 2700:
+            last["_t1"], last["_rows"] = run["_t1"], last["_rows"] + run["_rows"]
+        else:
+            merged.append(dict(run))
+    out = []
+    for run in merged:
+        if run["_t1"] - run["_t0"] < (1200 if run["do"] == "hold" else 600):  # a short hold is only the slot changing
+            continue
+        rs = run["_rows"]
+        bat = [x.get("battery") for x in rs if isinstance(x.get("battery"), (int, float))]
+        if run["do"] == "charge":
+            hit = [b > 200 for b in bat]
+        elif run["do"] == "export":
+            hit = [b < -200 for b in bat]
+        else:
+            hit = [b > -300 for b in bat]  # held: not running down
+        prices = [x.get("base_price", x.get("price")) for x in rs if isinstance(x.get("base_price", x.get("price")), (int, float))]
+        out.append({
+            "from": datetime.fromtimestamp(run["_t0"] // 300 * 300, tz).strftime("%H:%M"),  # on the 5 minutes
+            "to": datetime.fromtimestamp((run["_t1"] + 300) // 300 * 300, tz).strftime("%H:%M"),
+            "do": run["do"], "mode": run["mode"],
+            "soc_from": _r(rs[0].get("soc")), "soc_to": _r(rs[-1].get("soc")),
+            "price": round(sum(prices) / len(prices), 3) if prices else None,
+            "ok": (sum(hit) >= 0.6 * len(hit)) if (hit and run["mode"] == "control") else None,
+        })
+    return out[-keep:]
+
+
+def next_step(result: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The plan's next change for the battery: what it will do, from when to when (charge, hold, sell or normal)."""
+    b = (result or {}).get("battery") or {}
+    steps = b.get("steps") or []
+    kind = {"charge_grid": "charge", "export": "export", "hold": "hold"}
+    if not steps:
+        return None
+    first = kind.get(steps[0].get("action"), "normal")
+    for i, s in enumerate(steps[1:], 1):
+        k = kind.get(s.get("action"), "normal")
+        if k != first:
+            j = i
+            while j + 1 < len(steps) and kind.get(steps[j + 1].get("action"), "normal") == k:
+                j += 1
+            try:
+                end = datetime.fromisoformat(steps[j]["t"]).timestamp() + (b.get("slot_min") or 60) * 60
+            except (KeyError, TypeError, ValueError):
+                return None
+            return {"t": s["t"], "do": k, "until": datetime.fromtimestamp(end, timezone.utc).isoformat()}
+    return None

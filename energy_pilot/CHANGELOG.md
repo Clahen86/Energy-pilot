@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.137.0 – 2026-12-01
+
+- "Next" under what the battery does now: the plan's next change, for example "Next: charge from the grid 02:00–04:00".
+- A small "Today" card: what Energy Pilot did with the battery today, with the level before and after, the price, and a ✓ when the battery really followed (⚠ when it didn't). In shadow it shows what it would have done. Shown only when something happened, and it can be hidden like the other cards.
+
 ## 0.136.0 – 2026-12-01
 
 - The page never hangs: when Energy Pilot is restarting or updating, it says it can't reach it, keeps trying and comes back by itself.

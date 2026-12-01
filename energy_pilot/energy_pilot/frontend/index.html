@@ -398,6 +398,15 @@
     background:linear-gradient(135deg, var(--accent), #22d3ee); }
   .asksend:disabled { opacity:.4; cursor:default; }
   .askby { text-transform:none; letter-spacing:0; font-weight:500; color:var(--faint); }
+.nextl{margin-top:6px;font-size:13px}
+.card.today .tdrow{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:8px 0;border-top:1px solid var(--line2)}
+.card.today .eyebrow + .tdrow{border-top:0}
+.card.today .tdt{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;grid-row:span 2;padding-top:1px}
+.card.today .tdw{font-weight:650;font-size:14px}
+.card.today .tdw small{display:block;font-weight:500;color:var(--warn);font-size:12px}
+.card.today .tdn{color:var(--muted);font-size:12.5px}
+.card.today .tdok{color:var(--ok);margin-left:6px}
+.card.today .tdbad{color:var(--warn);margin-left:6px}
 #ep-toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;pointer-events:none;
   padding:9px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:999;transition:opacity .2s,transform .2s;max-width:90vw;text-align:center;
   background:var(--surface2,#222);color:var(--text,#fff);box-shadow:0 6px 24px rgba(0,0,0,.25)}
@@ -1827,9 +1836,10 @@ function home() {
   const parts = {
     flow: `<div class="card flow fade" id="flowcard">${sceneSvg()}<div id="flow">${flowSvg(f)}</div></div>`,
     status: `${dec ? `<div class="card status fade" style="--c:${DECCOL[dec.kind]}"><div class="dotc">${icon(DECICON[dec.kind])}</div>
-      <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(dec.text)}</h2><p>${esc(reason)}</p>${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}
+      <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(dec.text)}</h2><p>${esc(reason)}</p>${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}${nextLine(d)}
       ${dec.other ? `<p class="muted">${esc(T.otherSays.replace("{x}", dec.other.text.toLowerCase()))}</p>` : ""}
       ${dec.reason ? `<details><summary>${T.why}</summary>${esc(dec.reason)}</details>` : ""}</div></div>` : ""}`,
+    today: todayCard(),
     ask: askCard(),
     metrics: `<div class="metrics fade">${metrics}</div>`,
     saved: savedCard(),
@@ -1850,7 +1860,53 @@ function home() {
 // Your own order of the cards on the front page (and the ones you'd rather not see): "Arrange cards" at the bottom
 // gives each card ↑/↓ and an eye. Kept in Energy Pilot (settings.home_cards), so it is the same on every phone. A
 // card that comes with an update takes its usual place.
-const HOME_ORDER = ["flow", "status", "ask", "metrics", "saved", "whatif", "tariff", "car", "share", "move", "cars", "runtime", "gen", "things", "cheapest"];
+const HOME_ORDER = ["flow", "status", "today", "ask", "metrics", "saved", "whatif", "tariff", "car", "share", "move", "cars", "runtime", "gen", "things", "cheapest"];
+// "Next" under what it does now, and the "Today" card: what Energy Pilot did with the battery (or would have, in shadow)
+const T_DAY = {
+  da: { next: "Næste", t: "I dag", tShadow: "I dag – det ville den have gjort", followed: "batteriet fulgte", missed: "batteriet fulgte ikke",
+        did: { charge: "Ladede fra nettet", hold: "Gemte strømmen", export: "Solgte fra batteriet" }, would: { charge: "Ville lade fra nettet", hold: "Ville gemme strømmen", export: "Ville sælge fra batteriet" },
+        to: { charge: "lade fra nettet", hold: "gemme strømmen", export: "sælge fra batteriet", normal: "køre normalt" } },
+  en: { next: "Next", t: "Today", tShadow: "Today – what it would have done", followed: "the battery followed", missed: "the battery didn't follow",
+        did: { charge: "Charged from the grid", hold: "Kept the power", export: "Sold from the battery" }, would: { charge: "Would charge from the grid", hold: "Would keep the power", export: "Would sell from the battery" },
+        to: { charge: "charge from the grid", hold: "keep the power", export: "sell from the battery", normal: "run as normal" } },
+  de: { next: "Als Nächstes", t: "Heute", tShadow: "Heute – was es getan hätte", followed: "die Batterie folgte", missed: "die Batterie folgte nicht",
+        did: { charge: "Aus dem Netz geladen", hold: "Strom aufgehoben", export: "Aus der Batterie verkauft" }, would: { charge: "Würde aus dem Netz laden", hold: "Würde den Strom aufheben", export: "Würde aus der Batterie verkaufen" },
+        to: { charge: "aus dem Netz laden", hold: "Strom aufheben", export: "aus der Batterie verkaufen", normal: "normal laufen" } },
+  fr: { next: "Ensuite", t: "Aujourd'hui", tShadow: "Aujourd'hui – ce qu'il aurait fait", followed: "la batterie a suivi", missed: "la batterie n'a pas suivi",
+        did: { charge: "Chargé sur le réseau", hold: "Énergie gardée", export: "Vendu depuis la batterie" }, would: { charge: "Chargerait sur le réseau", hold: "Garderait l'énergie", export: "Vendrait depuis la batterie" },
+        to: { charge: "charger sur le réseau", hold: "garder l'énergie", export: "vendre depuis la batterie", normal: "fonctionner normalement" } },
+  nl: { next: "Hierna", t: "Vandaag", tShadow: "Vandaag – wat het gedaan zou hebben", followed: "de batterij volgde", missed: "de batterij volgde niet",
+        did: { charge: "Van het net geladen", hold: "Stroom bewaard", export: "Uit de batterij verkocht" }, would: { charge: "Zou van het net laden", hold: "Zou de stroom bewaren", export: "Zou uit de batterij verkopen" },
+        to: { charge: "van het net laden", hold: "stroom bewaren", export: "uit de batterij verkopen", normal: "normaal draaien" } },
+  sv: { next: "Härnäst", t: "I dag", tShadow: "I dag – det den hade gjort", followed: "batteriet följde", missed: "batteriet följde inte",
+        did: { charge: "Laddade från nätet", hold: "Sparade strömmen", export: "Sålde från batteriet" }, would: { charge: "Skulle ladda från nätet", hold: "Skulle spara strömmen", export: "Skulle sälja från batteriet" },
+        to: { charge: "ladda från nätet", hold: "spara strömmen", export: "sälja från batteriet", normal: "köra som vanligt" } },
+  nb: { next: "Neste", t: "I dag", tShadow: "I dag – det den ville ha gjort", followed: "batteriet fulgte", missed: "batteriet fulgte ikke",
+        did: { charge: "Ladet fra nettet", hold: "Sparte strømmen", export: "Solgte fra batteriet" }, would: { charge: "Ville lade fra nettet", hold: "Ville spare strømmen", export: "Ville selge fra batteriet" },
+        to: { charge: "lade fra nettet", hold: "spare strømmen", export: "selge fra batteriet", normal: "kjøre normalt" } },
+  it: { next: "Poi", t: "Oggi", tShadow: "Oggi – cosa avrebbe fatto", followed: "la batteria ha seguito", missed: "la batteria non ha seguito",
+        did: { charge: "Caricata dalla rete", hold: "Energia conservata", export: "Venduto dalla batteria" }, would: { charge: "Caricherebbe dalla rete", hold: "Conserverebbe l'energia", export: "Venderebbe dalla batteria" },
+        to: { charge: "caricare dalla rete", hold: "conservare l'energia", export: "vendere dalla batteria", normal: "funzionare normalmente" } },
+};
+const isoHm = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+function nextLine(d) {
+  const n = d.next_step, k = T_DAY[L] || T_DAY.en;
+  if (!n || !k.to[n.do]) return "";
+  return `<p class="muted nextl">${esc(k.next)}: ${esc(k.to[n.do])} ${isoHm(n.t)}–${isoHm(n.until)}</p>`;
+}
+function todayCard() {
+  const runs = data.today_log || [], k = T_DAY[L] || T_DAY.en;
+  if (!runs.length) return "";  // nothing done today (only the battery's own way): no card
+  const shadow = runs.every((r) => r.mode !== "control");
+  const line = (r) => {
+    const what = (r.mode === "control" ? k.did : k.would)[r.do] || r.do;
+    const lv = r.soc_from != null && r.soc_to != null ? `${num(r.soc_from, 0)} → ${num(r.soc_to, 0)} %` : "";
+    const pr = r.price != null ? `${kr(r.price)}/kWh` : "";
+    const mark = r.ok === true ? `<span class="tdok" title="${esc(k.followed)}">✓</span>` : r.ok === false ? `<span class="tdbad" title="${esc(k.missed)}">⚠</span>` : "";
+    return `<div class="tdrow"><span class="tdt">${esc(r.from)}–${esc(r.to)}</span><span class="tdw">${esc(what)}${mark}${r.ok === false ? `<small>${esc(k.missed)}</small>` : ""}</span><span class="tdn">${[lv, pr].filter(Boolean).join(" · ")}</span></div>`;
+  };
+  return `<div class="card today fade"><div class="eyebrow"><span>${esc(shadow ? k.tShadow : k.t)}</span></div>${runs.slice().reverse().map(line).join("")}</div>`;
+}
 const T_ARR = {
   da: { b: "Ret rækkefølge", done: "Færdig", reset: "Nulstil", up: "Flyt op", down: "Flyt ned", hide: "Skjul", show: "Vis", hint: "Flyt kortene med pilene – øjet skjuler et kort" },
   en: { b: "Arrange cards", done: "Done", reset: "Reset", up: "Move up", down: "Move down", hide: "Hide", show: "Show", hint: "Move the cards with the arrows – the eye hides a card" },

@@ -231,6 +231,16 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             data["trial"] = trial.view(overview, (_tested(overview) or {}).get("result"), datetime.now(ZoneInfo(runner.ha.config.get("time_zone") or "UTC")))
         except Exception:  # noqa: BLE001 - only a hint
             data["trial"] = None
+        # What it did today (from the timeline) and what comes next (the plan): the front page's two short lines
+        try:
+            from . import timeline as _tl
+
+            tz = ZoneInfo(runner.ha.config.get("time_zone") or "UTC")
+            tlo = getattr(overview, "timeline", None)
+            data["today_log"] = _tl.today(list(tlo.rows) if tlo else [], tz)
+            data["next_step"] = _tl.next_step(eng.result if eng else None)
+        except Exception:  # noqa: BLE001 - only a hint
+            data["today_log"], data["next_step"] = [], None
         # For the companion's entities: the battery's health (what it really holds against its label, learned) and
         # whether something needs a look (a warning in the self-check, or Home Assistant not answering)
         try:
