@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.138.1 – 2026-12-01
+
+- "Show more" also when you arranged the cards yourself: your first four cards in your own order, the rest one tap away.
+
 ## 0.138.0 – 2026-12-01
 
 - A calmer front page: the energy flow, what the battery does now, the savings and the car. The rest is one tap away under "Show more", and the page remembers your choice. Cards you arranged yourself stay as you set them.
