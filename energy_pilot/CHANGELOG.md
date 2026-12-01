@@ -2,6 +2,12 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.132.1 – 2026-12-01
+
+- Clearer front page: the cheapest hours show the day and the price per kWh, prices in the battery's reason show /kWh, and the battery's "usable" now says "above the reserve".
+- The self-check's "Use hit" is now "Use forecast, off by".
+- The electricity deals card in French, Swedish and Norwegian. Durations over an hour use each language's own unit, and a few translations that said the wrong thing are fixed.
+
 ## 0.132.0 – 2026-12-01
 
 - Axle Energy grid events (UK): found by itself through Home Assistant's Axle Energy integration. The battery is filled before an export event, and Energy Pilot leaves the battery to Axle while the event runs, then takes over again at once when it ends. If Axle doesn't run the battery within 10 minutes, Energy Pilot runs the event itself. Import events are planned as free power.
