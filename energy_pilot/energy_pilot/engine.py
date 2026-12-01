@@ -1803,6 +1803,11 @@ class Engine:
             self.notes.append("power_down")
         if _pd.apply_free(hours, now, self.ha.states):
             self.notes.append("power_up")
+        # Axle Energy grid events (UK): paid export - the battery is full for it; Axle runs it meanwhile (axle.py).
+        from . import axle as _axle
+
+        if (ev := _axle.apply(hours, now, self.ha.states)):
+            self.notes.append("axle_import" if ev["kind"] == "import" else "axle")
         slot_min = round(hours[0].length * 60) if hours else 60
         self.now_slot = {"price": hours[0].price, "sell": hours[0].sell, "sun_f": hours[0].sun, "house_f": hours[0].house} if hours else {}
         f = self.ov.flow()

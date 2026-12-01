@@ -26,7 +26,7 @@ def _export_step(seen):
     out = []
     t._result = lambda *a, **k: out.append((a, k))
     t._save = lambda **k: None
-    t._alternatives = lambda calls: []
+    t._alternatives = lambda calls, intent="": []
     t._offline = lambda e: False
 
     async def watch(check, wait_s, base):

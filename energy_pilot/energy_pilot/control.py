@@ -498,6 +498,8 @@ class Controller:
             return "no_profile"
         if self.is_battery(part) and adapters.missing(self.check(part)):
             return "missing_controls"
+        if self.is_battery(part) and getattr(self, "axle_off", False):
+            return "grid_event"  # Axle runs the battery in its grid event (axle.py): nothing is sent until it ends
         if self.is_battery(part) and self.ov.settings.get("offgrid"):
             return "offgrid"  # no grid to charge from: the inverter runs the battery, the engine runs the generator
         if part == "generator" and not self.ov.role("generator_switch"):
@@ -1568,8 +1570,27 @@ class Controller:
                 d["value"] = int(v) if float(v).is_integer() else v
         return calls
 
+    def _axle(self) -> None:
+        """An Axle grid event running: let go of the batteries; when it ends, everything is written again at once."""
+        from . import axle
+
+        w = self.__dict__.setdefault("axle_watch", axle.Watch())
+        try:
+            off = w.hands_off(self.ha.states, datetime.now().astimezone(), self.ov.flow())
+        except Exception:  # noqa: BLE001 - never in the way of the round
+            _LOGGER.debug("Axle check failed", exc_info=True)
+            off = False
+        if w.was and not off:
+            _LOGGER.info("The Axle event is over - Energy Pilot takes the battery again")
+            for p in ["battery", *self.bat_parts()]:
+                self.last.pop(p, None)
+        elif off and not w.was:
+            _LOGGER.info("Axle grid event - Energy Pilot lets go of the battery until it ends")
+        w.was = self.axle_off = off
+
     async def tick(self, parts: tuple[str, ...] | None = None) -> None:
         testing = getattr(self, "testing", set())
+        self._axle()
         for part, want in self.intents().items():
             if part in testing or (part.startswith("car") and "car" in testing):
                 continue  # the test drives it now (selftest.py)
@@ -1767,6 +1788,9 @@ class Controller:
         else one that 3 other installations with the same profile found (telemetry.py) - only when this inverter
         offers it, and never one the user undid."""
         fx = (((self.ov.settings.get("profile_fixes") or {}).get(part) or {}).get(intent)) or {}
+        # Only a fix for the option the profile sends now, and never the other way: a fix found for an older profile
+        # (hold was "Feed-in First") made hold "Force Charge" and normal "Force Discharge" on a Fox (#84).
+        fx = {e: v for e, v in fx.items() if safe_shared_fix(intent, str(v.get("from")), str(v.get("to")))}
         key = self.profile_key(part) if self.is_battery(part) else f"car:{self.platforms.get(part) or ''}"
         shared = [f for f in ((self.ov.settings.get("community") or {}).get("fixes") or [])
                   if f.get("profile") == key and f.get("intent") == intent
@@ -1776,7 +1800,7 @@ class Controller:
         out = []
         for c in calls:
             e = c["data"].get("entity_id")
-            if c.get("service") == "select_option" and e in fx:
+            if c.get("service") == "select_option" and e in fx and str(fx[e].get("from")) == str(c["data"].get("option")):
                 c = {**c, "data": {**c["data"], "option": fx[e]["to"]}}
             elif c.get("service") == "select_option":
                 opts = ((self.ha.states.get(e) or {}).get("attributes") or {}).get("options") or []
@@ -2032,7 +2056,13 @@ class Controller:
 
     async def recheck(self) -> None:
         """Every minute: a battery value that held and then changed by itself (the inverter left its slot) is found
-        within a minute, not at the next round - the round then sets it again (see tick)."""
+        within a minute, not at the next round - the round then sets it again (see tick). An Axle event that just
+        ended gives the battery back within the minute too."""
+        was = getattr(self, "axle_off", False)
+        self._axle()
+        if was and not self.axle_off and self.mode("battery") == "control":
+            await self.tick(("battery",))
+            return
         prev = self.last.get("battery")
         if (not prev or prev.get("result") != "ok" or self.mode("battery") != "control" or self.blocked("battery")
                 or "battery" in getattr(self, "testing", set()) or time.time() - prev["t"] < 60 or self._lock().locked()):

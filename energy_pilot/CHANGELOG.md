@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.132.0 – 2026-12-01
+
+- Axle Energy grid events (UK): found by itself through Home Assistant's Axle Energy integration. The battery is filled before an export event, and Energy Pilot leaves the battery to Axle while the event runs, then takes over again at once when it ends. If Axle doesn't run the battery within 10 minutes, Energy Pilot runs the event itself. Import events are planned as free power.
+- Safer self-test fixes: a fix the test found earlier is only used for the setting it was found for, and the test never "fixes" hold or normal into discharging (or selling into charging). On one Fox ESS, old fixes had made normal Force Discharge.
+
 ## 0.131.0 – 2026-11-30
 - Front page: "Arrange cards" at the bottom lets you put the cards in your own order with arrows, and hide the ones you don't need with the eye. The order is kept in Energy Pilot, so it's the same on every phone. "Reset" brings the usual order back, and new cards from updates take their usual place
 

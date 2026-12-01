@@ -416,7 +416,7 @@ class SelfTest:
         if self._stop:
             return
         # Not right: try the control's other options, one at a time.
-        for c, opt in ([] if reg_refused else self._alternatives(calls)):
+        for c, opt in ([] if reg_refused else self._alternatives(calls, intent)):
             if self._stop:
                 return
             self._save(step={"part": part, "step": intent, "since": time.time(), "trying": {"entity": c["data"]["entity_id"], "option": opt}})
@@ -479,8 +479,11 @@ class SelfTest:
         self._result(part, intent, "failed", why=why, rejected=rejected, error=err,
                      seen={k: f.get(k) for k in ("battery", "grid", "ev") if f}, **({"offline": offline_kind} if offline_kind else {}), **split)
 
-    def _alternatives(self, calls: list[dict[str, Any]]) -> list[tuple[dict[str, Any], str]]:
-        """Other safe options for the selects in a step, the most alike first; at most a handful in all."""
+    def _alternatives(self, calls: list[dict[str, Any]], intent: str = "") -> list[tuple[dict[str, Any], str]]:
+        """Other safe options for the selects in a step, the most alike first; at most a handful in all. Never the
+        other way: hold or normal isn't "fixed" into Force Discharge because the battery happened to look right (#84)."""
+        from .control import safe_shared_fix
+
         out = []
         for c in calls:
             if c.get("service") != "select_option":
@@ -488,7 +491,7 @@ class SelfTest:
             e, want = c["data"]["entity_id"], str(c["data"].get("option"))
             opts = ((self.ctl.ha.states.get(e) or {}).get("attributes") or {}).get("options") or []
             words = set(re.findall(r"[a-z]{3,}", want.lower()))
-            cands = [o for o in opts if str(o) != want and not UNSAFE.search(str(o))]
+            cands = [o for o in opts if str(o) != want and not UNSAFE.search(str(o)) and safe_shared_fix(intent, want, str(o))]
             cands.sort(key=lambda o: -len(words & set(re.findall(r"[a-z]{3,}", str(o).lower()))))
             out += [(c, str(o)) for o in cands]
         return out[:MAX_TRIES]
