@@ -400,6 +400,11 @@
   .askby { text-transform:none; letter-spacing:0; font-weight:500; color:var(--faint); }
 .nextl{margin-top:6px;font-size:13px}
 .morebtn{text-align:center;margin:4px 0 2px}
+.arrline{display:flex;align-items:center;gap:10px;margin:18px 4px 2px;color:var(--muted);font-size:12px;font-weight:650}
+.arrline::before,.arrline::after{content:"";flex:1;height:1px;background:var(--line2)}
+.arrbar .arrgrip{touch-action:none;cursor:grab;font-size:18px;line-height:1}
+.arrw.drag{z-index:20;opacity:.92;box-shadow:0 12px 30px rgba(0,0,0,.35);border-radius:22px;transition:none}
+.arrw.lift{transform:scale(1.02);transition:transform .12s}
 .daystrip{margin:14px 0 6px}
 .daystrip .dsh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;color:var(--muted);margin-bottom:4px;flex-wrap:wrap}
 .daystrip .dsh>span:first-child{font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:11px}
@@ -1903,14 +1908,14 @@ function nextLine(d) {
   return `<p class="muted nextl">${esc(k.next)}: ${esc(k.to[n.do])} ${isoHm(n.t)}–${isoHm(n.until)}</p>`;
 }
 const T_ARR = {
-  da: { more: "Vis mere", less: "Vis mindre", b: "Ret rækkefølge", done: "Færdig", reset: "Nulstil", up: "Flyt op", down: "Flyt ned", hide: "Skjul", show: "Vis", hint: "Flyt kortene med pilene – øjet skjuler et kort" },
-  en: { more: "Show more", less: "Show less", b: "Arrange cards", done: "Done", reset: "Reset", up: "Move up", down: "Move down", hide: "Hide", show: "Show", hint: "Move the cards with the arrows – the eye hides a card" },
-  de: { more: "Mehr anzeigen", less: "Weniger anzeigen", b: "Karten anordnen", done: "Fertig", reset: "Zurücksetzen", up: "Nach oben", down: "Nach unten", hide: "Ausblenden", show: "Anzeigen", hint: "Verschiebe die Karten mit den Pfeilen – das Auge blendet eine Karte aus" },
-  fr: { more: "Afficher plus", less: "Afficher moins", b: "Organiser les cartes", done: "Terminé", reset: "Réinitialiser", up: "Monter", down: "Descendre", hide: "Masquer", show: "Afficher", hint: "Déplacez les cartes avec les flèches – l'œil masque une carte" },
-  nl: { more: "Meer tonen", less: "Minder tonen", b: "Kaarten ordenen", done: "Klaar", reset: "Herstellen", up: "Omhoog", down: "Omlaag", hide: "Verbergen", show: "Tonen", hint: "Verplaats de kaarten met de pijlen – het oog verbergt een kaart" },
-  sv: { more: "Visa mer", less: "Visa mindre", b: "Ordna korten", done: "Klar", reset: "Återställ", up: "Flytta upp", down: "Flytta ned", hide: "Dölj", show: "Visa", hint: "Flytta korten med pilarna – ögat döljer ett kort" },
-  nb: { more: "Vis mer", less: "Vis mindre", b: "Ordne kortene", done: "Ferdig", reset: "Tilbakestill", up: "Flytt opp", down: "Flytt ned", hide: "Skjul", show: "Vis", hint: "Flytt kortene med pilene – øyet skjuler et kort" },
-  it: { more: "Mostra di più", less: "Mostra meno", b: "Ordina le schede", done: "Fatto", reset: "Ripristina", up: "Sposta su", down: "Sposta giù", hide: "Nascondi", show: "Mostra", hint: "Sposta le schede con le frecce – l'occhio nasconde una scheda" },
+  da: { below: "Herunder: under «Vis mere»", more: "Vis mere", less: "Vis mindre", b: "Ret rækkefølge", done: "Færdig", reset: "Nulstil", up: "Flyt op", down: "Flyt ned", hide: "Skjul", show: "Vis", hint: "Hold på et kort og træk det – eller brug pilene. Øjet skjuler et kort" },
+  en: { below: "Below: under “Show more”", more: "Show more", less: "Show less", b: "Arrange cards", done: "Done", reset: "Reset", up: "Move up", down: "Move down", hide: "Hide", show: "Show", hint: "Hold a card and drag it – or use the arrows. The eye hides a card" },
+  de: { below: "Darunter: unter „Mehr anzeigen“", more: "Mehr anzeigen", less: "Weniger anzeigen", b: "Karten anordnen", done: "Fertig", reset: "Zurücksetzen", up: "Nach oben", down: "Nach unten", hide: "Ausblenden", show: "Anzeigen", hint: "Karte halten und ziehen – oder die Pfeile nutzen. Das Auge blendet eine Karte aus" },
+  fr: { below: "En dessous : sous « Afficher plus »", more: "Afficher plus", less: "Afficher moins", b: "Organiser les cartes", done: "Terminé", reset: "Réinitialiser", up: "Monter", down: "Descendre", hide: "Masquer", show: "Afficher", hint: "Maintiens une carte et fais-la glisser – ou utilise les flèches. L'œil masque une carte" },
+  nl: { below: "Hieronder: onder „Meer tonen”", more: "Meer tonen", less: "Minder tonen", b: "Kaarten ordenen", done: "Klaar", reset: "Herstellen", up: "Omhoog", down: "Omlaag", hide: "Verbergen", show: "Tonen", hint: "Houd een kaart vast en sleep hem – of gebruik de pijlen. Het oog verbergt een kaart" },
+  sv: { below: "Härunder: under ”Visa mer”", more: "Visa mer", less: "Visa mindre", b: "Ordna korten", done: "Klar", reset: "Återställ", up: "Flytta upp", down: "Flytta ned", hide: "Dölj", show: "Visa", hint: "Håll på ett kort och dra det – eller använd pilarna. Ögat döljer ett kort" },
+  nb: { below: "Herunder: under «Vis mer»", more: "Vis mer", less: "Vis mindre", b: "Ordne kortene", done: "Ferdig", reset: "Tilbakestill", up: "Flytt opp", down: "Flytt ned", hide: "Skjul", show: "Vis", hint: "Hold på et kort og dra det – eller bruk pilene. Øyet skjuler et kort" },
+  it: { below: "Qui sotto: sotto «Mostra di più»", more: "Mostra di più", less: "Mostra meno", b: "Ordina le schede", done: "Fatto", reset: "Ripristina", up: "Sposta su", down: "Sposta giù", hide: "Nascondi", show: "Mostra", hint: "Tieni premuta una scheda e trascinala – o usa le frecce. L'occhio nasconde una scheda" },
 };
 let arranging = false;
 function homeOrder() {
@@ -1934,7 +1939,9 @@ function arranged(parts) {
     const shown = order.filter((x) => !hidden.includes(x) && parts[x]);
     // A short front page: the flow and what it does now always, then what matters right now (the car plugged in, an
     // appliance waiting, the battery running short) - filled up to five with the next cards in the owner's order.
-    const pick = new Set(shown.filter((x) => HOME_ALWAYS.includes(x) || homeMatters(x)));
+    // Arranged by the owner: exactly their first five, in their order - nothing moves up by itself.
+    const own = Array.isArray(((data.settings || {}).home_cards || {}).order);
+    const pick = new Set(own ? [] : shown.filter((x) => HOME_ALWAYS.includes(x) || homeMatters(x)));
     for (const x of shown) { if (pick.size >= HOME_MAX) break; pick.add(x); }
     const main = shown.filter((x) => pick.has(x));
     const rest = shown.filter((x) => !main.includes(x));
@@ -1946,9 +1953,12 @@ function arranged(parts) {
       `<div class="arrfoot"><button class="link" data-arr="on">${k.b}</button></div>`;
   }
   const shown = order.filter((x) => parts[x]);
+  let seen = 0;
   return `<p class="muted arrhint">${k.hint}</p>` + shown.map((x, i) => {
     const off = hidden.includes(x);
-    return `<div class="arrw${off ? " off" : ""}"><div class="arrbar">
+    const line = !off && ++seen === HOME_MAX + 1 ? `<div class="arrline"><span>${esc(k.below)}</span></div>` : "";
+    return `${line}<div class="arrw${off ? " off" : ""}" data-card="${x}"><div class="arrbar">
+      <button class="arrgrip" data-grip aria-label="${k.up}/${k.down}">⠿</button>
       <button data-arr="up:${x}" aria-label="${k.up}" ${i ? "" : "disabled"}>↑</button>
       <button data-arr="down:${x}" aria-label="${k.down}" ${i < shown.length - 1 ? "" : "disabled"}>↓</button>
       <button data-arr="eye:${x}" aria-label="${off ? k.show : k.hide}">${eye(off)}</button></div>
@@ -1965,7 +1975,60 @@ function homeMatters(x) {
   if (x === "whatif") return !!(d.whatif?.buy && !f.has?.battery);  // no battery yet: would one pay - the first question
   return false;
 }
+// Hold a card a moment and drag it where it should go (the arrows stay for small moves)
+function wireDrag() {
+  const cards = [...document.querySelectorAll(".arrw[data-card]")];
+  cards.forEach((el) => {
+    let timer = null, drag = false, y0 = 0, start = 0;
+    const save = () => {
+      const now = [...document.querySelectorAll(".arrw[data-card]")].map((e) => e.dataset.card);
+      const rest = homeOrder().filter((x) => !now.includes(x));  // cards not on the page now keep their place after
+      const cardsSet = { order: [...now, ...rest], hidden: homeHidden() };
+      data.settings = { ...(data.settings || {}), home_cards: cardsSet };
+      api("/api/settings", { home_cards: cardsSet }).then(() => toast(TT.saved)).catch(() => {});
+      render();
+    };
+    const move = (e) => {
+      if (!drag) { if (Math.abs(e.clientY - y0) > 8) clearTimeout(timer); return; }
+      e.preventDefault();
+      el.style.transform = `translateY(${e.clientY - y0}px)`;
+      const mid = el.getBoundingClientRect().top + el.offsetHeight / 2;
+      const others = [...document.querySelectorAll(".arrw[data-card]")].filter((o) => o !== el);
+      const after = others.find((o) => { const r = o.getBoundingClientRect(); return mid < r.top + r.height / 2; });
+      const before = el.getBoundingClientRect().top;
+      if (after && after !== el.nextElementSibling) after.parentNode.insertBefore(el, after);
+      else if (!after && others.length && el !== others[others.length - 1].nextElementSibling) others[others.length - 1].after(el);
+      const shift = el.getBoundingClientRect().top - before;
+      if (shift) { y0 += shift; el.style.transform = `translateY(${e.clientY - y0}px)`; }
+    };
+    const end = () => {
+      clearTimeout(timer);
+      if (!drag) return;
+      drag = false; el.classList.remove("drag", "lift"); el.style.transform = "";
+      document.removeEventListener("touchmove", stopScroll, { passive: false });
+      save();
+    };
+    const stopScroll = (e) => { if (drag) e.preventDefault(); };
+    el.addEventListener("pointerdown", (e) => {
+      const grip = e.target.closest("[data-grip]");
+      if (e.target.closest("button") && !grip) return;
+      y0 = e.clientY; start = Date.now();
+      const go = () => {
+        drag = true; el.classList.add("drag", "lift");
+        el.setPointerCapture?.(e.pointerId);
+        document.addEventListener("touchmove", stopScroll, { passive: false });
+        navigator.vibrate?.(15);
+      };
+      if (grip) { e.preventDefault(); go(); } else timer = setTimeout(go, 350);  // the grip at once, the card after a hold
+    });
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+    el.addEventListener("contextmenu", (e) => e.preventDefault());
+  });
+}
 function wireArrange() {
+  if (arranging) wireDrag();
   document.querySelector("[data-more]")?.addEventListener("click", () => {
     try { localStorage.setItem("ep_more", localStorage.getItem("ep_more") === "1" ? "0" : "1"); } catch (e) { /* private mode */ }
     render();

@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.140.2 – 2026-12-01
+
+- Arrange cards by dragging: hold a card and drag it where you want it, or grab the ⠿ handle. The arrows still work.
+- When you arranged the cards yourself, the front page shows exactly your first five in your order, and a line shows which ones go under "Show more".
+
 ## 0.140.1 – 2026-12-01
 
 - Chargers that stop at the lowest current: when charging stops at 6 A in the self-test, Energy Pilot remembers 1 A more and never goes below it again, in the test and in daily control (some cars stop at 6 A, and the charger then won't start until it's plugged in again).
