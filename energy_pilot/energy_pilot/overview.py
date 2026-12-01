@@ -40,6 +40,12 @@ ROLES: dict[str, dict[str, Any]] = {
     "solar_today": {"known": ["sensor.solcast_pv_forecast_forecast_today"], "class": None, "words": ["forecast_today"]},
     "solar_tomorrow": {"known": ["sensor.solcast_pv_forecast_forecast_tomorrow"], "class": None, "words": ["forecast_tomorrow"]},
     "house_forecast": {"known": ["sensor.ml_forecast_appdaemon"], "class": None, "words": []},
+    # Use the house meter leaves out (a heat pump on its own meter): its forecast is added on top of the house's in
+    # the plan, like Predbat's load_forecast (extraload.py). Several can be chosen. Only when chosen.
+    "extra_load": {"known": [], "class": None, "words": []},
+    # That load's own power meter, when the house meter has it in: taken out of the house's use before the house is
+    # learned, so it isn't counted twice (once in the house, once in its own forecast). Only when chosen.
+    "extra_load_power": {"known": [], "class": "power", "words": []},
     "battery_cost": {"known": ["sensor.batteri_gennemsnitlig_kostpris_dkk_kwh"], "class": None, "words": ["kostpris", "battery_cost", "stored_cost", "average_cost"]},
     "battery_plan": {"known": ["sensor.appdaemon_comparison_controller"], "class": None, "words": []},
     # A feed-in price that changes (Amber, Tibber export …) - instead of the fixed sell price. Only when chosen.
@@ -498,7 +504,7 @@ class Overview:
         # New Zealand had no plan for weeks this way, and the shadow days never started.)
         chosen = (self.settings.get("roles") or {}).get(name)
         states = self.ha.states
-        if name in ("sell_price", "generator_switch", "generator_running", "other_power") and not chosen:
+        if name in ("sell_price", "generator_switch", "generator_running", "other_power", "extra_load", "extra_load_power") and not chosen:
             return None  # a changing feed-in price only when the user picks one
         if isinstance(chosen, list):  # several (solar arrays): the first stands for them where only one fits
             chosen = next((e for e in chosen if e in states), None)
@@ -613,6 +619,10 @@ class Overview:
                         rows.append({"entity_id": e, "name": a.get("friendly_name") or e, "guess": False})
                         continue
                     guess = True
+                if name == "extra_load":
+                    from . import extraload
+
+                    guess = domain == "sensor" and extraload.usable(s)  # only sensors that carry a forecast
                 if cls is None and not guess:
                     continue
                 rows.append({"entity_id": e, "name": a.get("friendly_name") or e, "guess": guess})
@@ -998,6 +1008,12 @@ class Overview:
         for row in res.get("house", []):
             if (h := slot(datetime.fromisoformat(row["t"]))) is not None:
                 h.setdefault("house", row["kwh"])
+        # The extra load (a heat pump with its own forecast - extraload.py) is in what the plan covers: shown in the
+        # house's use, so the plan adds up. "extra" keeps it apart (the engine takes it back out - see Engine.run).
+        for row in res.get("extra", []):
+            if (h := slot(datetime.fromisoformat(row["t"]))) is not None and row["kwh"]:
+                h["extra"] = row["kwh"]
+                h["house"] = round(h.get("house", 0.0) + row["kwh"], 2)
         rows = sorted(hours.values(), key=lambda h: datetime.fromisoformat(h["t"]))  # in real time (the autumn's two 02:00)
         prices = [p for h in rows if "price" in h for p in (h.get("q") or [h["price"]])]  # the quarters set the scale
         hour_now = now.replace(minute=0, second=0, microsecond=0)

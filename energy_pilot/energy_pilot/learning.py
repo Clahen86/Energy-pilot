@@ -131,7 +131,8 @@ class Learning:
         return low if low < 0.95 else None
 
     def review(self, day: datetime, house: dict[str, float], pv: dict[str, float], battery: Battery,
-               prices: dict[str, float], soc_start: float | None, soc: dict[str, float] | None = None) -> dict[str, Any] | None:
+               prices: dict[str, float], soc_start: float | None, soc: dict[str, float] | None = None,
+               extra: dict[str, float] | None = None) -> dict[str, Any] | None:
         """Yesterday with the real numbers. house/pv/prices: {"YYYY-MM-DDTHH": kWh or price}."""
         key = day.strftime("%Y-%m-%d")
         if self.state.get("reviewed") == key:
@@ -166,7 +167,10 @@ class Learning:
             self._panels(exp, pv, key, day)
         pv = real_pv  # what really came, for the rest (the day replayed, plan against real)
         # What would each end value have cost, planning yesterday with the real numbers?
-        hours = [Hour(datetime.fromisoformat(h + ":00:00").replace(tzinfo=day.tzinfo), prices[h], 0.0, house[h], pv.get(h, 0.0))
+        # The battery served the extra load too (a heat pump on its own meter - extraload.py): in the replay, not in
+        # the house's error above.
+        extra = extra or {}
+        hours = [Hour(datetime.fromisoformat(h + ":00:00").replace(tzinfo=day.tzinfo), prices[h], 0.0, house[h] + extra.get(h, 0.0), pv.get(h, 0.0))
                  for h in sorted(house) if h in prices]
         if len(hours) >= 18 and soc_start is not None:
             from .engine import end_price

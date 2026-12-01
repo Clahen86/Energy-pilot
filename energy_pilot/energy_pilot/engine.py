@@ -1178,10 +1178,33 @@ class Engine:
                 from . import evsplit
 
                 rows = evsplit.subtract(rows, list((await self._all_cars(days)).items()))
-            return rows
+            return await self._minus_extra(rows, days)
         if self.ov.role("grid_power") and self.ov.role_all("pv_power"):
-            return await self._computed_house(days)
+            return await self._minus_extra(await self._computed_house(days), days)
         return []
+
+    def house_without_extra(self, house_w: float | None) -> float | None:
+        """The house's use now (W) without the extra load's own meter - for the house's own history."""
+        if house_w is None or not (ents := self.ov.role_all("extra_load_power")):
+            return house_w
+        from .overview import _watts
+
+        extra = sum(w for e in ents if (w := _watts(self.ha.states.get(e))) is not None and w > 0)
+        return max(0.0, house_w - extra)
+
+    async def _extra_rows(self, days: int) -> dict[datetime, float]:
+        """kW per hour of the extra load's own meter (nothing when none is chosen)."""
+        ents = self.ov.role_all("extra_load_power")
+        return await self._hourly_sum(ents, days) if ents else {}
+
+    async def _minus_extra(self, rows: list[tuple[datetime, float]], days: int) -> list[tuple[datetime, float]]:
+        """The house without the extra load's own meter (a heat pump with its own forecast - extraload.py): it is
+        planned from that forecast, so it isn't learned into the house as well."""
+        if not rows or not (extra := await self._extra_rows(days)):
+            return rows
+        from . import evsplit
+
+        return evsplit.subtract(rows, list(extra.items()))
 
     async def _all_cars(self, days: int) -> dict[datetime, float]:
         """kW per hour of every charger: charger 1 and the extra ones (settings → chargers)."""
@@ -1210,7 +1233,7 @@ class Engine:
     def learn_roles(self) -> tuple:
         """The meters the house and the sun are learned from: another one chosen (the house's own sensor in place of
         the grid's, wrongly found at first) is learned from at once - not after a day of a wrong forecast."""
-        return tuple(tuple(self.ov.role_all(r)) for r in ("house_power", "grid_power", "pv_power", "battery_power", "ev_power"))
+        return tuple(tuple(self.ov.role_all(r)) for r in ("house_power", "grid_power", "pv_power", "battery_power", "ev_power", "extra_load_power"))
 
     async def learn(self) -> None:
         """Once a day: weather for the past weeks, the house model, and what the solar panels make of sunlight."""
@@ -1247,6 +1270,7 @@ class Engine:
                 self.ev_detected = evsplit.detect(rows, ev_rows)
                 if self.ev_in_house():
                     rows = evsplit.subtract(rows, list((await self._all_cars(60)).items()))  # the cars are planned on their own
+            rows = await self._minus_extra(rows, 60)  # the heat pump too, when it has its own meter
         if rows:
             self.house_rows = {t: kw for t, kw in rows}  # this home's own hours - the shared model's level (sharedmodel.py)
             self.profile = house_profile(rows, now)
@@ -1473,6 +1497,8 @@ class Engine:
             if not b.capacity_kwh:
                 return
             house = await self._house_rows(30)
+            if extra := await self._extra_rows(30):  # what the battery would have served, the heat pump too
+                house = [(t, kw + extra.get(t, 0.0)) for t, kw in house]
             sun = await self._hourly_sum(self.ov.role_all("pv_power"), 30) if self.ov.role_all("pv_power") else {}
             prices: dict[datetime, float] = {}
             if e := self.ov.role("price"):
@@ -1656,8 +1682,9 @@ class Engine:
             soc_start = self.ov.scaled("battery_soc", soc_start) if hasattr(self.ov, "scaled") else soc_start
         if not house:
             return
+        extra = by_hour(list((await self._extra_rows(2)).items()))
         report = self.learning.review(day, house, pv, self.settings(), prices, soc_start,
-                                      socs_end if self.ov.role("battery_soc") else None)
+                                      socs_end if self.ov.role("battery_soc") else None, extra)
         if report is not None:
             # How well each way hit yesterday - the ML share moves towards what it earned.
             for kind in ("house", "sun"):
@@ -1777,7 +1804,7 @@ class Engine:
         from .blend import Mixer
 
         w = self.weather if self.weather and self.weather.hours else None
-        simple = house_forecast(self.profile, times) if self.profile else [h.get("house", 0.6) for h in rows]
+        simple = house_forecast(self.profile, times) if self.profile else [h.get("house", 0.6) - h.get("extra", 0.0) for h in rows]
         ml = self.house_model.predict(times, w) or [None] * len(times)
         hw = self.mixer.share("house")
         common = self._common_house(times)
@@ -1826,6 +1853,13 @@ class Engine:
             for h in hours:
                 h.house = min(h.house, base)
             self.notes.append("away")
+        # Extra use the house meter leaves out (a heat pump on its own meter): its own forecast on top - after
+        # "away", since a heat pump runs with nobody home. Not in what the house forecast is learned against.
+        from . import extraload as _extra
+
+        extra = _extra.total(self.ha.states, self.ov.role_all("extra_load"), times, now)
+        for h in hours:
+            h.house += extra.get(h.start, 0.0)
         if self.batt_learn.cold_share(self.battery_temp()) < 0.95:
             self.notes.append("cold")
         # Prices per quarter (or half) hour where the market has them: plan in those slots, so the battery and
@@ -1851,6 +1885,7 @@ class Engine:
                          "base_price": base_now[0], "base_sell": base_now[1]} if hours else {}
         f = self.ov.flow()
         result: dict[str, Any] = {"at": now.isoformat(), "house": [{"t": t.isoformat(), "kwh": k} for t, k in zip(times, house)],
+                                  "extra": [{"t": t.isoformat(), "kwh": extra[t]} for t in times if t in extra],
                                   "style": st.get("style") or "cheapest"}
         car_plan = self._car(hours, now, f, skip=set()) if (st.get("style") == "car_first") else None
         car_hours = hours
@@ -1862,7 +1897,7 @@ class Engine:
             # the other chargers and the appliances (which add the car themselves) don't count it twice
             car_hours = [_rep(h, house=h.house + charger * h.length) if h.start in car_plan["set"] else h for h in hours]
         if offgrid:
-            result["generator"] = self._generator(now, f, [(t, house[i], sun[i]) for i, t in enumerate(times)])
+            result["generator"] = self._generator(now, f, [(t, house[i] + extra.get(t, 0.0), sun[i]) for i, t in enumerate(times)])
         if f["soc"] is not None and not offgrid:
             from dataclasses import replace
 
