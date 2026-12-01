@@ -45,7 +45,10 @@ class Cards:
 
     async def run(self) -> None:
         await self.ha.connected.wait()
-        await self.install()
+        try:
+            await self.install()
+        except Exception:  # noqa: BLE001 - the card's resource is a convenience: the entity is published anyway
+            _LOGGER.warning("Could not add the dashboard card's resource", exc_info=True)
         n = 0
         while True:
             try:

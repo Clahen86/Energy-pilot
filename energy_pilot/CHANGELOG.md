@@ -2,6 +2,15 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.135.0 – 2026-12-01
+
+- Prices: a feed-in price typed with a comma in your own tariff plan no longer stops the plan, a real negative feed-in rate is no longer turned into a reward, and Octopus and Axle bonuses are no longer saved as normal prices in the history.
+- Savings: the live saving counts what the battery holds at the end, Octopus free power counts as free, Axle export pays its reward, and the car is no longer counted twice for the fuse and the appliances.
+- Clock changes: the two 02:00 hours in autumn stay apart, the savings keep counting across the change, and daily battery targets stay on the home's clock.
+- Car: a slot already half gone only counts for what still fits before the ready time. A ready time can be set even when the charger's own plan time is chosen.
+- Auto-fixes: a car's battery is never taken for the house battery, your own sensor is used again when it's back, and a found scale belongs to its sensor. The meter's sign is remembered over a restart.
+- More robust: settings are checked before they're saved, the companion's battery health and problem sensors work again, a charger session in Wh is read right, and errors in the shared setup line no longer name your devices.
+
 ## 0.134.0 – 2026-12-01
 
 - Safer control when something fails: a failing price source or forecast no longer skips the battery's own round, and an order the plan hasn't confirmed for 15 minutes isn't kept alive.

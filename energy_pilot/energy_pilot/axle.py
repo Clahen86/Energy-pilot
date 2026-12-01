@@ -74,7 +74,8 @@ def apply(hours: list[Any], now: datetime, states: dict[str, Any]) -> dict[str, 
         if ev["kind"] == "export":
             h.sell += REWARD * share
         else:
-            h.price *= max(0.0, 1 - share)
+            if h.price > 0:  # (a price below zero stays: it pays even more)
+                h.price *= max(0.0, 1 - share)
         hit = True
     return ev if hit else None
 

@@ -208,8 +208,14 @@ async def main() -> None:
                 await overview.async_plug_marks()  # what the meter showed at plug-in (charged this session)
                 if controller.entities["car"] or controller.platforms["car"] or controller.car_parts():
                     await controller.tick(("car",))  # charger 1 and the extra chargers (car2 …)
-            except Exception:  # noqa: BLE001
-                logging.getLogger("energy_pilot.car").debug("Car round failed", exc_info=True)
+            except Exception as err:  # noqa: BLE001
+                seen = getattr(run_car, "_seen", set())
+                kind = f"{type(err).__name__}:{err}"[:120]
+                log = logging.getLogger("energy_pilot.car")
+                if kind not in seen:
+                    seen.add(kind)
+                    run_car._seen = seen
+                    log.warning("Car round failed", exc_info=True)
             await asyncio.sleep(60)
 
     asyncio.create_task(run_car())
@@ -280,7 +286,8 @@ async def main() -> None:
                 sell = engine.sell_at(engine.sell_prices(), now, engine.sell_fixed())  # a changing feed-in price, when chosen
                 if (be := overview.role("battery_power")) and (bs := ha.states.get(be)) and not overview.battery_pair():
                     try:
-                        raw = float(bs.get("state")) * (1000 if str((bs.get("attributes") or {}).get("unit_of_measurement", "")).lower() == "kw" else 1)
+                        raw = float(bs.get("state")) * (1000 if str((bs.get("attributes") or {}).get("unit_of_measurement", "")).lower() == "kw" else 1) \
+                            * float((st.get("role_scale") or {}).get("battery_power") or 1)  # (a kW sensor without a unit, found)
                     except (TypeError, ValueError):
                         raw = None
                     engine.watch_sign(raw, overview.flow().get("soc"))
@@ -290,6 +297,17 @@ async def main() -> None:
                                                         max(b.max_charge_kw, b.max_discharge_kw))
                 except Exception:  # noqa: BLE001 - the ledger goes on from the power, as before
                     counted = None
+                # Octopus free power (Power Up) costs nothing, though the price sensor doesn't show it; an Axle export
+                # event pays its reward on top - the savings count what was really paid and earned
+                from . import axle as _ax, powerdown as _pdn
+
+                try:
+                    if price is not None and price > 0 and any(ss["start"] <= now < ss["end"] for ss in _pdn.free_sessions(ha.states, now.tzinfo)):
+                        price = 0.0
+                    if (aev := _ax.running(ha.states, now)) and aev["kind"] == "export":
+                        sell = (sell or 0.0) + _ax.REWARD
+                except TypeError:
+                    pass
                 engine.ledger.tick(now, f, price, sell, b.capacity_kwh, b.min_soc, b.efficiency,
                                    st.get("solar_value") or "free", b.max_charge_kw, b.max_discharge_kw, counted=counted)
                 engine.battstats.tick(now, f, b.min_soc)
@@ -374,8 +392,14 @@ async def main() -> None:
                     engine.learning.mark_limited(now)
                 if now.minute % 10 == 0 and now.second < 30:
                     engine.learning.save()
-            except Exception:  # noqa: BLE001
-                logging.getLogger("energy_pilot.ledger").debug("Ledger round failed", exc_info=True)
+            except Exception as err:  # noqa: BLE001
+                # Told once per kind of error (a failure every 30 s would fill the log): the savings stand still meanwhile
+                seen = getattr(run_ledger, "_seen", set())
+                kind = f"{type(err).__name__}:{err}"[:120]
+                if kind not in seen:
+                    seen.add(kind)
+                    run_ledger._seen = seen
+                    logging.getLogger("energy_pilot.ledger").warning("Ledger round failed", exc_info=True)
             await asyncio.sleep(30)
 
     asyncio.create_task(run_ledger())

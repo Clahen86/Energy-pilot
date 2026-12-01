@@ -146,10 +146,15 @@ class AutoFix:
         st = self.ov.ha.states
         now = time.time()
         roles = self.ov.roles()
+        seen_for = self.__dict__.setdefault("_samples_for", {})
         for r in POWER_ROLES + ("battery_soc",):
+            if seen_for.get(r, roles.get(r)) != roles.get(r):
+                self.samples.pop(r, None)  # another sensor: its own numbers from now on
+            seen_for[r] = roles.get(r)
             v = _f((st.get(roles.get(r) or "") or {}).get("state"))
             if v is not None:
                 self.samples.setdefault(r, deque(maxlen=90)).append(v)
+        self.scale_owner(roles)
         self.fuse()
         self.fuse_inverter()
         self.soc_scale(roles)
@@ -195,13 +200,43 @@ class AutoFix:
             return
         self._done(key, "fuse_inv", last["from"] if ours else cur, kw, {"import_limit_kw": kw})
 
+    def scale_owner(self, roles: dict[str, Any]) -> None:
+        """A scale found for one sensor belongs to that sensor: when another is chosen (by the user or a fix) for the
+        role, the scale goes - a 0-100 % sensor isn't multiplied by 100, a kr/kWh price not divided by 100."""
+        s = self.ov.settings
+        scale, owner = dict(s.get("role_scale") or {}), dict(s.get("role_scale_for") or {})
+        change: dict[str, Any] = {}
+        for r in list(scale):
+            if r not in owner:
+                owner[r] = roles.get(r)  # written before this was kept: the sensor chosen now
+                change["role_scale_for"] = owner
+            elif owner[r] != roles.get(r):
+                scale.pop(r)
+                owner.pop(r)
+                self.samples.pop(r, None)
+                change.update(role_scale=scale, role_scale_for=owner)
+        # A level taken for a 0-1 fraction that now reads above 1.5: it was % all along
+        if scale.get("battery_soc") == 100 and any(x > 1.5 for x in (self.samples.get("battery_soc") or [])):
+            scale.pop("battery_soc")
+            owner.pop("battery_soc", None)
+            change.update(role_scale=scale, role_scale_for=owner)
+        price_e = roles.get("price")
+        if s.get("price_scale"):
+            if s.get("price_scale_for") is None:
+                change["price_scale_for"] = price_e
+            elif s.get("price_scale_for") != price_e:
+                change.update(price_scale=None, price_scale_for=None)
+        if change:
+            self.ov.save(change)
+
     def soc_scale(self, roles: dict[str, Any]) -> None:
         key = "soc:battery_soc"
         s = self.samples.get("battery_soc") or []
         if len(s) < 30 or self._ignored(key) or (self.ov.settings.get("role_scale") or {}).get("battery_soc"):
             return
         if max(s) <= 1.0 and any(0.02 < x < 0.98 for x in s):
-            self._done(key, "soc_scale", 1, 100, {"role_scale": {**(self.ov.settings.get("role_scale") or {}), "battery_soc": 100}})
+            self._done(key, "soc_scale", 1, 100, {"role_scale": {**(self.ov.settings.get("role_scale") or {}), "battery_soc": 100},
+                                                  "role_scale_for": {**(self.ov.settings.get("role_scale_for") or {}), "battery_soc": roles.get("battery_soc")}})
 
     def kw_scale(self, roles: dict[str, Any]) -> None:
         """A power sensor whose numbers are kW-sized while the others are in watts, and that doesn't say kW."""
@@ -226,7 +261,8 @@ class AutoFix:
                 continue
             moving = [x for x in s if abs(x) >= 0.2]
             if len(moving) >= 20 and max(abs(x) for x in s) <= 30 and any(abs(x - round(x)) > 0.01 for x in moving):
-                self._done(key, "kw_scale", 1, 1000, {"role_scale": {**scale, r: 1000}})
+                self._done(key, "kw_scale", 1, 1000, {"role_scale": {**scale, r: 1000},
+                                                      "role_scale_for": {**(self.ov.settings.get("role_scale_for") or {}), r: e}})
 
     def price_scale(self) -> None:
         key = "price"
@@ -236,7 +272,11 @@ class AutoFix:
         if len(prices) < 12:
             return
         cur = str(self.ov.ha.config.get("currency") or "").upper()
-        limit = 20 if cur in ("DKK", "SEK", "NOK") else 5  # never seen in a whole day of real prices
+        # never seen in a whole day of real prices - only for currencies where that is sure (a yen or forint price
+        # per kWh is in the tens or hundreds by itself)
+        limit = {"DKK": 20, "SEK": 20, "NOK": 20, "EUR": 5, "GBP": 5, "USD": 5, "AUD": 5, "NZD": 5, "CHF": 5, "CAD": 5}.get(cur)
+        if limit is None:
+            return
         if statistics.median(prices) > limit:
             self._done(key, "price_scale", 1, 0.01, {"price_scale": 0.01})
 
@@ -280,6 +320,19 @@ class AutoFix:
         for role in GONE_ROLES:
             e = roles.get(role)
             key = f"gone:{role}"
+            # The user's own sensor back and working for half an hour: theirs again (a stand-in is only for while it's away)
+            was = next((x for x in self.log if x.get("key") == key and x.get("what") == "gone"), None)
+            if was and e == was.get("to") and was.get("from"):
+                o = st.get(was["from"]) or {}
+                if o.get("state") not in (None, "unavailable", "unknown"):
+                    back = self.gone_since.setdefault(f"back:{role}", now)
+                    if now - back >= GONE_S:
+                        chosen = {**chosen, role: was["from"]}  # (read on: a second one back in the same pass keeps this)
+                        self.ov.save({"roles": chosen, "autofix_log": [x for x in self.log if x is not was]})
+                        self.gone_since.pop(f"back:{role}", None)
+                        continue
+                else:
+                    self.gone_since.pop(f"back:{role}", None)
             if not e or self._ignored(key) or chosen.get(role) != e:
                 continue
             s = st.get(e)
@@ -298,9 +351,10 @@ class AutoFix:
         from .detect import fits_role
 
         st, out = self.ov.ha.states, {}
+        cands = self.ov.candidates()  # once for all the parts: it looks through every entity
         for role in BAL_ROLES:
             got = []
-            for c in (self.ov.candidates().get(role) or []):
+            for c in (cands.get(role) or []):
                 e = c.get("entity_id")
                 if not e or e == roles.get(role) or not c.get("guess"):
                     continue
@@ -350,11 +404,17 @@ class AutoFix:
     def _alternative(self, role: str, bad: str, st: dict[str, Any], now: float) -> str | None:
         from datetime import datetime
 
+        from .detect import fits_role
+
+        reg = getattr(getattr(self.ov, "controller", None), "_ent_reg", None) or {}
         for c in (self.ov.candidates().get(role) or []):
             e = c.get("entity_id")
             if not e or e == bad or not c.get("guess"):
                 continue
-            name = str(((st.get(e) or {}).get("attributes") or {}).get("friendly_name") or "")
+            attrs = (st.get(e) or {}).get("attributes") or {}
+            if not fits_role(role, e, attrs, (reg.get(e) or {}).get("platform")):
+                continue  # never a car's or a gadget's battery for the house battery, nor a grid-charge sensor for the grid
+            name = str(attrs.get("friendly_name") or "")
             if (PHASE_METER.search(e) or PHASE_METER.search(name)) and self._phases() == 3:
                 continue  # one phase of three: the house would look a third of its size
             s = st.get(e) or {}

@@ -29,12 +29,14 @@ def _t(v: Any) -> datetime | None:
         return None
 
 
-def sessions(states: dict[str, Any]) -> list[dict[str, Any]]:
+def sessions(states: dict[str, Any], tz: Any = None) -> list[dict[str, Any]]:
     """The joined sessions still to come or running: start, end and the reward per kWh in pounds."""
     out = []
     for e, _ in entities(states):
         for ev in ((states.get(e) or {}).get("attributes") or {}).get("joined_events") or []:
             s, t = _t(ev.get("start")), _t(ev.get("end"))
+            if s and t and s.tzinfo is None and tz is not None:
+                s, t = s.replace(tzinfo=tz), t.replace(tzinfo=tz)  # a time without a zone: the home's
             if s and t:
                 out.append({"start": s, "end": t, "value": float(ev.get("octopoints_per_kwh") or 0) / POINTS_PER_POUND})
     return out
@@ -43,14 +45,20 @@ def sessions(states: dict[str, Any]) -> list[dict[str, Any]]:
 def apply(hours: list[Any], now: datetime, states: dict[str, Any]) -> list[dict[str, Any]]:
     """Adds a session's reward to the slots it covers. Returns the sessions in the plan."""
     used = []
-    for ss in sessions(states):
-        if ss["end"] <= now or ss["value"] <= 0:
-            continue
+    for ss in sessions(states, now.tzinfo):
+        try:
+            if ss["end"] <= now or ss["value"] <= 0:
+                continue
+        except TypeError:
+            continue  # a time without a zone against one with: never stops the plan
         hit = False
         for h in hours:
-            if ss["start"] <= h.start < ss["end"]:
-                h.price += ss["value"]
-                h.sell += ss["value"]
+            end = h.start + timedelta(hours=h.length)
+            inside = (min(end, ss["end"]) - max(h.start, ss["start"])).total_seconds() / 3600
+            if inside > 0:  # the part of the slot inside the session (a session from 17:30 in an hourly slot too)
+                share = inside / h.length
+                h.price += ss["value"] * share
+                h.sell += ss["value"] * share
                 hit = True
         if hit:
             used.append(ss)
@@ -63,6 +71,8 @@ async def join(ha: Any, states: dict[str, Any], now: datetime, done: set[str]) -
     for e, service in entities(states):
         for ev in ((states.get(e) or {}).get("attributes") or {}).get("available_events") or []:
             code, start = str(ev.get("code") or ""), _t(ev.get("start"))
+            if start is not None and start.tzinfo is None:
+                start = start.replace(tzinfo=now.tzinfo)  # a time without a zone: the home's
             if not code or code in done or not start or start <= now:
                 continue
             done.add(code)
@@ -112,7 +122,8 @@ def apply_free(hours: list[Any], now: datetime, states: dict[str, Any]) -> list[
             end = h.start + timedelta(hours=h.length)
             inside = (min(end, ss["end"]) - max(h.start, ss["start"])).total_seconds() / 3600
             if inside > 0:
-                h.price *= max(0.0, 1 - inside / h.length)
+                if h.price > 0:  # (a price below zero stays: it pays even more)
+                    h.price *= max(0.0, 1 - inside / h.length)
                 hit = True
         if hit:
             used.append(ss)

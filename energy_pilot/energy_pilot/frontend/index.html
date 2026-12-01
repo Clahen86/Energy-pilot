@@ -3920,7 +3920,7 @@ function wire() {
   $("[data-tou-sdefault]")?.addEventListener("change", (e) => { const t = tou(); t.sell_default = toNum(e.target.value); saveSet({ tou: t }); });
   $("[data-tou-scap]")?.addEventListener("change", (e) => { const t = tou(); t.sell_cap_kwh = toNum(e.target.value) || null; saveSet({ tou: t }); });
   $("[data-tou-sadd]")?.addEventListener("click", () => { const t = tou(); (t.sell_periods = t.sell_periods || []).push({ price: 0.15, from: "18:00", to: "21:00", days: "all" }); saveSet({ tou: t }); });
-  for (const [attr, key, conv] of [["data-tou-sfrom", "from", String], ["data-tou-sto", "to", String], ["data-tou-sdays", "days", String], ["data-tou-sprice", "price", num]]) {
+  for (const [attr, key, conv] of [["data-tou-sfrom", "from", String], ["data-tou-sto", "to", String], ["data-tou-sdays", "days", String], ["data-tou-sprice", "price", toNum]]) {
     document.querySelectorAll(`[${attr}]`).forEach((el) => el.onchange = () => { const t = tou(); t.sell_periods[Number(el.getAttribute(attr))][key] = conv(el.value); saveSet({ tou: t }); });
   }
   document.querySelectorAll("[data-tou-sdel]").forEach((b) => b.onclick = () => { const t = tou(); t.sell_periods.splice(Number(b.dataset.touSdel), 1); saveSet({ tou: t }); });

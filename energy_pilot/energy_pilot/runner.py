@@ -95,6 +95,8 @@ class Runner:
             safefile.write_json(self._modes_file, self.modes, indent=2)
             self.app_log(name, "INFO", f"Mode: {old} -> {mode}")
             if old == OFF and mode != OFF:
+                # started afresh: the old start's listeners and timers go first, or both would fire (twice the calls)
+                self.loop.call_soon_threadsafe(self._drop_handles, name)
                 self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self._start_app(self.apps[name])))
 
     def all_to_shadow(self) -> None:
@@ -349,6 +351,14 @@ class Runner:
         if item and len(item) > 2:
             self.loop.call_soon_threadsafe(item[2].cancel)
         return item is not None
+
+    def _drop_handles(self, name: str) -> None:
+        for handle, item in list(self._handles.items()):
+            if item[1] == name:
+                self.cancel(handle)
+        for handle, item in list(self._state_listeners.items()):
+            if item[0] == name:
+                self._state_listeners.pop(handle, None)
 
     def running(self, handle: str) -> bool:
         return handle in self._handles

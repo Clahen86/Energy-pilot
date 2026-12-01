@@ -92,6 +92,11 @@ class Ledger:
         """counted: kWh into and out of the battery since the last tick from its own counters (battcount.py),
         when they are trusted - then those instead of the power times the time (nothing missed in between)."""
         prev, self._at = self._at, now
+        if prev is not None and getattr(prev, "tzinfo", None) is not None and now.tzinfo is not None:
+            # real time between the two, in UTC: the same zone's wall clock goes back an hour at the autumn change
+            from datetime import timezone as _utc
+
+            prev = prev.astimezone(_utc.utc)  # (two zones: Python subtracts them in UTC)
         if prev is not None and (now - prev).total_seconds() > 360:
             self.state.pop("under_since", None)  # the half hour of standing still must be seen, tick by tick
         if prev is None or price is None:

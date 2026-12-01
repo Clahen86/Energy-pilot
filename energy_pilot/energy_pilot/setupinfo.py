@@ -194,7 +194,11 @@ def collect(ov: Any, full: bool) -> dict[str, Any]:
             rows += [{"name": k, "use": "+".join(sorted(v)), "platform": k.split(".")[0]} for k, v in uses.items() if k not in states and "." in k and not k.startswith(("number.", "select.", "switch.", "button."))]
             last = (c.last.get(part) or {}) if hasattr(c, "last") else {}
             res = str(last.get("result") or "")
-            errs = list(getattr(c, "part_errors", {}).get(part, []))[-3:]
+            # The errors as Home Assistant wrote them can name the user's own devices: every entity id in them masked,
+            # like the entity list below (never a name of the user's own)
+            errs = [re.sub(r"\b(?:number|select|switch|time|button|sensor|input_\w+)\.[a-z0-9_]+",
+                           lambda m: m.group(0) if full else mask(m.group(0), reg, devices, words), str(x))
+                    for x in list(getattr(c, "part_errors", {}).get(part, []))[-3:]]
             out_devices.append({
                 "kind": "battery" if c.is_battery(part) else "charger", "platform": plat or ((reg.get(first or "") or {}).get("platform")),
                 "profile": c.profile_key(part) if c.is_battery(part) else _charger_profile(plat, ents),

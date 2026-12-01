@@ -313,8 +313,17 @@ def tou_price(plan: dict[str, Any], when: datetime) -> float:
             continue
         a, b = _minutes(p.get("from", "00:00")), _minutes(p.get("to", "00:00"))
         if (a <= m < b) if a < b else (m >= a or m < b):
-            return float(p["price"])
-    return float(plan.get("default", 0))
+            if (v := _price(p.get("price"))) is not None:
+                return v
+    return _price(plan.get("default", 0)) or 0.0
+
+
+def _price(v: Any) -> float | None:
+    """A price as typed: "0,15" (a decimal comma, saved as text by an older page) is 0.15; empty or unreadable: None."""
+    try:
+        return float(str(v).replace(",", ".")) if v not in (None, "") else None
+    except ValueError:
+        return None
 
 
 def tou_prices(plan: dict[str, Any], tz: ZoneInfo) -> list[dict[str, Any]]:
