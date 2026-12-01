@@ -16,7 +16,7 @@ from datetime import datetime
 import re
 from typing import Any
 
-LANGS = {"da": "Danish", "en": "English", "de": "German", "fr": "French", "nl": "Dutch", "sv": "Swedish", "nb": "Norwegian"}
+LANGS = {"da": "Danish", "en": "English", "de": "German", "fr": "French", "nl": "Dutch", "sv": "Swedish", "nb": "Norwegian", "it": "Italian"}
 GENERATE_DATA = 1  # AITaskEntityFeature.GENERATE_DATA
 
 

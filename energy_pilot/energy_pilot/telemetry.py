@@ -43,6 +43,7 @@ NEW_ANSWER = {
     "nl": "💬 Nieuw bericht van de ontwikkelaar. Open Energy Pilot → Instellingen om het te lezen.",
     "sv": "💬 Nytt meddelande från utvecklaren. Öppna Energy Pilot → Inställningar för att läsa det.",
     "nb": "💬 Ny melding fra utvikleren. Åpne Energy Pilot → Innstillinger for å lese den.",
+    "it": "💬 Nuovo messaggio dallo sviluppatore. Apri Energy Pilot → Impostazioni per leggerlo.",
 }
 
 

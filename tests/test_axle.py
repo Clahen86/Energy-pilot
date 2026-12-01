@@ -97,4 +97,4 @@ def test_controller_blocks_and_retakes(monkeypatch):
 def test_notes_have_texts():
     from energy_pilot import overview
     src = open(overview.__file__).read()
-    assert src.count('"axle":') == 7 and src.count('"axle_import":') == 7
+    assert src.count('"axle":') == 8 and src.count('"axle_import":') == 8

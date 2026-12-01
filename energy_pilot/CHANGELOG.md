@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.133.0 – 2026-12-01
+
+- Energy Pilot in Italian: the whole app, the plan's notes and the answers to your questions. It's picked by itself when your phone or browser is set to Italian. Corrections are welcome.
+
 ## 0.132.1 – 2026-12-01
 
 - Clearer front page: the cheapest hours show the day and the price per kWh, prices in the battery's reason show /kWh, and the battery's "usable" now says "above the reserve".

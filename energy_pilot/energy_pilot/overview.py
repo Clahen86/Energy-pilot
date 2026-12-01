@@ -62,6 +62,7 @@ NOTES = {  # a short line under "Right now" when something automatic changes the
     "nl": {"away": "Niemand thuis – het plan rekent op weinig verbruik tot er iemand terug is", "cold": "De batterij is koud en laadt langzamer – het plan houdt er rekening mee", "power_down": "Octopus-sessie aangemeld – de batterij houdt stroom ervoor vast", "axle": "Axle-netevent – de batterij is er vol voor, en Axle stuurt hem tijdens het event", "axle_import": "Axle-afname-event – stroom is in die tijd gratis, de batterij laadt", "power_up": "Gratis stroom van Octopus – de batterij en de auto laden in die tijd"},
     "sv": {"away": "Ingen hemma – planen räknar med låg förbrukning tills någon är tillbaka", "cold": "Batteriet är kallt och laddar långsammare – planen tar hänsyn till det", "power_down": "Octopus-session anmäld – batteriet sparar el till den", "axle": "Axle-nätevent – batteriet är fullt till det, och Axle styr det under eventet", "axle_import": "Axle-importevent – elen är gratis under den tiden, och batteriet laddar", "power_up": "Gratis el från Octopus – batteriet och bilen laddar under den tiden"},
     "nb": {"away": "Ingen hjemme – planen regner med lavt forbruk til noen er tilbake", "cold": "Batteriet er kaldt og lader saktere – planen tar hensyn til det", "power_down": "Octopus-økt påmeldt – batteriet sparer strøm til den", "axle": "Axle-nettevent – batteriet er fullt til det, og Axle styrer det under eventet", "axle_import": "Axle-importevent – strømmen er gratis i den tiden, og batteriet lader", "power_up": "Gratis strøm fra Octopus – batteriet og bilen lader i den tiden"},
+    "it": {"away": "Nessuno a casa – il piano conta su consumi bassi finché qualcuno non rientra", "cold": "La batteria è fredda e si carica più lentamente – il piano ne tiene conto", "power_down": "Sessione Octopus confermata – la batteria tiene energia da parte per quel momento", "axle": "Evento di rete Axle – la batteria sarà piena e durante l'evento la gestisce Axle", "axle_import": "Evento di prelievo Axle – in quel periodo l'energia è gratis e la batteria si carica", "power_up": "Energia gratis da Octopus – in quel periodo si caricano la batteria e l'auto"},
 }
 
 DECISIONS = {
@@ -127,6 +128,15 @@ DECISIONS = {
         "SELL_SUN": ("Selger solen – det gir mer enn å lagre den", "export"),
         "NOOP": ("Alt går som planlagt", "hold"),
         "CAR_HELP": ("Batteriet hjelper bilen – det fylles igjen før huset trenger det", "discharge"), "CAR_GRID": ("Bilen lader fra nettet – batteriet spares til huset", "hold"),
+    },
+    "it": {
+        "FREE_DISCHARGE": ("La batteria alimenta la casa", "discharge"), "DISCHARGE": ("La batteria alimenta la casa", "discharge"),
+        "FREE_CHARGE": ("La batteria si sta caricando", "charge"), "CHARGE": ("La batteria si sta caricando", "charge"),
+        "GRID_CHARGE": ("Carica la batteria con energia a basso prezzo", "grid"), "FREE_GRID_CHARGE": ("Carica la batteria con energia a basso prezzo", "grid"),
+        "FREE_HOLD": ("Tiene l'energia da parte per dopo", "hold"), "FREE_EXPORT": ("Vende energia dalla batteria", "export"), "HOLD": ("Tiene l'energia da parte per dopo", "hold"),
+        "SELL_SUN": ("Vende il sole – rende più che accumularlo", "export"),
+        "NOOP": ("Tutto procede secondo il piano", "hold"),
+        "CAR_HELP": ("La batteria aiuta l'auto – si riempie di nuovo prima che serva alla casa", "discharge"), "CAR_GRID": ("L'auto si carica dalla rete – la batteria resta per la casa", "hold"),
     },
 }
 

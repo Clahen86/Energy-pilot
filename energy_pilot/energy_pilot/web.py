@@ -128,7 +128,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
     def lang(req: web.Request) -> str:
         code = str(req.query.get("lang", overview.settings.get("language") or overview.ha.config.get("language") or "en"))[:2].lower()
         code = "nb" if code in ("no", "nn") else code
-        return code if code in ("da", "en", "de", "fr", "nl", "sv", "nb") else "en"
+        return code if code in ("da", "en", "de", "fr", "nl", "sv", "nb", "it") else "en"
 
     async def get_overview(req: web.Request) -> web.Response:
         data = overview.snapshot(lang(req))
