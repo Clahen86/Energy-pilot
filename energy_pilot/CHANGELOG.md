@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.138.3 – 2026-12-01
+
+- OCPP chargers: a switch already on is no longer turned on again, which the charger took as a new start and refused (the self-test's "low" step failed).
+- A charger's session time in minutes is no longer read as the energy charged this session.
+
 ## 0.138.2 – 2026-12-01
 
 - The front page picks what matters now: the energy flow and what the battery does always, the car when it's plugged in or charging, an appliance waiting or running, the battery when it runs short – filled up to five cards in your own order. The rest is under "Show more".

@@ -113,3 +113,39 @@ def test_letting_go_never_sells_or_stops_charging():
     assert out[1]["data"]["value"] == 0
     assert Controller._owner_values({"values": {"number.ess_ac_grid_setpoint": "-5500", "number.ess_maximum_charge_power": "0",
                                                 "select.mode": "Optimised"}}) == {"select.mode": "Optimised"}
+
+
+def test_a_switch_already_on_is_not_turned_on_again_when_forced():
+    """#88 (OCPP): "charge control" turned on again while charging is a remote start the charger refuses."""
+    import asyncio as _a
+    from energy_pilot.control import Controller
+    c = Controller.__new__(Controller)
+    sent = []
+
+    class HA:
+        states = {"switch.charger_charge_control": {"state": "on"}, "number.charger_maximum_current": {"state": "32", "attributes": {"step": 1}}}
+
+        async def call_service(self, d, s, data):
+            sent.append((s, data["entity_id"]))
+    c.ha, c.ov = HA(), SimpleNamespace(settings={})
+    async def fresh(calls):
+        return calls
+    c._fresh_bits = fresh
+    calls = [{"domain": "number", "service": "set_value", "data": {"entity_id": "number.charger_maximum_current", "value": 6}},
+             {"domain": "switch", "service": "turn_on", "data": {"entity_id": "switch.charger_charge_control"}}]
+
+    async def fast(*_a, **_k):
+        return None
+    import energy_pilot.control as C
+    old = C.asyncio.sleep
+    C.asyncio.sleep = fast
+    try:
+        _a.run(c._send(calls, force=True))
+    finally:
+        C.asyncio.sleep = old
+    assert ("turn_on", "switch.charger_charge_control") not in sent and ("set_value", "number.charger_maximum_current") in sent
+
+
+def test_a_session_in_minutes_is_no_energy():
+    from energy_pilot import chargers
+    assert chargers.session({"sensor.t": {"state": "4", "attributes": {"unit_of_measurement": "min"}}}, "sensor.t", None) is None

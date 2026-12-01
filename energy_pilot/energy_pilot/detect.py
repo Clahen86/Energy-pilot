@@ -275,7 +275,8 @@ async def detect(ha: Any, shared: dict[str, Any] | None = None) -> dict[str, dic
                 put("ev_power", eid, f"integration:{platform}")
             elif eid.startswith("binary_sensor.") and (a.get("device_class") == "plug" or re.search(r"plug|cable|stik", eid)):
                 put("ev_plug", eid, f"integration:{platform}")
-            elif eid.startswith("sensor.") and re.search(r"session_energy|session|energy_charged|added_energy", eid):
+            elif eid.startswith("sensor.") and re.search(r"session_energy|session|energy_charged|added_energy", eid) \
+                    and str(a.get("unit_of_measurement") or "").lower() in ("kwh", "wh"):  # (OCPP's "time session" is minutes)
                 put("ev_session", eid, f"integration:{platform}")
         elif platform in INVERTERS and eid.startswith("sensor."):
             for role, patterns in WORDS.items():

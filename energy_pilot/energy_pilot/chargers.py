@@ -66,7 +66,10 @@ def session(states: dict[str, Any], session_e: str | None, plug_e: str | None, m
         return None
     s = states.get(session_e) or {}
     v = _num(s)
-    if v is not None and str((s.get("attributes") or {}).get("unit_of_measurement") or "").strip().lower() == "wh":
+    unit = str((s.get("attributes") or {}).get("unit_of_measurement") or "").strip().lower()
+    if unit and unit not in ("kwh", "wh"):
+        return None  # not an energy (a session's minutes): no charged kWh to read from it
+    if v is not None and unit == "wh":
         v /= 1000  # a session counted in Wh: kWh here (it read 1000 times too much)
         mark = mark / 1000 if mark is not None else None  # (the plug-in mark is the meter's own number)
     if v is None or not plug_e:

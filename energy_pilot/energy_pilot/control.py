@@ -1980,7 +1980,10 @@ class Controller:
     async def _send(self, calls: list[dict[str, Any]], force: bool = False, part: str | None = None) -> str:
         """Send the calls - only those whose value isn't already set (some links, like Solarman, drop writes now
         and then, so fewer writes is safer), or all of them when forced. A value that didn't stick is sent once more."""
-        todo = list(calls) if force else [c for c in calls if not self._matches(c)]
+        # Forced: everything again - but never a switch already as wanted: turning an OCPP charger's "charge control"
+        # on while it charges is a remote start the charger refuses (#88), and an on/off already there changes nothing
+        todo = [c for c in calls if not (c.get("service") in ("turn_on", "turn_off") and self._matches(c) is True)] if force \
+            else [c for c in calls if not self._matches(c)]
         orig = list(todo)
         todo = await self._fresh_bits(orig)
         dropped = len(orig) - len(todo)  # a shared register that couldn't be read first: not written, and not "ok"
