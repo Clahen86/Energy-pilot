@@ -1,0 +1,209 @@
+{
+  "config": {
+    "step": {
+      "confirm": {
+        "title": "Energy Pilot",
+        "description": "Aggiungere i pulsanti e i sensori di Energy Pilot a Home Assistant?"
+      },
+      "user": {
+        "title": "Energy Pilot",
+        "description": "L'indirizzo dell'app Energy Pilot (Docker).",
+        "data": {
+          "url": "Indirizzo"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Energy Pilot non risponde a questo indirizzo."
+    },
+    "abort": {
+      "already_configured": "Energy Pilot è già stato aggiunto."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "decision": {
+        "name": "Decisione",
+        "state": {
+          "discharge": "La batteria alimenta la casa",
+          "charge": "La batteria si carica",
+          "grid": "Carica con energia a basso prezzo",
+          "hold": "Tiene l'energia da parte",
+          "export": "Vende energia dalla batteria"
+        }
+      },
+      "price_now": {
+        "name": "Prezzo ora"
+      },
+      "battery_target": {
+        "name": "Obiettivo batteria"
+      },
+      "plan_saving": {
+        "name": "Il piano fa risparmiare"
+      },
+      "saved_yesterday": {
+        "name": "Risparmiato ieri"
+      },
+      "saved_today": {
+        "name": "Risparmiato oggi"
+      },
+      "saved_month": {
+        "name": "Risparmiato questo mese"
+      },
+      "saved_year": {
+        "name": "Risparmiato quest'anno"
+      },
+      "saved_total": {
+        "name": "Risparmiato in tutto"
+      },
+      "battery_cost": {
+        "name": "Costo dell'energia in batteria"
+      },
+      "next_battery_charge": {
+        "name": "Prossima carica batteria"
+      },
+      "next_car_charge": {
+        "name": "Prossima ricarica auto"
+      },
+      "next_battery_sell": {
+        "name": "Prossima vendita dalla batteria"
+      },
+      "cheapest_hour": {
+        "name": "Ora più economica"
+      },
+      "house_today": {
+        "name": "Consumo casa oggi"
+      },
+      "solar_forecast_today": {
+        "name": "Previsione solare oggi"
+      },
+      "solar_forecast_tomorrow": {
+        "name": "Previsione solare domani"
+      },
+      "battery_runtime": {
+        "name": "La batteria dura fino a"
+      },
+      "price_level": {
+        "name": "Livello di prezzo",
+        "state": {
+          "cheap": "Basso",
+          "mid": "Normale",
+          "dear": "Alto"
+        }
+      },
+      "battery_health": {
+        "name": "Salute batteria"
+      },
+      "car_next_charge": {
+        "name": "{car}: Prossima ricarica"
+      }
+    },
+    "switch": {
+      "charge_now": {
+        "name": "Ricarica ora"
+      },
+      "next_trip": {
+        "name": "100 % per il prossimo viaggio"
+      },
+      "car_charge_now": {
+        "name": "{car}: Ricarica ora"
+      },
+      "car_next_trip": {
+        "name": "{car}: 100 % per il prossimo viaggio"
+      }
+    },
+    "time": {
+      "ready_at": {
+        "name": "Pronta per le"
+      },
+      "car_ready_at": {
+        "name": "{car}: Pronta per le"
+      }
+    },
+    "number": {
+      "at_most": {
+        "name": "Al massimo"
+      },
+      "battery_min": {
+        "name": "Minimo batteria"
+      },
+      "charge_to": {
+        "name": "Carica l'auto fino a"
+      },
+      "car_at_most": {
+        "name": "{car}: Al massimo"
+      },
+      "car_charge_to": {
+        "name": "{car}: Carica fino a"
+      }
+    },
+    "select": {
+      "style": {
+        "name": "Stile",
+        "state": {
+          "cheapest": "Più economico",
+          "solar": "Più sole",
+          "safe": "Sicurezza",
+          "car_first": "Prima l'auto",
+          "battery_first": "Prima la batteria"
+        }
+      },
+      "battery_mode": {
+        "name": "Controllo batteria",
+        "state": {
+          "shadow": "Ombra",
+          "control": "Controllo",
+          "off": "Spento"
+        }
+      },
+      "car_mode": {
+        "name": "Controllo auto",
+        "state": {
+          "shadow": "Ombra",
+          "control": "Controllo",
+          "off": "Spento"
+        }
+      },
+      "car_in": {
+        "name": "Auto al caricatore"
+      },
+      "car_car_in": {
+        "name": "{car}: Auto al caricatore"
+      }
+    },
+    "button": {
+      "all_shadow": {
+        "name": "Tutto di nuovo in ombra"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problema"
+      }
+    }
+  },
+  "services": {
+    "charge_to": {
+      "name": "Carica la batteria fino a",
+      "description": "Energy Pilot carica la batteria fino a questo livello entro l'ora indicata, nelle ore più economiche prima di essa - una volta, poi torna normale. Per esempio per un'interruzione di corrente programmata.",
+      "fields": {
+        "soc": {
+          "name": "Livello",
+          "description": "Almeno questo in batteria"
+        },
+        "time": {
+          "name": "Entro",
+          "description": "L'ora in cui va raggiunto"
+        },
+        "date": {
+          "name": "Data",
+          "description": "Lascia vuoto per la prossima volta che è quell'ora"
+        }
+      }
+    },
+    "cancel_charge_to": {
+      "name": "Annulla carica fino a",
+      "description": "Cancella tutti gli obiettivi \"carica la batteria fino a\""
+    }
+  }
+}
