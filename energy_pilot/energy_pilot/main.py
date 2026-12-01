@@ -369,7 +369,8 @@ async def main() -> None:
                 engine.batt_learn.see_temp(f.get("battery"), f.get("soc"), engine.battery_temp())
                 engine.grid_peak.see(now, f.get("grid"))
                 engine.export_cap.see(now, f.get("grid"))
-                engine.house_hist.see(now, f.get("house"))  # the house's own history (used when HA keeps no statistics)
+                # The house's own history (used when HA keeps no statistics) - without a heat pump on its own meter.
+                engine.house_hist.see(now, engine.house_without_extra(f.get("house")))
                 if st.get("things"):
                     # in shadow nothing is switched: the things act only when Energy Pilot controls something
                     engine.things.registry = getattr(controller, "registry", None) or []  # a water heater's own temperature
