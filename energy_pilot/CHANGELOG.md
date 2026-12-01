@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.140.0 – 2026-12-01
+
+- Extra load: a heat pump (or anything else) with its own forecast can be added under Settings → Grid and home. Its forecast is put on top of the house in the battery plan, and its own power meter is taken out of the house before the house is learned, so it isn't counted twice. Reads Predbat's load forecast format and hourly kWh. Thanks to mbuhansen.
+
 ## 0.139.0 – 2026-12-01
 
 - Safe if Energy Pilot stops: with the companion integration, Home Assistant puts the battery back to normal by itself after 10 minutes without an answer – now for most inverters (those whose normal is a few plain settings), not only Powerwall and Enphase.
