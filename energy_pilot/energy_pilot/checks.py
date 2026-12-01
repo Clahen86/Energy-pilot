@@ -257,6 +257,7 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     if f.get("soc") is None and not st.get("offgrid"):
         out.append({"key": "no_soc", "level": "warn", "vals": {}, "goto": "roles"})
 
+    out += sell_price_check(engine, hours)
     out += house_history(engine, st)
     out += read_only(engine, st)
     out += solaredge_storage(engine, st)
@@ -527,3 +528,24 @@ class FollowWatch:
         names = ", ".join(self.found["suspects"])
         key = f"follow_{self.found['kind']}" + ("_why" if names else "")
         return [{"key": key, "level": "warn", "vals": {"list": names}, "goto": "battery"}]
+
+
+def sell_price_check(engine: Any, hours: list) -> list[dict[str, Any]]:
+    """A feed-in price sensor that can't be right: as high as (or higher than) what power costs to buy, most of the
+    day - nearly always the buy price chosen by mistake. And one that only shows the price now (no coming hours):
+    then its own last day is used for the coming hours, and it is said."""
+    e = engine.ov.role("sell_price")
+    if not e or not hours:
+        return []
+    out: list[dict[str, Any]] = []
+    from statistics import median
+
+    buys = [h.price for h in hours if h.price is not None]
+    sells = [h.sell for h in hours if h.sell is not None]
+    octopus_export = "octopus_energy" in e and "export" in e  # (Flux/Agile Outgoing can really pay as much)
+    if not octopus_export and len(buys) >= 8 and len(sells) >= 8 and median(sells) >= median(buys) * 0.95 and median(buys) > 0:
+        out.append({"key": "sell_high", "level": "warn", "vals": {"sell": round(median(sells), 2), "buy": round(median(buys), 2)},
+                    "fix": {"roles": {"sell_price": ""}}, "goto": "roles"})
+    if getattr(engine, "sell_now_only", False):
+        out.append({"key": "sell_now_only", "level": "info", "vals": {}, "goto": "roles"})
+    return out

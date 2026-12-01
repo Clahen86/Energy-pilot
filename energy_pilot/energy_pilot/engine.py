@@ -1604,11 +1604,29 @@ class Engine:
         for c in companions(self.ha.states, e):  # Octopus: today's and tomorrow's export rates
             out.update(parse((self.ha.states.get(c) or {}).get("attributes") or {}, self.tz,
                              now.replace(hour=0, minute=0, second=0, microsecond=0)))
+        cur = None
         try:
             cur = float(s.get("state"))
             out.setdefault(now.replace(minute=now.minute // 15 * 15, second=0, microsecond=0), cur)
         except (TypeError, ValueError):
             pass
+        # A sensor with only the price now (no coming hours): its own value at each hour is remembered, and the coming
+        # hours take what it was at the same hour (the last day it was seen) - not the price now all day (#85: a
+        # price that swings from 0.20 to 0.40 read as 0.29 all day). The self-check says so (sell_now_only).
+        self.sell_now_only = len(out) <= 1 and cur is not None
+        if cur is not None and getattr(self, "learning", None) is not None:
+            mem = self.learning.state.setdefault("sell_hour", {})
+            if mem.get("entity") != e:
+                mem.clear()
+                mem["entity"] = e
+            mem[f"{now.hour:02d}"] = round(cur, 5)
+            known = {k: v for k, v in mem.items() if k != "entity"}
+            if self.sell_now_only and len(known) >= 12:
+                start = now.replace(minute=now.minute // 15 * 15, second=0, microsecond=0)
+                for i in range(1, 4 * 36):
+                    t = start + timedelta(minutes=15 * i)
+                    if (v := known.get(f"{t.hour:02d}")) is not None:
+                        out.setdefault(t, float(v))
         # Written as negative when it's paid to you (Amber): earnings are positive here. Only when nearly every rate is
         # negative - a sensor that already counts earnings as positive keeps its real negative hours (a feed-in
         # penalty at night), which turned into a reward for selling when half the day's rates were below zero.

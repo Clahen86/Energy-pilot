@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.140.3 – 2026-12-01
+
+- A feed-in price as high as the buy price is flagged under "Things to check" – it's nearly always the buy price chosen by mistake – with one tap to remove it.
+- A feed-in price sensor that only shows the price right now no longer counts as the same price all day: once Energy Pilot has seen it for 12 hours, the coming hours use its own value from the same hour the day before.
+
 ## 0.140.2 – 2026-12-01
 
 - Arrange cards by dragging: hold a card and drag it where you want it, or grab the ⠿ handle. The arrows still work.
