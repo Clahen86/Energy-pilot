@@ -2,6 +2,14 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.136.0 – 2026-12-01
+
+- The page never hangs: when Energy Pilot is restarting or updating, it says it can't reach it, keeps trying and comes back by itself.
+- Old numbers are marked with "Last updated" when Energy Pilot hasn't answered for a while.
+- Every save says "Saved ✓" or "Couldn't save – try again", the car's buttons too.
+- What the battery does now updates as soon as it changes, not up to 5 minutes later.
+- Changing the inverter tells you when the old one is still being let go.
+
 ## 0.135.0 – 2026-12-01
 
 - Prices: a feed-in price typed with a comma in your own tariff plan no longer stops the plan, a real negative feed-in rate is no longer turned into a reward, and Octopus and Axle bonuses are no longer saved as normal prices in the history.

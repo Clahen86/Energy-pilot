@@ -398,6 +398,13 @@
     background:linear-gradient(135deg, var(--accent), #22d3ee); }
   .asksend:disabled { opacity:.4; cursor:default; }
   .askby { text-transform:none; letter-spacing:0; font-weight:500; color:var(--faint); }
+#ep-toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;pointer-events:none;
+  padding:9px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:999;transition:opacity .2s,transform .2s;max-width:90vw;text-align:center;
+  background:var(--surface2,#222);color:var(--text,#fff);box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#ep-toast.show{opacity:1;transform:translate(-50%,0)}
+#ep-toast.bad{background:#b3261e;color:#fff}
+#ep-stale{position:fixed;top:calc(6px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:998;font-size:12px;
+  padding:4px 12px;border-radius:999px;background:var(--surface2,#222);color:var(--muted,#999);box-shadow:0 2px 10px rgba(0,0,0,.2)}
 </style>
 </head>
 <body>
@@ -879,7 +886,7 @@ const DEC = { discharge: ["#7c3aed", "#2563eb"], charge: ["#f59e0b", "#16a34a"],
 
 let tab = location.hash.slice(1) || localStorage.getItem("ep_tab") || "home", data = null, status = null, settings = null, flowKey = "", tipHour = null;
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v, d = 1) => v == null ? "–" : Number(v).toFixed(d).replace(".", DECSEP);
 const kw = (w) => w == null ? "–" : Math.abs(w) >= 1000 ? `${num(Math.abs(w) / 1000, 1)} kW` : `${Math.round(Math.abs(w))} W`;
 const CUR = () => (data && data.currency) || "DKK";
@@ -888,7 +895,34 @@ const kr = (v) => v == null ? "–" : ["€", "£"].includes(SYM()) ? `${SYM()}$
 // A saving with its unsure part (ledger.py): "280–340 kr" - one figure when the range is under one unit.
 const span = (v, lo, hi) => lo == null || hi == null || hi - lo < 1 ? kr(v) : ["€", "£"].includes(SYM()) ? `${SYM()}${num(Math.round(lo), 0)}–${num(Math.round(hi), 0)}` : `${num(Math.round(lo), 0)}–${num(Math.round(hi), 0)} ${SYM()}`;
 const krR = (v) => v == null ? "–" : ["€", "£"].includes(SYM()) ? `${SYM()}${num(Math.round(v), 0)}` : `${num(Math.round(v), 0)} ${SYM()}`;  // whole money: a month's cost
-const api = (p, body) => fetch(p.replace(/^\//, ""), body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}).then((r) => r.json());
+// Short words for what happened to a tap: saved, not saved, can't reach Energy Pilot (it is restarting or updating).
+const T_TOAST = {
+  da: { saved: "Gemt ✓", fail: "Kunne ikke gemme – prøv igen", off: "Kan ikke nå Energipilot – prøver igen …", stale: "Sidst opdateret {t}", loading: "Indlæser …", wait: "Venter på at den gamle inverter er sluppet – prøv igen om et minut" },
+  en: { saved: "Saved ✓", fail: "Couldn't save – try again", off: "Can't reach Energy Pilot – trying again …", stale: "Last updated {t}", loading: "Loading …", wait: "Waiting for the old inverter to be let go – try again in a minute" },
+  de: { saved: "Gespeichert ✓", fail: "Nicht gespeichert – bitte erneut versuchen", off: "Energy Pilot nicht erreichbar – neuer Versuch …", stale: "Zuletzt aktualisiert {t}", loading: "Lädt …", wait: "Der alte Wechselrichter wird noch freigegeben – in einer Minute erneut versuchen" },
+  fr: { saved: "Enregistré ✓", fail: "Échec de l'enregistrement – réessaie", off: "Energy Pilot injoignable – nouvel essai …", stale: "Dernière mise à jour {t}", loading: "Chargement …", wait: "L'ancien onduleur n'est pas encore libéré – réessaie dans une minute" },
+  nl: { saved: "Opgeslagen ✓", fail: "Niet opgeslagen – probeer opnieuw", off: "Energy Pilot niet bereikbaar – opnieuw proberen …", stale: "Laatst bijgewerkt {t}", loading: "Laden …", wait: "De oude omvormer wordt nog losgelaten – probeer het over een minuut opnieuw" },
+  sv: { saved: "Sparat ✓", fail: "Kunde inte spara – försök igen", off: "Når inte Energy Pilot – försöker igen …", stale: "Senast uppdaterad {t}", loading: "Laddar …", wait: "Väntar på att den gamla växelriktaren släpps – försök igen om en minut" },
+  nb: { saved: "Lagret ✓", fail: "Kunne ikke lagre – prøv igjen", off: "Får ikke kontakt med Energipilot – prøver igjen …", stale: "Sist oppdatert {t}", loading: "Laster …", wait: "Venter på at den gamle vekselretteren slippes – prøv igjen om et minutt" },
+  it: { saved: "Salvato ✓", fail: "Non salvato – riprova", off: "Energy Pilot non raggiungibile – nuovo tentativo …", stale: "Ultimo aggiornamento {t}", loading: "Caricamento …", wait: "In attesa che il vecchio inverter venga rilasciato – riprova tra un minuto" },
+};
+const TT = T_TOAST[L] || T_TOAST.en;
+function toast(msg, ok = true) {
+  let el = document.getElementById("ep-toast");
+  if (!el) { el = document.createElement("div"); el.id = "ep-toast"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  el.textContent = msg; el.className = ok ? "ok show" : "bad show";
+  clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("show"), ok ? 1600 : 4000);
+}
+// A failed POST says so (a 400/409/500 is JSON too, and was taken for done); an answer that isn't JSON (the add-on
+// restarting: Home Assistant's own error page) is thrown, so the old numbers stay instead of the page breaking.
+const api = (p, body) => fetch(p.replace(/^\//, ""), body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {})
+  .then(async (r) => {
+    let j;
+    try { j = await r.json(); } catch (e) { if (body) toast(TT.off, false); throw new Error("offline"); }
+    if (!r.ok && body) toast(j?.error === "hand_back_pending" ? TT.wait : TT.fail, false);
+    return j;
+  });
+window.addEventListener("unhandledrejection", (e) => { if (e.reason?.message === "offline" || (e.reason instanceof TypeError && /fetch/i.test(e.reason.message))) toast(TT.off, false); });
 // A cheapest hour: "Tomorrow 03:00 · £0.12/kWh" - the day when it isn't today, and what the power costs then.
 const cheapChip = (t, plan) => {
   const h = (plan.hours || []).find((x) => x.t === t), day = new Date(t).toDateString() !== new Date().toDateString();
@@ -2879,7 +2913,7 @@ function whatsNewCard() {
   const n = answers?.whatsnew; if (!n) return "";
   const w = WN[L] || WN.en;
   return `<div class="card fade" style="display:flex;gap:12px;align-items:flex-start"><div style="font-size:22px;line-height:1">✨</div>
-    <div style="flex:1;min-width:0"><b>${w.t.replace("{v}", n.to)}</b>${changeList(n.changes)}</div>
+    <div style="flex:1;min-width:0"><b>${esc(w.t.replace("{v}", n.to))}</b>${changeList(n.changes)}</div>
     <button class="link" data-wnok style="font-size:13px">${w.ok}</button></div>`;
 }
 document.addEventListener("click", async (e) => {
@@ -3781,14 +3815,20 @@ function wire() {
     if (!(settings.all_sensors || []).some((c) => c.entity_id === v)) return;
     saveRole(r, MULTI.includes(r) && roleAdd[r] ? [...new Set([...base(r), v])] : v);
   });
-  const saveSet = async (obj) => { await api("/api/settings", obj); settings = await api("/api/settings"); await load(); render(); };
+  const saveSet = async (obj) => { const r = await api("/api/settings", obj); if (r && !r.error) toast(TT.saved); settings = await api("/api/settings"); await load(); render(); };
   const cs = (ch) => saveSet({ curtail: { ...(settings.settings.curtail || {}), ...ch } });
   document.querySelector("[data-cur-on]")?.addEventListener("click", () => { const c = settings.settings.curtail || {}, sg = settings.curtail?.suggest;
     cs(!c.on && !c.entity && sg ? { on: true, ...sg } : { on: !c.on }); });  // turned on: chosen from the brand at once
   document.querySelectorAll("[data-storm-set]").forEach((el) => el.onchange = () => saveSet({ [el.dataset.stormSet]: Number(el.value) }));
   document.querySelector("[data-cur-test]")?.addEventListener("click", async () => {
     await api("/api/curtail_test", {}); settings = await api("/api/settings"); render();
-    const poll = setInterval(async () => { settings = await api("/api/settings"); render(); if (!settings.curtail?.testing) clearInterval(poll); }, 5000);
+    clearInterval(window._curPoll);  // one at a time, and never for ever (at most 2 minutes)
+    const until = Date.now() + 120000;
+    const me = window._curPoll = setInterval(async () => {
+      if (Date.now() > until) { clearInterval(me); return; }
+      try { settings = await api("/api/settings"); if (window._curPoll === me) render(); } catch (e) { /* tried again in 5 s */ }
+      if (!settings?.curtail?.testing) clearInterval(me);
+    }, 5000);
   });
   document.querySelector("[data-cur-ent]")?.addEventListener("change", (e) => cs({ entity: e.target.value, value: e.target.value.startsWith("number.") ? 0 : "", extra: [], from: null }));
   document.querySelector("[data-cur-val]")?.addEventListener("change", (e) => cs({ value: e.target.value }));
@@ -3933,30 +3973,72 @@ function wire() {
   $("[data-finish]")?.addEventListener("click", async () => { await api("/api/settings", { setup_done: true }); await load(); tab = "home"; localStorage.setItem("ep_tab", tab); render(); });
   $("[data-setup]")?.addEventListener("click", () => { step = 1; tab = "setup"; render(); window.scrollTo(0, 0); });
   $("[data-redetect]")?.addEventListener("click", async (e) => { e.target.textContent = "…"; await api("/api/detect", {}); settings = await api("/api/settings"); await load(); render(); });
-  $("[data-ev=manual]")?.addEventListener("click", async (e) => { const b = e.currentTarget, on = !b.classList.contains("on"); b.classList.toggle("on", on); await api("/api/ev", { manual: on }); });
-  $("[data-ev=ready]")?.addEventListener("change", (e) => api("/api/ev", { ready: e.target.value ? e.target.value + ":00" : "" }));
+  // The car's buttons: done at once, then the card and the plan as they are now (a failed tap is shown, not kept)
+  const evSet = async (body) => {
+    const r = await api("/api/ev", body);
+    if (r && !r.error) toast(TT.saved);
+    if ("manual" in body) await new Promise((ok) => setTimeout(ok, 2500));  // a helper's new state reaches Energy Pilot first
+    await load(); render();
+  };
+  $("[data-ev=manual]")?.addEventListener("click", async (e) => { const b = e.currentTarget, on = !b.classList.contains("on"); b.classList.toggle("on", on); await evSet({ manual: on }); });
+  $("[data-ev=ready]")?.addEventListener("change", (e) => evSet({ ready: e.target.value ? e.target.value + ":00" : "" }));
   document.querySelectorAll("[data-evtarget]").forEach((b) => b.onclick = async () => { await api("/api/ev", { target: Number(b.dataset.evtarget), trip: false }); await load(); render(); });
 document.querySelectorAll("[data-evsun]").forEach((b) => b.onclick = async () => { await api("/api/ev", { sun_target: Number(b.dataset.evsun) }); await load(); render(); });
   $("[data-evtrip]")?.addEventListener("click", async (e) => { const b = e.currentTarget, on = !b.classList.contains("on"); b.classList.toggle("on", on); await api("/api/ev", { trip: on }); await load(); render(); });
   const cap = $("[data-ev=cap]");
   cap?.addEventListener("input", () => ($("#capv").textContent = `${cap.value} kWh`));
-  cap?.addEventListener("change", () => api("/api/ev", { cap: Number(cap.value) }));
+  cap?.addEventListener("change", () => evSet({ cap: Number(cap.value) }));
 }
-async function load() { const first = !data; data = await api("/api/overview?lang=" + L).catch(() => data); if (data) { data._first = first; gridLive(data.flow); } }
+let lastOk = 0;  // when the numbers last came: older than 15 s is said under them
+async function load() {
+  const first = !data;
+  try { const d = await api("/api/overview?lang=" + L); if (d && !d.error) { data = d; lastOk = Date.now(); } } catch (e) { /* the old numbers stay */ }
+  if (data) { data._first = first; gridLive(data.flow); }
+  staleLine();
+}
+function staleLine() {
+  let el = document.getElementById("ep-stale");
+  const old = data && lastOk && Date.now() - lastOk > 15000;
+  if (!old) { el?.remove(); return; }  // (no numbers at all: the page itself says it can't reach Energy Pilot)
+  if (!el) { el = document.createElement("div"); el.id = "ep-stale"; document.body.appendChild(el); }
+  el.textContent = TT.stale.replace("{t}", new Date(lastOk).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }));
+}
 (async () => {
+  const root = document.getElementById("root");
+  if (root && /Indlæser/.test(root.textContent)) root.firstElementChild.textContent = TT.loading;
   await load();
-  loadRep();
-  if (data && !data.setup_done) tab = "setup";
-  if (tab === "setup") settings = await api("/api/settings");
-  if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control"); selftest = await api("/api/selftest").catch(() => null); }
-  if (tab === "settings") { settings = await api("/api/settings"); control = await api("/api/control"); }
-  render();
+  load._tried = true;
+  if (!data && root) root.innerHTML = `<div class="muted" style="padding:40px;text-align:center">${esc(TT.off)}</div>`;
+  // What the tab needs besides the overview - at the start, and again when Energy Pilot answers after being away
+  const initTab = async () => {
+    try {
+      loadRep();
+      if (data && !data.setup_done) tab = "setup";
+      if (tab === "setup") settings = await api("/api/settings");
+      if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control"); selftest = await api("/api/selftest").catch(() => null); }
+      if (tab === "settings") { settings = await api("/api/settings"); control = await api("/api/control"); }
+      return true;
+    } catch (e) { return false; }
+  };
+  let ready = data ? await initTab() : false;
+  if (data) render();
+  let shown = "";
   setInterval(async () => {
     if (document.hidden) return;
+    const had = !!data;
     await load();
-    if (tab === "home") patch();
-    if (tab === "setup" && step !== 2 && step !== 3 && !document.activeElement?.matches("select,input")) render(true);  // the setup's numbers live
-    if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control"); selftest = await api("/api/selftest").catch(() => selftest); if (!document.querySelector("details[open]") && repState !== "open" && repState !== "sending") render(true); }
+    if (!data) return;
+    try {
+      if (!had || !ready) { ready = await initTab(); render(); return; }  // it came back: the tab's own data, then the page
+      if (tab === "home") {
+        // what it does now (the status card) follows at once - not up to 5 minutes later; the rest is patched.
+        // Not while something is being typed (the question field keeps its place)
+        const now = JSON.stringify([data.engine?.decision, data.decision, data.engine?.saving]);
+        if (now !== shown && !document.activeElement?.matches("input,textarea,select")) { shown = now; render(true); } else patch();
+      }
+      if (tab === "setup" && step !== 2 && step !== 3 && !document.activeElement?.matches("select,input")) render(true);  // the setup's numbers live
+      if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control"); selftest = await api("/api/selftest").catch(() => selftest); if (!document.querySelector("details[open]") && !document.activeElement?.matches("select,input") && repState !== "open" && repState !== "sending") render(true); }
+    } catch (e) { /* the next round tries again */ }
   }, 4000);
   setInterval(() => { if (tab === "home" || tab === "plan") render(true); }, 300000);
 })();
