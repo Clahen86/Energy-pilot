@@ -424,6 +424,9 @@ class Things:
         if rest and temp is None and s.get("cool") and self._rested_h(tid, now) > HEATER_OFF_H:
             s["cold"] = True  # a long rest counted on the temperature, and it can't be read now: no longer than before
         if not act:
+            # Energy Pilot let go (shadow) while the tank rested by its order: switched on again, not left off
+            if s.get("off_by_us") and not on and await self._switch(ha, sw, True, now):
+                s["off_by_us"] = False
             return
         want = not rest or bool(s.get("by_hand")) or bool(s.get("cold"))
         if await self._switch(ha, sw, want, now):
@@ -561,7 +564,7 @@ class Things:
                          grid_w: float | None, act: bool) -> None:
         """Heat extra on the sun the house would sell for little: the target 10 °C up, back when the sun is gone."""
         s, e = self.st(t["id"]), self.temp_control(t, ha.states)
-        if not e or grid_w is None or s.get("pre_from") is not None:
+        if not e or (grid_w is None and act) or s.get("pre_from") is not None:
             return  # (heating ahead of a rest: that has the target now)
         st = ha.states.get(e) or {}
         a = st.get("attributes") or {}
@@ -571,10 +574,19 @@ class Things:
         except (TypeError, ValueError):
             return
         cheap = price is not None and sell <= max(0.0, price) * 0.5
-        surplus = grid_w <= -BOOST_W and cheap
+        surplus = grid_w is not None and grid_w <= -BOOST_W and cheap
         boosted = s.get("boost_from") is not None
         if boosted and abs(cur - float(s.get("boost_to") or cur)) > 0.6:
             s["boost_from"] = s["boost_to"] = None  # the owner changed it meanwhile: theirs now, nothing to put back
+            return
+        if boosted and not act:
+            # Energy Pilot let go (shadow): the owner's own target back at once, not left raised
+            back = float(s["boost_from"])
+            if heater:
+                await ha.call_service("water_heater", "set_temperature", {"entity_id": e, "temperature": back})
+            else:
+                await ha.call_service("number", "set_value", {"entity_id": e, "value": back})
+            s["boost_from"] = s["boost_to"] = s["boost_since"] = None
             return
         key = "boost_since" if (surplus and not boosted) or (not surplus and boosted) else None
         if key is None:

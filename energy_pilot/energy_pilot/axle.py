@@ -85,6 +85,7 @@ class Watch:
 
     def __init__(self) -> None:
         self.took: set[str] = set()  # events Energy Pilot does itself
+        self.trusted: set[str] = set()  # events Axle was seen running: left to Axle to the end
         self.was = False  # let go in the last round: take over at once when the event ends
 
     def hands_off(self, states: dict[str, Any], now: datetime, flow: dict[str, Any]) -> bool:
@@ -94,9 +95,20 @@ class Watch:
         key = ev["start"].isoformat()
         if key in self.took:
             return False
-        b = flow.get("battery")
-        doing = b is not None and ((b < -300) if ev["kind"] == "export" else (b > 300 or (flow.get("soc") or 0) >= 98))
-        if not doing and (now - ev["start"]).total_seconds() >= TAKE_S:
+        if key in self.trusted:
+            return True
+        b, g = flow.get("battery"), flow.get("grid")
+        # Axle at work: an export event sends power out (the battery only covering the house isn't it); an import
+        # event charges the battery (or it is full)
+        if ev["kind"] == "export":
+            doing = b is not None and b < -300 and g is not None and g < -300
+        else:
+            doing = (b is not None and b > 300) or (flow.get("soc") or 0) >= 98
+        if doing and (now - ev["start"]).total_seconds() >= 120:
+            # (not in the first two minutes: what runs then may still be Energy Pilot's own order, let go of at the start)
+            self.trusted.add(key)  # decided once: a pause in Axle's dispatch later on isn't taken as nothing happening
+            return True
+        if (now - ev["start"]).total_seconds() >= TAKE_S:
             _LOGGER.info("Axle hasn't run the battery in its %s event - Energy Pilot does it", ev["kind"])
             self.took.add(key)
             return False

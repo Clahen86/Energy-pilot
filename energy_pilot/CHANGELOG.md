@@ -2,6 +2,13 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.134.0 – 2026-12-01
+
+- Safer control when something fails: a failing price source or forecast no longer skips the battery's own round, and an order the plan hasn't confirmed for 15 minutes isn't kept alive.
+- Shadow always lets go: also right after a restart before the first plan, and during an Axle event (then the battery is handed back when the event ends). Stopping the add-on waits for a write in progress, so normal is the last word.
+- Axle events: Energy Pilot's own order is put back to normal when an event starts, and only real export counts as Axle at work.
+- Fixes: a small kW power change on Fox ESS was skipped, the car's charging was left out of the import limit, extra batteries now get the same safety rules, the self-test puts charge time windows back, the owner's settings are put back when a control returns, and a water heater isn't left off or boosted when Energy Pilot lets go.
+
 ## 0.133.0 – 2026-12-01
 
 - Energy Pilot in Italian: the whole app, the plan's notes and the answers to your questions. It's picked by itself when your phone or browser is set to Italian. Corrections are welcome.

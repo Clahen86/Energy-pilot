@@ -17,7 +17,7 @@ def _ctl(states, log):
     c.ha = SimpleNamespace(states=states, call_service=call_service, config={"time_zone": "UTC"})
     c.ov = SimpleNamespace(settings={"control": {"battery": "control"}}, role=lambda r: None, flow=lambda: {"soc": 50})
     c.ov.save = lambda d: c.ov.settings.update(d)
-    c.intents = lambda: {"battery": {"intent": "charge", "ctx": {}}}
+    c.intents = lambda **_k: {"battery": {"intent": "charge", "ctx": {}}}
 
     def calls(part, w):
         on = w["intent"] == "charge"
@@ -93,7 +93,7 @@ async def test_a_car_command_in_flight_stops_at_shadow(monkeypatch):
     log = []
     c = _ctl(states, log)
     c.ov.settings["control"] = {"car": "control"}
-    c.intents = lambda: {"car": {"intent": "charge", "ctx": {}}}
+    c.intents = lambda **_k: {"car": {"intent": "charge", "ctx": {}}}
     c.is_battery = lambda p: False
     c.parts = lambda: ["car"]
     c._charger_hand_back = lambda p: []

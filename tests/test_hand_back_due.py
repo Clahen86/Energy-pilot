@@ -26,7 +26,7 @@ def _ctl(states, log, drop=0):
     c.ha = SimpleNamespace(states=states, call_service=call_service, config={"time_zone": "UTC"})
     c.ov = SimpleNamespace(settings={"control": {"battery": "control"}}, role=lambda r: None, flow=lambda: {"soc": 50})
     c.ov.save = lambda d: c.ov.settings.update(d)
-    c.intents = lambda: {"battery": {"intent": "charge", "ctx": {}}}
+    c.intents = lambda **_k: {"battery": {"intent": "charge", "ctx": {}}}
     c.calls = lambda part, w: [{"domain": "select", "service": "select_option",
                                 "data": {"entity_id": "select.mode", "option": "battery_first" if w["intent"] == "charge" else "load_first"}}]
     c._restore = lambda p, i: []

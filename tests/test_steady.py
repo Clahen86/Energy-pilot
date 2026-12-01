@@ -66,6 +66,6 @@ def test_a_charging_hour_like_the_growatt_writes_far_less(monkeypatch):
         asyncio.run(c.tick())
     assert ha.sent.count("number.rate") == 1 and ha.sent.count("number.stop") == 2  # 89 -> 95 is a real step
     assert len(c.log["battery"]) == 2
-    c.intents = lambda: {"battery": {"intent": "hold", "ctx": {"soc": 35}}}
+    c.intents = lambda **_k: {"battery": {"intent": "hold", "ctx": {"soc": 35}}}
     asyncio.run(c.tick())
     assert ha.states["select.mode"]["state"] == "Load first"  # a change of intent goes at once

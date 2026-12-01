@@ -209,7 +209,16 @@ class SelfTest:
         """After a restart in the middle of a test: put the saved values back."""
         if self.state.get("saved") and not self.state.get("restored"):
             _LOGGER.info("A test was cut short - putting the saved settings back")
-            await self._restore()
+            parts = set(self.state.get("parts") or ["battery", "car"])
+            # The parts are left alone meanwhile, as during the test: the round can't write its order while the
+            # saved settings go back (and have them written over it after) - it sets its own afresh after.
+            self.ctl.testing = set(getattr(self.ctl, "testing", set())) | parts
+            try:
+                await self._restore()
+            finally:
+                self.ctl.testing = set(getattr(self.ctl, "testing", set())) - parts
+                for p in parts:
+                    self.ctl.last.pop(p, None)
 
     # ---------- the test ----------
     async def _run(self, parts: list[str]) -> None:
@@ -270,7 +279,8 @@ class SelfTest:
             for e in self._entities(p):
                 st = self.ctl.ha.states.get(e) or {}
                 v = st.get("state")
-                if e.split(".")[0] in ("select", "number", "switch") and v not in (None, "unavailable", "unknown"):
+                # (time too: a Sofar's or SolaX's charge window the test sets is the owner's own again afterwards)
+                if e.split(".")[0] in ("select", "number", "switch", "time") and v not in (None, "unavailable", "unknown"):
                     out[e] = v
         return out
 
@@ -321,6 +331,8 @@ class SelfTest:
                 calls.append({"domain": "number", "service": "set_value", "data": {"entity_id": e, "value": int(n) if n.is_integer() else n}})
             elif d == "switch" and v in ("on", "off"):
                 calls.append({"domain": "switch", "service": f"turn_{v}", "data": {"entity_id": e}})
+            elif d == "time":
+                calls.append({"domain": "time", "service": "set_value", "data": {"entity_id": e, "time": v}})
         return calls
 
     def _offline(self, e: str | None) -> bool:

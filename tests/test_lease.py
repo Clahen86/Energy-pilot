@@ -52,7 +52,7 @@ def test_let_go_sends_normal_without_waiting():
     ctl = Controller.__new__(Controller)
     ctl.ha = HA()
     ctl.ov = SimpleNamespace(settings={"control": {"battery": "control"}})
-    ctl.intents = lambda: {"battery": {"intent": "charge", "ctx": {}}}
+    ctl.intents = lambda **_k: {"battery": {"intent": "charge", "ctx": {}}}
     ctl.bat_parts = lambda: []
     ctl.blocked = lambda part: None
     ctl.calls = lambda part, want: [{"domain": "select", "service": "select_option",

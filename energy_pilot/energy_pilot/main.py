@@ -137,7 +137,11 @@ async def main() -> None:
         await ha.connected.wait()
         await asyncio.sleep(20)  # let the parts be found first
         learned = 0.0
+        log = logging.getLogger("energy_pilot.engine")
         while True:
+            # Each step on its own: a price source or a learning step that fails must never keep the battery's own
+            # round from running - it falls back to normal when the plan has run out, and the guard keeps its limits.
+            # (One failing step used to skip the rest, and the last forced order was kept alive meanwhile.)
             try:
                 own_changed = bool(overview.settings.get("own_history")) != engine.own_at_learn  # turned on: learn from it at once
                 # Another meter chosen (or found): learn again at once - at most every 10 minutes, so a meter that
@@ -147,30 +151,44 @@ async def main() -> None:
                 if asyncio.get_running_loop().time() - learned > 86400 or not engine.profile or own_changed or meters_changed:
                     await engine.learn()
                     learned = asyncio.get_running_loop().time()
-                replan.refresh()
-                await engine.refresh_sources()
-                await engine.refresh_service_prices()
-                await engine.refresh_agile_predict()
-                await engine.refresh_house_today()
-                await engine.refresh_retro()  # "what you would have saved" for a new install (once, then every 3 days)
+            except Exception:  # noqa: BLE001 - tries again next round
+                log.warning("Learning failed", exc_info=True)
+            for step in (replan.refresh, engine.refresh_sources, engine.refresh_service_prices, engine.refresh_agile_predict,
+                         engine.refresh_house_today, engine.refresh_retro):  # retro: "what you would have saved" for a new install
+                try:
+                    r = step()
+                    if asyncio.iscoroutine(r):
+                        await r
+                except Exception:  # noqa: BLE001
+                    log.warning("Engine step %s failed", getattr(step, "__name__", step), exc_info=True)
+            try:
                 # The controls first: the plan asks them whether the battery can sell - planned before they were
                 # found (the first round after a start), it planned without selling and said selling was blocked.
                 if (not controller.discovered or not controller.entities["battery"] and not controller.entities["car"] or int(asyncio.get_running_loop().time()) % 3600 < 300
                         or any(p not in controller.entities for p in controller.car_parts() + controller.bat_parts())):  # a charger or battery was just added
                     await controller.discover()
                     await engine.refresh_counters()  # which kWh counters the battery has (battcount.py)
+            except Exception:  # noqa: BLE001
+                log.warning("Finding the controls failed", exc_info=True)
+            try:
                 engine.run()
                 await engine.review()
+            except Exception:  # noqa: BLE001 - the last plan stays; the controller falls back to normal when it runs out
+                log.warning("Engine round failed", exc_info=True)
+            try:
                 await controller.tick()
+            except Exception:  # noqa: BLE001
+                log.warning("Control round failed", exc_info=True)
+            try:
                 await curtail.tick()
                 overview.timeline.add(snapshot(overview, engine, controller))
                 fl, ns = overview.flow() or {}, getattr(engine, "now_slot", None) or {}
-                overview.hourly.add(datetime.now(engine.tz), fl.get("house"), fl.get("sun", fl.get("pv")), ns.get("price"), ns.get("sell"))
+                overview.hourly.add(datetime.now(engine.tz), fl.get("house"), fl.get("sun", fl.get("pv")), ns.get("base_price", ns.get("price")), ns.get("base_sell", ns.get("sell")))
                 await engine.refresh_whatif()
                 await engine.join_power_down()
                 await engine.refresh_tariffs()
             except Exception:  # noqa: BLE001 - tries again next round
-                logging.getLogger("energy_pilot.engine").warning("Engine round failed", exc_info=True)
+                log.warning("Engine round failed", exc_info=True)
             # Every 5 minutes, and just after each quarter hour starts - prices change on the quarter, so the battery
             # follows the plan from the first minute of a slot instead of up to 5 minutes late.
             import time as _time

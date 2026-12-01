@@ -82,7 +82,7 @@ def test_hand_back_puts_them_back_after_normal_and_forgets_them_once_it_took():
         return "ok"
 
     c._send = send
-    c.intents = lambda: {"battery": {"intent": "hold", "ctx": {"soc": 50, "min_soc": 10}}}
+    c.intents = lambda **_k: {"battery": {"intent": "hold", "ctx": {"soc": 50, "min_soc": 10}}}
     c.calls = lambda part, want: [{"domain": "select", "service": "select_option",
                                    "data": {"entity_id": "select.growatt_work_mode_priority", "option": "Load first"}}]
     c._restore = lambda part, intent: []

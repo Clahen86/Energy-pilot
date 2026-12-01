@@ -31,7 +31,7 @@ def _ctl(mode="control", options=("off", "smart", "now")):
     c.platforms = {"car": "evcc_intg"}
     c.entities = {"car": [MODE, "select.evcc_garage_vehicle_name"], "battery": []}
     c.blocked = lambda part: None
-    c.intents = lambda: {}  # no battery to put back here
+    c.intents = lambda **_k: {}  # no battery to put back here
     sent = []
 
     async def send(calls, force=False):

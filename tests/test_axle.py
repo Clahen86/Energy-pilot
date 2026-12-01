@@ -55,7 +55,8 @@ def test_hands_off_while_axle_drives_then_back():
     w = axle.Watch()
     assert not w.hands_off(s, NOW - timedelta(minutes=1), {"battery": 0})
     assert w.hands_off(s, NOW + timedelta(minutes=2), {"battery": 0})  # Axle has time to start
-    assert w.hands_off(s, NOW + timedelta(minutes=20), {"battery": -3000})  # Axle exports
+    assert w.hands_off(s, NOW + timedelta(minutes=20), {"battery": -3000, "grid": -2000})  # Axle exports
+    assert w.hands_off(s, NOW + timedelta(minutes=40), {"battery": 0, "grid": 500})  # a pause later: still Axle's
     assert not w.hands_off(s, NOW + timedelta(hours=1), {"battery": 0})
 
 
@@ -88,13 +89,21 @@ def test_controller_blocks_and_retakes(monkeypatch):
     monkeypatch.setattr(ctl, "profile_steps", lambda p: {"x": []})
     monkeypatch.setattr(ctl, "check", lambda p: {})
     ctl._axle()
-    assert ctl.blocked("battery") == "grid_event"
+    assert ctl.axle_hold("battery") and ctl.blocked("battery") is None  # letting go still works in an event
     s["sensor.axle_energy_event_end"]["state"] = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
     ctl._axle()
-    assert ctl.blocked("battery") is None and "battery" not in ctl.last  # everything written again at once
+    assert not ctl.axle_hold("battery") and "battery" not in ctl.last  # everything written again at once
 
 
 def test_notes_have_texts():
     from energy_pilot import overview
     src = open(overview.__file__).read()
     assert src.count('"axle":') == 8 and src.count('"axle_import":') == 8
+
+
+def test_self_use_discharge_is_not_axle_exporting():
+    s = _states(NOW, NOW + timedelta(hours=1))
+    w = axle.Watch()
+    # the battery covers the house, nothing goes out: not Axle - Energy Pilot does the event after 10 minutes
+    assert w.hands_off(s, NOW + timedelta(minutes=2), {"battery": -1500, "grid": 0})
+    assert not w.hands_off(s, NOW + timedelta(minutes=11), {"battery": -1500, "grid": 0})

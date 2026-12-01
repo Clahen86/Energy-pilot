@@ -40,7 +40,7 @@ def make(works, options, steps):
     c.profile_key = lambda *a: "custom"
     c.profile_steps = lambda *a: steps
     c._pool = lambda *a: [SEL, NUM]
-    c.intents = lambda: {}
+    c.intents = lambda **_k: {}
     t = S.SelfTest(c, ov)
     return t, inv, store
 

@@ -21,7 +21,7 @@ def ctl_with(ha, key="growatt"):
     c.ha, c.last, c.log, c.drift = ha, {}, {}, {}
     want = {"intent": "hold", "ctx": {"soc": 50}}
     call = {"domain": "select", "service": "select_option", "data": {"entity_id": "select.mode", "option": "Hold"}}
-    c.intents = lambda: {"battery": want}
+    c.intents = lambda **_k: {"battery": want}
     c.mode = lambda part: "control"
     c.calls = lambda part, w: [dict(call, data=dict(call["data"]))]
     c.blocked = lambda part: None
@@ -82,11 +82,11 @@ def test_victron_unchanged_value_is_written_with_a_changed_plan(monkeypatch):
     ha = FakeHA({"select.mode": {"state": "Normal"}})
     c = ctl_with(ha, "victron")
     asyncio.run(c.tick())
-    c.intents = lambda: {"battery": {"intent": "hold", "ctx": {"soc": 51}}}
+    c.intents = lambda **_k: {"battery": {"intent": "hold", "ctx": {"soc": 51}}}
     asyncio.run(c.tick())
     assert ha.sent.count("select.mode") == 2
     g = ctl_with(FakeHA({"select.mode": {"state": "Normal"}}))  # others: only what isn't set yet
     asyncio.run(g.tick())
-    g.intents = lambda: {"battery": {"intent": "hold", "ctx": {"soc": 51}}}
+    g.intents = lambda **_k: {"battery": {"intent": "hold", "ctx": {"soc": 51}}}
     asyncio.run(g.tick())
     assert g.ha.sent.count("select.mode") == 1
