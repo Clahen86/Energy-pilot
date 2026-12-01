@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.138.0 – 2026-12-01
+
+- A calmer front page: the energy flow, what the battery does now, the savings and the car. The rest is one tap away under "Show more", and the page remembers your choice. Cards you arranged yourself stay as you set them.
+- "Today" moved to the Plan tab as a thin strip under the plan: what the battery did hour by hour, with a dot where it didn't follow. Tap a bar for the details.
+
 ## 0.137.1 – 2026-12-01
 
 - Letting go never sells or stops charging: a grid setpoint below zero or a charge limit of 0 left from an earlier order is no longer taken for your own setting and put back (Victron).
