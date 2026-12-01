@@ -67,3 +67,14 @@ def test_nothing_is_said_when_all_is_well():
     ov = SimpleNamespace(settings={}, ha=ha, controller=ctl, engine=None, price_info={}, flow=lambda: {})
     asyncio.run(alerts.Alerts(ov).tick(datetime.now(timezone.utc)))
     assert ha.calls == []
+
+
+def test_a_learned_lowest_current_is_kept():
+    """#89 (OCPP): the car stopped at 6 A - learned 7 A is never gone below."""
+    c = Controller.__new__(Controller)
+    c.entities = {"car": ["number.charger_maximum_current"]}
+    c.ha = SimpleNamespace(states={"number.charger_maximum_current": {"state": "16", "attributes": {"min": 6}}})
+    c.ov = SimpleNamespace(settings={"car_min_a": {"car": 7}})
+    assert c.min_amps("car") == 7
+    c.ov.settings = {}
+    assert c.min_amps("car") == 6

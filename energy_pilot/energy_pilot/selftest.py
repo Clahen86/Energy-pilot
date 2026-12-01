@@ -581,13 +581,25 @@ class SelfTest:
                 self._result("car", step, "skipped", why="car_full", seen={"soc": soc})
             return
         onoff = bool(getattr(self.ctl, "onoff", lambda _p: False)("car"))
-        for step, intent, amps in (("start", "charge", top), ("low", "charge", 6), ("stop", "stop", top)):
+        low = max(6, int(getattr(self.ctl, "min_amps", lambda _p: None)("car") or 6))
+        for step, intent, amps in (("start", "charge", top), ("low", "charge", low), ("stop", "stop", top)):
             if self._stop:
                 return
             if step == "low" and onoff:
                 continue
             calls = self.ctl.calls("car", {"intent": intent, "ctx": {"current": amps}})
             await self._step("car", step, calls, lambda fl, b, s=step: _expect_car(s, fl, b), WAIT_S["car"], base)
+            if step == "low" and (self.state.get("results") or [{}])[-1].get("result") == "failed" \
+                    and (self.ov.flow().get("ev") or 0) < 200 and amps < 10:
+                # The charging stopped at this current (some cars stop at 6 A, and the charger then won't start again
+                # until plugged in anew): it is never asked for less again, and tried once one amp higher
+                self.ov.save({"car_min_a": {**(self.ov.settings.get("car_min_a") or {}), "car": amps + 1}})
+                _LOGGER.info("The car stopped charging at %d A - %d A is the least from now on", amps, amps + 1)
+                await self._step("car", "start", self.ctl.calls("car", {"intent": "charge", "ctx": {"current": top}}),
+                                 lambda fl, b: _expect_car("start", fl, b), WAIT_S["car"], base)
+                # (the start again replaces the first start's line; the low step's new result replaces the failed one)
+                calls = self.ctl.calls("car", {"intent": "charge", "ctx": {"current": amps + 1}})
+                await self._step("car", "low", calls, lambda fl, b: _expect_car("low", fl, b), WAIT_S["car"], base)
             if step == "start" and onoff:
                 # Full power or nothing: there is no slower charging to test (it failed as "no reaction")
                 self._result("car", "low", "skipped", why="onoff")

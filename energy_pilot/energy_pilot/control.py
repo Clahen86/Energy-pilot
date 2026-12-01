@@ -1406,7 +1406,7 @@ class Controller:
             if reserve is not None:
                 st["batt_sun_w"] = reserve  # only the sun can fill it: it gets the sun first (what it takes - battfull.py)
             st["phase_room_a"] = getattr(self.ov, "phase_room_a", lambda: None)()  # the main fuse per phase (carspeed.py)
-            st["min_a"] = adapters.lowest_amps(getattr(self, "entities", {}).get("car", []), getattr(getattr(self, "ha", None), "states", {}))
+            st["min_a"] = self.min_amps("car")
             st.update(self._phase_settings("car", st))
             d = decide(f, st, hour in planned, manual, need, self._sun_on and self._short_ok("car"))
             self._sun_on, self.car_why = d["sun"], d["why"]
@@ -1535,7 +1535,7 @@ class Controller:
             cs = {**st, "charger_kw": kw, "charger_phases": c.get("phases"),
                   "peak_kw": (self.engine.power_tariff() or {}).get("limit_kw") if getattr(self, "engine", None) else None,
                   "ev_follow_sun": c.get("follow_sun", st.get("ev_follow_sun", bool(self.ov.role("pv_power")))), "onoff": self.onoff(part),
-                  "min_a": adapters.lowest_amps(getattr(self, "entities", {}).get(part, []), getattr(getattr(self, "ha", None), "states", {}))}
+                  "min_a": self.min_amps(part)}
             cs["ev_mode"] = c.get("mode")  # each charger's own Cheapest/Sun choice
             if reserve is not None:
                 cs["batt_sun_w"] = reserve  # the same sun kept for the house battery as for charger 1
@@ -2321,6 +2321,14 @@ class Controller:
         bad = len(now) - ok
         return {**{k: v for k, v in t.items() if k != "runs"}, "ok": ok, "n": len(now),
                 "proven": ok >= PROVEN_HOMES and bad * 3 <= ok}  # (at most one in four failing)
+
+    def min_amps(self, part: str) -> int | None:
+        """The lowest current this charger and car keep charging at: the charger's own minimum, or what the self-test
+        found (a car that stops at 6 A, and the charger then won't start again until it is plugged in anew - #89)."""
+        own = adapters.lowest_amps(getattr(self, "entities", {}).get(part, []), getattr(getattr(self, "ha", None), "states", {}))
+        learned = (self.ov.settings.get("car_min_a") or {}).get(part) if isinstance(self.ov.settings.get("car_min_a"), dict) else None
+        vals = [int(v) for v in (own, learned) if isinstance(v, (int, float))]
+        return max(vals) if vals else None
 
     def guardable(self, part: str) -> bool:
         """Home Assistant may put this battery back to normal by itself if Energy Pilot stops answering (the

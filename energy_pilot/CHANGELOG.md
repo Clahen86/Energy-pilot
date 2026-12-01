@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.140.1 – 2026-12-01
+
+- Chargers that stop at the lowest current: when charging stops at 6 A in the self-test, Energy Pilot remembers 1 A more and never goes below it again, in the test and in daily control (some cars stop at 6 A, and the charger then won't start until it's plugged in again).
+
 ## 0.140.0 – 2026-12-01
 
 - Extra load: a heat pump (or anything else) with its own forecast can be added under Settings → Grid and home. Its forecast is put on top of the house in the battery plan, and its own power meter is taken out of the house before the house is learned, so it isn't counted twice. Reads Predbat's load forecast format and hourly kWh. Thanks to mbuhansen.
