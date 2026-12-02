@@ -3763,7 +3763,7 @@ function styleView() {
       ${row(T_FX[L]?.t || T_FX.en.t, T_FX[L]?.h || T_FX.en.h, tog("scene_fx", true))}
       <div style="margin-top:14px"><div style="font-weight:600">${(T_PAL[L] || T_PAL.en).t}</div><div class="muted" style="font-size:12.5px">${(T_PAL[L] || T_PAL.en).h}</div>${palettePicker()}</div></div>
     ${section("grid", (T_PRIO[L] || T_PRIO.en).t, (T_PRIO[L] || T_PRIO.en).h, `${row(y.sell, y.sellH, tog("sell"))}
-      ${v.sell ? `<div class="muted" style="margin:4px 0 2px">${y.sellSensorH}</div>${roleRows(["sell_price"])}` : ""}
+      ${v.sell ? `<div class="muted" style="margin:4px 0 2px">${y.sellSensorH}</div>${roleRows(["sell_price"])}${settings.roles.sell_price ? "" : row(y.sellPrice, "", numIn("sell_price", "0.5", "0.05", SYM()))}` : ""}
       ${hasBatt ? `${row(y.grid, y.gridH, tog("grid_charge", true))}
       ${data?.sell_sun?.can ? row(y.sellSun || T_EN_Y.sellSun, y.sellSunH || T_EN_Y.sellSunH, tog("sell_sun", !!data.sell_sun.on)) : ""}
       ${row(y.export, y.exportH, tog("battery_export"))}
@@ -3823,7 +3823,7 @@ function styleView() {
       ${settings.phase_meters ? row((T_FUSEPH[L] || T_FUSEPH.en).t, (T_FUSEPH[L] || T_FUSEPH.en).h, numIn("fuse_a", 25, "1", "A")) : ""}
       ${row(T.pt.title, ptHint(), numIn("power_tariff_price", "", "0.5", SYM() + "/kW"))}
       ${v.power_tariff_price ? row(T.pt.kind, "", `<div class="seg mini">${["auto", "hour", "top3", "15min"].map((k) => `<button class="${(v.power_tariff_kind || "auto") === k ? "on" : ""}" data-ptkind="${k}">${T.pt.kinds[k]}</button>`).join("")}</div>`) + ptHours(v) : ""}
-      ${adv("grid", `${v.sell ? row(y.sellPrice, settings.roles.sell_price ? y.sellFromSensor : "", numIn("sell_price", "0.5", "0.05", SYM())) : ""}
+      ${adv("grid", `${v.sell && settings.roles.sell_price ? row(y.sellPrice, y.sellFromSensor, numIn("sell_price", "0.5", "0.05", SYM())) : ""}
       ${v.sell ? row(y.sellFee, y.sellFeeH, numIn("sell_fee", "0", "0.01", SYM())) : ""}
       ${row(y.gsign, settings.grid_sign_found === -1 ? y.gsignRev : settings.grid_sign_found === 1 ? y.gsignNorm : y.gsignUnknown,
         `<div class="seg mini">${[["auto", null], ["norm", 1], ["rev", -1]].map(([k, val]) => `<button class="${(v.grid_sign ?? null) === val ? "on" : ""}" data-gsign="${k}">${y.gsigns[k]}</button>`).join("")}</div>`)}

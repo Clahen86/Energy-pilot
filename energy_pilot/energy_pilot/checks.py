@@ -210,7 +210,10 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
             buys = sorted(h.price for h in hours)
             worth = min(used) if used else buys[len(buys) // 2]  # kept for later: about a usual hour's price
             if best < worth:  # otherwise something else holds it back - nothing plain to say
-                out.append({"key": "export_no_gain", "level": "info", "vals": {"sell": round(best, 2), "worth": round(worth, 2)}})
+                # no feed-in price typed in and no sensor (0 all day): a tap goes to the field (#96)
+                empty = best <= 0 and not st.get("sell_price") and not engine.ov.role("sell_price")
+                out.append({"key": "export_no_gain", "level": "info", "vals": {"sell": round(best, 2), "worth": round(worth, 2)},
+                            **({"goto": "prio"} if empty else {})})
 
     # 5. Another battery in Home Assistant that isn't set up.
     main = engine.ov.role("battery_soc")
