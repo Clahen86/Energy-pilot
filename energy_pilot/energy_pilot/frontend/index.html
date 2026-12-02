@@ -2017,12 +2017,26 @@ document.addEventListener("keydown", (e) => {
   const b = e.target.closest && e.target.closest("[data-info]");
   if (b && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openInfo(b.dataset.info); }
 });
+// The battery covering the house in an hour that isn't among the dear ones (the plan spends it now: later hours are
+// cheaper still, or the sun refills it) - said without "dear", which the price tile would contradict.
+const T_DISN = {
+  da: "Batteriet dækker huset efter planen – strøm nu {p}.",
+  en: "The battery covers the house as planned – power now {p}.",
+  de: "Die Batterie versorgt das Haus wie geplant – Strom jetzt {p}.",
+  fr: "La batterie alimente la maison comme prévu – électricité maintenant {p}.",
+  nl: "De batterij voedt het huis volgens plan – stroom nu {p}.",
+  sv: "Batteriet försörjer huset enligt planen – el nu {p}.",
+  nb: "Batteriet dekker huset etter planen – strøm nå {p}.",
+  it: "La batteria alimenta la casa come previsto – energia ora {p}.",
+};
 function home() {
   const d = data, f = d.flow, dec = d.decision;
   const blk = dec?.blocked ? (T_BLK[L] || T_BLK.en) : null;
   const vlim = blk && (d.engine?.selfcheck || []).some((c) => c.key === "victron_limit") ? " " + ({ ...TF.chk, ...T.chk }.victron_limit || "") : "";
-  const reason = dec ? (blk ? blk.w + vlim : sunStore(d) || (dec.kind === "hold" && holdFor(d)) || T.reasons[dec.kind].replace("{p}", `${kr(d.price.now)}/kWh`)) : "";
   const lv = level(d.price.now, d.plan);
+  // "Power is dear now" only when the price tile says dear too - else the plan's own reason in plain words (#101)
+  const why = dec?.kind === "discharge" && lv && lv !== "dear" ? (T_DISN[L] || T_DISN.en) : T.reasons[dec?.kind];
+  const reason = dec ? (blk ? blk.w + vlim : sunStore(d) || (dec.kind === "hold" && holdFor(d)) || why.replace("{p}", `${kr(d.price.now)}/kWh`)) : "";
   const metric = (ic, lbl, v, unit, sub, id, extra = "") => `<div class="metric"><div class="lbl">${icon(ic)}${lbl}</div><div class="v" ${id ? `id="${id}"` : ""}>${v}<small>${unit}</small></div>${sub ? `<div class="s">${sub}</div>` : ""}${extra}</div>`;
   const metrics = [
     d.price.now != null ? metric("bolt", T.priceNow, num(d.price.now, 2), `${SYM()}/kWh`, lv ? `<span class="lvl ${lv}">${T[lv]}</span> ${T.xToday}` : "", "t-price") : "",
