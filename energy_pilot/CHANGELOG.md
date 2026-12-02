@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.141.5 – 2026-12-02
+
+- Half-hourly prices: tapping an hour in the plan now offers "Whole hour" or either half of it, so your own charge/sell/keep choice can cover just 30 minutes. (0.141.2 meant to do this, but the plan only shows whole hours.)
+
 ## 0.141.4 – 2026-12-02
 
 - Two or more batteries: in normal mode, none of them charges while another discharges more than 300 W, so power doesn't go round in a circle between them – whatever the solar sensor shows.
