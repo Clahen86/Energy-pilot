@@ -75,6 +75,15 @@ def parse(attrs: dict[str, Any], tz: ZoneInfo, day0: datetime) -> dict[datetime,
             elif used == "electricity_price" and abs(value) > 100:
                 value = value / 10_000_000  # Zonneplan gives tenths of a micro-euro
             out[_key(start, tz)] = float(value) / (1000 if per_mwh else 1)
+    if not out:
+        # Each hour its own attribute, the time as the name: {"2026-12-01 07:00:00+01:00": 0.279, …} (pun_sensor, #85).
+        timed = {}
+        for k, v in attrs.items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and isinstance(k, str) and re.match(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}", k):
+                if (start := _when(k, tz)) is not None and math.isfinite(float(v)):
+                    timed[_key(start, tz)] = float(v) / (1000 if per_mwh else 1)
+        if len(timed) >= 3:
+            out = timed
     return out
 
 
