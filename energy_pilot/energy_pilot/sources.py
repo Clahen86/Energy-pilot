@@ -300,6 +300,9 @@ def _minutes(text: str) -> int:
     return h * 60 + m
 
 
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
 def tou_price(plan: dict[str, Any], when: datetime) -> float:
     """The price at a moment from a plan: the first period that covers it, else the default."""
     m = when.hour * 60 + when.minute
@@ -308,6 +311,8 @@ def tou_price(plan: dict[str, Any], when: datetime) -> float:
         days = p.get("days", "all")
         if (days == "weekdays" and weekend) or (days == "weekends" and not weekend):
             continue
+        if days in WEEKDAYS and WEEKDAYS.index(days) != when.weekday():
+            continue  # one day of the week only ("sun": a free Sunday afternoon)
         months = p.get("months")
         if months and when.month not in months:
             continue

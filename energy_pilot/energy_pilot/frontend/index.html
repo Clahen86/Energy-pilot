@@ -3901,9 +3901,17 @@ const T_SCRIPT = {
   nb: { export: "Selg fra batteriet (valgfritt)", hint: "Ingen profil for vekselretteren din? Velg ditt eget skript (script.…) for hvert trinn. Det kjøres med variablene target, soc, min_soc, power_w, power_kw og export_w.", example: "Eksempel: script.vekselretter_lad setter vekselretterens ladenivå til {{ target }} og ladeeffekt til {{ power_w }} og velger tvungen lading. Se Dokumentasjon-fanen for et fullt eksempel." },
   it: { export: "Vendi dalla batteria (facoltativo)", hint: "Nessun profilo per il tuo inverter? Scegli un tuo script (script.…) per ogni passo. Viene eseguito con le variabili target, soc, min_soc, power_w, power_kw ed export_w.", example: "Esempio: script.inverter_charge imposta il livello di carica dell’inverter a {{ target }} e la potenza di carica a {{ power_w }}, poi sceglie la carica forzata. Vedi la scheda Documentation per un esempio completo." },
 };
+// One day of the week in an own tariff ("sun"): its name in the user's language (2026-11-30 was a Monday).
+const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+function dayName(y, d) {
+  const i = WEEKDAYS.indexOf(d);
+  if (i < 0) return y.days[d];
+  const n = new Date(2026, 10, 30 + i).toLocaleDateString(LOCALE, { weekday: "long" });
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
 function touEditor(v) {
   const y = T.y, plan = v.tou || { default: 0, periods: [] };
-  const days = (p, i) => `<select data-tou-days="${i}">${["all", "weekdays", "weekends"].map((d) => `<option value="${d}" ${p.days === d ? "selected" : ""}>${y.days[d]}</option>`).join("")}</select>`;
+  const days = (p, i) => `<select data-tou-days="${i}">${["all", "weekdays", "weekends", ...WEEKDAYS].map((d) => `<option value="${d}" ${p.days === d ? "selected" : ""}>${dayName(y, d)}</option>`).join("")}</select>`;
   return `<div class="tou">
     <div class="ctl"><div class="t"><b>${y.preset}</b></div><select data-tou-preset><option value="">${y.choose}</option>
       ${Object.entries(settings.tou_presets || {}).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join("")}</select></div>
@@ -3917,7 +3925,7 @@ function touEditor(v) {
       <p class="muted" style="margin:4px 0 8px">${y.sellTimesH}</p>
       <div class="ctl"><div class="t"><b>${y.sellDefault}</b><span>${y.defaultPriceH}</span></div><span class="unitin"><input class="numin" type="number" step="0.01" data-tou-sdefault value="${plan.sell_default ?? ""}"><i>${SYM()}</i></span></div>
       ${(plan.sell_periods || []).map((p, i) => `<div class="period"><span class="times2"><input type="time" data-tou-sfrom="${i}" value="${esc(p.from || "")}"><i>–</i><input type="time" data-tou-sto="${i}" value="${esc(p.to || "")}"></span>
-        <select data-tou-sdays="${i}">${["all", "weekdays", "weekends"].map((d) => `<option value="${d}" ${p.days === d ? "selected" : ""}>${y.days[d]}</option>`).join("")}</select>
+        <select data-tou-sdays="${i}">${["all", "weekdays", "weekends", ...WEEKDAYS].map((d) => `<option value="${d}" ${p.days === d ? "selected" : ""}>${dayName(y, d)}</option>`).join("")}</select>
         <span class="unitin"><input class="numin sm" type="number" step="0.01" data-tou-sprice="${i}" value="${p.price ?? ""}"><i>${SYM()}</i></span>
         <button class="x" data-tou-sdel="${i}" aria-label="x">✕</button></div>`).join("")}
       <button class="ghostbtn" data-tou-sadd>+ ${y.addPeriod}</button>
