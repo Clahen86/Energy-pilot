@@ -2873,7 +2873,8 @@ function pvrCard(yd) {
   const a = acc[kind], tone = a == null ? "var(--text)" : a >= 85 ? "var(--ok)" : a >= 65 ? "var(--text)" : "var(--warn)";
   const sub = kind === "soc" ? "" : `${k.plan} ${num(sum(0), 1)} kWh · ${k.real} ${num(sum(1), 1)} kWh`;
   const hr = pvrHour != null && by[pvrHour] && by[pvrHour][kind] ? by[pvrHour][kind] : null;
-  const tip = hr ? `<b>${String(pvrHour).padStart(2, "0")}:00</b> · ${k.plan} ${fmt(hr[0])} · ${k.real} ${fmt(hr[1])}` : k.tap;
+  // the hour as a span: the level is the one at its end (what the plan aims for), the use and the sun its total
+  const tip = hr ? `<b>${String(pvrHour).padStart(2, "0")}–${String((pvrHour + 1) % 24).padStart(2, "0")}</b> · ${k.plan} ${fmt(hr[0])} · ${k.real} ${fmt(hr[1])}` : k.tap;
   return `${head}${seg}
     <div style="display:flex;align-items:baseline;gap:8px"><b style="color:${tone};font-size:28px;letter-spacing:-.02em">${a == null ? "–" : `${a} %`}</b><span class="muted">${k.hit}</span></div>
     ${sub ? `<div class="muted" style="font-size:13px;margin-top:2px">${sub}</div>` : ""}
