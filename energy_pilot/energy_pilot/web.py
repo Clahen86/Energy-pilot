@@ -286,6 +286,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "month_peak": overview.engine.month_peak.level() if overview.engine else None,
                                   "capacity_learned": overview.engine.batt_learn.capacity() if overview.engine else None,
                                   "wear_default": overview.engine.wear(own=False) if overview.engine else None,
+                                  "market_sell_ok": bool(overview.engine and overview.engine.market_spot()),
                                   "battery_type_found": overview.engine.battery_type() if overview.engine else None,
                                   "roles_all": {r: overview.role_all(r) for r in ("pv_power", "solar_today", "solar_tomorrow")},
                                   "charger_switches": switches(), "thing_options": thing_options(), "charger_devices": charger_devices(),

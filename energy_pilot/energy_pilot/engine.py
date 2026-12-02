@@ -1585,6 +1585,8 @@ class Engine:
         """A changing feed-in price (a chosen sensor, or the own tariff plan's feed-in times), with its forecast;
         empty when the price is fixed."""
         e = self.ov.role("sell_price")
+        if not e and self.ov.settings.get("sell") and self.ov.settings.get("sell_market") and (mk := self.market_sell()):
+            return mk  # paid the raw market price for each hour or quarter (the Netherlands, dynamic deals)
         if not e and (plan := self.tou_plan()) and plan.get("sell_periods"):
             from .sources import tou_price
 
@@ -1635,6 +1637,29 @@ class Engine:
             out = {k: -v for k, v in out.items()}
         fee = self.sell_fee()
         return {k: round(v - fee, 5) for k, v in out.items()} if fee else out
+
+    def market_spot(self) -> dict[datetime, float]:
+        """The raw market price per kWh (no tax, no VAT) of Energy Pilot's own prices, by slot - empty without them."""
+        out: dict[datetime, float] = {}
+        for p in getattr(self, "own_prices", None) or []:
+            try:
+                if p.get("spot") is not None:
+                    out[datetime.fromisoformat(p["start"])] = float(p["spot"])
+            except (TypeError, ValueError, KeyError):
+                continue
+        return out
+
+    def market_sell(self) -> dict[datetime, float]:
+        """Feed-in at the market price: each slot's raw price, plus the supplier's own extra (may be below 0), less the
+        sell fee. Empty when the market prices aren't there - the fixed price is used then, as before."""
+        spot = self.market_spot()
+        if not spot:
+            return {}
+        try:
+            extra = float(self.ov.settings.get("sell_extra") or 0)
+        except (TypeError, ValueError):
+            extra = 0.0
+        return {k: round(v + extra - self.sell_fee(), 5) for k, v in spot.items()}
 
     def sell_fee(self) -> float:
         """What selling one kWh costs (the supplier's fee, the grid's feed-in tariff) - taken off every sell price."""

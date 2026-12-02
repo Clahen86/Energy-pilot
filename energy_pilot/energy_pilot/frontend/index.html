@@ -1302,8 +1302,25 @@ function level(p, plan) {
 }
 const DECCOL = { discharge: "var(--batt)", charge: "var(--sun)", grid: "var(--grid)", hold: "var(--accent)", export: "var(--grid)" };
 const DECICON = { discharge: "arrowDown", charge: "arrowUp", grid: "bolt", hold: "pause", export: "arrowDown" };
+// Feed-in without a sensor: a fixed price - or, where Energy Pilot has the market prices itself, that market price for
+// each hour or quarter (the Netherlands and other dynamic deals) plus the supplier's own extra (#96).
+const T_MKT = {
+  da: { t: "Salgsprisen følger markedsprisen", h: "Du får timeprisen (eller kvartersprisen) for det, du sender ud – som med mange dynamiske aftaler", x: "Tillæg pr. kWh", xh: "Det dit selskab lægger oveni – under 0, hvis det trækker noget fra", chk: { sell_market_suggest: "Der er ingen salgspris, så salg tæller som 0. Betaler dit selskab markedsprisen for det, du sender ud? Så kan Energipilot følge den." } },
+  en: { t: "Feed-in follows the market price", h: "You're paid the hourly (or 15-minute) market price for what you send out – as with many dynamic deals", x: "Extra per kWh", xh: "What your supplier adds on top – below 0 if it takes something off", chk: { sell_market_suggest: "No feed-in price is set, so selling counts as 0. Does your supplier pay the market price for what you send out? Then Energy Pilot can follow it." } },
+  de: { t: "Einspeisepreis folgt dem Marktpreis", h: "Du bekommst den Stunden- (oder Viertelstunden-)Marktpreis für das, was du einspeist – wie bei vielen dynamischen Tarifen", x: "Aufschlag pro kWh", xh: "Was dein Anbieter dazugibt – unter 0, wenn er etwas abzieht", chk: { sell_market_suggest: "Es ist kein Einspeisepreis gesetzt, also zählt Einspeisen als 0. Zahlt dein Anbieter den Marktpreis für die Einspeisung? Dann kann Energy Pilot ihm folgen." } },
+  fr: { t: "Le prix de revente suit le prix du marché", h: "Tu es payé au prix du marché de chaque heure (ou quart d'heure) pour ce que tu injectes – comme avec beaucoup d'offres dynamiques", x: "Supplément par kWh", xh: "Ce que ton fournisseur ajoute – en dessous de 0 s'il retire quelque chose", chk: { sell_market_suggest: "Aucun prix de revente n'est défini, donc vendre compte pour 0. Ton fournisseur paie-t-il le prix du marché pour ce que tu injectes ? Energy Pilot peut alors le suivre." } },
+  nl: { t: "Terugleverprijs volgt de marktprijs", h: "Je krijgt de uur- (of kwartier)marktprijs voor wat je teruglevert – zoals bij veel dynamische contracten", x: "Toeslag per kWh", xh: "Wat je leverancier erbij doet – onder 0 als die er iets af haalt", chk: { sell_market_suggest: "Er is geen terugleverprijs ingesteld, dus terugleveren telt als 0. Betaalt je leverancier de marktprijs voor wat je teruglevert? Dan kan Energy Pilot die volgen." } },
+  sv: { t: "Försäljningspriset följer marknadspriset", h: "Du får timpriset (eller kvartspriset) för det du skickar ut – som med många dynamiska avtal", x: "Tillägg per kWh", xh: "Det ditt elbolag lägger till – under 0 om det drar av något", chk: { sell_market_suggest: "Inget försäljningspris är satt, så försäljning räknas som 0. Betalar ditt elbolag marknadspriset för det du skickar ut? Då kan Energy Pilot följa det." } },
+  nb: { t: "Salgsprisen følger markedsprisen", h: "Du får timeprisen (eller kvartersprisen) for det du sender ut – som med mange dynamiske avtaler", x: "Tillegg per kWh", xh: "Det strømselskapet legger på – under 0 hvis det trekker fra noe", chk: { sell_market_suggest: "Ingen salgspris er satt, så salg teller som 0. Betaler strømselskapet markedsprisen for det du sender ut? Da kan Energipilot følge den." } },
+  it: { t: "Il prezzo di vendita segue il mercato", h: "Ricevi il prezzo di mercato di ogni ora (o quarto d'ora) per ciò che immetti – come con molte offerte dinamiche", x: "Extra per kWh", xh: "Ciò che il tuo fornitore aggiunge – sotto 0 se toglie qualcosa", chk: { sell_market_suggest: "Non c'è un prezzo di vendita, quindi vendere conta 0. Il tuo fornitore paga il prezzo di mercato per ciò che immetti? Allora Energy Pilot può seguirlo." } },
+};
+function sellOwn(v, row, tog, numIn, y) {
+  const k = T_MKT[L] || T_MKT.en, mk = !!(settings.market_sell_ok || v.sell_market);
+  return `${mk ? row(k.t, k.h, tog("sell_market")) : ""}${mk && v.sell_market ? row(k.x, k.xh, numIn("sell_extra", "0", "0.01", SYM()))
+    : row(y.sellPrice, "", numIn("sell_price", "0.5", "0.05", SYM()))}`;
+}
 function checksCard() {
-  const list = data?.engine?.selfcheck || [], c = { ...TF.chk, ...T.chk }, fixed = fixedLines();
+  const list = data?.engine?.selfcheck || [], c = { ...TF.chk, ...T.chk, ...(T_MKT[L] || T_MKT.en).chk }, fixed = fixedLines();
   if (!list.length && !fixed) return "";
   const val = (k, v) => typeof v === "string" ? v : k === "x" || k === "sell" || k === "worth" ? kr(v) : k === "seen" ? (v ? c.evYes : c.evNo) : num(v, 1);
   const text = (x) => Object.entries(x.vals || {}).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, val(k, v)), c[x.key] || x.key);
@@ -3806,7 +3823,7 @@ function styleView() {
       ${row(T_FX[L]?.t || T_FX.en.t, T_FX[L]?.h || T_FX.en.h, tog("scene_fx", true))}
       <div style="margin-top:14px"><div style="font-weight:600">${(T_PAL[L] || T_PAL.en).t}</div><div class="muted" style="font-size:12.5px">${(T_PAL[L] || T_PAL.en).h}</div>${palettePicker()}</div></div>
     ${section("grid", (T_PRIO[L] || T_PRIO.en).t, (T_PRIO[L] || T_PRIO.en).h, `${row(y.sell, y.sellH, tog("sell"))}
-      ${v.sell ? `<div class="muted" style="margin:4px 0 2px">${y.sellSensorH}</div>${roleRows(["sell_price"])}${settings.roles.sell_price ? "" : row(y.sellPrice, "", numIn("sell_price", "0.5", "0.05", SYM()))}` : ""}
+      ${v.sell ? `<div class="muted" style="margin:4px 0 2px">${y.sellSensorH}</div>${roleRows(["sell_price"])}${settings.roles.sell_price ? "" : sellOwn(v, row, tog, numIn, y)}` : ""}
       ${hasBatt ? `${row(y.grid, y.gridH, tog("grid_charge", true))}
       ${data?.sell_sun?.can ? row(y.sellSun || T_EN_Y.sellSun, y.sellSunH || T_EN_Y.sellSunH, tog("sell_sun", !!data.sell_sun.on)) : ""}
       ${row(y.export, y.exportH, tog("battery_export"))}

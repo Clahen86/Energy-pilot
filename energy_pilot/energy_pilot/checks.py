@@ -196,13 +196,20 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
         if kwh >= 1:
             out.append({"key": "sell_sun", "level": "info", "vals": {"kwh": round(kwh, 1)}, "fix": {"sell_sun": True}, "goto": "battery"})
 
+    # Selling, but no feed-in price at all (0 all day) while the market prices are here: many dynamic deals (the
+    # Netherlands …) pay just that - one tap follows it (#96).
+    suggest = bool(st.get("sell") and not st.get("sell_price") and not st.get("sell_market") and not engine.ov.role("sell_price")
+                   and hasattr(engine, "market_spot") and engine.market_spot())
+    if suggest:
+        out.append({"key": "sell_market_suggest", "level": "info", "vals": {}, "fix": {"sell_market": True}, "goto": "prio"})
+
     # 4. Selling from the battery.
     if st.get("battery_export"):
         if not b.export:
             out.append({"key": "export_blocked", "level": "info", "vals": {}, "goto": "battery"})
         elif not st.get("sell") and not engine.ov.role("sell_price"):
             out.append({"key": "export_no_price", "level": "warn", "vals": {}, "fix": {"sell": True}, "goto": "prio"})
-        elif plan is not None and hours and not any(s.action == "export" for s in plan.steps):
+        elif plan is not None and hours and not suggest and not any(s.action == "export" for s in plan.steps):
             best = max(h.sell for h in hours)
             # What the power in the battery saves: the cheapest hour the plan lets the battery cover the house in.
             price = {h.start: h.price for h in hours}

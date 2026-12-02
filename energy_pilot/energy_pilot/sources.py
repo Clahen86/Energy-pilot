@@ -181,7 +181,8 @@ async def fetch_prices(session: Any, area: str, tz: ZoneInfo, s: dict[str, Any],
                 continue
             t = datetime.fromtimestamp(ts, tz)
             out.append({"start": t.isoformat(), "end": (t + timedelta(seconds=step)).isoformat(),
-                        "price": consumer_price(eur * rate, t.hour, s, country_of(area))})
+                        "price": consumer_price(eur * rate, t.hour, s, country_of(area)),
+                        "spot": round(eur * rate / 1000, 5)})  # the raw market price per kWh (a feed-in that follows it)
         return out
     start = datetime.now(tz).replace(hour=0, minute=0, second=0, microsecond=0)
     params = {"start": start.strftime("%Y-%m-%dT%H:%M"), "end": (start + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M"),
@@ -195,7 +196,8 @@ async def fetch_prices(session: Any, area: str, tz: ZoneInfo, s: dict[str, Any],
         spot = r.get("DayAheadPriceDKK")
         if spot is None:
             continue
-        out.append({"start": t.isoformat(), "end": (t + timedelta(minutes=15)).isoformat(), "price": consumer_price(spot, t.hour, s, "DK")})
+        out.append({"start": t.isoformat(), "end": (t + timedelta(minutes=15)).isoformat(), "price": consumer_price(spot, t.hour, s, "DK"),
+                    "spot": round(spot / 1000, 5)})
     return out
 
 
