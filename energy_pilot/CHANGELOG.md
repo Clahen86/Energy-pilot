@@ -2,6 +2,12 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.141.4 – 2026-12-02
+
+- Two or more batteries: in normal mode, none of them charges while another discharges more than 300 W, so power doesn't go round in a circle between them – whatever the solar sensor shows.
+- The battery card only says power is dear when the price tile says so too. Otherwise: "The battery covers the house as planned".
+- Detailed plan: "Sun covers the house" and "Battery empty" instead of "Holding" where the battery isn't really held (thanks, mbuhansen).
+
 ## 0.141.3 – 2026-12-02
 
 - Own tariff: a period can now be set for one day of the week, like a free Sunday afternoon.
