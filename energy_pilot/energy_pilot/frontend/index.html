@@ -1799,8 +1799,13 @@ function wireMan(h) {
   });
   document.querySelectorAll("#tip [data-man]").forEach((b) => b.onclick = async (e) => {
     e.stopPropagation();
-    const key = h.t.slice(0, 13), today = new Date().toISOString().slice(0, 10), man = {};
-    for (const x of data.plan.hours) if (x.manual && x.t.slice(0, 10) >= today) man[x.t.slice(0, 13)] = x.manual;
+    // half-hourly prices: each half hour its own choice ("…T19:30"); hourly ones: the hour ("…T19")
+    // (quarter hours - Europe's 15-minute prices - keep a choice for the whole hour, as before)
+    const mins = new Set((data.plan.hours || []).map((x) => x.t.slice(14, 16)));
+    const half = mins.has("30") && !mins.has("15") && !mins.has("45");
+    const kOf = (x) => x.t.slice(0, half ? 16 : 13);
+    const key = kOf(h), today = new Date().toISOString().slice(0, 10), man = {};
+    for (const x of data.plan.hours) if (x.manual && x.t.slice(0, 10) >= today) man[kOf(x)] = x.manual;
     if (b.dataset.man) man[key] = b.dataset.man; else delete man[key];
     await api("/api/settings", { manual: man }); await load(); render();
   });

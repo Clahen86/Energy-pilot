@@ -362,7 +362,8 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
     # out and in again. Below that it would sell at a loss - also a small rest from rounding to whole steps.
     refill = (min(h.price for h in hours) / b.efficiency if b.grid_charge else 0.0) + 2 * b.wear
     gentle = GENTLE * median(h.price for h in hours)  # in the prices' own money (kr, €, £)
-    forced = [b.force.get(h.start.strftime("%Y-%m-%dT%H")) for h in hours]
+    # the user's own choice: for this half hour ("…T19:30", a half-hourly tariff), else for the whole hour ("…T19")
+    forced = [b.force.get(h.start.strftime("%Y-%m-%dT%H:%M")) or b.force.get(h.start.strftime("%Y-%m-%dT%H")) for h in hours]
     push = 5 * max(1.0, max(abs(h.price) for h in hours))
     best = [[INF] * m for _ in range(n + 1)]
     choice: list[list[tuple[int, str, float, float, float]]] = [[(0, "hold", 0.0, 0.0, 0.0)] * m for _ in range(n)]

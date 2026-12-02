@@ -940,9 +940,10 @@ class Overview:
         by_hour: dict[str, list[str]] = {}  # the user's own choices are kept by "YYYY-MM-DDTHH" (without the offset)
         for key in hours:
             by_hour.setdefault(key[:13], []).append(key)
-        for k, v in (self.settings.get("manual") or {}).items():
-            for key in by_hour.get(k, []):
-                hours[key]["manual"] = v  # the user's own choice for that hour
+        manual = self.settings.get("manual") or {}
+        for k, v in sorted(manual.items(), key=lambda kv: len(kv[0])):  # an hour first, then a half hour inside it
+            for key in (by_hour.get(k, []) if len(k) == 13 else [x for x in by_hour.get(k[:13], []) if x[:16] == k]):
+                hours[key]["manual"] = v  # the user's own choice for that hour (or half hour)
         for part, own in (self.settings.get("car_manual") or {}).items():
             for k, v in (own or {}).items() if isinstance(own, dict) else ():
                 for key in by_hour.get(k, []):
