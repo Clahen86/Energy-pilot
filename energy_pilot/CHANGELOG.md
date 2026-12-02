@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.141.1 – 2026-12-02
+
+- Plan vs real: a tapped hour now shows as a span ("22–23") – the battery level is the one at the end of the hour, so it lines up with Home Assistant's history.
+
 ## 0.141.0 – 2026-12-02
 
 - Every card has a small ⓘ: tap it to see what the card shows, where its numbers come from and what they do to the plan. In all 8 languages, and the same guide is in the Documentation tab.
