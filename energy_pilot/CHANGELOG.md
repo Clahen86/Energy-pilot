@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.140.6 – 2026-12-02
+
+- The savings card now says Energy Pilot's share is "against the same battery without Energy Pilot" – the old wording could be read as if the inverter couldn't be controlled.
+
 ## 0.140.5 – 2026-12-02
 
 - The hint under your own control steps now lists every value a step can use: {power_kw} (kW) and {charge_a} (A) as well as {power_w}.
