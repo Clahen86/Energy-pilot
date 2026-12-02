@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.141.6 – 2026-12-02
+
+- Feed-in can follow the market price: the raw price of each hour or quarter, plus your supplier's own extra (it can be below 0). It's shown by the feed-in price when Energy Pilot fetches the prices itself, and "Things to check" suggests it when no feed-in price is set.
+- Detailed plan: an hour held at the minimum also shows "Battery empty" (thanks, mbuhansen).
+
 ## 0.141.5 – 2026-12-02
 
 - Half-hourly prices: tapping an hour in the plan now offers "Whole hour" or either half of it, so your own charge/sell/keep choice can cover just 30 minutes. (0.141.2 meant to do this, but the plan only shows whole hours.)
