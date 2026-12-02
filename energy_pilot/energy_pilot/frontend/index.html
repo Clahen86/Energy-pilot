@@ -1769,11 +1769,21 @@ const T_BLK = {
 ,
   it: { p: "Previsto", w: "Ma la batteria non si scarica – la casa preleva dalla rete. Qualcos'altro sta trattenendo la batteria." }};
 // The user's own hour: charge, sell or keep - Automatic gives it back to the plan. Only future hours, only with a battery.
+// Half-hourly prices (UK Agile/Go): the hour's row also offers each half of it - "Whole hour" is the default.
+const T_MANP = { da: "Hele timen", en: "Whole hour", de: "Ganze Stunde", fr: "Heure entière", nl: "Heel uur", sv: "Hela timmen", nb: "Hele timen", it: "Ora intera" };
+let manPart = null, manPartFor = null;
 function manButtons(h) {
   if (data.flow?.soc == null || new Date(h.t).getTime() + 3600e3 <= Date.now()) return "";
+  if (manPartFor !== h.t) { manPart = null; manPartFor = h.t; }
+  const half = data.engine?.slot_min === 30;
+  if (!half) manPart = null;
+  const cur = manPart ? ((h.manual_half || {})[manPart] || h.manual) : h.manual;
+  const hh = h.t.slice(11, 13);
+  const parts = half ? `<div class="seg mini" style="margin-bottom:6px">${[[null, T_MANP[L] || T_MANP.en], ["00", `${hh}:00`], ["30", `${hh}:30`]].map(([p, lbl]) =>
+    `<button class="${manPart === p ? "on" : ""}" data-manpart="${p || ""}">${lbl}</button>`).join("")}</div>` : "";
   const opts = ["charge", ...(data.engine?.can_sell ? ["sell"] : []), "hold"];
-  return `<div class="man">${h.manual ? `<span class="manset">${T.man.set[h.manual]}</span>` : ""}${opts.map((o) =>
-    `<button class="chip${h.manual === o ? " on" : ""}" data-man="${o}">${T.man[o]}</button>`).join("")}${h.manual ? `<button class="chip" data-man="">${T.man.auto}</button>` : ""}</div>`;
+  return `<div class="man">${parts}${cur ? `<span class="manset">${T.man.set[cur]}</span>` : ""}${opts.map((o) =>
+    `<button class="chip${cur === o ? " on" : ""}" data-man="${o}">${T.man[o]}</button>`).join("")}${cur ? `<button class="chip" data-man="">${T.man.auto}</button>` : ""}</div>`;
 }
 // The car's own hour: always charge here, or never - Automatic gives it back to the plan. Each charger its own row.
 function carManButtons(h) {
@@ -1797,16 +1807,29 @@ function wireMan(h) {
     if (b.dataset.cman) own[key] = b.dataset.cman; else delete own[key];
     await api("/api/settings", { car_manual: all }); await load(); render();
   });
+  document.querySelectorAll("#tip [data-manpart]").forEach((b) => b.onclick = (e) => {
+    e.stopPropagation();
+    manPart = b.dataset.manpart || null;
+    const el = document.querySelector("#tip .man");
+    if (el) { el.outerHTML = manButtons(h); wireMan(h); }
+  });
   document.querySelectorAll("#tip [data-man]").forEach((b) => b.onclick = async (e) => {
     e.stopPropagation();
-    // half-hourly prices: each half hour its own choice ("…T19:30"); hourly ones: the hour ("…T19")
-    // (quarter hours - Europe's 15-minute prices - keep a choice for the whole hour, as before)
-    const mins = new Set((data.plan.hours || []).map((x) => x.t.slice(14, 16)));
-    const half = mins.has("30") && !mins.has("15") && !mins.has("45");
-    const kOf = (x) => x.t.slice(0, half ? 16 : 13);
-    const key = kOf(h), today = new Date().toISOString().slice(0, 10), man = {};
-    for (const x of data.plan.hours) if (x.manual && x.t.slice(0, 10) >= today) man[kOf(x)] = x.manual;
-    if (b.dataset.man) man[key] = b.dataset.man; else delete man[key];
+    // the hour ("…T19"), or one half of it ("…T19:30") with half-hourly prices - the plan looks for the half first
+    const hk = (x) => x.t.slice(0, 13), today = new Date().toISOString().slice(0, 10), man = {};
+    for (const x of data.plan.hours) if (x.t.slice(0, 10) >= today) {
+      if (x.manual) man[hk(x)] = x.manual;
+      for (const [mm, v] of Object.entries(x.manual_half || {})) man[`${hk(x)}:${mm}`] = v;
+    }
+    const k = hk(h), v = b.dataset.man;
+    if (!manPart) {
+      delete man[`${k}:00`]; delete man[`${k}:30`];
+      if (v) man[k] = v; else delete man[k];
+    } else {
+      const other = manPart === "00" ? "30" : "00";
+      if (man[k]) { if (!man[`${k}:${other}`]) man[`${k}:${other}`] = man[k]; delete man[k]; }  // the other half keeps it
+      if (v) man[`${k}:${manPart}`] = v; else delete man[`${k}:${manPart}`];
+    }
     await api("/api/settings", { manual: man }); await load(); render();
   });
 }
