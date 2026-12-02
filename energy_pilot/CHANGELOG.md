@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.140.5 – 2026-12-02
+
+- The hint under your own control steps now lists every value a step can use: {power_kw} (kW) and {charge_a} (A) as well as {power_w}.
+
 ## 0.140.4 – 2026-12-01
 
 - A power far outside what the inverter's control allows (3152 W asked of one that goes to 200) is no longer cut to the limit, which could mean full power. The battery runs as normal instead, and "Things to check" says the control probably uses another unit.
