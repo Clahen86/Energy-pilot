@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.141.0 – 2026-12-02
+
+- Every card has a small ⓘ: tap it to see what the card shows, where its numbers come from and what they do to the plan. In all 8 languages, and the same guide is in the Documentation tab.
+
 ## 0.140.7 – 2026-12-02
 
 - Prices kept as one attribute per hour, named by the time (like Italy's PUN sensor), are read – the coming hours follow the real prices instead of the price right now all day.
