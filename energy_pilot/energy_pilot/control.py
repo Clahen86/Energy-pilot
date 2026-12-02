@@ -1478,6 +1478,13 @@ class Controller:
         # sun to spare, none of them may charge on "normal" - the house is covered, and nothing goes round in a circle.
         pv, house = float(f.get("pv") or 0.0), float(f.get("house") or 0.0) + float(f.get("ev") or 0.0)
         no_spare_sun = want["intent"] == "normal" and pv - house < 100
+        # One battery emptying while another fills is the same circle, whatever the sun sensor says - a SolarEdge
+        # inverter's AC power counts its own battery as "sun" (#103). So on "normal", while one gives more than 300 W
+        # (and until it's under 150 W, so a limit doesn't flap), the others may not charge.
+        held = getattr(self, "_xdis", set())
+        dis = {i for i, p in enumerate(packs) if p.get("power") is not None
+               and (p["power"] < -300 or (i in held and p["power"] < -150))} if len(packs) > 1 else set()
+        self._xdis = dis
         for i, part in enumerate(["battery", *self.bat_parts()]):
             cshare, dshare = cs[i] / sum(cs), ds[i] / sum(ds)
             share = dshare if want["intent"] == "export" else cshare
@@ -1490,7 +1497,7 @@ class Controller:
                  "export_w": int(round(ctx.get("export_w", 0) * dshare / 50) * 50),
                  **({"charge_a": max(1, round(ctx["charge_a"] * cshare))} if "charge_a" in ctx else {}),
                  "device_id": info.get("device") or "", "serial": info.get("serial") or ""}
-            if no_spare_sun:
+            if no_spare_sun or (want["intent"] == "normal" and dis - {i}):
                 c.update(max_charge_w=0, max_charge_kw=0)
             out[part] = {"intent": want["intent"], "ctx": c}
         return out

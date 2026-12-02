@@ -1,0 +1,46 @@
+"""Two batteries on "normal": while one empties, the other may not fill from it (#103) - whatever the sun sensor says."""
+from types import SimpleNamespace
+
+from energy_pilot import control as C
+
+
+def _ctl():
+    c = C.Controller.__new__(C.Controller)
+    c.ov = SimpleNamespace(settings={"battery_charge_kw": 5, "batteries": [{"soc": "sensor.b2", "charge_kw": 5, "discharge_kw": 5}]})
+    c.max_power_kw = lambda *a, **k: None
+    c.bat_parts = lambda: ["bat2"]
+    c.bat_info = {}
+    return c
+
+
+def _want(intent="normal"):
+    return {"intent": intent, "ctx": {"soc": 50, "min_soc": 10, "power_w": 0, "power_kw": 0, "max_power_w": 10000,
+                                       "max_power_kw": 10, "max_charge_w": 10000, "max_charge_kw": 10}}
+
+
+def _flow(p1, p2, pv=5000, house=1000):
+    return {"pv": pv, "house": house, "batteries": [{"soc": 60, "power": p1, "kwh": 32}, {"soc": 40, "power": p2, "kwh": 24}]}
+
+
+def test_the_other_may_not_charge_while_one_discharges():
+    out = _ctl()._share(_want(), _flow(2800, -5000))  # "sun" 5 kW: really the SolarEdge battery
+    assert out["battery"]["ctx"]["max_charge_w"] == 0
+    assert out["bat2"]["ctx"]["max_charge_w"] > 0  # the one discharging keeps its own limits
+
+
+def test_both_charge_from_real_sun():
+    out = _ctl()._share(_want(), _flow(2000, 1500))
+    assert out["battery"]["ctx"]["max_charge_w"] > 0 and out["bat2"]["ctx"]["max_charge_w"] > 0
+
+
+def test_a_small_discharge_is_not_enough_and_the_limit_doesnt_flap():
+    c = _ctl()
+    assert c._share(_want(), _flow(500, -200))["battery"]["ctx"]["max_charge_w"] > 0
+    assert c._share(_want(), _flow(500, -400))["battery"]["ctx"]["max_charge_w"] == 0
+    assert c._share(_want(), _flow(500, -200))["battery"]["ctx"]["max_charge_w"] == 0  # still held under 300 W
+    assert c._share(_want(), _flow(500, -100))["battery"]["ctx"]["max_charge_w"] > 0
+
+
+def test_charging_from_the_grid_is_untouched():
+    out = _ctl()._share(_want("charge"), _flow(2000, -3000))
+    assert out["battery"]["ctx"]["max_charge_w"] > 0
