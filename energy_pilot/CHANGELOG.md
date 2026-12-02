@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.141.2 – 2026-12-02
+
+- With half-hourly prices, your own charge/sell/hold choice in the plan applies to just the half hour you pick, not the whole hour. Choices already made for a whole hour still work.
+
 ## 0.141.1 – 2026-12-02
 
 - Plan vs real: a tapped hour now shows as a span ("22–23") – the battery level is the one at the end of the hour, so it lines up with Home Assistant's history.
