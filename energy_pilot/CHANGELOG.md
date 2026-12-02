@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.141.3 – 2026-12-02
+
+- Own tariff: a period can now be set for one day of the week, like a free Sunday afternoon.
+- The fixed feed-in price now sits right below the feed-in sensor when no sensor is chosen, instead of under Advanced. "No hour pays to sell" takes you to it when it's empty.
+
 ## 0.141.2 – 2026-12-02
 
 - With half-hourly prices, your own charge/sell/hold choice in the plan applies to just the half hour you pick, not the whole hour. Choices already made for a whole hour still work.
