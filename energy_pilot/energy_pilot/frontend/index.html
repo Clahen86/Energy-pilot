@@ -2916,6 +2916,7 @@ function planTable(plan) {
   const soFar = data?.ledger?.today_detail?.cost, today = new Date().toDateString(), left = 1 - new Date().getMinutes() / 60;
   // Each day ends with its own sum (the same as its last "Total") - two days added together only confused.
   let prev = data?.flow?.soc, run = 0, day = null, dayT = null;
+  const minSoc = data?.runtime?.min_soc;  // the battery's floor: holding there is an empty battery
   const dayRow = () => `<tr><td colspan="9"><b>${t.total} ${new Date(dayT).toLocaleDateString(LOCALE, { weekday: "long" })}</b></td><td><b>${kr(run)}</b></td></tr>`;
   const color = { charge_grid: "var(--grid)", charge_sun: "var(--sun)", discharge: "var(--batt)", export: "var(--sell)", hold: "var(--muted)", sun: "var(--sun)", empty: "var(--muted)" };
   const body = rows.map((h) => {
@@ -2931,6 +2932,8 @@ function planTable(plan) {
     // "Covers the house" at the floor: the level doesn't fall and the house is bought - the battery is empty, it gives
     // nothing. (The sun covering the house also keeps the level, but nothing is bought.)
     if (act === "discharge" && start != null && start - h.soc < 0.05 && grid > 0.05) act = "empty";
+    // The same for an hour planned as holding at the minimum: there is nothing left to hold - the battery is empty.
+    if (act === "hold" && minSoc != null && start != null && start <= minSoc + 0.5 && h.soc <= minSoc + 0.5 && grid > 0.05) act = "empty";
     // "Holding" only where the battery is really held: an hour where the sun covers the house (nothing bought, nothing
     // sold) runs as normal - the battery just isn't needed.
     if (act === "hold" && Math.abs(grid) <= 0.01 && (h.sun ?? 0) > 0) act = "sun";
