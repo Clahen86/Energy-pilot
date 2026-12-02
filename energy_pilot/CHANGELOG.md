@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.140.7 – 2026-12-02
+
+- Prices kept as one attribute per hour, named by the time (like Italy's PUN sensor), are read – the coming hours follow the real prices instead of the price right now all day.
+
 ## 0.140.6 – 2026-12-02
 
 - The savings card now says Energy Pilot's share is "against the same battery without Energy Pilot" – the old wording could be read as if the inverter couldn't be controlled.
