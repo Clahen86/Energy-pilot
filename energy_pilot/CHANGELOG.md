@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.142.1 – 2026-12-04
+
+- A battery target with a time but no time zone, such as from a storm warning, no longer stops the plan. It's taken as the home's own time.
+
 ## 0.142.0 – 2026-12-04
 
 - The battery's round trip is now measured on whole charges and discharges, percent by percent, with the house's own use taken out. It's used once 30 points are seen both ways on 5 days, and only if it passes its self-checks: a realistic number, measurements that agree, steady over time, and close to the grid-jump measurement. Otherwise the plan keeps its current number. You can follow it under Learning → Battery efficiency.

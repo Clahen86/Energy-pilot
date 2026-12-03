@@ -106,6 +106,16 @@ def _five_days(m, share=SHARE):
     return m
 
 
+def test_target_without_time_zone_doesnt_crash():
+    # #102: a storm time without its zone ("2026-12-04T06:00") against the plan's slots with one
+    from energy_pilot.engine import target_levels
+
+    t0 = datetime(2026, 12, 4, 0, tzinfo=ZoneInfo("Europe/Copenhagen"))
+    hours = [Hour(t0 + timedelta(hours=i), 2.0, 0.0, 0.5, 0.0) for i in range(12)]
+    req = target_levels(hours, (), ((datetime(2026, 12, 4, 6), 90.0), ("junk", 50)))
+    assert req == {6: 90.0}
+
+
 def test_self_check_far_from_the_jumps():
     m = _five_days(CycleMeter({}))
     m.other = lambda: 0.90  # the jumps say 0.90, the points 0.77: one of them is wrong - not used

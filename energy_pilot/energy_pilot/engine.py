@@ -266,6 +266,10 @@ def target_levels(hours: list[Hour], targets: tuple, at: tuple = (), pct_per_h: 
     bounds = [h.start for h in hours] + [end]
     req: dict[int, float] = {}
     for t, soc in at:
+        if not isinstance(t, datetime):
+            continue
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=start.tzinfo)  # a time without its zone (a storm warning's "from"): the home's (#102)
         if start < t <= end:
             i = max(1, max(x for x in range(len(bounds)) if bounds[x] <= t))
             req[i] = max(req.get(i, 0.0), float(soc))
