@@ -69,7 +69,8 @@ Auto update is your choice – it only suggests it.
 - Charges when power is cheap or the sun gives too much, and covers the house when power is dear.
 - **Sells from the battery when it pays** (optional) – after losses, wear and your export limit. It can skip the cheap hours.
 - **Battery targets** – "at least 80 % at 7:00", every day.
-- **Counts the wear** – finds the battery type (LFP, NMC, sodium, lead) and never cycles it for a few cents. You choose how
+- **Counts the wear** – finds the battery type (LFP, NMC, sodium, lead) and never cycles it for a few cents. Buying
+  power for the battery has to save about 10 % after the loss. You choose how
   careful: *Spare the battery*, *In between* or *Most saved*.
 - **Says why** – "For tomorrow 17–21 at up to 3.30 · now 2.15" when it holds the battery (with the efficiency it counts
   with), and "Storing the sun: worth up to 0.27 today 16–19 · selling now 0.19" when it keeps the sun instead of selling it.
@@ -83,7 +84,7 @@ Auto update is your choice – it only suggests it.
 - **Keeps room for the sun** – it finds a limit on selling by itself and doesn't fill the battery with bought power
   before a sunny day the sun would otherwise be lost on.
 - **Your own hours** – tap an hour in the plan and choose *Charge here*, *Sell here* or *Keep the power*. The plan
-  plans the rest around it; *Automatic* gives the hour back.
+  plans the rest around it; *Automatic* gives the hour back. With half-hourly prices you can pick the whole hour or just one half.
 - **Octopus Power Down sessions** (UK) are joined by themselves, and the battery keeps power for them. **Free power
   sessions** (Power Up) are planned as free, so the battery and the car fill up then.
 - **Axle Energy grid events** (UK) are found through Home Assistant's Axle integration: the battery is full before an
@@ -234,7 +235,8 @@ Two ways of forecasting side by side, and the better one decides:
 - **No house sensor needed** – it works the house out from your grid, solar, battery and car meters.
 - **Any solar forecast** – Solcast, Open-Meteo, Forecast.Solar … or its own from the weather and your panels' history.
 - **Odd setups** – several solar arrays are added up, the battery's and grid's sign is found by itself, and a changing
-  feed-in price can come from a sensor or your own tariff plan (with a daily cap).
+  feed-in price can come from a sensor, your own tariff plan (with a daily cap) or follow the market price plus
+  your supplier's own extra.
 - **Power tariffs** (Belgium, Norway, Sweden) – keeps track of the month's peak and shaves it with the battery.
 - **Off-grid** – the generator becomes the "grid": it starts before the battery reaches your reserve, runs in long runs
   and always at the emergency level.

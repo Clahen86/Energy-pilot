@@ -70,6 +70,7 @@ Automatisk opdatering er dit valg – den foreslår det kun.
 - **Sælger fra batteriet, når det betaler sig** (valgfrit) – efter tab, slid og eksportgrænse. Kan springe de billige timer over.
 - **Mål for batteriet** – "mindst 80 % kl. 7", hver dag.
 - **Regner sliddet med** – finder batteritypen (LFP, NMC, natrium, bly) og bruger aldrig batteriet for få øres gevinst.
+  Strøm købt til batteriet skal spare omkring 10 % efter tabet.
 - **Lærer batteriet at kende** – den rigtige brugbare kapacitet, virkningsgraden og hvordan det lader langsommere tæt på fuldt.
 - **Regner med usikker sol** – når prognosens dårlige dag ligger langt under det forventede (Solcast), regner den med
   lidt mindre sol, så en mere overskyet dag ikke efterlader batteriet for tomt.
@@ -80,7 +81,7 @@ Automatisk opdatering er dit valg – den foreslår det kun.
 - **Holder plads til solen** – den finder selv en grænse for salg og fylder ikke batteriet med købt strøm før en solrig
   dag, hvor solen ellers ville gå tabt.
 - **Dine egne timer** – tryk på en time i planen og vælg *Lad her*, *Sælg her* eller *Gem strømmen*. Planen planlægger
-  resten omkring den; *Automatisk* giver timen tilbage.
+  resten omkring den; *Automatisk* giver timen tilbage. Med halvtimespriser kan du vælge hele timen eller kun den ene halvdel.
 - **Octopus Power Down-sessioner** (UK) meldes til af sig selv, og batteriet gemmer strøm til dem. **Gratis strøm**
   (Power Up) planlægges som gratis, så batteriet og bilen lader i den tid.
 - **Axle Energy-events** (UK) findes gennem Home Assistants Axle-integration: batteriet er fuldt inden et
@@ -229,7 +230,8 @@ To slags prognoser side om side, og den bedste bestemmer:
 - **Ingen husforbrug-sensor nødvendig** – den regner huset ud fra net, sol, batteri og bil.
 - **Enhver solprognose** – Solcast, Open-Meteo, Forecast.Solar … eller sin egen ud fra vejret og anlæggets historik.
 - **Særlige opsætninger** – flere solanlæg lægges sammen, batteriets og nettets fortegn findes selv, og en skiftende
-  salgspris kan komme fra en sensor eller din egen tarifplan (med daglig grænse).
+  salgspris kan komme fra en sensor, din egen tarifplan (med daglig grænse) eller følge markedsprisen plus dit
+  elselskabs eget tillæg.
 - **Effekttarif** (Belgien, Norge, Sverige) – holder øje med månedens top og barberer den af med batteriet.
 - **Off-grid** – generatoren bliver "nettet": den starter, før batteriet når reserven, kører længe ad gangen og altid ved nødgrænsen.
 - **Din egen AppDaemon i skygge** – kører din nuværende opsætning uændret ved siden af og viser, hvor tit de er enige.
