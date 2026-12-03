@@ -131,10 +131,12 @@ def today(rows: Any, tz: Any, now: datetime | None = None, keep: int = 5) -> lis
     return out[-keep:]
 
 
-def next_step(result: dict[str, Any] | None) -> dict[str, Any] | None:
+def next_step(result: dict[str, Any] | None, sells_sun: bool = False) -> dict[str, Any] | None:
     """The plan's next change for the battery: what it will do, from when to when (charge, hold, sell or normal)."""
+    from .engine import shown_action
+
     b = (result or {}).get("battery") or {}
-    steps = b.get("steps") or []
+    steps = [{**x, "action": shown_action(x, sells_sun)} for x in b.get("steps") or []]
     kind = {"charge_grid": "charge", "export": "export", "hold": "hold"}
     if not steps:
         return None

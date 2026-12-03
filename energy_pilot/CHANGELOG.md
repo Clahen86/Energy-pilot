@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.141.9 – 2026-12-03
+
+- Hours where the sun covers the house are now shown as "Normal", not "Hold". The battery already ran normally in those hours, but the plan made it look like it was saving power in a dear hour.
+- Answers from the developer: every report now has its own "Reply" button, so you can answer more than one at a time.
+
 ## 0.141.8 – 2026-12-03
 
 - Charging from the grid now has to save a real share, about 10 % after the battery's loss. No more buying at a high price in the middle of the day to save a few cents in the evening. Big gaps, like cheap nights before a dear evening, charge as before.

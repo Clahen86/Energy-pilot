@@ -572,6 +572,16 @@ def carried_out(plan: Plan, hours: list[Hour], soc_now: float, b: Battery) -> li
     return out
 
 
+def shown_action(step: dict[str, Any], sells_sun: bool = False) -> str | None:
+    """What a planned step is shown as. A "hold" that buys nothing (the sun covers the house) runs the battery
+    normally (control.py): it covers what the sun doesn't. Shown as "hold" it looked as if the battery was saved in a
+    dear hour (#97). Only a hold that sells the sun's surplus instead of storing it stays a hold."""
+    a, g = step.get("action"), float(step.get("grid") or 0.0)
+    if a == "hold" and g <= 0.01 and not (sells_sun and g < -0.01):
+        return "discharge"
+    return a
+
+
 def battery_targets(s: dict[str, Any]) -> tuple:
     """The user's "at least X % at HH:MM" from the settings, as (hour, minute, soc); bad rows are left out."""
     out = []
@@ -2006,6 +2016,8 @@ class Engine:
                 "saving": round(p.saving + ((p.steps[-1].soc_end if p.steps else f["soc"]) - f["soc"]) / 100 * b.capacity_kwh
                                 * (end_value or 0.0), 2),
             }
+            if result["battery"]["steps"]:  # what it does now, as shown: a hold that buys nothing runs normally (#97)
+                result["battery"]["now"] = ACTION_KIND[shown_action(result["battery"]["steps"][0], getattr(self.ov, "sell_sun", lambda: False)()) or "hold"]
             # The planned battery level at the end of this hour - set beside what really happened the next morning.
             end_h = times[0] + timedelta(hours=1)
             if inside := [st for st in p.steps if st.start < end_h]:

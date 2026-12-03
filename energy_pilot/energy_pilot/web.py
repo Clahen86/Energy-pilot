@@ -238,7 +238,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             tz = ZoneInfo(runner.ha.config.get("time_zone") or "UTC")
             tlo = getattr(overview, "timeline", None)
             data["today_log"] = _tl.today(list(tlo.rows) if tlo else [], tz)
-            data["next_step"] = _tl.next_step(eng.result if eng else None)
+            data["next_step"] = _tl.next_step(eng.result if eng else None, overview.sell_sun())
         except Exception:  # noqa: BLE001 - only a hint
             data["today_log"], data["next_step"] = [], None
         # For the companion's entities: the battery's health (what it really holds against its label, learned) and

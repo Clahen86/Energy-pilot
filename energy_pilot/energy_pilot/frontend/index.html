@@ -3302,17 +3302,17 @@ const T_REP = {
   it: { pics: "{n} foto", short: "Aiuto", send: "Chiedi aiuto", sub: "Racconta cosa non va e allega foto se vuoi. Lo sviluppatore riceve anche il risultato del test e la diagnostica.", attach: "📷 Allega foto", max3: "Al massimo 3 foto", whatq: "Cosa viene inviato?", rm: "Rimuovi", what: "Viene inviato:", items: ["Il risultato del test", "Versione, marca e paese", "Le tue impostazioni (senza password)", "Letture di batteria, fotovoltaico, rete e auto", "Il piano e ciò che Energy Pilot ha inviato"], no: "Niente nomi, indirizzi, password o posizione. Lo vede solo lo sviluppatore.", note: "Racconta cosa non va (facoltativo)", ok: "Invia", cancel: "Annulla", sending: "Invio…", sent: "Inviato ✓ – il tuo numero è {id}. Citalo se scrivi allo sviluppatore.", fail: "Impossibile inviare ora. Usa invece i pulsanti qui sotto." },
 };
 const T_ANS = {
-  da: { close: "Luk", title: "Svar fra udvikleren", note: "Besked fra udvikleren om en fejl", dev: "Udvikleren", you: "Dig", wait: "Venter på svar – du får besked i Home Assistant.", ph: "Skriv tilbage…", send: "Send svar", sent: "Sendt ✓", fail: "Kunne ikke sende lige nu." },
-  en: { close: "Close", title: "Answer from the developer", note: "Message from the developer about an error", dev: "Developer", you: "You", wait: "Waiting for an answer – you'll get a notification in Home Assistant.", ph: "Write back…", send: "Send reply", sent: "Sent ✓", fail: "Couldn't send right now." },
-  de: { close: "Schließen", title: "Antwort vom Entwickler", note: "Nachricht vom Entwickler zu einem Fehler", dev: "Entwickler", you: "Du", wait: "Warte auf Antwort – du bekommst eine Meldung in Home Assistant.", ph: "Antworten…", send: "Antwort senden", sent: "Gesendet ✓", fail: "Senden geht gerade nicht." },
-  fr: { close: "Fermer", title: "Réponse du développeur", note: "Message du développeur sur une erreur", dev: "Développeur", you: "Vous", wait: "En attente de réponse – vous serez prévenu dans Home Assistant.", ph: "Répondre…", send: "Envoyer", sent: "Envoyé ✓", fail: "Envoi impossible pour l'instant." },
-  nl: { close: "Sluiten", title: "Antwoord van de ontwikkelaar", note: "Bericht van de ontwikkelaar over een fout", dev: "Ontwikkelaar", you: "Jij", wait: "Wacht op antwoord – je krijgt een melding in Home Assistant.", ph: "Reageren…", send: "Reactie versturen", sent: "Verstuurd ✓", fail: "Versturen lukt nu niet." },
-  sv: { close: "Stäng", title: "Svar från utvecklaren", note: "Meddelande från utvecklaren om ett fel", dev: "Utvecklaren", you: "Du", wait: "Väntar på svar – du får ett meddelande i Home Assistant.", ph: "Svara…", send: "Skicka svar", sent: "Skickat ✓", fail: "Kunde inte skicka just nu." },
-  nb: { close: "Lukk", title: "Svar fra utvikleren", note: "Melding fra utvikleren om en feil", dev: "Utvikleren", you: "Du", wait: "Venter på svar – du får beskjed i Home Assistant.", ph: "Svar…", send: "Send svar", sent: "Sendt ✓", fail: "Kunne ikke sende nå." },
-  it: { close: "Chiudi", title: "Risposta dello sviluppatore", note: "Messaggio dello sviluppatore su un errore", dev: "Sviluppatore", you: "Tu", wait: "In attesa di risposta – riceverai una notifica in Home Assistant.", ph: "Rispondi…", send: "Invia risposta", sent: "Inviato ✓", fail: "Impossibile inviare ora." },
+  da: { reply: "Svar", close: "Luk", title: "Svar fra udvikleren", note: "Besked fra udvikleren om en fejl", dev: "Udvikleren", you: "Dig", wait: "Venter på svar – du får besked i Home Assistant.", ph: "Skriv tilbage…", send: "Send svar", sent: "Sendt ✓", fail: "Kunne ikke sende lige nu." },
+  en: { reply: "Reply", close: "Close", title: "Answer from the developer", note: "Message from the developer about an error", dev: "Developer", you: "You", wait: "Waiting for an answer – you'll get a notification in Home Assistant.", ph: "Write back…", send: "Send reply", sent: "Sent ✓", fail: "Couldn't send right now." },
+  de: { reply: "Antworten", close: "Schließen", title: "Antwort vom Entwickler", note: "Nachricht vom Entwickler zu einem Fehler", dev: "Entwickler", you: "Du", wait: "Warte auf Antwort – du bekommst eine Meldung in Home Assistant.", ph: "Antworten…", send: "Antwort senden", sent: "Gesendet ✓", fail: "Senden geht gerade nicht." },
+  fr: { reply: "Répondre", close: "Fermer", title: "Réponse du développeur", note: "Message du développeur sur une erreur", dev: "Développeur", you: "Vous", wait: "En attente de réponse – vous serez prévenu dans Home Assistant.", ph: "Répondre…", send: "Envoyer", sent: "Envoyé ✓", fail: "Envoi impossible pour l'instant." },
+  nl: { reply: "Reageren", close: "Sluiten", title: "Antwoord van de ontwikkelaar", note: "Bericht van de ontwikkelaar over een fout", dev: "Ontwikkelaar", you: "Jij", wait: "Wacht op antwoord – je krijgt een melding in Home Assistant.", ph: "Reageren…", send: "Reactie versturen", sent: "Verstuurd ✓", fail: "Versturen lukt nu niet." },
+  sv: { reply: "Svara", close: "Stäng", title: "Svar från utvecklaren", note: "Meddelande från utvecklaren om ett fel", dev: "Utvecklaren", you: "Du", wait: "Väntar på svar – du får ett meddelande i Home Assistant.", ph: "Svara…", send: "Skicka svar", sent: "Skickat ✓", fail: "Kunde inte skicka just nu." },
+  nb: { reply: "Svar", close: "Lukk", title: "Svar fra utvikleren", note: "Melding fra utvikleren om en feil", dev: "Utvikleren", you: "Du", wait: "Venter på svar – du får beskjed i Home Assistant.", ph: "Svar…", send: "Send svar", sent: "Sendt ✓", fail: "Kunne ikke sende nå." },
+  it: { reply: "Rispondi", close: "Chiudi", title: "Risposta dello sviluppatore", note: "Messaggio dello sviluppatore su un errore", dev: "Sviluppatore", you: "Tu", wait: "In attesa di risposta – riceverai una notifica in Home Assistant.", ph: "Rispondi…", send: "Invia risposta", sent: "Inviato ✓", fail: "Impossibile inviare ora." },
 };
 const TA = T_ANS[L] || T_ANS.en;
-let answers = null, ansState = null;  // ansState: null | "sending" | "sent" | "fail"
+let answers = null, ansState = null, ansOpen = null;  // ansState: null | "sending" | "sent" | "fail"; ansOpen: the report whose reply box is open (none chosen: the newest)
 // The update card: small fixes once 7 days behind, new features after 2 days, at once when an error you had is fixed.
 const UPD = { da: { t: "Ny version {v}", fx: "Fejlen, du havde, er rettet:", go: "Opdater", later: "Senere", imp: "Vigtig rettelse", now: "Du har {v}" },
   en: { t: "New version {v}", fx: "The error you had is fixed:", go: "Update", later: "Later", imp: "Important fix", now: "You have {v}" },
@@ -3382,12 +3382,16 @@ function answerBlock() {
   const notes = (answers?.notes || []).filter((x) => x.msgs?.length).map((x) => `<div class="reppanel" style="margin-bottom:10px"><button class="link" style="float:right" data-ans-hide="${esc(x.key)}">${TA.close}</button><b>💬 ${TA.note}</b>
     ${x.msgs.map((m) => `<div class="stnote" style="margin-top:8px"><span style="white-space:pre-wrap">${esc(m.text)}</span></div>`).join("")}</div>`).join("");
   if (!reps.length) return notes;
+  // Each report its own reply: one box open at a time (the newest unless another is picked), the rest a "Reply" button.
+  const canReply = reps.filter((r) => r.msgs?.some((m) => m.from === "dev"));
+  const openId = canReply.some((r) => r.id === ansOpen) ? ansOpen : canReply[0]?.id;
   const pics = (k) => k ? ` <span class="muted">· ${TR.pics.replace("{n}", k)}</span>` : "";
   const bubble = (who, text, k) => `<div class="stnote" style="margin-top:8px;${who === "you" ? "opacity:.8" : ""}"><b>${who === "you" ? TA.you : TA.dev}:</b> <span style="white-space:pre-wrap">${esc(text)}</span>${pics(k)}</div>`;
-  return notes + reps.map((r, n) => `<div class="reppanel" style="margin-bottom:10px">${r.key && r.msgs?.length ? `<button class="link" style="float:right" data-ans-hide="${esc(r.key)}">${TA.close}</button>` : ""}<b>💬 ${TA.title}</b> <span class="muted">${esc(r.id)}</span>
+  return notes + reps.map((r) => `<div class="reppanel" style="margin-bottom:10px">${r.key && r.msgs?.length ? `<button class="link" style="float:right" data-ans-hide="${esc(r.key)}">${TA.close}</button>` : ""}<b>💬 ${TA.title}</b> <span class="muted">${esc(r.id)}</span>
     ${r.question ? bubble("you", r.question, r.question_pics) : ""}
     ${r.msgs?.length ? r.msgs.map((m) => bubble(m.from, m.text, m.pics)).join("") : `<div class="muted" style="margin-top:6px">${TA.wait}</div>`}
-    ${r.msgs?.some((m) => m.from === "dev") && n === 0 ? `<textarea id="ansnote" placeholder="${esc(TA.ph)}" style="margin-top:8px">${esc(ansNote)}</textarea>
+    ${r.msgs?.some((m) => m.from === "dev") && r.id !== openId ? `<button class="ghostbtn" style="margin-top:8px" data-ans-open="${esc(r.id)}">${TA.reply}</button>` : ""}
+    ${r.msgs?.some((m) => m.from === "dev") && r.id === openId ? `<textarea id="ansnote" placeholder="${esc(TA.ph)}" style="margin-top:8px">${esc(ansNote)}</textarea>
     <div class="repimgs">${ansImgs.map((x, i) => `<span class="repimg"><img src="${x.url}" alt=""><button data-ans-rm="${i}" aria-label="${TR.rm}">✕</button></span>`).join("")}</div>
     ${ansImgs.length < 3 ? `<label class="ghostbtn repattach">${TR.attach}<input type="file" accept="image/*" multiple data-ans-file hidden></label>` : `<div class="muted">${TR.max3}</div>`}
     <button class="stgo" data-ans-send="${esc(r.id)}" ${ansState === "sending" ? "disabled" : ""}>${ansState === "sending" ? TR.sending : TA.send}</button>
@@ -3434,6 +3438,7 @@ function wireRep() {
     const r = await api("/api/replies", { hide: b.dataset.ansHide }).catch(() => null);
     if (r?.replies) { answers = r.replies; render(); }
   });
+  document.querySelectorAll("[data-ans-open]").forEach((b) => b.onclick = () => { ansOpen = b.dataset.ansOpen; ansNote = ""; ansImgs = []; ansState = null; render(); });
   $("#ansnote")?.addEventListener("input", (e) => { ansNote = e.target.value; });
   $("[data-ans-file]")?.addEventListener("change", async (e) => {
     ansNote = $("#ansnote")?.value ?? ansNote;

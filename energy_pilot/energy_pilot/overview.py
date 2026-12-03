@@ -957,7 +957,11 @@ class Overview:
         sells = self.engine.sell_prices() if self.engine and hasattr(self.engine, "sell_prices") else {}
         fixed_sell = (self.engine.sell_fixed() if self.engine and hasattr(self.engine, "sell_fixed")
                       else float(self.settings.get("sell_price") or 0) if self.settings.get("sell") else 0.0)
+        from .engine import shown_action
+
+        sun_sold = self.sell_sun()
         for st in (res.get("battery") or {}).get("steps", []):
+            st = {**st, "action": shown_action(st, sun_sold)}  # a hold that buys nothing runs normally (#97)
             if (h := slot(datetime.fromisoformat(st["t"]))) is not None:
                 h["soc"] = st["soc"]
                 h["grid"] = round(h.get("grid", 0.0) + float(st.get("grid") or 0.0), 3)
