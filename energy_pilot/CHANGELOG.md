@@ -2,6 +2,11 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.141.8 – 2026-12-03
+
+- Charging from the grid now has to save a real share, about 10 % after the battery's loss. No more buying at a high price in the middle of the day to save a few cents in the evening. Big gaps, like cheap nights before a dear evening, charge as before.
+- "The house has bought more than the import limit" can now be put aside with "Not now". It only comes back if a higher peak is seen.
+
 ## 0.141.7 – 2026-12-03
 
 - The inverter's "charge cutoff" level (where charging stops) is no longer mistaken for the lowest level it discharges to, so the warning about it is gone. A "min SoC on grid" setting is now recognized as that lowest level.

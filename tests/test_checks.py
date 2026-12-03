@@ -40,6 +40,13 @@ def test_house_bought_more_than_the_limit():
     b = Battery(capacity_kwh=10, import_limit_kw=5)
     found = checks.run(engine({"import_limit_kw": 5}, peak=9.2), [], b, None, 0.0)
     assert found[0]["key"] == "fuse_low" and found[0]["vals"]["peak"] == 9.2
+    assert found[0]["dismiss"] == {"fuse_peak_ok": 9.2}
+
+
+def test_dismissed_peak_stays_away_until_a_higher_one():
+    b = Battery(capacity_kwh=10, import_limit_kw=5)
+    assert not [c for c in checks.run(engine({"import_limit_kw": 5, "fuse_peak_ok": 9.2}, peak=9.2), [], b, None, 0.0) if c["key"] == "fuse_low"]
+    assert checks.run(engine({"import_limit_kw": 5, "fuse_peak_ok": 9.2}, peak=10.5), [], b, None, 0.0)[0]["key"] == "fuse_low"
 
 
 def test_capacity_and_car_and_nothing_when_fine():

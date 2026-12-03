@@ -113,9 +113,13 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
             out.append({"key": "fuse_blocks", "level": "warn", "vals": {"limit": b.import_limit_kw, "x": lost},
                         "fix": {"import_limit_kw": None}, "goto": "grid"})
     peak = engine.grid_peak.kw() if getattr(engine, "grid_peak", None) else None
-    if b.import_limit_kw is not None and peak and peak > b.import_limit_kw * 1.05 and not any(c["key"] == "fuse_blocks" for c in out):
+    # "Not now": a peak the user knows about (another system charged at full power while Energy Pilot watched, #92)
+    # is put aside - a higher one brings the note back.
+    seen = float(st.get("fuse_peak_ok") or 0)
+    if (b.import_limit_kw is not None and peak and peak > b.import_limit_kw * 1.05 and peak > seen + 0.1
+            and not any(c["key"] == "fuse_blocks" for c in out)):
         out.append({"key": "fuse_low", "level": "warn", "vals": {"limit": b.import_limit_kw, "peak": round(peak, 1)},
-                    "fix": {"import_limit_kw": None}, "goto": "grid"})
+                    "fix": {"import_limit_kw": None}, "dismiss": {"fuse_peak_ok": round(peak, 2)}, "goto": "grid"})
     # The limit is still the 10 kW new installs start with: the usual main fuse in the country is a better guess.
     st0 = engine.ov.settings
     country = str(((getattr(engine, "ha", None) and engine.ha.config) or {}).get("country") or "").upper()

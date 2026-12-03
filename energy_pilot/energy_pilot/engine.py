@@ -300,6 +300,9 @@ def cheap_slots(hours: list[Hour], share: float = 0.25) -> frozenset:
 PEAK_STEPS_KW = (0.0, 1.0, 2.0)  # power tariff: the new peaks tried above the month's so far
 
 
+GRID_HURDLE = 0.10  # a grid charge must beat later use by about 10 % after the loss
+
+
 def plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: float | None = None, step_pct: float | None = None) -> Plan:
     """The cheapest way through the hours, starting at soc_now (%).
 
@@ -442,6 +445,12 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                 if delta > 0 and action == "charge_grid":
                     kw_grid = (into - from_sun) / h.length
                     early += gentle * kw_grid * kw_grid * h.length
+                    # Power bought for the battery must save a real share, not a few øre: 6.01 kr at noon kept for
+                    # 7.28 kr in the evening "saves" 0.1 kr after the loss (#100) - it looked like charging at the dear
+                    # price with the battery well filled. Each kWh bought pays GRID_HURDLE of its price on top (steering
+                    # only - the cost shown is the real one); the user's own charge hours are kept.
+                    if forced[i] != "charge":
+                        early += GRID_HURDLE * max(0.0, h.price) * (into - from_sun)
                 if forced[i] == "charge" and delta > 0 or forced[i] == "sell" and action == "export":
                     early -= abs(delta) * push  # as much as it can in the user's hour
                 total = cost + soft + early + best[i + 1][k]
