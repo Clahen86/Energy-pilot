@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.141.7 – 2026-12-03
+
+- The inverter's "charge cutoff" level (where charging stops) is no longer mistaken for the lowest level it discharges to, so the warning about it is gone. A "min SoC on grid" setting is now recognized as that lowest level.
+
 ## 0.141.6 – 2026-12-02
 
 - Feed-in can follow the market price: the raw price of each hour or quarter, plus your supplier's own extra (it can be below 0). It's shown by the feed-in price when Energy Pilot fetches the prices itself, and "Things to check" suggests it when no feed-in price is set.

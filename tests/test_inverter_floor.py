@@ -39,3 +39,11 @@ def test_follow_watch_names_the_floor():
     s = FollowWatch.suspects("discharge", STATES, ENTS, soc=15)
     assert "deye_inverter_battery_low_soc = 15 %" in s and "deye_inverter_battery_restart_soc = 30 %" in s
     assert not any("shutdown" in x for x in s)
+
+
+def test_solinteg_charge_cutoff_is_not_a_floor():
+    st = {"number.solinteg_inverter_charge_cutoff_soc": {"state": "98", "attributes": {"unit_of_measurement": "%"}},
+          "number.solinteg_inverter_discharge_cutoff_soc": {"state": "10", "attributes": {"unit_of_measurement": "%"}},
+          "number.solinteg_inverter_min_soc_on_grid": {"state": "15", "attributes": {"unit_of_measurement": "%"}}}
+    assert sorted(inverter_floors(st, list(st))) == [("solinteg_inverter_discharge_cutoff_soc", 10.0),
+                                                     ("solinteg_inverter_min_soc_on_grid", 15.0)]
