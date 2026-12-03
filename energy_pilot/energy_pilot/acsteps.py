@@ -26,6 +26,7 @@ STEADY_BATT_W = 100
 STEADY_GRID_W = 150
 STEADY_OTHER_W = 100  # car and sun must stay put across the jump
 HIGH_W = 2000  # a jump this big counts as "high power"
+BAND_MIN = 5  # jumps of one size before that size has its own share (cycles.py)
 
 
 def _steady(a: dict[str, float], b: dict[str, float]) -> bool:
@@ -69,8 +70,20 @@ class AcSteps:
         self.win = [s2, s3]  # the same jump isn't counted twice
         if not 0.6 <= share <= 1.4 or abs(share - 1.0) <= 0.003:
             return None  # something else in the house moved too - or exactly 1:1, a grid worked out, not measured
-        self.s[way] = (self.s.get(way) or [])[-(KEEP - 1):] + [[round(share, 3), round(abs(db))]]
+        lo_b = min(abs((s0["batt"] + s1["batt"]) / 2), abs((s2["batt"] + s3["batt"]) / 2))
+        # [share, jump, from or to still]: only a start or a stop measures the loss at that power (cycles.py)
+        self.s[way] = (self.s.get(way) or [])[-(KEEP - 1):] + [[round(share, 3), round(abs(db)), int(lo_b < 50)]]
         return way, share
+
+    def share_out(self, power_w: float) -> float | None:
+        """The share of what the battery gives that reaches the house, at this power (cycles.py): the jumps of about
+        this size (below 1 kW, 1-2 kW, above 2 kW) once there are BAND_MIN of them, else all of them once NEED."""
+        rows = _measured(self.s.get("out"))
+        lo, hi = (0, 1000) if power_w < 1000 else (1000, 2000) if power_w < 2000 else (2000, 1e9)
+        band = [r[0] for r in rows if len(r) > 2 and r[2] and lo <= r[1] < hi]  # starts and stops at this power
+        if len(band) >= BAND_MIN:
+            return median(band)
+        return median(r[0] for r in rows) if len(rows) >= NEED else None
 
     def shares(self) -> tuple[float, float, int] | None:
         """(grid/battery when charging, when discharging, jumps on the thinner side), once there are enough."""

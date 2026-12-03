@@ -246,7 +246,8 @@ def end_price(hours: list[Hour], b: Battery) -> float:
     span = (hours[-1].start - hours[0].start).total_seconds() / 3600 if len(hours) > 1 else 0
     if span < 18 or not b.grid_charge:
         return median(prices) * eff
-    return prices[int(len(prices) * 0.1)] / eff
+    # Filling it again costs the cheap price after the loss on the way in, and the wear of that kWh going in.
+    return prices[int(len(prices) * 0.1)] / eff + b.wear
 
 
 TARGET_PENALTY = 1000.0  # per % short of a target, times the dearest price: a target wins over any saving
@@ -300,7 +301,7 @@ def cheap_slots(hours: list[Hour], share: float = 0.25) -> frozenset:
 PEAK_STEPS_KW = (0.0, 1.0, 2.0)  # power tariff: the new peaks tried above the month's so far
 
 
-GRID_HURDLE = 0.10  # a grid charge must beat later use by about 10 % after the loss
+GRID_HURDLE = 0.07  # a grid charge must beat later use by about 7 % after the loss (10 % held back real savings)
 
 
 def plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: float | None = None, step_pct: float | None = None) -> Plan:
@@ -363,7 +364,7 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
     pct_step = step_pct / 100 * b.capacity_kwh  # kWh between two levels
     # Selling from the battery must beat buying the kWh back: the cheapest price ahead after the loss, plus the wear
     # out and in again. Below that it would sell at a loss - also a small rest from rounding to whole steps.
-    refill = (min(h.price for h in hours) / b.efficiency if b.grid_charge else 0.0) + 2 * b.wear
+    refill = (min(h.price for h in hours) / b.efficiency if b.grid_charge else 0.0) + 2 * b.wear / eff
     gentle = GENTLE * median(h.price for h in hours)  # in the prices' own money (kr, €, £)
     # the user's own choice: for this half hour ("…T19:30", a half-hourly tariff), else for the whole hour ("…T19")
     forced = [b.force.get(h.start.strftime("%Y-%m-%dT%H:%M")) or b.force.get(h.start.strftime("%Y-%m-%dT%H")) for h in hours]
@@ -559,7 +560,7 @@ def carried_out(plan: Plan, hours: list[Hour], soc_now: float, b: Battery) -> li
             level += stored
             grid = base + stored / eff
         elif st.action == "discharge":
-            take = min(max(0.0, base), max(0.0, level - floor) * eff, b.max_discharge_kw * h.length)
+            take = min(max(0.0, base), max(0.0, level - floor) * eff, b.max_discharge_kw * h.length * eff)  # as the plan (#97 review)
             level -= take / eff
             grid = base - take
         elif st.action == "export":
@@ -764,6 +765,11 @@ class Engine:
         from .acsteps import AcSteps
 
         self.ac_steps = AcSteps(self.learning.state)  # the real round trip, from the grid (shown, and leaned on)
+        from .cycles import CycleMeter
+
+        # ... and from whole charges and discharges, point by point (the zone read when used: HA may not be up yet)
+        self.cycles = CycleMeter(self.learning.state, lambda: self.tz)
+        self.cycles.other = lambda: self.ac_steps.round_trip(self.batt_learn._medians())  # checked against the jumps
         from .battcount import BatteryCounters
 
         self.batt_counters = BatteryCounters(self.learning.state)  # the battery's own kWh counters (battcount.py)
@@ -963,6 +969,10 @@ class Engine:
         base = self.batt_learn.efficiency(self._shared_eff(kind) or TYPES[kind]["eff"])
         if not self.ov.role("grid_power") or not hasattr(self, "ac_steps"):
             return base
+        # Whole charges and discharges matched point by point (cycles.py): the steadiest number there is - once it has
+        # enough points and days, it is the one used (and the last good one is kept when no new points come).
+        if (cyc := getattr(self, "cycles", None)) is not None and (rt := cyc.round_trip()) is not None:
+            return rt
         try:
             return self.ac_steps.blended(base, self.batt_learn._medians())
         except Exception:  # noqa: BLE001 - never in the way of a plan
@@ -1827,6 +1837,7 @@ class Engine:
                 "battery": self.batt_learn.info(0.92), "car": self.habits.info(),
                 "used_eff": self._used_eff(),  # what the plan really uses (the measured one leaned in)
                 "ac": self.ac_steps.info(self.batt_learn._medians()),
+                "cycles": self.cycles.estimate() if hasattr(self, "cycles") else None,
                 "counters": self.batt_counters.info(),  # the battery's own kWh counters and whether they're trusted
                 "curve": self._curve_info(),
                 "common": self._common_info(common),

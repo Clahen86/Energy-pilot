@@ -383,6 +383,12 @@ async def main() -> None:
                 engine.batt_learn.see(f.get("battery"), f.get("soc"), 30 / 3600)
                 if f.get("grid_measured"):
                     engine.ac_steps.see(__import__("time").time(), f)  # only on a real grid meter: a worked-out grid jumps by 1:1
+                    # a sun or car sensor that is set up but has no value now is unknown, not zero (cycles.py)
+                    has = {**(f.get("has") or {}), "pv": bool(overview.role("pv_power")) or bool((f.get("has") or {}).get("pv")),
+                           "ev": bool(overview.role("ev_power")) or bool((f.get("has") or {}).get("ev"))}
+                    engine.cycles.see(__import__("time").time(), {**f, "has": has}, engine.ac_steps.share_out)  # whole points
+                else:
+                    engine.cycles.reset()  # no measured grid this time: the point under way isn't whole
                 engine.batt_learn.see_temp(f.get("battery"), f.get("soc"), engine.battery_temp())
                 engine.grid_peak.see(now, f.get("grid"))
                 engine.export_cap.see(now, f.get("grid"))

@@ -2,6 +2,14 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.142.0 – 2026-12-04
+
+- The battery's round trip is now measured on whole charges and discharges, percent by percent, with the house's own use taken out. It's used once 30 points are seen both ways on 5 days, and only if it passes its self-checks: a realistic number, measurements that agree, steady over time, and close to the grid-jump measurement. Otherwise the plan keeps its current number. You can follow it under Learning → Battery efficiency.
+- Grid charging needs to save about 7 % after the loss, down from 10 %. Small real savings are no longer held back, and tiny ones still are.
+- Power left in the battery at the end of the plan now counts the wear of filling it again.
+- Selling from the battery counts the wear per kWh delivered.
+- Two batteries with a SolarEdge: while the other battery discharges, the SolarEdge can no longer charge from it. It runs self-consumption with charging at 0 for at least 15 minutes at a time, so the inverter's memory isn't worn by switching.
+
 ## 0.141.9 – 2026-12-03
 
 - Hours where the sun covers the house are now shown as "Normal", not "Hold". The battery already ran normally in those hours, but the plan made it look like it was saving power in a dear hour.

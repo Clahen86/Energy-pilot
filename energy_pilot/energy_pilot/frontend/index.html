@@ -2789,14 +2789,14 @@ function regWhy(w) {
 }
 // The battery's round trip as the plan uses it: the measured one on the grid (acsteps.py) leaned in, else learned/datasheet
 const T_AC = {
-  da: { grid: "målt på nettet · {n} målinger", wait: "måler … {a} af {n}" },
-  en: { grid: "measured on the grid · {n} measurements", wait: "measuring … {a} of {n}" },
-  de: { grid: "am Netz gemessen · {n} Messungen", wait: "misst … {a} von {n}" },
-  fr: { grid: "mesuré sur le réseau · {n} mesures", wait: "mesure … {a} sur {n}" },
-  nl: { grid: "gemeten op het net · {n} metingen", wait: "meet … {a} van {n}" },
-  sv: { grid: "uppmätt på nätet · {n} mätningar", wait: "mäter … {a} av {n}" },
-  nb: { grid: "målt på nettet · {n} målinger", wait: "måler … {a} av {n}" },
-  it: { grid: "misurato sulla rete · {n} misurazioni", wait: "misurazione … {a} di {n}" },
+  da: { grid: "målt på nettet · {n} målinger", wait: "måler … {a} af {n}", cyc: "hele op- og afladninger · {p} punkter", cycT: "Hele op- og afladninger", cycWait: "måler … {p} af {np} punkter, {d} af {nd} dage", cycNo: "ikke brugt: {why}", cycWhy: {"outside": "urealistisk tal", "spread": "målingerne er uenige", "drift": "tallet har flyttet sig", "apart": "for langt fra springmålingen"} },
+  en: { grid: "measured on the grid · {n} measurements", wait: "measuring … {a} of {n}", cyc: "whole charges and discharges · {p} points", cycT: "Whole charges and discharges", cycWait: "measuring … {p} of {np} points, {d} of {nd} days", cycNo: "not used: {why}", cycWhy: {"outside": "not a realistic number", "spread": "the measurements disagree", "drift": "the number has moved", "apart": "too far from the jump measurement"} },
+  de: { grid: "am Netz gemessen · {n} Messungen", wait: "misst … {a} von {n}", cyc: "ganze Lade- und Entladevorgänge · {p} Punkte", cycT: "Ganze Lade- und Entladevorgänge", cycWait: "misst … {p} von {np} Punkten, {d} von {nd} Tagen", cycNo: "nicht verwendet: {why}", cycWhy: {"outside": "kein realistischer Wert", "spread": "die Messungen sind uneinig", "drift": "der Wert hat sich verschoben", "apart": "zu weit von der Sprungmessung"} },
+  fr: { grid: "mesuré sur le réseau · {n} mesures", wait: "mesure … {a} sur {n}", cyc: "charges et décharges complètes · {p} points", cycT: "Charges et décharges complètes", cycWait: "mesure … {p} sur {np} points, {d} sur {nd} jours", cycNo: "non utilisé : {why}", cycWhy: {"outside": "valeur irréaliste", "spread": "les mesures ne concordent pas", "drift": "la valeur a bougé", "apart": "trop loin de la mesure par sauts"} },
+  nl: { grid: "gemeten op het net · {n} metingen", wait: "meet … {a} van {n}", cyc: "hele laad- en ontlaadbeurten · {p} punten", cycT: "Hele laad- en ontlaadbeurten", cycWait: "meet … {p} van {np} punten, {d} van {nd} dagen", cycNo: "niet gebruikt: {why}", cycWhy: {"outside": "geen realistisch getal", "spread": "de metingen zijn het oneens", "drift": "het getal is verschoven", "apart": "te ver van de sprongmeting"} },
+  sv: { grid: "uppmätt på nätet · {n} mätningar", wait: "mäter … {a} av {n}", cyc: "hela laddningar och urladdningar · {p} punkter", cycT: "Hela laddningar och urladdningar", cycWait: "mäter … {p} av {np} punkter, {d} av {nd} dagar", cycNo: "används inte: {why}", cycWhy: {"outside": "orimligt värde", "spread": "mätningarna är oense", "drift": "värdet har flyttat sig", "apart": "för långt från stegmätningen"} },
+  nb: { grid: "målt på nettet · {n} målinger", wait: "måler … {a} av {n}", cyc: "hele ladinger og utladinger · {p} punkter", cycT: "Hele ladinger og utladinger", cycWait: "måler … {p} av {np} punkter, {d} av {nd} dager", cycNo: "ikke brukt: {why}", cycWhy: {"outside": "urealistisk tall", "spread": "målingene er uenige", "drift": "tallet har flyttet seg", "apart": "for langt fra sprangmålingen"} },
+  it: { grid: "misurato sulla rete · {n} misurazioni", wait: "misurazione … {a} di {n}", cyc: "cariche e scariche complete · {p} punti", cycT: "Cariche e scariche complete", cycWait: "misurazione … {p} di {np} punti, {d} di {nd} giorni", cycNo: "non usato: {why}", cycWhy: {"outside": "valore non realistico", "spread": "le misure non concordano", "drift": "il valore si è spostato", "apart": "troppo lontano dalla misura a salti"} },
 };
 // "Charge to X % by then" from an automation (the energy_pilot.charge_to action) - once
 const T_ONCE = {
@@ -2823,10 +2823,19 @@ function cntRow(c) {
 function effRow(b) {
   const k = T.blend, a = T_AC[L] || T_AC.en, ac = b.ac || {}, n = Math.min(ac.in || 0, ac.out || 0);
   const used = b.used_eff ?? b.battery.efficiency, leaned = ac.round_trip != null && n >= (ac.start || 3);
-  const why = leaned ? a.grid.replace("{n}", (ac.in || 0) + (ac.out || 0))
+  const cy = b.cycles || {};
+  const why = cy.rt != null && Math.abs(used - cy.rt) < 0.0005 ? a.cyc.replace("{p}", cy.points)
+    : leaned ? a.grid.replace("{n}", (ac.in || 0) + (ac.out || 0))
     : ac.in || ac.out ? a.wait.replace("{a}", Math.min(n, ac.start || 3)).replace("{n}", ac.start || 3)
     : b.battery.seen ? k.effSeen.replace("{n}", b.battery.seen) : k.datasheet;
-  return `<div class="lrow"><span>${k.eff}</span><b>${Math.round(used * 100)} %</b><em>${why}</em></div>`;
+  // The whole-charge measure (cycles.py) on its own line while it is measuring, or when a self-check holds it back.
+  let cyRow = "";
+  if (cy.seen && !(cy.rt != null && Math.abs(used - cy.rt) < 0.0005)) {
+    const note = cy.check ? a.cycNo.replace("{why}", a.cycWhy[cy.check] || cy.check)
+      : a.cycWait.replace("{p}", Math.min(cy.points, cy.need)).replace("{np}", cy.need).replace("{d}", Math.min(cy.days, cy.need_days)).replace("{nd}", cy.need_days);
+    cyRow = `<div class="lrow"><span>${a.cycT}</span><b>${cy.raw != null ? Math.round(cy.raw * 100) + " %" : "–"}</b><em>${note}</em></div>`;
+  }
+  return `<div class="lrow"><span>${k.eff}</span><b>${Math.round(used * 100)} %</b><em>${why}</em></div>${cyRow}`;
 }
 const T_CURVE = {
   da: { title: "Batteriets ladekurve", hint: "Hvor hurtigt det lader ved hvert niveau – lært af dit eget batteri", shared: "Lært af batterier som dit, indtil dit eget er lært", warm: "Varmt", cold: "Koldt (under 5 °C)", cool: "Køligt (5–15 °C)", now: "Batteriet er {t} °C nu", level: "Batteriniveau", speed: "Ladefart" },

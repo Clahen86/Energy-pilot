@@ -627,6 +627,13 @@ PROFILES: dict[str, dict[str, Any]] = {
         "reassert_s": 1800,
         "keepalive": True,
         "normal": [(r"select\..*storage_control_mode$", "select", "Maximize Self Consumption")],
+        # Normal but not charging (control.py, two batteries): while the other battery empties into the house, this one
+        # may still discharge but not fill up from it - plain self-consumption has no charge limit to set to 0 (#106).
+        "normal_nocharge": [(r"switch\..*advanced_power_control$", "on", None), (r"select\..*storage_control_mode$", "select", "Remote Control"),
+                            (r"select\..*storage_default_mode$", "select", "Maximize Self Consumption"),
+                            (r"number\..*storage_command_timeout$", "number", "3600"), (r"number\..*storage_charge_limit$", "number", "0"),
+                            (r"number\..*storage_discharge_limit$", "number", "{max_power_w}"),
+                            (r"select\..*storage_command_mode$", "select", "Maximize Self Consumption")],
         "source": "integration",
         # Hold: its own self-consumption with discharging limited to 0 - the sun still covers the house first (with
         # "Charge from Solar Power" the battery took the sun while the house bought from the grid). The default mode

@@ -95,7 +95,7 @@ def safe_shared_fix(intent: str, frm: str, to: str) -> bool:
     return True
 
 NOT_TAKEN = 3  # rounds in a row the inverter didn't take the commands: the user is told
-
+XBLOCK_S = 900  # two batteries: one kept from charging while the other empties - at least this long (#106)
 
 class _OneByOne(Exception):
     """An inverter known to take its register block only one register at a time (control._send)."""
@@ -1128,7 +1128,7 @@ class Controller:
         p = adapters.PROFILES.get(key or "")
         if not p:
             return None
-        steps = {i: p[i] for i in ("normal", "hold", "hold_sun", "charge", "export") if i in p}
+        steps = {i: p[i] for i in ("normal", "hold", "hold_sun", "charge", "export", "normal_nocharge") if i in p}
         if p.get("hold_without") and not adapters._find(p["hold_without"][0], self._pool(part)):
             steps["hold"] = p["hold_without"][1]  # its integration lacks the control the better hold needs
         return steps
@@ -1485,6 +1485,13 @@ class Controller:
         dis = {i for i, p in enumerate(packs) if p.get("power") is not None
                and (p["power"] < -300 or (i in held and p["power"] < -150))} if len(packs) > 1 else set()
         self._xdis = dis
+        # A battery kept from charging stays so for at least 15 minutes: on a SolarEdge it is a change of mode, and
+        # those are saved in the inverter's flash - not to be flipped each time the other one starts or stops (#106).
+        now = time.time()
+        until = self.__dict__.setdefault("_xblock", {})
+        for i in range(len(packs)):
+            if want["intent"] == "normal" and dis - {i}:
+                until[i] = now + XBLOCK_S
         for i, part in enumerate(["battery", *self.bat_parts()]):
             cshare, dshare = cs[i] / sum(cs), ds[i] / sum(ds)
             share = dshare if want["intent"] == "export" else cshare
@@ -1499,6 +1506,8 @@ class Controller:
                  "device_id": info.get("device") or "", "serial": info.get("serial") or ""}
             if no_spare_sun or (want["intent"] == "normal" and dis - {i}):
                 c.update(max_charge_w=0, max_charge_kw=0)
+            if want["intent"] == "normal" and until.get(i, 0) > now:
+                c["no_charge"] = True  # held 15 minutes: only for the profiles that change mode for it (SolarEdge)
             out[part] = {"intent": want["intent"], "ctx": c}
         return out
 
@@ -1597,6 +1606,10 @@ class Controller:
             key = want["intent"]
             if key == "hold" and want["ctx"].get("sell_sun") and steps.get("hold_sun"):
                 key = "hold_sun"
+            # Normal without charging (the other battery is emptying, _share): the profile's own way where its normal
+            # has no charge limit to set to 0 (SolarEdge's self-consumption, #106).
+            if key == "normal" and want["ctx"].get("no_charge") and steps.get("normal_nocharge"):
+                key = "normal_nocharge"
             calls = self._clamp(adapters.resolve(steps.get(key) or steps.get("normal", []), self._pool(part), want["ctx"], self.regs_for(part)))
             return self._fixed(part, want["intent"], calls)
         if part.startswith("car") and part != "car":

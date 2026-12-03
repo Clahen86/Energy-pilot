@@ -44,3 +44,22 @@ def test_a_small_discharge_is_not_enough_and_the_limit_doesnt_flap():
 def test_charging_from_the_grid_is_untouched():
     out = _ctl()._share(_want("charge"), _flow(2000, -3000))
     assert out["battery"]["ctx"]["max_charge_w"] > 0
+
+
+def test_solaredge_charging_from_the_victron_is_stopped():
+    # #106: the SolarEdge charges while the Victron empties - its normal has no charge limit, so it gets its own
+    # "normal without charging" (Remote Control, self-consumption, charge limit 0), held at least 15 minutes
+    c = _ctl()
+    out = c._share(_want(), _flow(800, -4300, pv=0, house=3000))
+    assert out["battery"]["ctx"].get("no_charge") is True
+    assert not out["bat2"]["ctx"].get("no_charge")
+    later = c._share(_want(), _flow(0, 0, pv=0, house=3000))  # the Victron stopped: the mode isn't flipped back at once
+    assert later["battery"]["ctx"].get("no_charge") is True
+
+
+def test_solaredge_profile_has_a_normal_without_charging():
+    from energy_pilot.adapters import PROFILES
+
+    steps = PROFILES["solaredge_modbus_multi"]["normal_nocharge"]
+    assert any(p.endswith("storage_charge_limit$") and v == "0" for p, _k, v in steps)
+    assert any(p.endswith("storage_command_mode$") and v == "Maximize Self Consumption" for p, _k, v in steps)

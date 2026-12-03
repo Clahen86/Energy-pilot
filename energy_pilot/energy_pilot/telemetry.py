@@ -161,6 +161,10 @@ class Telemetry:
                         learned["ac"] = {k: v for k, v in ai.items() if k != "need"}
                         if m:
                             learned["ac"]["raw"] = round(m[1] / m[0], 3)  # what the battery's own numbers say, uncapped
+                if (cy := getattr(eng, "cycles", None)) is not None:  # whole-point round trip and its self-checks (cycles.py)
+                    ce = cy.estimate()
+                    if ce["points"]:
+                        learned["cyc"] = {k: ce.get(k) for k in ("rt", "raw", "points", "days", "spread", "old", "new", "other", "check")}
                 if (lc := eng.batt_learn.capacity()) and s.get("battery_kwh"):  # the battery's health (common.py)
                     learned["cap"], learned["nominal"] = round(float(lc), 1), round(float(s["battery_kwh"]), 1)
                 tf, home = s.get("tariff"), eng.home()
