@@ -70,8 +70,9 @@ Automatisk opdatering er dit valg – den foreslår det kun.
 - **Sælger fra batteriet, når det betaler sig** (valgfrit) – efter tab, slid og eksportgrænse. Kan springe de billige timer over.
 - **Mål for batteriet** – "mindst 80 % kl. 7", hver dag.
 - **Regner sliddet med** – finder batteritypen (LFP, NMC, natrium, bly) og bruger aldrig batteriet for få øres gevinst.
-  Strøm købt til batteriet skal spare omkring 10 % efter tabet.
-- **Lærer batteriet at kende** – den rigtige brugbare kapacitet, virkningsgraden og hvordan det lader langsommere tæt på fuldt.
+  Strøm købt til batteriet skal spare omkring 7 % efter tabet.
+- **Lærer batteriet at kende** – den rigtige brugbare kapacitet, hvordan det lader langsommere tæt på fuldt, og
+  virkningsgraden, målt på hele op- og afladninger og kun brugt, når den består sine egne tjek.
 - **Regner med usikker sol** – når prognosens dårlige dag ligger langt under det forventede (Solcast), regner den med
   lidt mindre sol, så en mere overskyet dag ikke efterlader batteriet for tomt.
 - **Lader skånsomt** – når timerne koster næsten det samme, fordeler den opladningen roligt i stedet for fuld kraft i én.
@@ -217,7 +218,7 @@ To slags prognoser side om side, og den bedste bestemmer:
 - **Anden produktion** – en lille vindmølle eller vandkraft: tæller med i energibalancen, bilens overskud og
   besparelsen, men holdes ude af solprognosen.
 - **Flere husbatterier** – fx SolarEdge og Victron: planlægges som ét, styres hver gennem sin egen inverter og sættes
-  til at styre hver for sig.
+  til at styre hver for sig. Det ene lader aldrig fra det andet.
 - **Flere ladebokse** – hver bil har sin egen *lad nu*, *klar kl.* og *højst*, og tilsammen holdes de under hovedsikringen.
 
   ![To batterier og to ladebokse](docs/multi_da.png)

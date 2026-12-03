@@ -70,11 +70,12 @@ Auto update is your choice – it only suggests it.
 - **Sells from the battery when it pays** (optional) – after losses, wear and your export limit. It can skip the cheap hours.
 - **Battery targets** – "at least 80 % at 7:00", every day.
 - **Counts the wear** – finds the battery type (LFP, NMC, sodium, lead) and never cycles it for a few cents. Buying
-  power for the battery has to save about 10 % after the loss. You choose how
+  power for the battery has to save about 7 % after the loss. You choose how
   careful: *Spare the battery*, *In between* or *Most saved*.
 - **Says why** – "For tomorrow 17–21 at up to 3.30 · now 2.15" when it holds the battery (with the efficiency it counts
   with), and "Storing the sun: worth up to 0.27 today 16–19 · selling now 0.19" when it keeps the sun instead of selling it.
-- **Learns the battery** – its real usable capacity, efficiency and how it slows down near full.
+- **Learns the battery** – its real usable capacity, how it slows down near full, and its efficiency, measured on whole
+  charges and discharges and only used when it passes its own checks.
 - **Plans for an unsure sun** – when the forecast's poor day is far below what it expects (Solcast), it counts on a
   little less sun, so a cloudier day doesn't leave the battery short.
 - **Charges gently** – when hours cost about the same, it spreads the charge at a calm power instead of full power in one.
@@ -221,7 +222,7 @@ Two ways of forecasting side by side, and the better one decides:
 - **Other generation** – a small wind turbine or hydro: counted in the energy balance, the car's surplus and the
   savings, but kept out of the solar forecast.
 - **Several home batteries** – a SolarEdge and a Victron, say: planned as one, each controlled through its own inverter
-  and put in control on its own.
+  and put in control on its own. One never charges from the other.
 - **Several chargers** – each car has its own *charge now*, *ready at* and *at most*, and all stay under the main fuse.
 
   ![Two batteries and two chargers](docs/multi_en.png)
