@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.143.1 – 2026-12-04
+
+- The battery's "lasts until" sensor no longer updates every few seconds: while the battery is empty it keeps the time it became empty, otherwise it moves in 10-minute steps
+
 ## 0.143.0 – 2026-12-04
 
 - No extra margin on the house in the expensive hours any more. Replaying 341 real days from over 100 homes, it cost 3.6 % more: the battery kept power for use that didn't come and lost some of it in the round trip. The plan is redone every few minutes, so use above the forecast is met as it comes. The nightly test can still add a margin for a home where it clearly pays. Minimum level, storm and outage reserves are unchanged
