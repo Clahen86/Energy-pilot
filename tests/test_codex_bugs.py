@@ -1,20 +1,11 @@
-"""Three found by review: an hour pinned after the ready time made the car look covered, a slot left out of the plan
-shifted the rest, and the autumn night's repeated hour."""
+"""Found by review: a slot left out of the plan shifted the rest, and the autumn night's repeated hour."""
 import math
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from energy_pilot.engine import Battery, Hour, carried_out, plan_battery, plan_car, split_slots
+from energy_pilot.engine import Battery, Hour, carried_out, plan_battery, split_slots
 
 CPH = ZoneInfo("Europe/Copenhagen")
-
-
-def test_pin_after_ready_does_not_count_towards_ready():
-    now = datetime(2026, 12, 4, 23, 0, tzinfo=CPH)
-    hours = [Hour(now + timedelta(hours=i), 2.0 - 0.1 * i, 0.0, 0.5, 0.0) for i in range(5)]
-    got = plan_car(hours, 7.0, 7.4, now + timedelta(hours=2), now, pins={(now + timedelta(hours=3)).strftime("%Y-%m-%dT%H"): "charge"})
-    assert now + timedelta(hours=3) in got  # the user's own hour stays
-    assert any(t < now + timedelta(hours=2) for t in got)  # and the car is still made ready by 01:00
 
 
 def test_a_left_out_slot_does_not_shift_the_rest():

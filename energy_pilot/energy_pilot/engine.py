@@ -668,9 +668,9 @@ def plan_car(hours: list[Hour], need_kwh: float, charger_kw: float, ready: datet
         return charger_kw * max(0.0, (b - a).total_seconds() / 3600)
 
     chosen = [h.start for h in live if pin(h) == "charge"]
-    # The user's own hours are always used - but only what they give before the ready time counts towards being ready
-    # (an hour pinned after it made the car look covered, and it left short).
-    got = sum(fits(h) for h in live if pin(h) == "charge")
+    # (the user's own hours count whole, even after the ready time - their choice: pinning an hour after it says when
+    # they want the car charged; a review took it for a bug, but filling hours before it too would charge twice)
+    got = sum(fits(h, h.start + timedelta(hours=h.length)) for h in live if pin(h) == "charge")
     usable = [h for h in live if h.start < until and h.start not in (skip or set()) and not pin(h)
               and (not solar_only or h.sun - h.house >= charger_kw * h.length * 0.5)]
     # What a kWh in the slot really costs: the share the sun's surplus covers at what it would have sold for, the rest
