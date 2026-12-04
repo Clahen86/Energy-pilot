@@ -1817,6 +1817,8 @@ class Controller:
                 fails = self.__dict__.setdefault("fails", {})
                 if entry["result"] != "stopped":
                     fails[part] = 0 if entry["result"] == "ok" else fails.get(part, 0) + 1
+                if entry["result"] == "ok" and getattr(self, "last_confirm", None):
+                    entry["confirm"] = self.last_confirm  # (seen: read back with its value; unseen: can't be read)
                 if entry["result"] not in ("ok", "stopped"):  # what failed, for the developer's view of the brand (setupinfo.py)
                     errs = getattr(self, "part_errors", None)
                     if errs is None:
@@ -2062,6 +2064,8 @@ class Controller:
         calls = [c for c in calls if c not in replaced] + [c for c in todo if c not in calls]
         self.last_send_error = None
         self.last_split = False
+        self.last_confirm = None
+        sent: list[dict[str, Any]] = []
         for attempt in range(2):
             raised = []
             for c in list(todo):
@@ -2073,6 +2077,7 @@ class Controller:
                     if one_by_one:
                         raise _OneByOne  # this inverter is known to refuse the block: straight to single writes
                     await self.ha.call_service(c["domain"], c["service"], dict(c["data"]))
+                    sent.append(c)
                     await asyncio.sleep(1.5)  # inverters take one change at a time
                 except Exception as err:  # noqa: BLE001
                     if singles:
@@ -2084,12 +2089,16 @@ class Controller:
                         meant = [s for s in singles[:-1] if s["data"] != {**mode["data"], "values": [0]}] + [mode]
                         todo[todo.index(c):todo.index(c) + 1] = meant
                         calls = [y for x in calls for y in (meant if x == c else [x])]
+                        sent.extend(meant)
                         continue
                     _LOGGER.warning("Control call %s.%s failed: %s", c["domain"], c["service"], err)
                     self.last_send_error = f"{c['domain']}.{c['service']}: {err}"[:300]
                     raised.append(c)
                     if attempt:
                         return f"failed: {c['domain']}.{c['service']}"
+                    # The rest of this round waits: a mode switched on after a limit that didn't take would run with
+                    # the old limit. All of it goes again in the second round, in order.
+                    break
             if not todo:
                 return "failed: a register couldn't be read before writing" if dropped else "ok"
             await asyncio.sleep(15)
@@ -2098,10 +2107,17 @@ class Controller:
             # A call that raised is tried once more - a service can't be read back, so it would otherwise count as done.
             # A register written straight to the inverter is read back: one it quietly ignored is written again too.
             off = await self._registers_off([c for c in todo if c not in raised])
-            todo = [c for c in calls if self._matches(c) is False or c in raised or c in off]
+            todo = [c for c in calls if self._matches(c) is False or c in raised or c in off
+                    or (c in todo and c not in sent)]  # (one not sent at all after a failure: sent now)
             todo = await self._fresh_bits(todo)  # a shared register read again before it is written again
             if not todo:
-                return "failed: a register couldn't be read before writing" if dropped else "ok"
+                if dropped:
+                    return "failed: a register couldn't be read before writing"
+                # Sent is not the same as seen: what could be read back and holds the value, and what can't be read
+                # (a script, a button, a service) - shown apart, so "ok" never claims more than was seen.
+                self.last_confirm = {"confirmed": sum(1 for c in calls if self._matches(c) is True),
+                                     "unseen": sum(1 for c in calls if self._matches(c) is None)}
+                return "ok"
             if not attempt:
                 _LOGGER.info("Not taken, sending again: %s", ", ".join(c["data"].get("entity_id", "") for c in todo))
         return "not_confirmed"

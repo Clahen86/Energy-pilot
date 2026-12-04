@@ -3079,6 +3079,24 @@ function readyList(st) {
   const all = items.every(([ok]) => ok);
   return `<div class="ready ${all ? "ok" : ""}"><b>${all ? r.okTitle : r.title}</b>${items.map(([ok, t]) => `<span>${ok ? "✓" : "○"} ${esc(t)}</span>`).join("")}</div>`;
 }
+// The last command and how sure it is that it took: read back with its value, or only sent (can't be read back).
+const T_CONFIRM = {
+  da: { seen: "Sidste kommando {t}: bekræftet ✓✓", unseen: "Sidste kommando {t}: sendt ✓ – {n} kan ikke læses tilbage", failed: "Sidste kommando {t}: blev ikke taget" },
+  en: { seen: "Last command {t}: confirmed ✓✓", unseen: "Last command {t}: sent ✓ – {n} can't be read back", failed: "Last command {t}: not taken" },
+  de: { seen: "Letzter Befehl {t}: bestätigt ✓✓", unseen: "Letzter Befehl {t}: gesendet ✓ – {n} nicht rücklesbar", failed: "Letzter Befehl {t}: nicht übernommen" },
+  fr: { seen: "Dernière commande {t} : confirmée ✓✓", unseen: "Dernière commande {t} : envoyée ✓ – {n} non relisible(s)", failed: "Dernière commande {t} : non prise" },
+  nl: { seen: "Laatste opdracht {t}: bevestigd ✓✓", unseen: "Laatste opdracht {t}: verstuurd ✓ – {n} niet terug te lezen", failed: "Laatste opdracht {t}: niet overgenomen" },
+  sv: { seen: "Senaste kommando {t}: bekräftat ✓✓", unseen: "Senaste kommando {t}: skickat ✓ – {n} kan inte läsas tillbaka", failed: "Senaste kommando {t}: togs inte" },
+  nb: { seen: "Siste kommando {t}: bekreftet ✓✓", unseen: "Siste kommando {t}: sendt ✓ – {n} kan ikke leses tilbake", failed: "Siste kommando {t}: ble ikke tatt" },
+  it: { seen: "Ultimo comando {t}: confermato ✓✓", unseen: "Ultimo comando {t}: inviato ✓ – {n} non rileggibili", failed: "Ultimo comando {t}: non accettato" },
+};
+function confirmLine(st) {
+  const e = (st.log || []).find((x) => x.result && x.result !== "stopped");
+  if (!e) return "";
+  const k = T_CONFIRM[L] || T_CONFIRM.en, t = new Date(e.t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const txt = e.result !== "ok" ? k.failed : e.confirm && e.confirm.unseen ? k.unseen.replace("{n}", e.confirm.unseen) : k.seen;
+  return `<div class="muted" style="margin:6px 0 2px;${e.result !== "ok" ? "color:var(--bad, #ef4444)" : ""}">${txt.replace("{t}", t)}</div>`;
+}
 function controlView() {
   if (!control || !control.battery) return "";
   const c = T.ctl;
@@ -3089,6 +3107,7 @@ function controlView() {
         <span>${st.now ? `${c.now}: ${describe(key, st.now)}` : ""}${st.blocked ? `${st.now ? "<br>" : ""}<em class="blk">${c.blocked[st.blocked]}</em>` : ""}</span></div></div>
       ${st.mode === "shadow" && key !== "generator" ? readyList(st) : ""}
       ${st.mode === "control" && st.guardable ? `<div class="muted" style="margin:8px 0 2px">🛡️ ${control.guard ? c.guardOn : c.guardOff}</div>` : ""}
+      ${st.mode === "control" ? confirmLine(st) : ""}
       ${st.mode !== "control" && key.startsWith("car") ? ghostView(key) : ""}
       <div class="seg">${["shadow", "control", "off"].map((m) => `<button class="${m} ${st.mode === m ? "on" : ""}" data-cpart="${key}" data-cmode="${m}" ${m === "control" && st.blocked ? "disabled" : ""}>${T.modes[m]}</button>`).join("")}</div>
       ${st.owner ? `<details class="more"><summary>${esc((c.ownerBack || "").replace("{n}", Object.keys(st.owner.values).length + st.owner.regs).replace("{t}", new Date(st.owner.at * 1000).toLocaleString()))}</summary><table>${Object.entries(st.owner.values).map(([e, v]) => `<tr><td>${esc(e)}</td><td>${esc(v)}</td></tr>`).join("")}</table></details>` : ""}
