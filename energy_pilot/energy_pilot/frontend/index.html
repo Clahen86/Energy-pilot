@@ -189,6 +189,7 @@
   /* plan */
   .planwrap { overflow-x:auto; margin:0 -18px; padding:0 18px; scrollbar-width:none; } .planwrap::-webkit-scrollbar { display:none; }
   .plan { display:block; }
+  .plan .hsel { fill:var(--text); stroke:var(--text); stroke-width:1; opacity:0; transition:opacity .15s; } .plan g.sel .hsel { opacity:.13; }
   /* What is drawn over the hours (sun, car, the car in shadow, the battery's level, the now line) lets a tap through to
      the hour beneath - the car's area over the charging hours made those hours impossible to tap. */
   svg.plan > path, svg.plan > line, svg.plan > circle, svg.plan > rect { pointer-events:none; }
@@ -2700,7 +2701,7 @@ function planSvg(plan) {
   const bars = hrs.map((h, i) => {
     const x = i * W, bh = h.price != null ? ((h.price - pmin) / (pmax - pmin)) * ph : 0, t = new Date(h.t);
     const past = t < nowT && !(t.getHours() === nowT.getHours() && t.getDate() === nowT.getDate());
-    return `<g data-h="${i}" style="cursor:pointer">${h.price != null ? qBars(h, x + 5, W - 10, y0, (p) => ((p - pmin) / (pmax - pmin)) * ph, (p) => `rx="${h.q ? 1.5 : 3}" fill="${col(p)}" opacity="${past ? .25 : .85}"`) : ""}
+    return `<g data-h="${i}" style="cursor:pointer"><rect class="hsel" x="${x + 1}" y="${top - 10}" width="${W - 2}" height="${y0 - top + 10}" rx="5"/>${h.price != null ? qBars(h, x + 5, W - 10, y0, (p) => ((p - pmin) / (pmax - pmin)) * ph, (p) => `rx="${h.q ? 1.5 : 3}" fill="${col(p)}" opacity="${past ? .25 : .85}"`) : ""}
       ${h.charge ? `<rect x="${x + 5}" y="${y0 + 4}" width="${W - 10}" height="3" rx="1.5" fill="var(--batt)"/>` : ""}
       ${h.export ? `<rect x="${x + 5}" y="${y0 + 4}" width="${W - 10}" height="3" rx="1.5" fill="var(--grid)"/>` : ""}
       ${t.getHours() % 3 === 0 ? `<text class="axis" x="${x + W / 2}" y="${H - 4}" text-anchor="middle">${String(t.getHours()).padStart(2, "0")}</text>` : ""}
@@ -4225,6 +4226,10 @@ function wire() {
   document.querySelectorAll("[data-pvr-k]").forEach((b) => b.onclick = () => { pvrKind = b.dataset.pvrK; pvrHour = null; render(); });
   document.querySelectorAll("[data-pvr-h]").forEach((b) => b.onclick = () => { const h = Number(b.dataset.pvrH); pvrHour = pvrHour === h ? null : h; render(); });
   document.querySelectorAll("[data-h]").forEach((g) => g.onclick = () => {
+    const was = g.classList.contains("sel");  // the chosen hour is marked in the graph; tap it again to let go
+    document.querySelectorAll("[data-h].sel").forEach((x) => x.classList.remove("sel"));
+    if (was) { $("#tip").innerHTML = T.tapHour; return; }
+    g.classList.add("sel");
     const h = data.plan.hours.filter((x) => x.price != null || x.sun != null)[Number(g.dataset.h)];
     $("#tip").innerHTML = `<b>${clock(h.t)}</b> · ${kr(h.price)}/kWh${h.sun != null ? ` · ${T.legSun} ${num(h.sun, 1)} kWh` : ""}${h.house != null ? ` · ${T.legHouse} ${num(h.house, 1)} kWh` : ""}${h.soc != null ? ` · ${T.battery} ${num(h.soc, 0)} %${data.engine?.capacity ? ` · ${num(h.soc * data.engine.capacity / 100, 1)} kWh` : ""}` : ""}${h.charge ? ` · ${T.legCharge}` : ""}${h.export ? ` · ${T.legExport}` : ""}${h.car ? ` · ${T.legCar}${h.car_kwh ? ` ${num(h.car_kwh, 1)} kWh` : ""}` : ""}` + manButtons(h) + carManButtons(h);
     wireMan(h);
