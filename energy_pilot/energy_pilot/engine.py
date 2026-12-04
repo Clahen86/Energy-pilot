@@ -647,6 +647,38 @@ def car_load(hours: list[Hour], planned: set | frozenset, kw: float, now_w: floa
 
 
 
+def supplier_windows(states: dict[str, Any]) -> list[tuple[datetime, datetime, float | None]]:
+    """The charging the supplier has planned for the car (Octopus Intelligent's "planned_dispatches" on its dispatching
+    sensor): (start, end, kWh or None). The supplier runs the charger then - Energy Pilot only has to know it is coming."""
+    out = []
+    for e, s in states.items():
+        if not e.startswith("binary_sensor.") or "dispatch" not in e:
+            continue
+        for d in (s.get("attributes") or {}).get("planned_dispatches") or []:
+            try:
+                a, b = datetime.fromisoformat(str(d.get("start"))), datetime.fromisoformat(str(d.get("end")))
+            except (TypeError, ValueError):
+                continue
+            if b > a:
+                kwh = d.get("charge_in_kwh")
+                out.append((a, b, abs(float(kwh)) if isinstance(kwh, (int, float)) else None))
+    return out
+
+
+def window_load(hours: list[Hour], windows: list[tuple[datetime, datetime, float | None]], kw: float) -> dict[datetime, float]:
+    """kWh the car takes in each slot from the supplier's windows: their own kWh spread over the window, or the charger's
+    power for the part of the slot inside it."""
+    load: dict[datetime, float] = {}
+    for a, b, kwh in windows:
+        span = (b - a).total_seconds() / 3600
+        for h in hours:
+            s, e = h.start, h.start + timedelta(hours=h.length)
+            part = max(0.0, (min(e, b) - max(s, a)).total_seconds() / 3600)
+            if part > 0:
+                load[h.start] = load.get(h.start, 0.0) + (kwh * part / span if kwh is not None and span > 0 else kw * part)
+    return load
+
+
 def plan_car(hours: list[Hour], need_kwh: float, charger_kw: float, ready: datetime | None, now: datetime,
              solar_only: bool = False, skip: set | None = None, pins: dict[str, str] | None = None) -> list[datetime]:
     """The hours to charge in: sun surplus first, then the cheapest - all before 'ready' (or within 24 h).
@@ -2019,6 +2051,11 @@ class Engine:
                 ours = bool(ctl and ctl.mode("car") == "control")
                 load = car_load(hours, ((pre or {}).get("set") or set()) if ours else set(), car_kw(self),
                                 float(f.get("ev") or 0.0), need, now)
+                if not ours and (win := supplier_windows(self.ha.states)):
+                    # The supplier's own planned charging (Octopus Intelligent): in the plan before it starts, so the
+                    # battery isn't planned to cover the house - and then the car - through it.
+                    for k, v in window_load(hours, win, car_kw(self)).items():
+                        load[k] = max(load.get(k, 0.0), v)
                 if load:
                     bh = [replace(h, house=h.house + load.get(h.start, 0.0)) for h in hours]
             if st.get("battery_no_export_cheap"):

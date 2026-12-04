@@ -46,3 +46,16 @@ def test_year_what_if_only_with_a_year_of_days():
     assert whatif.compute_year([day(d) for d in range(100)], b, timezone.utc) is None
     y = whatif.compute_year([day(d) for d in range(300)], b, timezone.utc)
     assert y and y["days"] == 300 and y["none"] > y["now"]
+
+
+def test_supplier_windows_become_car_load():
+    from energy_pilot.engine import supplier_windows, window_load
+
+    t0 = datetime(2026, 12, 4, 23, 0, tzinfo=timezone.utc)
+    states = {"binary_sensor.octopus_energy_a_intelligent_dispatching": {"state": "off", "attributes": {"planned_dispatches": [
+        {"start": (t0 + timedelta(minutes=30)).isoformat(), "end": (t0 + timedelta(hours=2)).isoformat(), "charge_in_kwh": -6.0}]}}}
+    win = supplier_windows(states)
+    assert len(win) == 1 and win[0][2] == 6.0
+    hours = [Hour(t0 + timedelta(hours=i), 0.1, 0.0, 0.4, 0.0) for i in range(3)]
+    load = window_load(hours, win, 7.0)
+    assert abs(sum(load.values()) - 6.0) < 1e-6 and abs(load[t0] - 2.0) < 1e-6  # half an hour of 1.5 h in the first slot

@@ -33,6 +33,9 @@ class Replan:
                     out.update(companions(self.ha.states, e))
                 except Exception:  # noqa: BLE001
                     pass
+        # The supplier's planned car charging (Octopus Intelligent): a new window replans at once too.
+        out.update(e for e, s in self.ha.states.items() if e.startswith("binary_sensor.") and "dispatch" in e
+                   and "planned_dispatches" in (s.get("attributes") or {}))
         self.watched = out
 
     @staticmethod
