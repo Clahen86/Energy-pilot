@@ -2,6 +2,12 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.142.3 – 2026-12-04
+
+- The battery shows charging or discharging from 30 W instead of 100 W, so a small off-grid house at night is shown as discharging.
+- Off-grid: a grid sensor that measures something else, such as the rest of the house on the grid, is switched off by itself. This happens when house = sun + battery adds up without it for two hours. It's shown in the list of fixes and can be undone. A generator read on the grid sensor adds up and stays.
+- Plan graph: the hour you tap is highlighted. Tap it again to clear it.
+
 ## 0.142.2 – 2026-12-04
 
 - Two batteries: if one keeps charging a minute after being told not to while the other empties, the one emptying is held for 15 minutes instead. The grid covers the rest of the house meanwhile. This only happens while Energy Pilot controls the batteries and the grid is measured.
