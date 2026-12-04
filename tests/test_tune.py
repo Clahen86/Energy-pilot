@@ -74,12 +74,14 @@ def test_a_stuck_sensor_day_is_left_out():
 def test_plan_uses_it_only_when_on(tmp_path):
     L = Learning(tmp_path)
     L.state.update(end_factor=1.0, house_margin=0.1, tune={"f": 1.1, "m": -0.2, "log": []})
-    assert L.plan_settings() == (1.0, 0.1)  # not wired: off
+    assert L.plan_settings() == (1.0, 0.0)  # not wired: off - and the learned house error is no margin any more
     L.tune_on = lambda: True
     f, m = L.plan_settings()
     assert round(f, 3) == 1.1 and m == 0.0  # the margin never below nothing
+    L.state["tune"]["m"] = 0.1
+    assert L.plan_settings()[1] == 0.1  # only the home's own nightly test adds one
     L.tune_on = lambda: False
-    assert L.plan_settings() == (1.0, 0.1)
+    assert L.plan_settings() == (1.0, 0.0)
     assert L.summary()["tune"]["on"] is False
 
 

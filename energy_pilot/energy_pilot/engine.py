@@ -1792,7 +1792,7 @@ class Engine:
             work = {"recent": L.state.get("recent") or {}, "tune": copy.deepcopy(L.state.get("tune") or {"f": 1.0, "m": 0.0, "log": []})}
             tune.seed(work["tune"], self._tune_start())
             t = await asyncio.get_running_loop().run_in_executor(
-                None, tune.nightly, work, self.settings(), sell, L.end_factor, L.margin, day)
+                None, tune.nightly, work, self.settings(), sell, L.end_factor, 0.0, day)  # margin from nothing (learning.plan_settings)
             L.state["tune"] = t  # handed back in the loop: the panel never reads it half-written
             if (t.get("log") or [{}])[-1].get("d") == day:
                 _LOGGER.info("Own settings moved after testing %s days: %s", t.get("days"), t["log"][-1])
