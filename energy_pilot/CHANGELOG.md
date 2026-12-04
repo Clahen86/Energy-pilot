@@ -2,6 +2,19 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.143.0 – 2026-12-04
+
+- No extra margin on the house in the expensive hours any more. Replaying 341 real days from over 100 homes, it cost 3.6 % more: the battery kept power for use that didn't come and lost some of it in the round trip. The plan is redone every few minutes, so use above the forecast is met as it comes. The nightly test can still add a margin for a home where it clearly pays. Minimum level, storm and outage reserves are unchanged
+- Each battery and charger shows its last command as confirmed ✓✓ (read back with its value) or only sent ✓ (can't be read back), or not taken
+- A write that fails stops the rest of that round, so a mode is never switched on after a limit that didn't take. Everything goes again in order. On SolarEdge the command isn't sent when its prerequisite failed
+- The saving card splits this month into sun, battery and Energy Pilot's own share
+- What if over a whole year, once about 300 days are in (calculated weekly): a bigger battery or more panels, winter and summer both counted
+- Octopus Intelligent: the supplier's planned car charging is in the battery plan before it starts, so the battery isn't planned to cover the car, and a new window replans at once
+- Dynamic export limits from the grid company (Australia's CSIP-AUS), read from the inverter's sensor, are kept to – also late in a slot
+- Self-fixes are stricter: a meter counts as stuck only when it stops reporting, not when it reports the same number. A stand-in sensor comes from the same integration, and a reading is only taken as kW when the meters add up that way
+- The nightly replay counts what selling paid each hour (it counted 0)
+- Fixes: the autumn night's repeated hour gets its own quarter-hour prices, and a slot left out of the plan no longer shifts the plan shown after it
+
 ## 0.142.3 – 2026-12-04
 
 - The battery shows charging or discharging from 30 W instead of 100 W, so a small off-grid house at night is shown as discharging.
