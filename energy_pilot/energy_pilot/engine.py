@@ -647,6 +647,35 @@ def car_load(hours: list[Hour], planned: set | frozenset, kw: float, now_w: floa
 
 
 
+DYN_EXPORT = re.compile(r"^sensor\..*(dynamic_export|site_export_limit|csip|export_limit_(active|current|now)|grid_export_limit)", re.I)
+
+
+def dynamic_export_kw(states: dict[str, Any]) -> float | None:
+    """A limit the grid company sets on what may go out right now (Australia's dynamic export limits, CSIP-AUS: 0-10 kW,
+    changing through the day) when the inverter's integration shows it as a sensor - in kW. Only a reading sensor: a
+    setting (number) is what Energy Pilot writes itself, never taken as the grid's limit."""
+    low = None
+    for e, s in states.items():
+        if not DYN_EXPORT.search(e):
+            continue
+        a = s.get("attributes") or {}
+        unit = str(a.get("unit_of_measurement") or "").lower()
+        try:
+            v = float(s.get("state"))
+        except (TypeError, ValueError):
+            continue
+        if unit not in ("w", "kw") or v < 0:
+            continue
+        kw = v / 1000 if unit == "w" else v
+        low = kw if low is None else min(low, kw)
+    return low
+
+
+def _lowest(*vals: float | None) -> float | None:
+    got = [v for v in vals if v is not None]
+    return min(got) if got else None
+
+
 def supplier_windows(states: dict[str, Any]) -> list[tuple[datetime, datetime, float | None]]:
     """The charging the supplier has planned for the car (Octopus Intelligent's "planned_dispatches" on its dispatching
     sensor): (start, end, kWh or None). The supplier runs the charger then - Energy Pilot only has to know it is coming."""
@@ -999,7 +1028,8 @@ class Engine:
             efficiency=self._efficiency(kind),
             export=self.can_export(),
             wear=self.wear(cap),
-            export_limit_kw=float(s["export_limit_kw"]) if s.get("export_limit_kw") else self.export_cap.kw(),
+            export_limit_kw=_lowest(float(s["export_limit_kw"]) if s.get("export_limit_kw") else self.export_cap.kw(),
+                                    dynamic_export_kw(self.ha.states)),
             taper=self.batt_learn.taper() or self._shared_taper(),  # its own once seen, else what others' show
             grid_max_soc=grid_max,
             targets=targets, at=storm_at,

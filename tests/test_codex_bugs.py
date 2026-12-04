@@ -59,3 +59,11 @@ def test_supplier_windows_become_car_load():
     hours = [Hour(t0 + timedelta(hours=i), 0.1, 0.0, 0.4, 0.0) for i in range(3)]
     load = window_load(hours, win, 7.0)
     assert abs(sum(load.values()) - 6.0) < 1e-6 and abs(load[t0] - 2.0) < 1e-6  # half an hour of 1.5 h in the first slot
+
+
+def test_dynamic_export_limit_from_a_sensor_only():
+    from energy_pilot.engine import dynamic_export_kw
+
+    assert dynamic_export_kw({"sensor.inv_dynamic_export_limit": {"state": "1500", "attributes": {"unit_of_measurement": "W"}}}) == 1.5
+    assert dynamic_export_kw({"number.inv_export_limit": {"state": "0", "attributes": {"unit_of_measurement": "W"}}}) is None
+    assert dynamic_export_kw({}) is None
