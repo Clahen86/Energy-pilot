@@ -2,8 +2,10 @@
 only when it clearly beat the houses' own forecasts on days it hadn't seen. It is plain arrays of trees (JSON) - walked
 here in plain Python, never unpickled - and checked against its own sample answers before it is used.
 
-It is the third forecast of the house in the blend (blend.Mixer): it gets no say in a home until it has hit well there for
-three weeks, and loses it again by itself if it misses. Nothing to set: no model (or COMMON_OFF) is the old two-way blend.
+It guesses each hour as a share of the home's own level (the same hour over the last week), so homes of every size
+teach it the shape of a day. It never replaces the home's own forecast: the plan moves that at most ALPHA of the way
+towards it, and only once doing so has hit better in this home for three weeks - back to nothing by itself if it stops
+helping (blend.Mixer.update_common). Nothing to set: no model (or COMMON_OFF) is the home's own forecast alone.
 """
 
 from __future__ import annotations
@@ -18,6 +20,9 @@ from typing import Any
 _LOGGER = logging.getLogger(__name__)
 FILE = "energy_pilot_common_house.json"
 FEATURES = ["h", "weekday", "month", "country", "battery_kwh", "car", "prev", "week"]
+SCHEMA = 2  # the hour as a share of the home's level (schema 1 was kWh - refused here, and older versions refuse this)
+ALPHA = 0.3  # at most this far towards the shared forecast (the training's gate measures the same)
+LEVEL_MIN = 0.05
 MAX_BYTES = 400_000
 
 
@@ -43,7 +48,8 @@ def check(body: bytes, want_sha: str | None) -> dict[str, Any] | None:
         m = json.loads(body)
     except ValueError:
         return None
-    if not isinstance(m, dict) or m.get("schema") != 1 or m.get("features") != FEATURES or not isinstance(m.get("trees"), list):
+    if not isinstance(m, dict) or m.get("schema") != SCHEMA or m.get("target") != "share" or m.get("features") != FEATURES \
+            or not isinstance(m.get("trees"), list):
         return None
     try:
         if not m.get("probe") or any(abs(predict(m, x) - y) > 1e-3 for x, y in m["probe"]):
@@ -89,8 +95,10 @@ def house(m: dict[str, Any] | None, real: dict[datetime, float], times: list[dat
         if prev is None or not week:
             out.append(None)
             continue
+        lvl = sum(week) / len(week)
         try:
-            v = predict(m, [t.hour, t.weekday(), t.month, ci, cap, 1.0 if car else 0.0, prev, sum(week) / len(week)])
+            v = predict(m, [t.hour, t.weekday(), t.month, ci, cap, 1.0 if car else 0.0, prev, lvl])
+            v *= max(lvl, float(m.get("level_min") or LEVEL_MIN))  # the share back to kWh for this home
         except (KeyError, IndexError, TypeError):
             out.append(None)
             continue

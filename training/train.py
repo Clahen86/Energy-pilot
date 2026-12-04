@@ -1,7 +1,10 @@
 """Train shared models on all houses' hourly lines, and measure whether they beat each house's own forecast.
 
 The house's use: one model for all houses, told each house's kind (country, battery size, car) and its own recent
-level (its use at this hour the day before and over the last week). The sun: a correction of each house's own sun
+level (its use at this hour the day before and over the last week). It guesses the hour as a share of that level, not in
+kWh - a small flat and a big house with a heat pump then teach each other the shape of a day, not each other's size.
+It is never used on its own: Energy Pilot moves its own forecast at most ALPHA of the way towards it, and only once that
+has hit better in the home itself (blend.Mixer.update_common). So the gate asks the same: does that move help? The sun: a correction of each house's own sun
 forecast, learned from all of them (hour, month, country).
 
 The last 7 days are kept out of the training and used as the test: for each of those hours the shared model's guess
@@ -47,8 +50,16 @@ def plausible_day(d: dict) -> bool:
 
 
 FEATURES = ["h", "weekday", "month", "country", "battery_kwh", "car", "prev", "week"]
-# The shared house model goes out to Energy Pilot only when it clearly beats the houses' own forecasts on held-out days
-MIN_HOMES, MIN_TEST_DAYS, MIN_BETTER, MIN_WIN_SHARE, MAX_WORSE = 8, 5, 5.0, 0.6, 20.0
+LEVEL_MIN = 0.05  # kWh: the level the share is taken of is never below this (a house away on holiday)
+ALPHA = 0.3  # at most this far does Energy Pilot move its own forecast towards the shared one (blend.py)
+# The shared house model goes out to Energy Pilot only when moving the houses' own forecasts ALPHA of the way towards it
+# makes them hit better on held-out days - in total, in most homes, and in none much worse
+MIN_HOMES, MIN_TEST_DAYS, MIN_BETTER, MIN_WIN_SHARE, MAX_WORSE = 8, 5, 1.0, 0.6, 40.0
+
+
+def level(x: list) -> float:
+    """The home's level for this hour: the mean of the same hour over the last week (FEATURES[7])."""
+    return max(float(x[7]), LEVEL_MIN)
 
 
 def export_hgb(model, countries: list[str]) -> dict:
@@ -62,7 +73,8 @@ def export_hgb(model, countries: list[str]) -> dict:
                       "l": [int(x) for x in n["left"]], "r": [int(x) for x in n["right"]],
                       "m": [int(x) for x in n["missing_go_to_left"]], "leaf": [int(x) for x in n["is_leaf"]],
                       "v": [float(x) for x in n["value"]]})
-    return {"schema": 1, "kind": "house", "features": FEATURES, "countries": countries,
+    return {"schema": 2, "kind": "house", "target": "share", "level_min": LEVEL_MIN, "alpha": ALPHA,
+            "features": FEATURES, "countries": countries,
             "base": float(np.ravel(model._baseline_prediction)[0]), "trees": trees}
 
 
@@ -114,7 +126,9 @@ def rows_from(data: list[dict]) -> list[dict]:
                     "home": home, "day": day, "h": h,
                     "x": [h, dd.weekday(), dd.month, countries.index(k.get("country") or "?"), float(k.get("battery_kwh") or 0),
                           1.0 if (k.get("has") or {}).get("car") else 0.0, prev, sum(week) / len(week)],
-                    "y": float(r["house"][1]), "own": r["house"][0],
+                    # the home's own forecast without the shared model in it, where it sent that (r["hl"]) - else its
+                    # forecast as used (the same while no shared model is out)
+                    "y": float(r["house"][1]), "own": r["hl"] if r.get("hl") is not None else r["house"][0],
                     "sx": [h, dd.month, countries.index(k.get("country") or "?"), float(sun[0])] if sun[0] is not None else None,
                     "sy": float(sun[1]) if sun[1] is not None else None,
                 })
@@ -155,12 +169,24 @@ def main() -> None:
         print("For lidt data til både træning og test endnu.")
         return
     table = ["| | Husenes egne | Fællesmodel | Forskel | Bedre i |", "|---|---|---|---|---|"]
-    # Small enough to hand out (about 100-150 KB as JSON) and to walk in plain Python every hour
-    house = HistGradientBoostingRegressor(max_iter=150, learning_rate=0.08, max_leaf_nodes=15, min_samples_leaf=40).fit(
-        [r["x"] for r in train], [r["y"] for r in train])
-    lines, better, wins, n = score("Forbrug", test, house.predict([r["x"] for r in test]), "own", "y")
+    # Small enough to hand out (about 100-150 KB as JSON) and to walk in plain Python every hour. The hour as a share of
+    # the home's level, fitted on the absolute error - the one it is measured on.
+    house = HistGradientBoostingRegressor(max_iter=150, learning_rate=0.08, max_leaf_nodes=15, min_samples_leaf=40,
+                                          loss="absolute_error").fit(
+        [r["x"] for r in train], [r["y"] / level(r["x"]) for r in train])
+    # capped as Energy Pilot caps it (sharedmodel.house): at most 1.5x the home's highest hour it has seen
+    top = defaultdict(float)
+    for r in train:
+        top[r["home"]] = max(top[r["home"]], r["y"])
+    cap = np.array([1.5 * (top[r["home"]] or max(r["x"][6], r["x"][7])) for r in test])
+    shared = np.minimum(np.clip(house.predict([r["x"] for r in test]), 0, None) * np.array([level(r["x"]) for r in test]), cap)
+    own = np.array([r["own"] for r in test], dtype=float)
+    lines, alone, _w, _n = score("Forbrug, alene", test, shared, "own", "y")
     table += lines
-    result = {"house": {"better_pct": round(better, 1), "wins": wins, "homes": n}}
+    moved = own + ALPHA * (shared - own)  # what Energy Pilot would use: its own, moved ALPHA of the way
+    lines, better, wins, n = score(f"Forbrug, {ALPHA:.0%} ind", test, moved, "own", "y")
+    table += lines
+    result = {"house": {"better_pct": round(better, 1), "alone_pct": round(alone, 1), "wins": wins, "homes": n}}
     s_train = [r for r in train if r["sx"] and r["sy"] is not None]
     s_test = [r for r in test if r["sx"] and r["sy"] is not None and (r["sx"][3] > 0.05 or r["sy"] > 0.05)]
     if len(s_train) >= MIN_ROWS and len(s_test) >= 50:
@@ -175,14 +201,14 @@ def main() -> None:
     print("\n".join(table) + "\n")
     # Per home on the held-out days: none may be much worse with the shared model
     per = defaultdict(lambda: [0.0, 0.0])
-    for r, p in zip(test, house.predict([r["x"] for r in test])):
+    for r, p in zip(test, moved):
         per[r["home"]][0] += abs(p - r["y"])
         per[r["home"]][1] += abs(r["own"] - r["y"])
     worst = max(((m - o) / o * 100 if o else 0.0) for m, o in per.values()) if per else 0.0
     test_days = len({r["day"] for r in test})
-    ready = (n >= MIN_HOMES and test_days >= MIN_TEST_DAYS and better >= MIN_BETTER and wins >= MIN_WIN_SHARE * n
+    ready = bool(n >= MIN_HOMES and test_days >= MIN_TEST_DAYS and better >= MIN_BETTER and wins >= MIN_WIN_SHARE * n
              and worst <= MAX_WORSE)
-    print("✅ Fællesmodellen for forbrug rammer klart bedre - den sendes ud til Energipilot." if ready else
+    print(f"✅ Fællesmodellen gør husenes egne prognoser bedre ({ALPHA:.0%} ind) - den sendes ud til Energipilot." if ready else
           f"⏳ Fællesmodellen udgives ikke endnu ({n} huse, {test_days} testdage, {better:+.0f} %, værste hus {worst:+.0f} %).")
     if ready or os.environ.get("EP_EXPORT_ALWAYS") == "1":  # (the workflow's self-test on made-up data checks the export)
         try:
@@ -191,7 +217,7 @@ def main() -> None:
             print(f"⚠️ Eksporten kunne ikke laves ({type(err).__name__}: {err}) - intet udgivet.")
             return
         sample = [r["x"] for r in test[:200]]
-        ref = house.predict(sample)
+        ref = house.predict(sample)  # the share - Energy Pilot multiplies by the level itself (sharedmodel.house)
         diff = max((abs(predict_json(exp, x) - y) for x, y in zip(sample, ref)), default=0.0)
         if diff > 1e-4:
             print(f"⚠️ Eksporten regner ikke som modellen (op til {diff:.4g} kWh fra) - intet udgivet.")

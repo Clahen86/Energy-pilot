@@ -27,7 +27,7 @@ jobs:
         run: |
           python training/synth.py "$RUNNER_TEMP/synth.json"
           EP_EXPORT_ALWAYS=1 python training/train.py "$RUNNER_TEMP/synth.json" "$RUNNER_TEMP/synth_models" | tee "$RUNNER_TEMP/synth.md"
-          grep -q "| Forbrug |" "$RUNNER_TEMP/synth.md"
+          grep -q "| Forbrug, " "$RUNNER_TEMP/synth.md"
       - name: Selvtest af eksporten
         # the export walks the trees exactly as scikit-learn does and is small enough to hand out - a failure here is
         # shown, but never stops the sensor finder, the reports or the training below
@@ -67,7 +67,7 @@ jobs:
       - name: Træn og mål
         run: python training/train.py "$RUNNER_TEMP/data.json" "$RUNNER_TEMP/models" >> "$GITHUB_STEP_SUMMARY"
       - name: Fællesmodel til Energipilot
-        # only written by train.py when it clearly beat the houses' own forecasts on held-out days
+        # only written by train.py when moving the houses' own forecasts towards it made them hit better on held-out days
         env:
           EP_EXPORT_KEY: ${{ secrets.EP_EXPORT_KEY }}
         run: |
@@ -76,6 +76,12 @@ jobs:
               "https://ep-reports.clahen86.workers.dev/models?key=$EP_EXPORT_KEY&part=house" > /dev/null \
               && echo "Fællesmodellen er sendt ud til Energipilot." >> "$GITHUB_STEP_SUMMARY" \
               || echo "⚠️ Fællesmodellen kunne ikke sendes til workeren." >> "$GITHUB_STEP_SUMMARY"
+          else
+            # not good enough tonight (or too little data): the one out is withdrawn (Energy Pilot drops its copy)
+            curl -sf -X POST -H "content-type: application/json" --data '{"withdraw":true}' \
+              "https://ep-reports.clahen86.workers.dev/models?key=$EP_EXPORT_KEY&part=house" > /dev/null \
+              && echo "Ingen fællesmodel ude i nat." >> "$GITHUB_STEP_SUMMARY" \
+              || echo "⚠️ Den gamle fællesmodel kunne ikke trækkes tilbage." >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@v6
         with:

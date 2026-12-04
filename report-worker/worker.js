@@ -233,7 +233,8 @@ async function telemetry(request, env, app = "energy-pilot") {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !Array.isArray(b.hours)) return json({ error: "hours" }, 400);
     const n = (v) => (Number.isFinite(Number(v)) && v !== null ? Math.round(Number(v) * 1000) / 1000 : null);
     const pair = (v) => (Array.isArray(v) ? [n(v[0]), n(v[1])] : [null, null]);
-    const rows = b.hours.slice(0, 25).map((r) => ({ h: n(r.h), house: pair(r.house), sun: pair(r.sun), soc: pair(r.soc), price: n(r.price) }));
+    // hl: the house's own forecast without the shared model in it - what the training measures the shared model against
+    const rows = b.hours.slice(0, 25).map((r) => ({ h: n(r.h), house: pair(r.house), sun: pair(r.sun), soc: pair(r.soc), price: n(r.price), hl: n(r.hl) }));
     await db.prepare("INSERT OR REPLACE INTO hours (install, day, data) VALUES (?1, ?2, ?3)").bind(install, d, JSON.stringify(rows)).run();
   } else if (b.kind === "autofix") {
     await db.prepare("INSERT OR IGNORE INTO autofix (key, install, day) VALUES (?1, ?2, ?3)").bind(s(b.key, 40), install, day).run();
@@ -515,9 +516,14 @@ async function putModels(request, env) {
   if (!m || typeof m !== "object") return json({ error: "json" }, 400);
   await schema(env);
   if (url.searchParams.get("part") === "house") {
-    // The shared house model (training/train.py, only when it beat the houses' own forecasts): kept apart from the
-    // sensors, handed out by its sha (common.house_model), the trees fetched once per version from /model/house
-    if (m.schema !== 1 || m.kind !== "house" || !Array.isArray(m.trees) || text.length > 300_000) return json({ error: "model" }, 400);
+    // The shared house model (training/train.py, only when it made the houses' own forecasts better): kept apart from
+    // the sensors, handed out by its sha (common.house_model), the trees fetched once per version from /model/house.
+    // A night it no longer does, the training withdraws it - and Energy Pilot drops its copy.
+    if (m.withdraw === true) {
+      await env.DB.prepare("DELETE FROM meta WHERE k = 'model_house'").run();
+      return json({ ok: true, withdrawn: true });
+    }
+    if (m.schema !== 2 || m.kind !== "house" || !Array.isArray(m.trees) || text.length > 300_000) return json({ error: "model" }, 400);
     const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
     const sha = [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
     await env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('model_house', ?1)")

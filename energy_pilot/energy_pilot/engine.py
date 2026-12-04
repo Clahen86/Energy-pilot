@@ -1088,8 +1088,10 @@ class Engine:
             named = ((self.ov.settings.get("community") or {}).get("common") or {}).get("house_model")
             if not self._common_m or not named:
                 return [None] * len(times)
+            # "car" as the training saw it: what telemetry sends (flow's has.ev - a plug alone counts too)
+            has = ((self.ov.flow() or {}).get("has") or {}) if hasattr(self.ov, "flow") else {}
             return sharedmodel.house(self._common_m, getattr(self, "house_rows", None) or {}, times,
-                                     self.ha.config.get("country"), self.settings().capacity_kwh, bool(self.ov.role("ev_power")))
+                                     self.ha.config.get("country"), self.settings().capacity_kwh, bool(has.get("ev")))
         except Exception:  # noqa: BLE001 - the old two-way blend
             _LOGGER.debug("Shared house model not used", exc_info=True)
             return [None] * len(times)
@@ -1766,8 +1768,10 @@ class Engine:
             # How well each way hit yesterday - the ML share moves towards what it earned.
             for kind in ("house", "sun"):
                 days = (self.house_model.samples // 24) if kind == "house" else self.solar_model.days
-                self.mixer.update(kind, report.get(f"{kind}_err_simple"), report.get(f"{kind}_err_ml"), days,
-                                  report.get("house_err_common") if kind == "house" else None)
+                self.mixer.update(kind, report.get(f"{kind}_err_simple"), report.get(f"{kind}_err_ml"), days)
+            from . import sharedmodel as _sm
+
+            self.mixer.update_common("house", report.get("house_err_own"), report.get("house_err_moved"), _sm.ALPHA)
             es, em = self.price_model.score(now)
             if es is not None or em is not None:
                 self.mixer.update("price", es, em, self.price_days)
@@ -1885,9 +1889,12 @@ class Engine:
         simple = house_forecast(self.profile, times) if self.profile else [h.get("house", 0.6) - h.get("extra", 0.0) for h in rows]
         ml = self.house_model.predict(times, w) or [None] * len(times)
         hw = self.mixer.share("house")
+        own = [Mixer.mix(s, m, hw) for s, m in zip(simple, ml)]  # the home's own forecast
         common = self._common_house(times)
-        wc = self.mixer.common_share("house")
-        house = [Mixer.mix3(s, m, c, hw, wc) for s, m, c in zip(simple, ml, common)]
+        from . import sharedmodel as _sm
+
+        wc = min(self.mixer.common_share("house"), _sm.ALPHA)  # the shared model: a small move, earned here
+        house = [Mixer.toward(o, c, wc) for o, c in zip(own, common)]
         st = self.ov.settings
         sell = self.sell_fixed()  # what exported power earns, less the sell fee
         sells = self.sell_prices()  # a changing feed-in price, when one is chosen
@@ -1912,7 +1919,9 @@ class Engine:
         hours = [Hour(t, plan_prices[i], self.sell_at(sells, t, sell), house[i] + (margin if dear is not None and r["price"] >= dear else 0.0), sun[i])
                  for i, (t, r) in enumerate(zip(times, rows))]
         L.expect([{"t": times[0].isoformat(), "house": house[0], "sun": hours[0].sun, "price": rows[0]["price"], "cloud": clouds[0],
-                   "house_s": simple[0], "house_m": ml[0], "house_c": common[0], "sun_s": sun_simple[0], "sun_m": sun_ml.get(times[0]),
+                   "house_s": simple[0], "house_m": ml[0], "house_c": common[0], "house_l": own[0],
+                   "house_cb": Mixer.toward(own[0], common[0], _sm.ALPHA) if common[0] is not None else None,
+                   "sun_s": sun_simple[0], "sun_m": sun_ml.get(times[0]),
                    "sun_raw": rows[0].get("sun")}])
         # An unsure forecast (Solcast's poor day far below the expected): the plan counts on a little less sun, so a
         # cloudier day than foreseen doesn't leave the battery short. A sure one (a clear sky) changes nothing.

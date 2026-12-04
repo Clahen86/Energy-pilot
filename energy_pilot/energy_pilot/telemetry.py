@@ -497,7 +497,8 @@ class Telemetry:
         rows = []
         for r in last["hours"][:25]:
             pair = lambda k: (list(r.get(k) or [None, None]) + [None, None])[:2]  # noqa: E731
-            rows.append({"h": r.get("h"), "house": pair("house"), "sun": pair("sun"), "soc": pair("soc"), "price": r.get("price")})
+            rows.append({"h": r.get("h"), "house": pair("house"), "sun": pair("sun"), "soc": pair("soc"), "price": r.get("price"),
+                         "hl": r.get("hl")})  # the own forecast without the shared model (training/train.py)
         return {"day": last["day"], "hours": rows}
 
     async def send_hours(self) -> None:

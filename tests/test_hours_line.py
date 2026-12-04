@@ -16,7 +16,7 @@ def test_yesterday_hour_by_hour():
                                            {"h": 1, "house": [None, 0.36], "sun": [None, 0.0], "soc": [None, 10]}]}
     line = _tel([rep]).hours_line()
     assert line["day"] == "2026-11-20"
-    assert line["hours"][0] == {"h": 0, "house": [0.4, 0.37], "sun": [0, 0.0], "soc": [10, 10], "price": 1.9}
+    assert line["hours"][0] == {"h": 0, "house": [0.4, 0.37], "sun": [0, 0.0], "soc": [10, 10], "price": 1.9, "hl": None}
     assert line["hours"][1]["price"] is None
     assert set(line) == {"day", "hours"}  # nothing else: no names, no entities
 
