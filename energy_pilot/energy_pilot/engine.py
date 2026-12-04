@@ -1927,7 +1927,7 @@ class Engine:
         plan_prices = known_first(rows)
         hours = [Hour(t, plan_prices[i], self.sell_at(sells, t, sell), house[i] + (margin if dear is not None and r["price"] >= dear else 0.0), sun[i])
                  for i, (t, r) in enumerate(zip(times, rows))]
-        L.expect([{"t": times[0].isoformat(), "house": house[0], "sun": hours[0].sun, "price": rows[0]["price"], "cloud": clouds[0],
+        L.expect([{"t": times[0].isoformat(), "house": house[0], "sun": hours[0].sun, "price": rows[0]["price"], "sell": hours[0].sell, "cloud": clouds[0],
                    "house_s": simple[0], "house_m": ml[0], "house_c": common[0], "house_l": own[0],
                    "house_cb": Mixer.toward(own[0], common[0], _sm.ALPHA) if common[0] is not None else None,
                    "sun_s": sun_simple[0], "sun_m": sun_ml.get(times[0]),

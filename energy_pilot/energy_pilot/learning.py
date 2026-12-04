@@ -173,7 +173,10 @@ class Learning:
         # The battery served the extra load too (a heat pump on its own meter - extraload.py): in the replay, not in
         # the house's error above.
         extra = extra or {}
-        hours = [Hour(datetime.fromisoformat(h + ":00:00").replace(tzinfo=day.tzinfo), prices[h], 0.0, house[h] + extra.get(h, 0.0), pv.get(h, 0.0))
+        # What selling paid that hour, as the plan knew it then (0 only where nothing is sold): replayed at 0, keeping
+        # power looked better than the live plan - which can sell it - finds it (a dynamic export tariff).
+        hours = [Hour(datetime.fromisoformat(h + ":00:00").replace(tzinfo=day.tzinfo), prices[h],
+                      float((exp.get(h) or {}).get("sell") or 0.0), house[h] + extra.get(h, 0.0), pv.get(h, 0.0))
                  for h in sorted(house) if h in prices]
         if len(hours) >= 18 and soc_start is not None:
             from .engine import end_price
