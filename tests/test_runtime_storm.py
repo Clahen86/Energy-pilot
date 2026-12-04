@@ -95,3 +95,17 @@ def test_storm_fills_in_the_cheap_hours_and_holds():
     assert all(s.soc_end >= 79 for s in p.steps[8:11])  # kept high during it
     charged = [i for i, s in enumerate(p.steps) if s.action == "charge_grid"]
     assert 2 in charged and 3 in charged  # the cheap hours are used
+
+
+def test_lasts_until_is_steady_when_empty_and_in_ten_minute_steps():
+    from energy_pilot.overview import Overview
+    o = Overview.__new__(Overview)
+    a = {"empty": True, "until": T0.isoformat(), "hours": 0.0, "house_kw": 0.734}
+    o._steady_until(a, T0)
+    b = {"empty": True, "until": (T0 + timedelta(seconds=15)).isoformat(), "hours": 0.0, "house_kw": 0.721}
+    o._steady_until(b, T0 + timedelta(seconds=15))
+    assert a["until"] == b["until"] and a["house_kw"] == b["house_kw"] == 0.7
+    c = {"empty": False, "until": (T0 + timedelta(hours=3, minutes=17, seconds=4)).isoformat(), "hours": 3.28}
+    o._steady_until(c, T0)
+    assert datetime.fromisoformat(c["until"]) == T0 + timedelta(hours=3, minutes=10) and c["hours"] == 3.2
+    assert o._empty_since is None

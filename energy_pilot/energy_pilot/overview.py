@@ -782,12 +782,32 @@ class Overview:
         except Exception:  # noqa: BLE001
             return None
         if r is not None:
+            self._steady_until(r, now)
             try:
                 r["stats"] = self.engine.battstats.summary(now, b.min_soc) if getattr(self.engine, "battstats", None) else None
                 r["sun_share"] = self.engine.ledger.summary(now).get("sun_share")
             except Exception:  # noqa: BLE001
                 pass
         return r
+
+    def _steady_until(self, r: dict[str, Any], now: datetime) -> None:
+        """The battery's "lasts until" in 10-minute steps - and, when it is empty, the time it became empty (not "now"
+        on every round, which made the sensor change every 15 seconds). The house's use to 0.1 kW, for the same reason."""
+        if isinstance(r.get("house_kw"), (int, float)):
+            r["house_kw"] = round(r["house_kw"], 1)
+        if r.get("empty"):
+            since = getattr(self, "_empty_since", None)
+            if not since:
+                since = self._empty_since = now.replace(second=0, microsecond=0).isoformat()
+            r["until"], r["hours"] = since, 0.0
+            return
+        self._empty_since = None
+        if r.get("until"):
+            t = datetime.fromisoformat(r["until"])
+            t = t.replace(second=0, microsecond=0) - timedelta(minutes=t.minute % 10)
+            r["until"], r["hours"] = t.isoformat(), round(max(0.0, (t - now).total_seconds() / 3600), 1)
+        elif r.get("hours") is not None:
+            r["hours"] = round(r["hours"], 1)
 
     def _sky(self) -> dict[str, Any] | None:
         """Sunset and sunrise, from HA's own sun."""
