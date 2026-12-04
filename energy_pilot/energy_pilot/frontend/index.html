@@ -3123,7 +3123,7 @@ const T_CONFIRM = {
   it: { seen: "Ultimo comando {t}: confermato ✓✓", unseen: "Ultimo comando {t}: inviato ✓ – {n} non rileggibili", failed: "Ultimo comando {t}: non accettato" },
 };
 function confirmLine(st) {
-  const e = (st.log || []).find((x) => x.result && x.result !== "stopped");
+  const e = st.last && st.last.result && st.last.result !== "stopped" ? st.last : (st.log || []).find((x) => x.result && x.result !== "stopped");
   if (!e) return "";
   const k = T_CONFIRM[L] || T_CONFIRM.en, t = new Date(e.t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const txt = e.result !== "ok" ? k.failed : e.confirm && e.confirm.unseen ? k.unseen.replace("{n}", e.confirm.unseen) : k.seen;

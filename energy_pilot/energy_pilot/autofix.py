@@ -284,6 +284,8 @@ class AutoFix:
         key = BAL_KEY.get(role)
         if key is None:
             return False
+        if role == "battery_power" and len((self.ov.flow() or {}).get("batteries") or []) > 1 if callable(getattr(self.ov, "flow", None)) else False:
+            return False  # the balance holds all the batteries together: it can't tell the main one's unit apart
         use = [x for x in self.bal if abs(_expected(key, x)) >= 300]
         if len(use) < 20:
             return False

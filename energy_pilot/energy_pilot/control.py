@@ -1346,6 +1346,11 @@ class Controller:
                 if f.get("house") is not None:  # what the house really uses now is covered first, the rest is sold
                     net = max(0.0, (f.get("house") or 0.0) - (f.get("pv") or 0.0))
                     export_w = int(round(max(0.0, charge_kw * 1000 - net) / 100) * 100)
+                    if bat.export_limit_kw is not None:
+                        # never more out of the battery than the house plus what may go out (a grid company's limit -
+                        # late in a slot the power worked out over the time left would go over it)
+                        charge_kw = min(charge_kw, max(0.5, (net + bat.export_limit_kw * 1000) / 1000))
+                        export_w = min(export_w, int(bat.export_limit_kw * 1000))
             out["battery"] = {"intent": intent, "ctx": {
                 "grid_charge": bool(bat.grid_charge), "min_soc": round(bat.min_soc), "soc": round(max(f["soc"] or bat.min_soc, bat.min_soc)), "soc_floor": int(max(f["soc"] or bat.min_soc, bat.min_soc)), "target": round(b.get("target") or step["soc"]),
                 "rate": round(100 * charge_kw / ((bat.max_discharge_kw if intent == "export" else bat.max_charge_kw) or 1)), "power_w": round(charge_kw * 1000),
@@ -2036,6 +2041,10 @@ class Controller:
                     prev["result"] = await self._send_kept(prof, prev["calls"], self._forced(prof), part)
                 else:
                     prev["result"] = await self._send(prev["calls"], force=True, part=part)
+                if prev["result"] == "ok" and getattr(self, "last_confirm", None):
+                    prev["confirm"] = self.last_confirm
+                else:
+                    prev.pop("confirm", None)  # (a send that failed now never shows an older "confirmed")
             prev["t"] = time.time()
             self._note_resent(part, why)
 
@@ -2047,8 +2056,9 @@ class Controller:
             return await self._send(calls, force=force, part=part)
         hit = lambda c: any(re.search(r, str((c.get("data") or {}).get("entity_id") or "")) for r in only)  # noqa: E731
         rest = await self._send([c for c in calls if not hit(c)], part=part)
-        kept = await self._send([c for c in calls if hit(c)], force=True, part=part)
-        return kept if rest == "ok" else rest
+        if rest != "ok":
+            return rest  # a prerequisite didn't take: the command after it isn't sent (it would run on the old setting)
+        return await self._send([c for c in calls if hit(c)], force=True, part=part)
 
     async def _send(self, calls: list[dict[str, Any]], force: bool = False, part: str | None = None) -> str:
         """Send the calls - only those whose value isn't already set (some links, like Solarman, drop writes now
@@ -2109,7 +2119,12 @@ class Controller:
             off = await self._registers_off([c for c in todo if c not in raised])
             todo = [c for c in calls if self._matches(c) is False or c in raised or c in off
                     or (c in todo and c not in sent)]  # (one not sent at all after a failure: sent now)
+            before = list(todo)
             todo = await self._fresh_bits(todo)  # a shared register read again before it is written again
+            if len(todo) < len(before):
+                # a register that couldn't be read again: not written - and nothing after it either (a mode on the old
+                # value), and never "ok"
+                return "failed: a register couldn't be read before writing"
             if not todo:
                 if dropped:
                     return "failed: a register couldn't be read before writing"
@@ -2449,6 +2464,9 @@ class Controller:
                 "calls": self.calls(part, want) if want else [], "log": list(self.log.get(part, []))[:20],
                 "entities": self.entities.get(part, []),
             }
+            if (cur := self.last.get(part)) and "result" in cur:
+                # the command as it stands now - its latest send, also a repeated one (the log only keeps changes)
+                out[part]["last"] = {k: cur.get(k) for k in ("t", "result", "confirm", "intent")}
             if (snap := (self.ov.settings.get("owner_settings") or {}).get(part)):
                 # What is put back when Energy Pilot lets go (shown under the part, folded)
                 out[part]["owner"] = {"at": snap.get("at"), "values": snap.get("values") or {},

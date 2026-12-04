@@ -688,6 +688,8 @@ def supplier_windows(states: dict[str, Any]) -> list[tuple[datetime, datetime, f
                 a, b = datetime.fromisoformat(str(d.get("start"))), datetime.fromisoformat(str(d.get("end")))
             except (TypeError, ValueError):
                 continue
+            if a.tzinfo is None or b.tzinfo is None:
+                continue  # a time without its zone can't be placed against the plan's slots
             if b > a:
                 kwh = d.get("charge_in_kwh")
                 out.append((a, b, abs(float(kwh)) if isinstance(kwh, (int, float)) else None))
@@ -910,7 +912,7 @@ class Engine:
             lat, lon = self.ha.config.get("latitude"), self.ha.config.get("longitude")
             await tf.refresh(country, area, st.get("agile_region"), float(lat) if lat is not None else None,
                              float(lon) if lon is not None else None)
-            b = self.settings() if (self.ov.flow() or {}).get("soc") is not None else None
+            b = self.settings(live=False) if (self.ov.flow() or {}).get("soc") is not None else None
             tf.result = await asyncio.to_thread(tf.compute, hourly.days(today)[-30:], b, self.tz, st.get("tariff_current"))
         except Exception:  # noqa: BLE001 - a comparison never stops the plan
             _LOGGER.debug("Tariff comparison failed", exc_info=True)
@@ -927,16 +929,16 @@ class Engine:
         try:
             days = hourly.days(today)
             if (self.ov.flow() or {}).get("has", {}).get("battery"):
-                self.whatif = await asyncio.to_thread(whatif.compute, days[-30:], self.settings(), self.tz)
+                self.whatif = await asyncio.to_thread(whatif.compute, days[-30:], self.settings(live=False), self.tz)
                 # the whole year, once a week (a year's plan takes a while): kept beside the month's
                 week = datetime.now(self.tz).isocalendar()[1]
                 if getattr(self, "_whatif_year_week", None) != week and len(days) >= whatif.YEAR_MIN_DAYS:
                     self._whatif_year_week = week
-                    self._whatif_year = await asyncio.to_thread(whatif.compute_year, days[-365:], self.settings(), self.tz)
+                    self._whatif_year = await asyncio.to_thread(whatif.compute_year, days[-365:], self.settings(live=False), self.tz)
                 if self.whatif is not None and getattr(self, "_whatif_year", None):
                     self.whatif["year"] = self._whatif_year
             else:  # no battery yet: would one pay? (on its own use and prices)
-                self.whatif = {"buy": await asyncio.to_thread(whatif.compute_buy, days[-30:], self.settings(), self.tz)}
+                self.whatif = {"buy": await asyncio.to_thread(whatif.compute_buy, days[-30:], self.settings(live=False), self.tz)}
         except Exception:  # noqa: BLE001 - a comparison never stops the plan
             _LOGGER.debug("What-if failed", exc_info=True)
 
@@ -964,8 +966,10 @@ class Engine:
         except (TypeError, ValueError):
             return None
 
-    def settings(self) -> Battery:
-        """The battery as set - a style changes the defaults: "solar" never buys for the battery, "safe" keeps 30 %."""
+    def settings(self, live: bool = True) -> Battery:
+        """The battery as set - a style changes the defaults: "solar" never buys for the battery, "safe" keeps 30 %.
+        live=False for replays of past days (what-if, the tariff comparison, the nightly test): a limit the grid company
+        sets just now (dynamic_export_kw) isn't laid over a whole past month or year."""
         s = self.ov.settings
         style = s.get("style") or "cheapest"
         kind = self.battery_type()["type"]
@@ -1029,7 +1033,7 @@ class Engine:
             export=self.can_export(),
             wear=self.wear(cap),
             export_limit_kw=_lowest(float(s["export_limit_kw"]) if s.get("export_limit_kw") else self.export_cap.kw(),
-                                    dynamic_export_kw(self.ha.states)),
+                                    dynamic_export_kw(self.ha.states) if live else None),
             taper=self.batt_learn.taper() or self._shared_taper(),  # its own once seen, else what others' show
             grid_max_soc=grid_max,
             targets=targets, at=storm_at,
@@ -1841,7 +1845,7 @@ class Engine:
         if not house:
             return
         extra = by_hour(list((await self._extra_rows(2)).items()))
-        report = self.learning.review(day, house, pv, self.settings(), prices, soc_start,
+        report = self.learning.review(day, house, pv, self.settings(live=False), prices, soc_start,
                                       socs_end if self.ov.role("battery_soc") else None, extra)
         if report is not None:
             # How well each way hit yesterday - the ML share moves towards what it earned.
@@ -1871,7 +1875,7 @@ class Engine:
             work = {"recent": L.state.get("recent") or {}, "tune": copy.deepcopy(L.state.get("tune") or {"f": 1.0, "m": 0.0, "log": []})}
             tune.seed(work["tune"], self._tune_start())
             t = await asyncio.get_running_loop().run_in_executor(
-                None, tune.nightly, work, self.settings(), sell, L.end_factor, 0.0, day)  # margin from nothing (learning.plan_settings)
+                None, tune.nightly, work, self.settings(live=False), sell, L.end_factor, 0.0, day)  # margin from nothing (learning.plan_settings)
             L.state["tune"] = t  # handed back in the loop: the panel never reads it half-written
             if (t.get("log") or [{}])[-1].get("d") == day:
                 _LOGGER.info("Own settings moved after testing %s days: %s", t.get("days"), t["log"][-1])
