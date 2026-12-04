@@ -104,3 +104,55 @@ def test_the_fox_house_is_mended_and_can_be_undone():
     assert store["autofix_log"][-1]["what"] == "balance"
     a.undo("balance:house_power")
     assert store["roles"]["house_power"] == "sensor.foxess_grid_consumption_power" and "balance:house_power" in store["autofix_ignore"]
+
+
+def _offgrid(n=120, gen=False):
+    """An off-grid system (#103): sun and battery run its own 70-400 W; the grid sensor measures the rest of the house
+    on the grid beside it (~1 kW) - or, with gen, a generator on the system's input that does add up."""
+    out = []
+    for i in range(n):
+        house = 70 + 330 * (i % 5 == 0)
+        sun = 1500.0 if i < 30 else 0.0
+        if gen and i >= 60:
+            g, batt = 2000.0, 2000.0 - house
+        else:
+            g, batt = (2000.0 if gen else 950 + 80 * (i % 3)), sun - house
+        if gen and i < 60:
+            g = 0.0
+        out.append({"pv": sun, "grid": g, "batt": batt, "house": house})
+    return out
+
+
+def test_offgrid_a_grid_sensor_that_measures_something_else_is_switched_off():
+    rows = _offgrid()
+    assert judge(rows, {}, {"grid_power"}, offgrid=True)["fix"] == {"role": "grid_power", "kind": "none", "entity": "", "share": 1.0}
+    assert (judge(rows, {}, {"grid_power"}).get("fix") or {}).get("kind") != "none"  # on the grid: never switched off
+
+
+def test_offgrid_a_generator_on_the_grid_sensor_stays():
+    assert judge(_offgrid(gen=True), {}, {"grid_power"}, offgrid=True)["ok"] is True
+
+
+def test_offgrid_switch_off_is_logged_and_undone():
+    from types import SimpleNamespace
+
+    from energy_pilot import autofix as A
+
+    rows, now = _offgrid(), {"i": 0}
+    roles = {"grid_power": "sensor.shelly_main"}
+    store = {"roles": dict(roles), "offgrid": True}
+
+    def flow():
+        s = rows[now["i"]]
+        return {"pv": s["pv"], "grid": s["grid"], "battery": s["batt"], "house": s["house"], "ev": 0}
+
+    o = SimpleNamespace(settings=store, save=lambda d: store.update(d), flow=flow, grid_pair=lambda: None,
+                        battery_pair=lambda: None, grid_sign=lambda: 1, battery_sign=lambda: 1, candidates=lambda: {},
+                        ha=SimpleNamespace(states={}, config={"country": "NL"}))
+    a, t = A.AutoFix(o), time.time()
+    for i in range(len(rows)):
+        now["i"] = i
+        a.balance({}, roles, t + 60 * i)
+    assert store["roles"]["grid_power"] == "" and store["autofix_log"][-1]["what"] == "balance_off"
+    a.undo("balance:grid_power")
+    assert store["roles"]["grid_power"] == "sensor.shelly_main" and "balance:grid_power" in store["autofix_ignore"]

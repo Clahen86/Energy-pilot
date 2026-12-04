@@ -54,12 +54,13 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 /* ---------- energy flow: every real path (sun→battery, grid→battery, battery→car …), shared by panel and card ---------- */
 // below this the inverter is only trimming (zero export, a battery topping up the gap): shown as idle, not as selling
 const NOISE_W = 100;
-const quiet = (w) => (w == null || Math.abs(w) < NOISE_W ? 0 : w);
+const BATT_NOISE_W = 30;  // an off-grid house at night may take 70 W from the battery: that is discharging
+const quiet = (w, n = NOISE_W) => (w == null || Math.abs(w) < n ? 0 : w);
 function flowPaths(f) {
   // Who feeds whom (W): the sun first to the house, then the car, the battery, the grid; the battery to the house and
   // the car; the grid covers the rest.
-  const src = { pv: Math.max(0, f.pv || 0), batt: Math.max(0, -quiet(f.battery ?? f.batt)), grid: Math.max(0, quiet(f.grid)) };
-  const need = { house: Math.max(0, f.house || 0), ev: Math.max(0, f.ev || 0), batt: Math.max(0, quiet(f.battery ?? f.batt)), grid: Math.max(0, -quiet(f.grid)) };
+  const src = { pv: Math.max(0, f.pv || 0), batt: Math.max(0, -quiet(f.battery ?? f.batt, BATT_NOISE_W)), grid: Math.max(0, quiet(f.grid)) };
+  const need = { house: Math.max(0, f.house || 0), ev: Math.max(0, f.ev || 0), batt: Math.max(0, quiet(f.battery ?? f.batt, BATT_NOISE_W)), grid: Math.max(0, -quiet(f.grid)) };
   const out = {};
   for (const s of ["pv", "batt", "grid"]) {
     for (const d of ["house", "ev", "batt", "grid"]) {
@@ -355,7 +356,7 @@ class EnergipilotCard extends HTMLElement {
       ${h.pv ? this._node("sun", 180, 40, "#f5b544", pv, pvu, this._sunCap(f), "", true, (f.pv || 0) > 30, cardSunIcon(sc)) : ""}
       ${h.grid ? this._node("grid", 320, 150, gc, gr, gru, (f.grid < -NOISE_W ? t.sell : f.grid > NOISE_W ? t.buy : t.grid).toUpperCase(), "", false, Math.abs(f.grid || 0) > NOISE_W) : ""}
       ${this._node("house", 180, 150, "var(--ep-house)", ho, hou, null, cardHouseRing(sc), false, true)}
-      ${h.battery ? this._node("battery", 40, 150, "#a78bfa", this._n(f.soc, 0), "%", (f.batt > NOISE_W ? t.charging : f.batt < -NOISE_W ? t.discharging : t.idle).toUpperCase(), ring, false, Math.abs(f.batt || 0) > NOISE_W) : ""}
+      ${h.battery ? this._node("battery", 40, 150, "#a78bfa", this._n(f.soc, 0), "%", (f.batt > BATT_NOISE_W ? t.charging : f.batt < -BATT_NOISE_W ? t.discharging : t.idle).toUpperCase(), ring, false, Math.abs(f.batt || 0) > BATT_NOISE_W) : ""}
       ${h.ev ? this._node("car", 180, 260, "#f472b6", f.ev > 30 ? ev : "–", f.ev > 30 ? evu : "", (f.ev > 30 ? t.charging : f.plug ? t.plugged : t.notPlugged).toUpperCase(), "", false, (f.ev || 0) > 30) : ""}
     </svg></div>`;
   }
@@ -389,7 +390,7 @@ class EnergipilotCard extends HTMLElement {
   _batteryHtml(inline = false) {
     const f = this._flow(), d = this._hass.states[SENSOR].attributes.decision || {}, t = this.t;
     if (f.soc == null) return "";
-    const state = f.batt > NOISE_W ? `${t.charging} ${this._split(f.batt).join(" ")}` : f.batt < -NOISE_W ? `${t.discharging} ${this._split(f.batt).join(" ")}` : t.idle;
+    const state = f.batt > BATT_NOISE_W ? `${t.charging} ${this._split(f.batt).join(" ")}` : f.batt < -BATT_NOISE_W ? `${t.discharging} ${this._split(f.batt).join(" ")}` : t.idle;
     return `<div class="${inline ? "sec" : "pad"}"><div class="eyebrow">${ic("battery")} ${t.battery}<span>${d.target != null ? `${t.target} ${this._n(d.target, 0)} %` : ""}</span></div>
       <div class="big"><span id="bsoc">${this._soc(f).v}</span><small>${this._soc(f).u}</small> <em><span id="bsocs">${esc(this._soc(f).s)}</span>${this._soc(f).s ? " · " : ""}${esc(state)}</em></div><div class="bar"><span id="bbar" style="width:${f.soc}%"></span></div>${this._runtimeHtml()}${inline ? "" : this._socCurve(f.soc)}</div>`;
   }

@@ -10,6 +10,8 @@ is read, or make Energy Pilot more careful. Each is shown as one line with an un
 - A chosen battery level, battery power or solar sensor unavailable for half an hour: another that works is used.
 - The meters don't add up (sun + grid = house + battery) for two hours: the one sensor that makes them add up is
   used instead - the house taken from the grid's sensor (Fox ESS), a battery or grid read the wrong way round.
+- Off-grid, a grid sensor that measures something else (the rest of the house on the grid, beside the off-grid
+  system) while sun = house + battery adds up without it: the grid sensor is switched off.
 
 Anything that steers the inverter or the charger is never changed here.
 """
@@ -48,7 +50,15 @@ def _expected(key: str, s: dict[str, Any]) -> float:
             "batt": s["pv"] + s["grid"] - s["house"], "pv": s["house"] + s["batt"] - s["grid"]}[key]
 
 
-def judge(samples: list[dict[str, Any]], cands: dict[str, list[str]], signable: set[str]) -> dict[str, Any]:
+def _no_grid(use: list[dict[str, Any]]) -> bool:
+    """Off-grid: the meters add up with the grid left out, also while the grid sensor shows a lot - it measures
+    something else. A generator read on the grid's sensor adds up with it and is never taken for this."""
+    big = [s for s in use if abs(s["grid"]) >= 300]
+    ok = lambda s: abs(s["pv"] - s["batt"] - s["house"]) <= _tol({**s, "grid": 0.0})
+    return len(big) >= 10 and sum(map(ok, big)) / len(big) >= 0.85 and sum(map(ok, use)) / len(use) >= 0.85
+
+
+def judge(samples: list[dict[str, Any]], cands: dict[str, list[str]], signable: set[str], offgrid: bool = False) -> dict[str, Any]:
     """Do the meters add up? {"ok": None} too little seen, {"ok": True}, or {"ok": False, "fix": {...}} with the one
     change that makes them add up: another sensor for a part, or a part read the other way round. Only a change that
     holds in nearly every minute, and also when that part shows a lot - a sensor sitting at 0 fits a quiet grid."""
@@ -58,6 +68,8 @@ def judge(samples: list[dict[str, Any]], cands: dict[str, list[str]], signable: 
     off = sum(abs(s["pv"] + s["grid"] - s["batt"] - s["house"]) > _tol(s) for s in use) / len(use)
     if off < 0.5:
         return {"ok": True, "off": round(off, 2)}
+    if offgrid and _no_grid(use):
+        return {"ok": False, "off": round(off, 2), "fix": {"role": "grid_power", "kind": "none", "entity": "", "share": 1.0}}
     best = None
     for role in BAL_ROLES:
         key = BAL_KEY[role]
@@ -127,7 +139,7 @@ class AutoFix:
             change["role_scale"] = {k: v for k, v in (s.get("role_scale") or {}).items() if k != role}
         elif e["what"] == "price_scale":
             change["price_scale"] = None
-        elif e["what"] in ("renamed", "stuck", "gone", "balance"):
+        elif e["what"] in ("renamed", "stuck", "gone", "balance", "balance_off"):
             role = key.split(":", 1)[1]
             change["roles"] = {**(s.get("roles") or {}), role: e["from"]}
         elif e["what"] == "balance_sign":
@@ -385,7 +397,8 @@ class AutoFix:
             return
         self.bal_at = now
         signable = {r for r, pair in (("grid_power", self.ov.grid_pair()), ("battery_power", self.ov.battery_pair())) if pair is None}
-        self.balance_state = res = judge(list(self.bal), cands, signable)
+        offgrid = bool(self.ov.settings.get("offgrid")) and self.ov.grid_pair() is None
+        self.balance_state = res = judge(list(self.bal), cands, signable, offgrid)
         fix = res.get("fix")
         if not fix:
             return
@@ -395,6 +408,9 @@ class AutoFix:
         if fix["kind"] == "sign":
             name, old = ("grid_sign", self.ov.grid_sign()) if role == "grid_power" else ("battery_sign", self.ov.battery_sign())
             self._done(key, "balance_sign", old, -old, {name: -old})
+        elif fix["kind"] == "none":
+            chosen = self.ov.settings.get("roles") or {}
+            self._done(key, "balance_off", roles.get(role), "", {"roles": {**chosen, role: ""}})
         else:
             chosen = self.ov.settings.get("roles") or {}
             self._done(key, "balance", roles.get(role), fix["entity"], {"roles": {**chosen, role: fix["entity"]}})
