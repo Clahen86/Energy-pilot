@@ -850,7 +850,7 @@ class Engine:
             await tf.refresh(country, area, st.get("agile_region"), float(lat) if lat is not None else None,
                              float(lon) if lon is not None else None)
             b = self.settings() if (self.ov.flow() or {}).get("soc") is not None else None
-            tf.result = await asyncio.to_thread(tf.compute, hourly.days(today), b, self.tz, st.get("tariff_current"))
+            tf.result = await asyncio.to_thread(tf.compute, hourly.days(today)[-30:], b, self.tz, st.get("tariff_current"))
         except Exception:  # noqa: BLE001 - a comparison never stops the plan
             _LOGGER.debug("Tariff comparison failed", exc_info=True)
 
@@ -864,10 +864,18 @@ class Engine:
             return
         self._whatif_day = today
         try:
+            days = hourly.days(today)
             if (self.ov.flow() or {}).get("has", {}).get("battery"):
-                self.whatif = await asyncio.to_thread(whatif.compute, hourly.days(today), self.settings(), self.tz)
+                self.whatif = await asyncio.to_thread(whatif.compute, days[-30:], self.settings(), self.tz)
+                # the whole year, once a week (a year's plan takes a while): kept beside the month's
+                week = datetime.now(self.tz).isocalendar()[1]
+                if getattr(self, "_whatif_year_week", None) != week and len(days) >= whatif.YEAR_MIN_DAYS:
+                    self._whatif_year_week = week
+                    self._whatif_year = await asyncio.to_thread(whatif.compute_year, days[-365:], self.settings(), self.tz)
+                if self.whatif is not None and getattr(self, "_whatif_year", None):
+                    self.whatif["year"] = self._whatif_year
             else:  # no battery yet: would one pay? (on its own use and prices)
-                self.whatif = {"buy": await asyncio.to_thread(whatif.compute_buy, hourly.days(today), self.settings(), self.tz)}
+                self.whatif = {"buy": await asyncio.to_thread(whatif.compute_buy, days[-30:], self.settings(), self.tz)}
         except Exception:  # noqa: BLE001 - a comparison never stops the plan
             _LOGGER.debug("What-if failed", exc_info=True)
 

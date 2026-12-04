@@ -2455,7 +2455,27 @@ function whatIfCard() {
     ${line(k.bigger.replace("{x}", num(w.more_kwh, 0)), w.bigger, true)}
     ${data.flow?.has?.pv !== false ? line(k.sun.replace("{x}", w.more_sun_pct), w.sun, true) : ""}
     ${line(k.none, w.none, false)}
+    ${w.year ? yearLines(w.year) : ""}
     <div class="muted" style="margin-top:8px;font-size:12px">${esc(k.hint.replace("{n}", w.days))}</div></div>`;
+}
+// A whole year of the home's own days (once there is one): winter's dear evenings and summer's sun both counted.
+const T_YEAR = {
+  da: { t: "Over et helt år", bigger: "Større batteri", sun: "Flere paneler", less: "{d} mindre om året", more: "{d} mere om året", h: "Regnet på husets egne {n} dage" },
+  en: { t: "Over a whole year", bigger: "Bigger battery", sun: "More panels", less: "{d} less a year", more: "{d} more a year", h: "Worked out on your home's own {n} days" },
+  de: { t: "Über ein ganzes Jahr", bigger: "Größere Batterie", sun: "Mehr Module", less: "{d} weniger im Jahr", more: "{d} mehr im Jahr", h: "Gerechnet auf {n} eigenen Tagen des Hauses" },
+  fr: { t: "Sur une année entière", bigger: "Batterie plus grande", sun: "Plus de panneaux", less: "{d} de moins par an", more: "{d} de plus par an", h: "Calculé sur {n} jours de votre maison" },
+  nl: { t: "Over een heel jaar", bigger: "Grotere batterij", sun: "Meer panelen", less: "{d} minder per jaar", more: "{d} meer per jaar", h: "Berekend op {n} eigen dagen van je huis" },
+  sv: { t: "Över ett helt år", bigger: "Större batteri", sun: "Fler paneler", less: "{d} mindre per år", more: "{d} mer per år", h: "Beräknat på husets egna {n} dagar" },
+  nb: { t: "Over et helt år", bigger: "Større batteri", sun: "Flere paneler", less: "{d} mindre i året", more: "{d} mer i året", h: "Regnet på husets egne {n} dager" },
+  it: { t: "In un anno intero", bigger: "Batteria più grande", sun: "Più pannelli", less: "{d} in meno all'anno", more: "{d} in più all'anno", h: "Calcolato su {n} giorni della tua casa" },
+};
+function yearLines(y) {
+  const k = T_YEAR[L] || T_YEAR.en;
+  const d = (v) => { const x = y.now - v; return (x >= 0 ? k.less : k.more).replace("{d}", krR(Math.abs(x))); };
+  return `<div class="eyebrow" style="margin-top:12px"><span>${k.t}</span></div>
+    <div class="wrow"><span>${esc(k.bigger)}</span><b class="good">${esc(d(y.bigger))}</b></div>
+    ${data.flow?.has?.pv !== false ? `<div class="wrow"><span>${esc(k.sun)}</span><b class="good">${esc(d(y.sun))}</b></div>` : ""}
+    <div class="muted" style="font-size:12px">${esc(k.h.replace("{n}", y.days))}</div>`;
 }
 const T_RETRO = {  // "what you would have saved" for a new install (retro.py)
   da: { t: "Havde sparet pr. måned", h: "ca., regnet på dit hus' egne {n} dage – i forhold til batteriet på inverterens egen styring" },

@@ -36,3 +36,13 @@ def test_repeated_hour_takes_its_own_prices():
     prices.update({_key(q(second, i), CPH): 1.0 + i for i in range(4)})
     slots = split_slots([Hour(second, 5.0, 0.0, 0.4, 0.0)], prices, second)
     assert [s.price for s in slots] == [1.0, 2.0, 3.0, 4.0]  # not the first 02:00's 9.0, nor the hour's 5.0
+
+
+def test_year_what_if_only_with_a_year_of_days():
+    from energy_pilot import whatif
+
+    b = Battery(capacity_kwh=10, min_soc=10, max_charge_kw=3, max_discharge_kw=3, efficiency=0.9)
+    day = lambda d: [(f"2026-{1 + d // 28:02d}-{1 + d % 28:02d}T{h:02d}", {"house": 0.8, "sun": 0.0, "price": 1 + (h >= 17) * 2, "sell": 0.3, "n": 12}) for h in range(24)]
+    assert whatif.compute_year([day(d) for d in range(100)], b, timezone.utc) is None
+    y = whatif.compute_year([day(d) for d in range(300)], b, timezone.utc)
+    assert y and y["days"] == 300 and y["none"] > y["now"]

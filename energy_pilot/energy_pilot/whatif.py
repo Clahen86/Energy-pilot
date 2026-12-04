@@ -10,7 +10,8 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
-KEEP_H = 30 * 24
+KEEP_H = 400 * 24  # a whole year and a little: the year's what-if (winter and summer, not a month times twelve)
+YEAR_MIN_DAYS = 300  # a year's what-if once this many days are in (before: the month's, times twelve, "about")
 MIN_DAYS = 7
 MORE_KWH = 5.0  # "a bigger battery": this much more
 MORE_SUN = 1.3  # "more panels": 30 % more sun
@@ -58,6 +59,19 @@ class Hourly:
             if k[:10] < today and r.get("n", 0) >= 3:
                 by.setdefault(k[:10], []).append((k, r))
         return [v for v in by.values() if len(v) >= 20]
+
+
+def compute_year(days: list, b: Any, tz: Any) -> dict[str, Any] | None:
+    """The same, over a whole year of the house's own days - only once there is (nearly) a year, and run once a week
+    (a year's plan takes a while). Per year, measured: winter's dear evenings and summer's sun both in it."""
+    if len(days) < YEAR_MIN_DAYS:
+        return None
+    r = compute(days, b, tz)
+    if not r:
+        return None
+    # compute gives it per month (30 days): back to a year of 365
+    return {"days": r["days"], **{k: round(r[k] * 365 / 30) for k in ("now", "none", "bigger", "sun")},
+            "more_kwh": r["more_kwh"], "more_sun_pct": r["more_sun_pct"]}
 
 
 def compute(days: list, b: Any, tz: Any) -> dict[str, Any] | None:
