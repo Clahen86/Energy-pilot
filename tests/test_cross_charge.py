@@ -63,3 +63,67 @@ def test_solaredge_profile_has_a_normal_without_charging():
     steps = PROFILES["solaredge_modbus_multi"]["normal_nocharge"]
     assert any(p.endswith("storage_charge_limit$") and v == "0" for p, _k, v in steps)
     assert any(p.endswith("storage_command_mode$") and v == "Maximize Self Consumption" for p, _k, v in steps)
+
+
+def _controlled(grid_sensor=True, mode="control"):
+    c = _ctl()
+    c.ov.settings["control"] = {"battery": mode, "bat2": mode}
+    c.ov.role = lambda r: ("sensor.grid" if grid_sensor else None) if r == "grid_power" else None
+    return c
+
+
+def test_the_one_emptying_is_held_when_the_other_wont_stop_charging(monkeypatch):
+    # #103: the Victron's 0 W ESS limit doesn't stop it (DVCC on) - a minute later the SolarEdge is held instead
+    t = [1000.0]
+    monkeypatch.setattr(C.time, "time", lambda: t[0])
+    c = _controlled()
+    f = {**_flow(3400, -4900, pv=4600, house=940), "grid": 53}
+    out = c._share(_want(), f)
+    assert out["battery"]["ctx"]["max_charge_w"] == 0 and out["bat2"]["intent"] == "normal"
+    t[0] += 30
+    assert c._share(_want(), f)["bat2"]["intent"] == "normal"  # not yet: it may just be slow to obey
+    t[0] += 40
+    out = c._share(_want(), f)
+    assert out["bat2"]["intent"] == "hold" and out["battery"]["intent"] == "normal"
+    t[0] += 300  # held: both quiet now - still held, so the circle doesn't start again
+    out = c._share(_want(), {**_flow(0, 0, pv=4600, house=940), "grid": 900})
+    assert out["bat2"]["intent"] == "hold" and out["battery"]["ctx"]["max_charge_w"] == 0
+    t[0] += 700  # 15 minutes on: back to normal
+    assert c._share(_want(), {**_flow(0, 0, pv=4600, house=940), "grid": 900})["bat2"]["intent"] == "normal"
+
+
+def test_no_hold_without_a_measured_grid_or_off_normal(monkeypatch):
+    t = [1000.0]
+    monkeypatch.setattr(C.time, "time", lambda: t[0])
+    c = _controlled()
+    f = _flow(3400, -4900, pv=4600, house=940)  # no grid reading: the house might hang on the batteries alone
+    for _ in range(4):
+        out = c._share(_want(), f)
+        t[0] += 30
+    assert out["bat2"]["intent"] == "normal"
+    assert c._share(_want("charge"), {**f, "grid": 50})["bat2"]["intent"] == "charge"
+
+
+def test_no_hold_from_a_worked_out_grid_or_in_shadow(monkeypatch):
+    t = [1000.0]
+    monkeypatch.setattr(C.time, "time", lambda: t[0])
+    f = {**_flow(3400, -4900, pv=4600, house=940), "grid": 53}
+    for c in (_controlled(grid_sensor=False), _controlled(mode="shadow")):
+        for _ in range(4):
+            out = c._share(_want(), f)
+            t[0] += 30
+        assert out["bat2"]["intent"] == "normal"
+
+
+def test_a_hold_isnt_stretched_while_it_still_leaks(monkeypatch):
+    t = [1000.0]
+    monkeypatch.setattr(C.time, "time", lambda: t[0])
+    c = _controlled()
+    f = {**_flow(3400, -4900, pv=4600, house=940), "grid": 53}
+    c._share(_want(), f)
+    t[0] += 70
+    assert c._share(_want(), f)["bat2"]["intent"] == "hold"
+    end = c._xhold[1]
+    t[0] += 30
+    c._share(_want(), f)  # the readings haven't caught up yet
+    assert c._xhold[1] == end

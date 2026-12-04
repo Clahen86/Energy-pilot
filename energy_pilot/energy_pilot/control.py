@@ -96,6 +96,7 @@ def safe_shared_fix(intent: str, frm: str, to: str) -> bool:
 
 NOT_TAKEN = 3  # rounds in a row the inverter didn't take the commands: the user is told
 XBLOCK_S = 900  # two batteries: one kept from charging while the other empties - at least this long (#106)
+XLEAK_S = 60  # ... and if it still charges this long after being told not to, the one emptying is held instead (#103)
 
 class _OneByOne(Exception):
     """An inverter known to take its register block only one register at a time (control._send)."""
@@ -1492,6 +1493,37 @@ class Controller:
         for i in range(len(packs)):
             if want["intent"] == "normal" and dis - {i}:
                 until[i] = now + XBLOCK_S
+        # Some batteries don't obey "don't charge" here: a Victron with DVCC on ignores its ESS charge limit in watts
+        # and takes the other's power as AC-coupled sun (#103). If one still charges a minute after being told not to,
+        # the one emptying is held instead (its own "hold": the sun still covers the house, the grid the rest) - for
+        # 15 minutes, so it doesn't start the circle again the moment it stops. Only with the grid measured (a hold
+        # with the grid away would leave the house to the other battery alone) and only on "normal".
+        if getattr(self, "_xn", None) != len(packs):  # a battery added or taken away: the old holds are gone
+            self._xleak, self._xhold, self._xn = {}, {}, len(packs)
+        leak, xhold = self._xleak, self._xhold
+        # the grid really measured (not worked out from the rest) - a hold must leave the house on the grid
+        on_grid = f.get("grid") is not None and bool(self.ov.role("grid_power")) if hasattr(self.ov, "role") else f.get("grid") is not None
+        parts = ["battery", *self.bat_parts()]
+        for i, p in enumerate(packs):
+            # the ones emptying hard (over 300 W, not just still above the 150 W release) - timed per such set, so
+            # another battery taking over starts the minute again
+            src = frozenset(j for j in dis - {i} if (packs[j].get("power") or 0) < -300)
+            told = want["intent"] == "normal" and i < len(parts) and self.mode(parts[i]) == "control"
+            if src and told and p.get("power") is not None and p["power"] > 300:
+                since = leak.get(i)
+                if not since or since[1] != src:
+                    leak[i] = since = (now, src)
+                if now - since[0] >= XLEAK_S and on_grid:
+                    for j in src:
+                        if xhold.get(j, 0) <= now:  # not stretched while held: after 15 minutes it is looked at anew
+                            _LOGGER.info("Battery %s keeps charging from battery %s - holding battery %s instead", i + 1, j + 1, j + 1)
+                            xhold[j] = now + XBLOCK_S
+            else:
+                leak.pop(i, None)
+        holding = {j for j, t in xhold.items() if t > now} if want["intent"] == "normal" and on_grid else set()
+        for i in range(len(packs)):
+            if holding - {i}:
+                until[i] = max(until.get(i, 0), now + 60)  # the others stay kept from charging while one is held
         for i, part in enumerate(["battery", *self.bat_parts()]):
             cshare, dshare = cs[i] / sum(cs), ds[i] / sum(ds)
             share = dshare if want["intent"] == "export" else cshare
@@ -1504,11 +1536,11 @@ class Controller:
                  "export_w": int(round(ctx.get("export_w", 0) * dshare / 50) * 50),
                  **({"charge_a": max(1, round(ctx["charge_a"] * cshare))} if "charge_a" in ctx else {}),
                  "device_id": info.get("device") or "", "serial": info.get("serial") or ""}
-            if no_spare_sun or (want["intent"] == "normal" and dis - {i}):
+            if no_spare_sun or (want["intent"] == "normal" and (dis - {i} or holding - {i})):
                 c.update(max_charge_w=0, max_charge_kw=0)
             if want["intent"] == "normal" and until.get(i, 0) > now:
                 c["no_charge"] = True  # held 15 minutes: only for the profiles that change mode for it (SolarEdge)
-            out[part] = {"intent": want["intent"], "ctx": c}
+            out[part] = {"intent": "hold" if i in holding else want["intent"], "ctx": c}
         return out
 
     def _more_intents(self, f: dict[str, Any], res: dict[str, Any], first: dict[str, Any] | None,

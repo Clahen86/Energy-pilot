@@ -2,6 +2,12 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.142.2 – 2026-12-04
+
+- Two batteries: if one keeps charging a minute after being told not to while the other empties, the one emptying is held for 15 minutes instead. The grid covers the rest of the house meanwhile. This only happens while Energy Pilot controls the batteries and the grid is measured.
+- The shared house model is now a small correction of the home's own forecast, never a replacement. It guesses each hour relative to the home's own level, moves the home's forecast at most 30 % towards it, and only after it has hit better in that home for three weeks. It drops back to nothing by itself if it stops helping.
+- The home's own forecast without the shared model is sent with the hourly numbers, so the shared model is measured fairly.
+
 ## 0.142.1 – 2026-12-04
 
 - A battery target with a time but no time zone, such as from a storm warning, no longer stops the plan. It's taken as the home's own time.
