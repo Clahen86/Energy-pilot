@@ -2522,6 +2522,17 @@ async function shareMonth(view) {
   } catch (e) { if (e && e.name === "AbortError") return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "energy-pilot.png"; document.body.appendChild(a); a.click(); a.remove();
 }
+// This month's saving, by where it comes from: the panels alone, the battery, and Energy Pilot's own share of the battery's.
+const T_SPLIT = { da: "Denne måned: sol {s} · batteri {b}{p}", en: "This month: sun {s} · battery {b}{p}", de: "Diesen Monat: Sonne {s} · Batterie {b}{p}",
+  fr: "Ce mois-ci : soleil {s} · batterie {b}{p}", nl: "Deze maand: zon {s} · batterij {b}{p}", sv: "Denna månad: sol {s} · batteri {b}{p}",
+  nb: "Denne måneden: sol {s} · batteri {b}{p}", it: "Questo mese: sole {s} · batteria {b}{p}" };
+const T_SPLIT_P = { da: " (heraf Energy Pilot {x})", en: " (of which Energy Pilot {x})", de: " (davon Energy Pilot {x})", fr: " (dont Energy Pilot {x})",
+  nl: " (waarvan Energy Pilot {x})", sv: " (varav Energy Pilot {x})", nb: " (herav Energy Pilot {x})", it: " (di cui Energy Pilot {x})" };
+function splitLine(g) {
+  if (!g.all || g.all.month == null || g.month == null) return "";
+  const p = g.pilot && g.pilot.month ? (T_SPLIT_P[L] || T_SPLIT_P.en).replace("{x}", kr(g.pilot.month)) : "";
+  return `<div class="muted" style="margin:4px 0 6px">${(T_SPLIT[L] || T_SPLIT.en).replace("{s}", kr(g.all.month - g.month)).replace("{b}", kr(g.month)).replace("{p}", p)}</div>`;
+}
 function savedCard() {
   const g = data.ledger, k = T.ledger, S = T_SAV[L] || T_SAV.en;
   if (!g || !data.flow?.has?.battery) return "";
@@ -2532,6 +2543,7 @@ function savedCard() {
   return `<div class="card fade"><div class="eyebrow"><span>${both ? S.title : k.title}${(v.month || 0) > 0 ? " " + share : ""}</span>${since ? `<span>${k.since} ${new Date(since).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" })}</span>` : ""}</div>
     ${both ? `<div class="seg mini" style="margin:2px 0 10px">${["bat", "all"].map((m) => `<button class="${view === m ? "on" : ""}" data-savview="${m}">${S[m]}</button>`).join("")}</div>` : ""}
     <div class="stiles">${tile(k.today, v.today)}${tile(k.month, v.month)}${tile(k.year, v.year)}${tile(k.total, v.total)}</div>
+    ${splitLine(g)}
     ${data.engine?.retro ? `<div class="lrow"><span>${RTR.t}</span><b class="good">${kr(data.engine.retro.per_month)}</b><em>${RTR.h.replace("{n}", data.engine.retro.days)}</em></div>` : ""}
     ${g.pilot ? `<div class="lrow"><span>${S.pilot}</span><b class="${g.pilot.total < 0 ? "bad" : "good"}">${span(g.pilot.total, g.pilot.total_lo, g.pilot.total_hi)}</b><em>${S.pilotH.replace("{d}", kr(g.pilot.today)).replace("{m}", span(g.pilot.month, g.pilot.month_lo, g.pilot.month_hi))}</em></div>` : ""}
     ${g.avg_cost != null ? `<div class="lrow"><span>${k.inBattery}</span><b>${num(g.avg_source === "other" ? (g.battery_kwh ?? g.stored_kwh) : (g.stored_kwh ?? g.battery_kwh), 1)} kWh</b><em>${k.costs.replace("{p}", kr(g.avg_cost))}${g.avg_source === "other" ? " · " + k.fromOther : (g.est_kwh > 0.05 && k.estPart ? " · " + k.estPart.replace("{n}", num(g.est_kwh, 1)) : (g.measured === "counters" && k.byInverter ? " · " + k.byInverter : ""))}</em></div>` : ""}
