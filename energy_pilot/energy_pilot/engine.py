@@ -13,7 +13,7 @@ Pure functions here (testable without Home Assistant); Engine at the bottom coll
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import asyncio
 import copy
 import logging
@@ -557,7 +557,10 @@ def carried_out(plan: Plan, hours: list[Hour], soc_now: float, b: Battery) -> li
     floor = kwh(b.min_soc)
     level = kwh(soc_now)
     out: list[tuple[float, float]] = []
-    for st, h in zip(plan.steps, hours):
+    # Each step with its own slot, by its start: a slot the plan left out (a "nan" in it) must not shift the rest.
+    by_start = {h.start: h for h in hours}
+    pairs = [(st, by_start[st.start]) for st in plan.steps if st.start in by_start]
+    for st, h in pairs:
         base = h.house - h.sun
         if st.action in ("charge_grid", "charge_sun"):
             stored = min(max(0.0, kwh(st.soc_end) - level), b.max_charge_kw * h.length * eff)
@@ -665,8 +668,9 @@ def plan_car(hours: list[Hour], need_kwh: float, charger_kw: float, ready: datet
         return charger_kw * max(0.0, (b - a).total_seconds() / 3600)
 
     chosen = [h.start for h in live if pin(h) == "charge"]
-    # (the user's own hours count whole, even after the ready time - their choice)
-    got = sum(fits(h, h.start + timedelta(hours=h.length)) for h in live if pin(h) == "charge")
+    # The user's own hours are always used - but only what they give before the ready time counts towards being ready
+    # (an hour pinned after it made the car look covered, and it left short).
+    got = sum(fits(h) for h in live if pin(h) == "charge")
     usable = [h for h in live if h.start < until and h.start not in (skip or set()) and not pin(h)
               and (not solar_only or h.sun - h.house >= charger_kw * h.length * 0.5)]
     # What a kWh in the slot really costs: the share the sun's surplus covers at what it would have sold for, the rest
@@ -710,8 +714,10 @@ def split_slots(hours: list[Hour], prices: dict[datetime, float], now: datetime,
     out = []
     for h in hours:
         for i in range(k):
-            start = h.start + timedelta(minutes=i * res)
-            if start + timedelta(minutes=res) <= now:
+            # counted on real time (UTC): in the autumn night's repeated hour wall-clock steps land in the wrong hour
+            start = (h.start.astimezone(timezone.utc) + timedelta(minutes=i * res)).astimezone(h.start.tzinfo) \
+                if h.start.tzinfo else h.start + timedelta(minutes=i * res)
+            if start.timestamp() + res * 60 <= now.timestamp() if start.tzinfo and now.tzinfo else start + timedelta(minutes=res) <= now:
                 continue  # already gone
             price = prices.get(start, h.price) if k > 1 else h.price
             sell = sells.get(start, h.sell) if sells and k > 1 else h.sell

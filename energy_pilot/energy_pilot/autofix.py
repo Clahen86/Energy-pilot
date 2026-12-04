@@ -272,9 +272,24 @@ class AutoFix:
             if len(s) < 60 or r in big or scale.get(r) or self._ignored(key) or unit in ("w", "kw", "kwh", "wh"):
                 continue
             moving = [x for x in s if abs(x) >= 0.2]
-            if len(moving) >= 20 and max(abs(x) for x in s) <= 30 and any(abs(x - round(x)) > 0.01 for x in moving):
+            if len(moving) >= 20 and max(abs(x) for x in s) <= 30 and any(abs(x - round(x)) > 0.01 for x in moving) \
+                    and self._kw_fits(r):
                 self._done(key, "kw_scale", 1, 1000, {"role_scale": {**scale, r: 1000},
                                                       "role_scale_for": {**(self.ov.settings.get("role_scale_for") or {}), r: e}})
+
+    def _kw_fits(self, role: str) -> bool:
+        """Read as kW, the sensor makes the meters add up (sun + grid = house + battery) where read as W it doesn't - in
+        most of the minutes something was happening. Without the other meters to check against, nothing is changed
+        (a sensor in watts idling at a few watts looked like kW in two homes, and was undone)."""
+        key = BAL_KEY.get(role)
+        if key is None:
+            return False
+        use = [x for x in self.bal if abs(_expected(key, x)) >= 300]
+        if len(use) < 20:
+            return False
+        as_kw = sum(abs(x[key] * 1000 - _expected(key, x)) <= _tol({**x, key: x[key] * 1000}) for x in use)
+        as_w = sum(abs(x[key] - _expected(key, x)) <= _tol(x) for x in use)
+        return as_kw >= 0.8 * len(use) and as_w < 0.5 * len(use)
 
     def price_scale(self) -> None:
         key = "price"
@@ -316,9 +331,13 @@ class AutoFix:
             s = st.get(e) or {}
             try:
                 age = now - datetime.fromisoformat(str(s.get("last_changed"))).timestamp()
+                # Stuck is a sensor that stopped reporting - not one that reports the same number (a meter that says
+                # the same watts every minute is alive; two homes undid a swap made for that).
+                heard = now - max(datetime.fromisoformat(str(s.get(k))).timestamp()
+                                  for k in ("last_changed", "last_updated", "last_reported") if s.get(k))
             except ValueError:
                 continue
-            bad = s.get("state") in ("unavailable", "unknown") and age > GONE_S or age > STUCK_S
+            bad = s.get("state") in ("unavailable", "unknown") and age > GONE_S or (age > STUCK_S and heard > STUCK_S)
             if not bad:
                 continue
             alt = self._alternative(role, e, st, now)
@@ -423,9 +442,14 @@ class AutoFix:
         from .detect import fits_role
 
         reg = getattr(getattr(self.ov, "controller", None), "_ent_reg", None) or {}
+        # A stand-in from the same integration as the sensor it replaces (its renamed or second entity) - a battery
+        # level from another integration was most often another battery (two homes undid such swaps).
+        own = (reg.get(bad) or {}).get("platform")
         for c in (self.ov.candidates().get(role) or []):
             e = c.get("entity_id")
             if not e or e == bad or not c.get("guess"):
+                continue
+            if own and (reg.get(e) or {}).get("platform") not in (None, own):
                 continue
             attrs = (st.get(e) or {}).get("attributes") or {}
             if not fits_role(role, e, attrs, (reg.get(e) or {}).get("platform")):

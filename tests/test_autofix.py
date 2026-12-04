@@ -60,6 +60,10 @@ def test_power_in_kw_without_saying_so():
         states["sensor.grid"]["state"] = str(1500 + i * 10)
         states["sensor.batt"]["state"] = str(1.5 + i / 37)
         a.run()
+    assert "role_scale" not in store  # no other meters to check it against: left alone
+    # the meters add up only with the battery read as kW: 2 kW bought, 1.5 "charging", 0.5 kW house
+    a.bal.extend({"pv": 0.0, "grid": 2000.0, "batt": 1.5 + i / 100, "house": 500.0 - i * 10, "c": {}} for i in range(30))
+    a.run()
     assert store["role_scale"] == {"battery_power": 1000}
 
 
@@ -217,3 +221,32 @@ def test_fuse_from_the_inverter_never_overrides_the_users_own():
     o.controller = SimpleNamespace(fuse_amps=lambda: 50.0)
     A.AutoFix(o).run()
     assert store["import_limit_kw"] == 10
+
+
+def test_a_meter_reporting_the_same_number_is_not_stuck():
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    old, fresh = (now - timedelta(hours=8)).isoformat(), (now - timedelta(minutes=1)).isoformat()
+    states = {"sensor.grid": {"state": "400", "last_changed": old, "last_reported": fresh},
+              "sensor.grid2": {"state": "410", "last_changed": fresh, "attributes": {"device_class": "power", "unit_of_measurement": "W"}}}
+    o, store = ov({"roles": {"grid_power": "sensor.grid"}}, states=states, roles={"grid_power": "sensor.grid"})
+    o.candidates = lambda: {"grid_power": [{"entity_id": "sensor.grid2", "guess": True}]}
+    A.AutoFix(o).stuck(states, o.roles(), now.timestamp())
+    assert store["roles"]["grid_power"] == "sensor.grid"  # it still reports: alive, left alone
+    states["sensor.grid"]["last_reported"] = old
+    A.AutoFix(o).stuck(states, o.roles(), now.timestamp())
+    assert store["roles"]["grid_power"] == "sensor.grid2"  # silent for hours: swapped
+
+
+def test_a_stand_in_comes_from_the_same_integration():
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc).isoformat()
+    states = {"sensor.soc_phone": {"state": "80", "last_changed": now, "attributes": {"device_class": "battery", "unit_of_measurement": "%"}},
+              "sensor.soc_2": {"state": "55", "last_changed": now, "attributes": {"device_class": "battery", "unit_of_measurement": "%"}}}
+    o, store = ov(states=states)
+    o.candidates = lambda: {"battery_soc": [{"entity_id": "sensor.soc_phone", "guess": True}, {"entity_id": "sensor.soc_2", "guess": True}]}
+    o.controller = SimpleNamespace(_ent_reg={"sensor.soc_old": {"platform": "growatt"}, "sensor.soc_phone": {"platform": "other_battery"},
+                                             "sensor.soc_2": {"platform": "growatt"}})
+    assert A.AutoFix(o)._alternative("battery_soc", "sensor.soc_old", states, time.time()) == "sensor.soc_2"
