@@ -24,3 +24,15 @@ def test_repeated_autumn_hour_gives_no_past_slots():
     prices = {first + timedelta(minutes=15 * i): 1.0 for i in range(8)}
     slots = split_slots(hours, prices, now)
     assert all(s.start.timestamp() + 900 > now.timestamp() for s in slots)
+
+
+def test_repeated_hour_takes_its_own_prices():
+    from energy_pilot.pricefeed import _key
+
+    second = datetime(2026, 10, 25, 1, 0, tzinfo=timezone.utc).astimezone(CPH)  # 02:00 the second time (CET)
+    first = datetime(2026, 10, 25, 0, 0, tzinfo=timezone.utc).astimezone(CPH)
+    q = lambda t, i: (t.astimezone(timezone.utc) + timedelta(minutes=15 * i)).astimezone(CPH)  # noqa: E731 (real time)
+    prices = {_key(q(first, i), CPH): 9.0 for i in range(4)}
+    prices.update({_key(q(second, i), CPH): 1.0 + i for i in range(4)})
+    slots = split_slots([Hour(second, 5.0, 0.0, 0.4, 0.0)], prices, second)
+    assert [s.price for s in slots] == [1.0, 2.0, 3.0, 4.0]  # not the first 02:00's 9.0, nor the hour's 5.0

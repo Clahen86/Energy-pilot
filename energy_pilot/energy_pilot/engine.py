@@ -719,8 +719,11 @@ def split_slots(hours: list[Hour], prices: dict[datetime, float], now: datetime,
                 if h.start.tzinfo else h.start + timedelta(minutes=i * res)
             if start.timestamp() + res * 60 <= now.timestamp() if start.tzinfo and now.tzinfo else start + timedelta(minutes=res) <= now:
                 continue  # already gone
-            price = prices.get(start, h.price) if k > 1 else h.price
-            sell = sells.get(start, h.sell) if sells and k > 1 else h.sell
+            # looked up by the fixed offset the prices are kept under (pricefeed._key): in the repeated hour the zone's
+            # own time hashes like the first 02:00, and its prices were missed
+            fixed = start.replace(tzinfo=timezone(start.utcoffset())) if start.tzinfo else start
+            price = prices.get(fixed, prices.get(start, h.price)) if k > 1 else h.price
+            sell = sells.get(fixed, sells.get(start, h.sell)) if sells and k > 1 else h.sell
             out.append(Hour(start, price, sell, h.house / k, h.sun / k, res / 60))
     # The slot now is planned whole, not scaled to what's left of it: late in a quarter the house would use less than one
     # battery step, and the plan would hold the battery for the rest of it while the house bought from the grid.
