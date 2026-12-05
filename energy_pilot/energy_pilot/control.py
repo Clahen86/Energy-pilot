@@ -704,8 +704,15 @@ class Controller:
 
             taken = {x for t in (self.ov.settings.get("things") or []) for x in (t.get("switch"), t.get("start"), t.get("power")) if x}
             taken |= {x for x in (self.ov.role("ev_power"), self.ov.role("battery_power"), self.ov.role("house_power")) if x}
+            taken |= {t["lock"] for t in (self.ov.settings.get("things") or []) if t.get("lock")}
             self.thing_candidates = _things.find(entities, self._devices, self.ha.states, taken,
                                                  list(self.ov.settings.get("things_dismissed") or []))
+            from . import heatpump as _hp
+
+            if not any(t.get("kind") == "heatpump" for t in (self.ov.settings.get("things") or [])):
+                # a heat pump first: it uses the most, and is offered only where one is clearly there
+                self.thing_candidates = _hp.find(entities, self._devices, self.ha.states, taken,
+                                                 list(self.ov.settings.get("things_dismissed") or [])) + self.thing_candidates
         except Exception:  # noqa: BLE001
             self.thing_candidates = []
         self.discovered = True

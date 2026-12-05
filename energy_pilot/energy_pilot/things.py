@@ -102,6 +102,11 @@ class Things:
         self._sent: dict[str, datetime] = {}
         self.aw: dict[str, dict[str, Any]] = {}  # Appliance Watch: what a usual run takes, by the machine's power sensor
         self.replan = False  # a machine was just paused: plan its start now, not at the next round
+        from .heatpump import HeatPump
+
+        self.hp = HeatPump()  # a heat pump told when power is cheap (heatpump.py)
+        self.save: Any = None  # saves the state at once (a heat pump's contact owned before it is switched on)
+        self.hours_now: list[dict[str, Any]] = []  # the plan's hours, for the heat pump's cheap hours and measuring
 
     def st(self, tid: str) -> dict[str, Any]:
         return self.s.setdefault(tid, {"runs": []})
@@ -169,6 +174,8 @@ class Things:
         the battery and the cars; load: what the cars draw per slot (kW), for the main fuse."""
         out = []
         self.plans = {}
+        self.hours_now = [{"start": h.start, "length": h.length, "price": h.price, "sell": h.sell,
+                           "house": h.house / h.length if h.length else None} for h in hours]
         # Each thing planned takes its share before the next is planned: two of them never count on the same sun or
         # the same room under the main fuse.
         left, load = dict(left), dict(load)
@@ -209,6 +216,8 @@ class Things:
                 p["sun"] = bool(chosen) and all(sunny(h) for h in chosen)
                 p["slot_h"] = chosen[0].length if chosen else None
                 take([h.start for h in chosen], kw)
+            elif t.get("kind") == "heatpump":
+                pass  # decided as it goes, from the sun now (heatpump.py)
             elif t.get("kind") == "heater":
                 p.update(self._heater_off(hours, now, left, self.off_budget(tid)))
             elif t.get("kind") == "machine":
@@ -282,12 +291,21 @@ class Things:
     # ---------- running them ----------
 
     async def tick(self, ha: Any, settings: dict[str, Any], now: datetime, price: float | None, sell: float,
-                   grid_w: float | None, dt_s: float = 30, act: bool = True) -> None:
+                   grid_w: float | None, dt_s: float = 30, act: bool = True, flow: dict[str, Any] | None = None,
+                   temp: float | None = None, has_bat: bool | None = None) -> None:
         """Every half minute: switch the batteries, start the machines, measure what they use. act=False (shadow):
-        only plan, measure and learn - nothing is switched or started."""
+        only plan, measure and learn - nothing is switched or started. A heat pump has its own shadow/control."""
         for t in self.items(settings):
             try:
-                if t.get("kind") == "pump":
+                if t.get("kind") == "heatpump":
+                    f = flow or {}
+                    ctx = {"grid": grid_w, "bat": f.get("battery"), "house": f.get("house"), "price": price, "sell": sell,
+                           "temp": temp, "hours": self.hours_now, "save": self.save,
+                           "has_bat": bool((f.get("has") or {}).get("battery")) if has_bat is None else has_bat,
+                           "limit_kw": float(settings["import_limit_kw"]) if settings.get("import_limit_kw") else None}
+                    await self.hp.tick(ha, t, self.st(t["id"]), now, ctx, bool(t.get("live")),
+                                       getattr(self, "registry", None) or [], dt_s)
+                elif t.get("kind") == "pump":
                     await self._tick_pump(ha, t, now, price, sell, grid_w, dt_s, act)
                 elif t.get("kind") == "heater":
                     await self._pre_heat(ha, t, now, price, act)  # (first: its target back before the switch goes off)
@@ -301,6 +319,13 @@ class Things:
                 import logging
 
                 logging.getLogger("energy_pilot.things").debug("Thing %s failed", t.get("id"), exc_info=True)
+        # A heat pump contact Energy Pilot switched on whose heat pump is gone from the settings (removed, made another
+        # kind): off now - its state is kept until then.
+        hps = {t["id"] for t in self.items(settings) if t.get("kind") == "heatpump"}
+        for tid, s in list(self.s.items()):
+            if isinstance(s, dict) and s.get("by_us") and s.get("on_entity") and tid not in hps:
+                async with self.hp.lock:
+                    await self.hp.release(ha, s, self.save, "removed", now)
 
     @staticmethod
     def _price_now(price: float | None, sell: float, grid_w: float | None) -> float:
@@ -685,8 +710,26 @@ class Things:
         self.replan = True
         return True
 
-    def arm(self, tid: str, armed: bool) -> None:
+    async def hp_release(self, ha: Any, tid: str | None = None) -> None:
+        """Stop / everything back to shadow: the heat pump contacts Energy Pilot switched on - off now, not next round."""
+        async with self.hp.lock:
+            for k, s in list(self.s.items()):
+                if (tid is None or k == tid) and isinstance(s, dict) and s.get("by_us") and s.get("on_entity"):
+                    await self.hp.release(ha, s, self.save, "stop")
+
+    def owns(self) -> bool:
+        """A heat pump contact Energy Pilot switched on (it must be switched off, even with no things left)."""
+        return any(isinstance(s, dict) and s.get("by_us") and s.get("on_entity") for s in self.s.values())
+
+    def arm(self, tid: str, armed: bool, kind: str | None = None) -> None:
         s = self.st(tid)
+        if kind == "heatpump":  # Stop - or the contact confirmed again (after it turned the pump down)
+            if not armed:
+                self.hp.stop(s, datetime.now().astimezone())
+            else:
+                for k in ("blocked", "verify", "stop_until", "quiet"):
+                    s.pop(k, None)
+            return
         s["armed"] = bool(armed)
         if not armed:
             s["start_sent"] = None
@@ -704,6 +747,9 @@ class Things:
             if t.get("kind") == "pump":
                 status = "done" if self.full_today(tid, now) else "running" if self._in_hours(tid, now) else \
                     "planned" if p.get("hours") else "idle"
+            elif t.get("kind") == "heatpump":
+                hp = self.hp.view(t, s, now, getattr(self, "registry", None) or [])
+                status = hp["status"]
             elif t.get("kind") == "heater":
                 status = ("cold" if s.get("cold") else "pause") if self._in_off(tid, now) else "sun_boost" if s.get("boost_from") is not None \
                     else "pre_heat" if s.get("pre_from") is not None else "heat"
@@ -720,6 +766,7 @@ class Things:
                         "minutes": round(minutes), "learned": self.learned(tid), "last": s.get("last"),
                         "done_at": s.get("done"), "armed": bool(s.get("armed")), "paused": bool(s.get("paused")),
                         "resume": bool(t.get("resume") and t.get("switch") and t.get("power")), "off": p.get("off") or [],
+                        "hp": hp if t.get("kind") == "heatpump" else None,
                         "run_h": round(self.ran_today(tid, now) / 60, 1), "temp": s.get("temp") if t.get("kind") == "heater" else None, "need_h": self.pump_hours(t) if t.get("kind") == "pump" else None})
         return out
 

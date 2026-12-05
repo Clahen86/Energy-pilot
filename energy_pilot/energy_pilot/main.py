@@ -396,10 +396,12 @@ async def main() -> None:
                 engine.export_cap.see(now, f.get("grid"))
                 # The house's own history (used when HA keeps no statistics) - without a heat pump on its own meter.
                 engine.house_hist.see(now, engine.house_without_extra(f.get("house")))
-                if st.get("things"):
+                if st.get("things") or engine.things.owns():
                     # in shadow nothing is switched: the things act only when Energy Pilot controls something
                     engine.things.registry = getattr(controller, "registry", None) or []  # a water heater's own temperature
-                    await engine.things.tick(ha, st, now, price, sell, f.get("grid"), act=any(controller.mode(p) == "control" for p in controller.parts()))
+                    await engine.things.tick(ha, st, now, price, sell, f.get("grid"), act=any(controller.mode(p) == "control" for p in controller.parts()),
+                                             flow=f, temp=((engine.weather.at(now) or {}).get("temp") if engine.weather else None),
+                                             has_bat=bool(overview.role("battery_soc") or overview.role("battery_power")))
                     if engine.things.replan:  # a machine was just paused: its start time now
                         engine.things.replan = False
                         engine.run()

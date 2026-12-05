@@ -847,6 +847,7 @@ class Engine:
         from .things import Things
 
         self.things = Things(self.learning.state)
+        self.things.save = self.learning.save
         self.batt_learn = BatteryLearner(self.learning.state)
         from .acsteps import AcSteps
 
@@ -1322,6 +1323,23 @@ class Engine:
             return await self._minus_extra(await self._computed_house(days), days)
         return []
 
+    def _without_boosts(self, rows: list[tuple[datetime, float]]) -> list[tuple[datetime, float]]:
+        """The hours a heat pump was told to run more (heatpump.py) aren't the house's usual use: not learned from."""
+        from . import heatpump
+
+        hours: set[datetime] = set()
+        for t in self.ov.settings.get("things") or []:
+            if isinstance(t, dict) and t.get("kind") == "heatpump" and t.get("id"):
+                for x in heatpump.boost_hours(self.things.st(t["id"])):
+                    try:
+                        hours.add(datetime.fromisoformat(x))
+                    except ValueError:
+                        pass
+        from datetime import timezone
+
+        utc = {h.astimezone(timezone.utc) for h in hours}
+        return [(t, kw) for t, kw in rows if t.astimezone(timezone.utc) not in utc] if utc else rows
+
     def house_without_extra(self, house_w: float | None) -> float | None:
         """The house's use now (W) without the extra load's own meter - for the house's own history."""
         if house_w is None or not (ents := self.ov.role_all("extra_load_power")):
@@ -1410,6 +1428,7 @@ class Engine:
                 if self.ev_in_house():
                     rows = evsplit.subtract(rows, list((await self._all_cars(60)).items()))  # the cars are planned on their own
             rows = await self._minus_extra(rows, 60)  # the heat pump too, when it has its own meter
+        rows = self._without_boosts(rows)
         if rows:
             self.house_rows = {t: kw for t, kw in rows}  # this home's own hours - the shared model's level (sharedmodel.py)
             self.profile = house_profile(rows, now)

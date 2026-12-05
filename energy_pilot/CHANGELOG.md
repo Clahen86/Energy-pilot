@@ -2,6 +2,14 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.147.0 – 2026-12-05
+
+- Heat pumps (SG Ready): Energy Pilot tells your heat pump to run more when the sun would otherwise be sold. Pick the "run more" contact under Things (or say yes when Energy Pilot finds it), confirm it once, and it starts in shadow mode
+- Each boost runs 15–60 minutes, never in the cold, and a Shelly is told to switch itself off after an hour, so it ends even if Home Assistant is down (Home Assistant 2026.12 or newer)
+- Energy Pilot measures what the boosts really save by now and then skipping one and comparing. Once that shows it pays, it also uses cheap hours and shows the savings
+- A pause in the dearest hours is offered only when the measurements show the house holds its heat, and only runs if you say yes
+- A hot water boost button (e.g. one-time charge) can be used the same way
+
 ## 0.146.1 – 2026-12-05
 
 - With an own inverter profile, Energy Pilot now tells you when a built-in profile fits your inverter in full (it also sets the battery power and is tested in other homes), with one button to switch

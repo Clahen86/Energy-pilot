@@ -279,9 +279,15 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
         import uuid
 
         new = {"id": uuid.uuid4().hex[:8], "mode": "sun_cheap"} | {k: v for k, v in cand.items() if k not in ("device", "remote") and v}
-        out.append({"key": "heater_found" if cand.get("kind") == "heater" else "thing_found", "level": "info", "vals": {"name": cand["name"]},
+        if cand.get("kind") == "heatpump":
+            new.pop("mode", None)
+            new["confirmed"] = cand.get("lever") == "dhw"  # a relay: the owner says which contact it is, on its card
+        key = {"heater": "heater_found", "heatpump": "heatpump_found" if cand.get("lever") == "sg" else "heatpump_dhw_found"}.get(cand.get("kind"), "thing_found")
+        out.append({"key": key, "level": "info", "vals": {"name": cand["name"]},
                     "fix": {"things": list(st.get("things") or []) + [new]},
                     "dismiss": {"things_dismissed": list(st.get("things_dismissed") or []) + [cand["device"]]}, "goto": "things"})
+
+    out += heatpump_checks(engine, st)
 
     # 7. Things it can't see.
     if f.get("soc") is None and not st.get("offgrid"):
@@ -394,6 +400,34 @@ def solaredge_storage(engine: Any, st: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"key": "solaredge_storage", "level": "info", "vals": {},
              "link": "https://my.home-assistant.io/redirect/integration/?domain=solaredge_modbus_multi",
              "dismiss": {"readonly_dismissed": list(st.get("readonly_dismissed") or []) + ["solaredge_storage"]}}]
+
+
+def heatpump_checks(engine: Any, st: dict[str, Any]) -> list[dict[str, Any]]:
+    """A heat pump that needs the owner: its contact turned the pump down instead of up (the pause contact, probably),
+    a contact that can't switch itself off, or a pause that the measurements now say would pay (asked, never by itself)."""
+    things = getattr(engine, "things", None)
+    if things is None:
+        return []
+    out = []
+    now = datetime.now().astimezone()
+    lst = list(st.get("things") or [])
+    for i, t in enumerate(lst):
+        if not isinstance(t, dict) or t.get("kind") != "heatpump" or not t.get("switch"):
+            continue
+        v = things.hp.view(t, things.st(t["id"]), now, getattr(things, "registry", None) or [])
+        name = t.get("name") or t["switch"]
+        if v.get("blocked") == "reverse":
+            out.append({"key": "heatpump_reverse", "level": "warn", "vals": {"name": name}, "goto": "things"})
+        elif t.get("live") and t.get("confirmed") and not v.get("timer"):
+            fixed = [dict(x) for x in lst]
+            fixed[i]["auto_off_ok"] = True
+            out.append({"key": "heatpump_timer", "level": "warn", "vals": {"name": name}, "fix": {"things": fixed}, "goto": "things"})
+        if v.get("lock_offer") and not t.get("lockout") and t["id"] not in (st.get("readonly_dismissed") or []):
+            fixed = [dict(x) for x in lst]
+            fixed[i]["lockout"] = True
+            out.append({"key": "heatpump_lock", "level": "info", "vals": {"name": name}, "fix": {"things": fixed}, "goto": "things",
+                        "dismiss": {"readonly_dismissed": list(st.get("readonly_dismissed") or []) + [t["id"]]}})
+    return out
 
 
 def custom_fits(engine: Any, st: dict[str, Any]) -> list[dict[str, Any]]:

@@ -415,7 +415,10 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         body = await req.json()
         if not overview.engine or not body.get("id"):
             return web.json_response({"error": "bad request"}, status=400)
-        overview.engine.things.arm(str(body["id"]), bool(body.get("armed")))
+        kind = next((t.get("kind") for t in overview.settings.get("things") or [] if isinstance(t, dict) and t.get("id") == body["id"]), None)
+        overview.engine.things.arm(str(body["id"]), bool(body.get("armed")), kind)
+        if kind == "heatpump" and not body.get("armed"):
+            await overview.engine.things.hp_release(runner.ha, str(body["id"]))
         try:
             overview.engine.run()
         except Exception:  # noqa: BLE001
@@ -579,6 +582,11 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
 
     async def stop_all(_req: web.Request) -> web.Response:
         runner.all_to_shadow()
+        things = overview.settings.get("things") or []
+        if any(isinstance(t, dict) and t.get("kind") == "heatpump" and t.get("live") for t in things):
+            overview.save({"things": [{**t, "live": False} if isinstance(t, dict) and t.get("kind") == "heatpump" else t for t in things]})
+        if overview.engine:
+            await overview.engine.things.hp_release(runner.ha)
         if overview.controller:
             await overview.controller.release()
         if overview.settings.get("trial"):
