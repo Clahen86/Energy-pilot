@@ -22,3 +22,15 @@ def test_charge_now_from_the_helper_starts_the_car():
 
 def c_intent(c):
     return c.intents()["car"]["intent"]
+
+
+def test_charge_now_goes_past_the_target_to_full():
+    # #106: the car woke at 89 % with an 80 % target - "Charge now" stopped it after a minute
+    c = _car(True)
+    c.ov.ev = lambda: {"manual": True, "target": 80, "soc": 89}
+    assert c_intent(c) == "charge"
+    c.ov.ev = lambda: {"manual": True, "target": 80, "soc": 100}
+    assert c_intent(c) == "stop"  # full: done
+    c = _car(False)
+    c.ov.ev = lambda: {"manual": False, "target": 80, "soc": 89}
+    assert c_intent(c) == "stop"  # the plan still stops at the target

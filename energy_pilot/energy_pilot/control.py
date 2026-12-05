@@ -1401,8 +1401,11 @@ class Controller:
                 st["ev_follow_sun"] = bool(self.ov.role("pv_power"))  # on by default when there is solar
             need = float(car.get("need_kwh") if car.get("need_kwh") is not None else 1.0)
             ev = self.ov.ev() or {}
-            if ev.get("soc") is not None and ev["soc"] >= ev.get("target", 100):
-                manual = False  # at its grid target: never more from the grid, even on "charge now"
+            # "Charge now" charges to full, past the everyday target - pressed by hand, power is wanted now (#106);
+            # it ends when the car is unplugged. Only a full car stops it.
+            if manual and ev.get("soc") is not None and ev["soc"] >= 100:
+                manual = False
+            if not manual and ev.get("soc") is not None and ev["soc"] >= ev.get("target", 100):
                 if ev["soc"] < ev.get("sun_target", ev.get("target", 100)) and st.get("ev_follow_sun"):
                     need = 1.0  # the sun's surplus may fill it further (to its own limit) - no grid hours are planned for it
                     hour, planned = None, set()
