@@ -2,6 +2,12 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.144.0 – 2026-12-05
+
+- "Charge now" charges to 100 %, past the everyday target, and switches off when the car is unplugged. The plan and the sun still stop at the target
+- On/off chargers (a smart plug or a switch): once started they stay on for at least 15 minutes, and once stopped they stay off for at least 10, so the relay and the car aren't switched every few minutes. Unplugging, the fuse limit, a full car and "Charge now" still act at once
+- The car card shows today's charging: energy, cost and the share from the sun, across all of today's charges
+
 ## 0.143.1 – 2026-12-04
 
 - The battery's "lasts until" sensor no longer updates every few seconds: while the battery is empty it keeps the time it became empty, otherwise it moves in 10-minute steps
