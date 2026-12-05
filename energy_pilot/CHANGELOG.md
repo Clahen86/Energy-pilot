@@ -2,6 +2,13 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.148.1 – 2026-12-05
+
+- Heat pumps: a pause is held at least 10 minutes before it's let go as usual (the SG Ready rule). Cold, faults and Stop still end it at once
+- Heat pumps: if the heat pump's own SG Ready state shows forced run, the boost stops at once and asks you to check the wiring. "Recommended" (3) is now recognised
+- Heat pumps: a drop in the house's use is only taken as the wrong contact after three boosts in a row, so a dryer finishing doesn't count
+- The heat pump guide now explains that SG Ready must be switched on in the heat pump, and what a Vitocal 250-A heats extra by default
+
 ## 0.148.0 – 2026-12-05
 
 - Solinteg (SolaX Modbus): a built-in profile, no scripts needed. Normal is EMS General, Hold is EMS BattCtrl at 0 kW, and charging and selling use EMS BattCtrl at the planned power

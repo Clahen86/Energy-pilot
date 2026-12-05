@@ -416,7 +416,7 @@ def heatpump_checks(engine: Any, st: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         v = things.hp.view(t, things.st(t["id"]), now, getattr(things, "registry", None) or [])
         name = t.get("name") or t["switch"]
-        if v.get("blocked") == "reverse":
+        if v.get("blocked") in ("reverse", "forced"):
             out.append({"key": "heatpump_reverse", "level": "warn", "vals": {"name": name}, "goto": "things"})
         elif t.get("live") and t.get("confirmed") and not v.get("timer"):
             fixed = [dict(x) for x in lst]

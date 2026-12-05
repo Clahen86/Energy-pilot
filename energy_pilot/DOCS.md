@@ -193,6 +193,9 @@ temperatures, schedule and safety.
 2. Confirm on its card that it is the right contact (your heat pump's manual says which), then switch it from
    **Shadow** to **Control** when you like what it shows.
 
+- SG Ready must be switched on in the heat pump itself (on a Viessmann Vitocal 250-A: commissioning → Extensions →
+  Smart Grid). There you also set how much extra it heats: on the 250-A only hot water (+10 K) by default, the house
+  0 K (parameter 2543.0). The heat pump only runs more within its own time programme and when there is demand.
 - Each boost runs 15–60 minutes, never when it is colder than 3 °C outside.
 - A Shelly is told to switch itself off after an hour, so it ends even if Home Assistant is down (Home Assistant
   2026.12 or newer). Another relay is only used once you have set its own auto-off and said so.

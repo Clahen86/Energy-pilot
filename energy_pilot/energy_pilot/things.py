@@ -727,7 +727,7 @@ class Things:
             if not armed:
                 self.hp.stop(s, datetime.now().astimezone())
             else:
-                for k in ("blocked", "verify", "stop_until", "quiet"):
+                for k in ("blocked", "verify", "stop_until", "quiet", "drops", "checked"):
                     s.pop(k, None)
             return
         s["armed"] = bool(armed)

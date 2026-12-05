@@ -146,17 +146,40 @@ def test_cheap_hours_unlock_only_when_measured_well_enough():
 
 
 def test_a_contact_that_turns_the_pump_down_is_stopped_and_the_owner_asked():
+    """Less use once can be a dryer finishing - only several boosts in a row say it is the pause contact."""
     pump, ha = hp.HeatPump(), HA({"switch.wp_sg_2": {"state": "off"}})
     pump.rand = lambda: 0.9
     s, t = {}, _thing(lock=None)
     ctx = {"grid": -2000, "bat": 0, "house": 1500, "temp": 12, "hours": _hours()}
-    _run(pump, ha, t, s, T0, 6, ctx)
-    assert s["mode"] == "boost"
-    _run(pump, ha, t, s, T0 + timedelta(minutes=6), 16, {**ctx, "house": 700, "grid": -2800})
+    now = T0
+    for k in range(hp.REVERSE_N):
+        now = _run(pump, ha, t, s, now, 6, ctx)
+        assert s["mode"] == "boost", k
+        now = _run(pump, ha, t, s, now, 16, {**ctx, "house": 700, "grid": -2800})
+        if k < hp.REVERSE_N - 1:
+            assert not s.get("blocked") and s["mode"] == "boost"
+            now = _run(pump, ha, t, s, now, 4 * 60, {**ctx, "grid": 300})  # its hour and the measurement after - no sun meanwhile
     assert s["blocked"] == "reverse" and s["mode"] is None and ha.states["switch.wp_sg_2"]["state"] == "off"
     s2 = {}
-    _run(pump, ha, t, s2, T0 + timedelta(hours=2), 30, ctx)
+    _run(pump, ha, t, s2, now + timedelta(hours=2), 30, ctx)
     assert not s2.get("blocked")
+
+
+def test_forced_run_on_the_pumps_own_state_stops_at_once():
+    pump, ha = hp.HeatPump(), HA({"switch.wp_sg_2": {"state": "off"}, "sensor.wp_sg_ready_state": {"state": "2"}})
+    pump.rand = lambda: 0.9
+    s, t = {}, _thing(lock=None, readback="sensor.wp_sg_ready_state")
+    ctx = {"grid": -2000, "bat": 0, "house": 1500, "temp": 12, "hours": _hours()}
+    _run(pump, ha, t, s, T0, 6, ctx)
+    ha.states["sensor.wp_sg_ready_state"] = {"state": "4"}
+    _run(pump, ha, t, s, T0 + timedelta(minutes=6), 16, ctx)
+    assert s["blocked"] == "forced" and ha.states["switch.wp_sg_2"]["state"] == "off"
+    s3 = {}
+    ha.states["sensor.wp_sg_ready_state"] = {"state": "2"}
+    _run(pump, ha, t, s3, T0 + timedelta(hours=3), 6, ctx)
+    ha.states["sensor.wp_sg_ready_state"] = {"state": "3"}
+    _run(pump, ha, t, s3, T0 + timedelta(hours=3, minutes=6), 16, ctx)
+    assert s3["verify"] == "ok" and not s3.get("blocked")
 
 
 def test_no_pause_unless_asked_and_shown_to_pay():

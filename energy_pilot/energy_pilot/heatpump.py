@@ -58,6 +58,8 @@ LOCK_REST_S = 3 * 3600
 LOCK_DEAR = 1.5  # a pause only at 1.5 x the day's usual price or more ...
 LOCK_IMPORT_W = 500  # ... while the house buys this much (the battery doesn't cover it)
 LOCK_NEED = 10  # pauses measured before deciding they don't pay
+LOCK_MIN_S = 10 * 60  # a pause is held at least this long before it is let go as usual (SG Ready's rule) - faults at once
+REVERSE_N = 3  # the house using clearly less on this many boosts in a row: probably the pause contact
 TIMER_PAD_S = 120
 KEEP = 150
 RISE_W = 300  # the house using this much more within MIN_ON_S of a boost: it answered
@@ -438,7 +440,8 @@ class HeatPump:
         if mode in ("boost", "hold"):
             if mode == "boost" and s.get("by_us"):
                 self._mark_hour(s, now)
-                if not s.get("verify") and el >= MIN_ON_S:
+                if s.get("verify") != "ok" and el >= MIN_ON_S and s.get("checked") != since:  # once a boost
+                    s["checked"] = since
                     self._verify(t, s, ha, now)
                     if s.get("blocked"):
                         await self.release(ha, s, save, "reverse", now)
@@ -457,7 +460,7 @@ class HeatPump:
                     s.update({"end_mode": mode, "mode": None, "since": None, "end": now.isoformat(), "why": why})
             return
         if mode == "lock":
-            if el >= LOCK_MAX_S or temp is None or temp < LOCK_COLD_C or not self._dear_now(ctx, now):
+            if el >= LOCK_MAX_S or temp is None or temp < LOCK_COLD_C or (el >= LOCK_MIN_S and not self._dear_now(ctx, now)):
                 await self.release(ha, s, save, "lock_done", now)
             return
 
@@ -552,19 +555,26 @@ class HeatPump:
         """After a boost's MIN_ON_S, until it is known: did the pump answer? Its own SG state shows more, or the house
         uses more. Less: probably the pause contact - stopped, and the owner is asked."""
         rb = t.get("readback")
-        v = str((ha.states.get(rb or "") or {}).get("state") or "")
-        if rb and v != s.get("rb_before") and re.search(r"boost|increas|recommend|plus|empfohl|anbefal|forc", v, re.I):
-            s["verify"] = "ok"
-            return
+        v = str((ha.states.get(rb or "") or {}).get("state") or "").strip()
+        if rb and v != s.get("rb_before"):
+            if re.search(r"forc|zwang|tvung|^4$", v, re.I):
+                s["verify"], s["blocked"] = "forced", "forced"  # the pump says forced run (both contacts?): stopped, asked
+                return
+            if re.search(r"boost|increas|recommend|plus|empfohl|anbefal|verst|^3$", v, re.I):
+                s["verify"], s["drops"] = "ok", 0
+                return
         rec = [w for a, w in self._recent.get(t["id"], []) if (now - a).total_seconds() <= 300]
         base = s.get("base_w")
         if base is None or not rec:
             return
         d = median(rec) - base
         if d >= RISE_W:
-            s["verify"] = "ok"
+            s["verify"], s["drops"] = "ok", 0
         elif d <= -RISE_W:
-            s["verify"], s["blocked"] = "reverse", "reverse"
+            # less: a dryer finishing looks the same once - only several boosts in a row say it's the wrong contact
+            s["drops"] = int(s.get("drops") or 0) + 1
+            if s["drops"] >= REVERSE_N:
+                s["verify"], s["blocked"] = "reverse", "reverse"
         else:
             s["quiet"] = int(s.get("quiet") or 0) + 1  # no answer yet (the tank already hot): not a fault
 
