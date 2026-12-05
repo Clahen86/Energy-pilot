@@ -2260,6 +2260,7 @@ class Controller:
         prev = self.last.get("battery")
         if (self.mode("battery") == "control" and "battery" not in self.testing and prev and prev.get("result") == "ok"
                 and not self.blocked("battery") and not self.axle_hold("battery") and not self.bat_parts() and now_t >= self.safe_until.get("battery", 0)):
+            self._watch_sun_hold(prev, f)
             if self._opposite(prev["intent"], f):
                 since = self._wrong.setdefault("battery", now_t)
                 if now_t - since >= self.WRONG_S and now_t - prev["t"] >= self.WRONG_S:
@@ -2303,6 +2304,47 @@ class Controller:
             await self.tick(("car",))
         else:
             self.car_stuck["car"] = True  # shown as a note: the car may be full or wait for its own timer
+
+    SUN_HOLD_MIN = 15  # minutes seen: a hold that still takes the sun, or that keeps it out
+
+    def _watch_sun_hold(self, prev: dict[str, Any], f: dict[str, Any]) -> None:
+        """Does this inverter's hold keep the sun out of the battery? Looked at once a minute while the plan holds and
+        sells the sun's surplus: the battery charging from it, or resting. Once one side is seen SUN_HOLD_MIN minutes
+        the plan counts on it (engine.Battery.sun_blockable) - an inverter whose hold still stores the sun is then
+        planned as charging from the sun, not as selling it (#85). New inverter profile: looked at afresh."""
+        eng = getattr(self, "engine", None)
+        if (eng is None or getattr(eng, "learning", None) is None or prev.get("intent") != "hold"
+                or (prev.get("ctx") or {}).get("sun_car")):
+            return  # (a hold for the car - "Car first" - is another command)
+        steps = self._live_steps((eng.result or {}).get("battery") or {})
+        pv, house, bat, grid = f.get("pv"), f.get("house"), f.get("battery"), f.get("grid")
+        if not steps or float(steps[0].get("grid") or 0) > -0.1 or None in (pv, house, bat, grid) or pv - house - max(0.0, f.get("ev") or 0.0) < 500:
+            return
+        soc = f.get("soc")
+        if soc is not None and soc >= eng.settings().max_soc - 2:
+            return  # full: it can't take the sun anyway
+        st = eng.learning.state.setdefault("sun_hold", {})
+        prof = self.profile_key("battery")
+        if st.get("profile") != prof:
+            st.clear()
+            st["profile"] = prof
+        side = "takes" if bat > 300 else "keeps" if abs(bat) < 150 and grid < -300 else None  # (kept out: it goes out on the grid)
+        if side:
+            st[side] = int(st.get(side, 0)) + 1
+
+    def sun_hold(self) -> bool | None:
+        """What was seen of the hold and the sun: False = it still takes the sun, True = it keeps it out, None = not
+        seen enough yet."""
+        eng = getattr(self, "engine", None)
+        st = (getattr(getattr(eng, "learning", None), "state", None) or {}).get("sun_hold") or {}
+        if st.get("profile") != self.profile_key("battery"):
+            return None
+        takes, keeps = int(st.get("takes", 0)), int(st.get("keeps", 0))
+        if takes >= self.SUN_HOLD_MIN and takes > 2 * keeps:
+            return False
+        if keeps >= self.SUN_HOLD_MIN and keeps > 2 * takes:
+            return True
+        return None
 
     def _start_seen(self, prev: dict[str, Any] | None, f: dict[str, Any], now_t: float) -> None:
         """The car told to start (in control, a write that went through) began to draw: how long that took. Only for

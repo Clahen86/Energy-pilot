@@ -138,3 +138,49 @@ def test_today_counts_all_the_charges_of_the_day():
     t = g.today("car", T0)
     assert t["kwh"] == 3.0 and t["sun"] == 0.33 and t["cost"] == round(1.0 * 1.0 + 1.0 * 0.2 + 1.0 * 1.0, 2)
     assert g.today("car", T0 + timedelta(days=1)) is None
+
+
+def test_a_hold_that_still_takes_the_sun_is_planned_as_charging():
+    # #85: a Sofar whose hold still stores the sun - the plan "sold" the morning sun while the battery filled with it
+    hours = [Hour(T0 + timedelta(hours=i), price=0.25, sun=3.0 if 2 <= i <= 6 else 0.0, house=0.5, sell=0.27 if i < 4 else 0.19)
+             for i in range(12)]
+    base = dict(capacity_kwh=10, max_charge_kw=3, max_discharge_kw=3, min_soc=10, efficiency=0.9)
+    free = plan_battery(hours, 30, Battery(**base))
+    real = plan_battery(hours, 30, Battery(**base, sun_blockable=False))
+    sold = lambda p: [s for s in p.steps if s.action == "hold" and s.grid_kwh < -1.0]
+    assert sold(free)  # it can keep the sun out: it sells the dear morning sun
+    assert not sold(real)  # it can't: those hours are charging from the sun
+
+
+def test_a_hold_that_takes_the_sun_is_learned_from_what_happens():
+    from energy_pilot.control import Controller
+    c = Controller.__new__(Controller)
+    c.engine = SimpleNamespace(learning=SimpleNamespace(state={}), settings=lambda: SimpleNamespace(max_soc=100),
+                               result={"battery": {"slot_min": 60, "steps": [{"t": datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0).isoformat(), "grid": -2.6}]}})
+    c.profile_key = lambda p: "sofar_me"
+    hold = {"intent": "hold", "result": "ok"}
+    assert c.sun_hold() is None
+    for _ in range(14):
+        c._watch_sun_hold(hold, {"pv": 3000, "house": 600, "battery": 500, "grid": -1900, "soc": 58})
+    assert c.sun_hold() is None  # not long enough yet
+    c._watch_sun_hold(hold, {"pv": 3000, "house": 600, "battery": 500, "grid": -1900, "soc": 58})
+    assert c.sun_hold() is False
+    c._watch_sun_hold(hold, {"pv": 3000, "house": 600, "battery": 500, "grid": -1900, "soc": 99})  # full: says nothing
+    assert c.engine.learning.state["sun_hold"]["takes"] == 15
+    c.profile_key = lambda p: "solax_modbus"  # another inverter: seen afresh
+    assert c.sun_hold() is None
+    for _ in range(15):
+        c._watch_sun_hold(hold, {"pv": 3000, "house": 600, "battery": 20, "grid": -2400, "soc": 58})
+    assert c.sun_hold() is True
+
+
+def test_a_car_hold_or_a_car_taking_the_sun_teaches_nothing():
+    from energy_pilot.control import Controller
+    c = Controller.__new__(Controller)
+    c.engine = SimpleNamespace(learning=SimpleNamespace(state={}), settings=lambda: SimpleNamespace(max_soc=100),
+                               result={"battery": {"slot_min": 60, "steps": [{"t": datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0).isoformat(), "grid": -2.0}]}})
+    c.profile_key = lambda p: "x"
+    for _ in range(20):
+        c._watch_sun_hold({"intent": "hold", "ctx": {"sun_car": True}}, {"pv": 3000, "house": 600, "battery": 500, "grid": -100, "soc": 50})
+        c._watch_sun_hold({"intent": "hold"}, {"pv": 2000, "house": 500, "ev": 1500, "battery": 0, "grid": 0, "soc": 50})
+    assert c.sun_hold() is None

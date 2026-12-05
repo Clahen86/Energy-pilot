@@ -174,6 +174,9 @@ class Battery:
     import_limit_kw: float | None = None  # main fuse: never buy more than this in an hour
     quiet: frozenset = frozenset()  # hours (0-23) the battery must not charge from the grid (the sun still fills it)
     export: bool = False  # may sell from the battery when it pays (off unless the user turns it on)
+    # A hold keeps the sun's surplus out of the battery (it is sold): only an inverter whose hold sets the charge limit,
+    # and only with "sell the sun" on. Otherwise a hold still takes the sun, and the plan must count it so (#85).
+    sun_blockable: bool = True
     wear: float = 0.0  # what one kWh into or out of the battery wears it (money per kWh) - a move must beat it
     ac_kw: float | None = None  # the inverter's AC power (invpower.py): grid charging and discharging go through it
     ac_sun: bool = False  # a hybrid: the sun goes out through the same AC side as the battery (counts against ac_kw)
@@ -424,6 +427,13 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                     if action == "export" and b.export_limit_kw is not None and -grid > b.export_limit_kw * h.length + 1e-9:
                         continue  # more than may go out on the grid
                 else:
+                    if not b.sun_blockable and j + 1 < m and not forced[i]:
+                        # This inverter's hold still stores the sun's surplus: a hold that "sells" a surplus big enough
+                        # for the next step up can't happen - the battery would take it (it is a charge from the sun).
+                        step_up = (kwh(levels[j + 1]) - kwh(lv)) / eff
+                        share = next((sh for lvl, sh in sorted(b.taper, reverse=True) if lv >= lvl), 1.0)
+                        if step_up <= max(0.0, h.sun - h.house) and step_up <= b.max_charge_kw * share * h.length + 1e-9:
+                            continue
                     grid = h.house - h.sun
                     action = "hold"
                 if b.import_limit_kw is not None and grid > b.import_limit_kw * h.length + 1e-9 and delta > 0:
@@ -1042,7 +1052,17 @@ class Engine:
             peak_price=pt["price_per_kw"] if pt else 0.0,
             ac_kw=None if more else self.inverter_ac_kw(ctl),  # one inverter: its own AC power
             ac_sun=not more and bool(ctl and hasattr(ctl, "sun_through_ac") and ctl.sun_through_ac()),
+            sun_blockable=self._sun_blockable(ctl),
         )
+
+    def _sun_blockable(self, ctl: Any) -> bool:
+        """Can a hold keep the sun out of the battery? As seen in this home (control.sun_hold): a hold that still
+        took the sun while the plan sold it is planned as charging from the sun (#85). Not seen yet: as before."""
+        try:
+            seen = ctl.sun_hold() if ctl is not None and hasattr(ctl, "sun_hold") else None
+            return True if seen is None else seen
+        except Exception:  # noqa: BLE001
+            return True
 
     def _used_eff(self) -> float | None:
         try:
