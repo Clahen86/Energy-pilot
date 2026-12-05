@@ -101,3 +101,26 @@ def test_sigen_without_its_controls_says_which_to_switch_on():
 def test_told_when_the_battery_power_is_the_whole_plant():
     e = _engine({"battery_power": "sensor.home_plant_active_power"})
     assert "battery_power_plant" in [c["key"] for c in checks.run(e, [], Battery(), None, 0.0)]
+
+
+def test_an_own_profile_on_a_sofar_g3_is_told_the_built_in_one_fits():
+    """#85 (France): a hand-made profile set only "Passive", with whatever battery powers were left - the built-in
+    Sofar profile sets them too. One line with a button; not once dismissed, not when the built-in one only half fits."""
+    ents = ["select.inverter_storage_control_mode", "number.inverter_passive_minimum_battery_power",
+            "number.inverter_passive_maximum_battery_power", "number.inverter_export_surplus_power"]
+    e = _engine({})
+    e.ov.settings = {"inverter_profile": "custom"}
+    e.ov.controller.entities = {"battery": ents}
+    e.ov.controller.platforms = {"battery": "solarman"}
+    e.ov.controller.model = "G3 Inverter"
+    e.ov.controller.regs = {}
+    got = [c for c in checks.run(e, [], Battery(), None, 0.0) if c["key"] == "custom_fits"]
+    assert got and got[0]["fix"] == {"inverter_profile": "sofar"}
+    e.ov.settings.update(got[0]["dismiss"])
+    assert "custom_fits" not in [c["key"] for c in checks.run(e, [], Battery(), None, 0.0)]
+    e.ov.settings = {"inverter_profile": "custom"}
+    e.ov.controller.entities = {"battery": ents[:1]}  # the powers missing: the own profile may be better
+    assert "custom_fits" not in [c["key"] for c in checks.run(e, [], Battery(), None, 0.0)]
+    e.ov.settings = {"inverter_profile": "sofar"}
+    e.ov.controller.entities = {"battery": ents}
+    assert "custom_fits" not in [c["key"] for c in checks.run(e, [], Battery(), None, 0.0)]

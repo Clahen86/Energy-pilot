@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.146.1 – 2026-12-05
+
+- With an own inverter profile, Energy Pilot now tells you when a built-in profile fits your inverter in full (it also sets the battery power and is tested in other homes), with one button to switch
+
 ## 0.146.0 – 2026-12-05
 
 - On inverters where "hold" still lets the sun charge the battery, the plan used to count on selling that sun. Energy Pilot now notices this by itself after about 15 minutes, and plans those hours as charging from the sun, so the plan matches what the inverter really does

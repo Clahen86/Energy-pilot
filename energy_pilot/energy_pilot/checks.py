@@ -11,6 +11,8 @@ import time
 from datetime import datetime
 from typing import Any
 
+from . import adapters
+
 
 class GridPeak:
     """The most the house has really bought from the grid (kW, two-minute average) - kept for 30 days."""
@@ -289,6 +291,7 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     out += house_history(engine, st)
     out += read_only(engine, st)
     out += solaredge_storage(engine, st)
+    out += custom_fits(engine, st)
     out += alpha_period(engine)
     out += inverter_floor(engine, b)
     out += peak_shaving(engine, b)
@@ -391,6 +394,31 @@ def solaredge_storage(engine: Any, st: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"key": "solaredge_storage", "level": "info", "vals": {},
              "link": "https://my.home-assistant.io/redirect/integration/?domain=solaredge_modbus_multi",
              "dismiss": {"readonly_dismissed": list(st.get("readonly_dismissed") or []) + ["solaredge_storage"]}}]
+
+
+def custom_fits(engine: Any, st: dict[str, Any]) -> list[dict[str, Any]]:
+    """An own profile ("custom") on an inverter a built-in profile controls in full: one line that says so, with a
+    button that takes it. The built-in one sets the powers too (a hand-made "Passive" alone keeps whatever powers were
+    left), and is tested in other homes. Not again once dismissed for that profile."""
+    ctl = getattr(engine.ov, "controller", None)
+    if ctl is None or st.get("inverter_profile") != "custom":
+        return []
+    try:
+        ents = list((ctl.entities or {}).get("battery") or [])
+        regs = getattr(ctl, "regs", None) or {}
+        guess = adapters.guess_profile(ents, {(ctl.platforms or {}).get("battery") or ""}, getattr(ctl, "model", None), set(regs))
+    except (AttributeError, TypeError):
+        return []
+    p = adapters.PROFILES.get(guess or "")
+    tag = f"fits:{guess}"
+    if not p or tag in (st.get("readonly_dismissed") or []):
+        return []
+    steps = {i: p[i] for i in ("normal", "hold", "charge") if i in p}
+    if adapters.missing(adapters.check(steps, ents, p.get("optional"), regs=regs.get(guess))):
+        return []  # only half of it is there: the own profile may be the better one
+    return [{"key": "custom_fits", "level": "info", "vals": {"name": p.get("name") or guess},
+             "fix": {"inverter_profile": guess}, "goto": "battery",
+             "dismiss": {"readonly_dismissed": list(st.get("readonly_dismissed") or []) + [tag]}}]
 
 
 # AlphaESS' integration only changes a period that exists, on the weekdays it already runs: one made in its app fixes it.
