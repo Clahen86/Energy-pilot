@@ -72,9 +72,29 @@ jobs:
           EP_EXPORT_KEY: ${{ secrets.EP_EXPORT_KEY }}
         run: |
           if [ -f "$RUNNER_TEMP/models/house.json" ]; then
-            curl -sf -X POST -H "content-type: application/json" --data-binary @"$RUNNER_TEMP/models/house.json" \
-              "https://ep-reports.clahen86.workers.dev/models?key=$EP_EXPORT_KEY&part=house" > /dev/null \
-              && echo "Fællesmodellen er sendt ud til Energipilot." >> "$GITHUB_STEP_SUMMARY" \
+            # what goes out, so a refusal can be explained: size, sha, strict JSON (no NaN/Infinity), schema, versions
+            python - "$RUNNER_TEMP/models/house.json" >> "$GITHUB_STEP_SUMMARY" <<'PY' || true
+          import hashlib, json, sys, sklearn, numpy
+          raw = open(sys.argv[1], "rb").read()
+          def bad(c):
+              raise ValueError(c)
+          try:
+              m = json.loads(raw, parse_constant=bad)
+              ok = f"gyldig JSON, schema {m.get('schema')}, {m.get('kind')}, {len(m.get('trees') or [])} træer"
+          except ValueError as e:
+              ok = f"⚠️ ikke gyldig JSON ({e})"
+          print(f"\nModel: {len(raw)} bytes, sha {hashlib.sha256(raw).hexdigest()[:12]}, {ok} (scikit-learn {sklearn.__version__}, numpy {numpy.__version__}).")
+          PY
+            sent=""
+            for i in 1 2 3; do
+              code=$(curl -sS -o "$RUNNER_TEMP/resp.txt" -w "%{http_code}" -X POST -H "content-type: application/json" \
+                --data-binary @"$RUNNER_TEMP/models/house.json" \
+                "https://ep-reports.clahen86.workers.dev/models?key=$EP_EXPORT_KEY&part=house" 2> "$RUNNER_TEMP/curl.txt") || code="curl $?"
+              echo "Forsøg $i: HTTP $code - $(head -c 300 "$RUNNER_TEMP/resp.txt" 2>/dev/null) $(head -c 200 "$RUNNER_TEMP/curl.txt")" >> "$GITHUB_STEP_SUMMARY"
+              if [ "$code" = "200" ]; then sent=1; break; fi
+              sleep 30
+            done
+            [ -n "$sent" ] && echo "Fællesmodellen er sendt ud til Energipilot." >> "$GITHUB_STEP_SUMMARY" \
               || echo "⚠️ Fællesmodellen kunne ikke sendes til workeren." >> "$GITHUB_STEP_SUMMARY"
           else
             # not good enough tonight (or too little data): the one out is withdrawn (Energy Pilot drops its copy)
