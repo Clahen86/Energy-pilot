@@ -1414,13 +1414,36 @@ class Controller:
             st["phase_room_a"] = getattr(self.ov, "phase_room_a", lambda: None)()  # the main fuse per phase (carspeed.py)
             st["min_a"] = self.min_amps("car")
             st.update(self._phase_settings("car", st))
-            d = decide(f, st, hour in planned, manual, need, self._sun_on and self._short_ok("car"))
+            d = self._dwell("car", st["onoff"], decide(f, st, hour in planned, manual, need, self._sun_on and self._short_ok("car")))
             self._sun_on, self.car_why = d["sun"], d["why"]
             self._short_seen("car", d)
             self._phase_seen("car", st, d.get("phases"))
             out["car"] = {"intent": "charge" if d["charge"] else "stop", "ctx": {"current": d["current"], **({"phases": d["phases"]} if d.get("phases") else {})}}
         out.update(self._more_intents(f, res, out.get("car"), reserve))
         return out
+
+    MIN_ON_S = 15 * 60  # an on/off charger (a smart plug, a Shelly) stays on at least this long once started ...
+    MIN_OFF_S = 10 * 60  # ... and off this long once stopped - a relay and a car aren't for switching every few minutes (#76)
+    HARD_STOP = ("fuse", "not_plugged", "no_need")  # these stop at once: the fuse, unplugged, full
+
+    def _dwell(self, part: str, onoff: bool, d: dict[str, Any], now: float | None = None) -> dict[str, Any]:
+        """An on/off charger: the sun's ups and downs don't switch it on and off every few minutes. Started, it stays
+        on its minimum time; stopped, it stays off its minimum time. The fuse, unplugging, a full car and "Charge now"
+        always go at once. A charger that can turn its current down isn't touched."""
+        if not onoff:
+            return d
+        now = time.time() if now is None else now
+        sw = self.__dict__.setdefault("_switched", {})
+        last = sw.get(part)
+        if last and last["on"] != d["charge"]:
+            held = now - last["t"]
+            if last["on"] and d["why"] not in self.HARD_STOP and held < self.MIN_ON_S:
+                d = {**d, "charge": True, "why": "min_on"}
+            elif not last["on"] and d["why"] != "manual" and held < self.MIN_OFF_S:
+                d = {**d, "charge": False, "sun": False, "why": "min_off"}
+        if not last or last["on"] != d["charge"]:
+            sw[part] = {"on": d["charge"], "t": now if last else 0.0}  # (unknown at start: no wait)
+        return d
 
     SHORT_S = 300  # a car on the sun may fall short of its lowest step this long (a cloud) - then it stops
 
@@ -1594,7 +1617,7 @@ class Controller:
                 cs["batt_sun_w"] = reserve  # the same sun kept for the house battery as for charger 1
             cs.update(self._phase_settings(part, cs))
             need = float((plan or {}).get("need_kwh") if (plan or {}).get("need_kwh") is not None else 1.0)
-            d = decide(flow, cs, planned, bool(c.get("now")), need, self._sun_on_more.get(part, False) and self._short_ok(part))
+            d = self._dwell(part, cs["onoff"], decide(flow, cs, planned, bool(c.get("now")), need, self._sun_on_more.get(part, False) and self._short_ok(part)))
             self._sun_on_more[part], self.more_why[part] = d["sun"], d["why"]
             self._short_seen(part, d)
             self._phase_seen(part, cs, d.get("phases"))

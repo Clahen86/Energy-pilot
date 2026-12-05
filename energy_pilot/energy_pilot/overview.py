@@ -1087,7 +1087,7 @@ class Overview:
                 "cap_max": ((st.get(r["ev_cap"]) or {}).get("attributes") or {}).get("max") if r["ev_cap"] else None,
                 "session_kwh": chargers.session(st, r["ev_session"], r["ev_plug"],
                                                 (self.settings.get("plug_marks") or {}).get(r["ev_plug"] or "")),
-                **self._ev_soc(), "charge": self._ev_charge(),
+                **self._ev_soc(), "charge": self._ev_charge(), "today": self._ev_today(),
                 "entities": {k: r[k] for k in ("ev_manual", "ev_ready", "ev_cap", "ev_soc")}}
 
     def cars(self) -> list[dict[str, Any]] | None:
@@ -1123,6 +1123,16 @@ class Overview:
             return None
         return {"kwh": round(own["kwh"], 2), "cost": round(own.get("cost", 0.0), 2),
                 "sun": round(min(1.0, own.get("sun_kwh", 0.0) / own["kwh"]), 2)}
+
+    def _ev_today(self) -> dict[str, Any] | None:
+        """What the car charged today (all its charges): kWh, cost, the sun's share."""
+        g = getattr(self.engine, "ghosts", None) if self.engine else None
+        if not g:
+            return None
+        try:
+            return g.today("car", datetime.now(self.engine.tz))
+        except Exception:  # noqa: BLE001
+            return None
 
     def _ev_soc(self) -> dict[str, Any]:
         """The car's own level and the target it charges to (see evsoc.py)."""

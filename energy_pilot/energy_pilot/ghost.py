@@ -37,15 +37,32 @@ class Ghosts:
             g["plan"], g["own"] = None, None
         g["plug"] = bool(plugged)
         own = g.get("own")
-        if plugged and own is not None and power_w is not None and power_w > 200:
+        if plugged and power_w is not None and power_w > 200:
             kwh = power_w / 1000 * dt_s / 3600
             sun = min(kwh, max(0.0, sun_w or 0.0) / 1000 * dt_s / 3600)
+            # today's charging, all of it (#76): energy, cost and the sun's part - new each day
+            day = now.date().isoformat()
+            t = g.get("today") or {}
+            if t.get("d") != day:
+                t = g["today"] = {"d": day, "kwh": 0.0, "sun_kwh": 0.0, "cost": 0.0}
+            t["kwh"] = round(t["kwh"] + kwh, 5)
+            t["sun_kwh"] = round(t["sun_kwh"] + sun, 5)
+            if price is not None:
+                t["cost"] = round(t["cost"] + (kwh - sun) * price + sun * (sell or 0.0), 6)
+        if plugged and own is not None and power_w is not None and power_w > 200:
             own["kwh"] = round(own["kwh"] + kwh, 5)
             own["sun_kwh"] = round(own.get("sun_kwh", 0.0) + sun, 5)
             if price is not None:
                 own["cost"] = round(own["cost"] + (kwh - sun) * price + sun * (sell or 0.0), 6)
             own["first"] = own["first"] or now.isoformat()
             own["last"] = now.isoformat()
+
+    def today(self, part: str, now: datetime) -> dict[str, Any] | None:
+        """What the car charged today: kWh, cost and the sun's share - None before it charged at all today."""
+        t = self.part(part).get("today") or {}
+        if t.get("d") != now.date().isoformat() or t.get("kwh", 0) < 0.05:
+            return None
+        return {"kwh": round(t["kwh"], 2), "cost": round(t.get("cost", 0.0), 2), "sun": round(min(1.0, t.get("sun_kwh", 0.0) / t["kwh"]), 2)}
 
     @staticmethod
     def sun_to_car(car_w: float | None, pv_w: float | None, grid_w: float | None, batt_w: float | None) -> float:

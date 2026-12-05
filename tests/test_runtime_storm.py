@@ -109,3 +109,32 @@ def test_lasts_until_is_steady_when_empty_and_in_ten_minute_steps():
     o._steady_until(c, T0)
     assert datetime.fromisoformat(c["until"]) == T0 + timedelta(hours=3, minutes=10) and c["hours"] == 3.2
     assert o._empty_since is None
+
+
+def test_an_onoff_charger_keeps_its_minimum_on_and_off_time():
+    from energy_pilot.control import Controller
+    c = Controller.__new__(Controller)
+    on = {"charge": True, "current": 10, "sun": True, "why": "sun"}
+    off = {"charge": False, "current": 10, "sun": False, "why": "waiting"}
+    assert c._dwell("car", True, dict(on), 0)["charge"]
+    assert c._dwell("car", True, dict(off), 1)["charge"]  # 1 s since start: still on
+    assert c._dwell("car", True, dict(off), 300)["why"] == "min_on"
+    assert not c._dwell("car", True, dict(off, why="fuse"), 301)["charge"]  # the fuse stops at once
+    assert not c._dwell("car", True, dict(on), 400)["charge"]  # stopped 99 s ago: stays off
+    assert c._dwell("car", True, dict(on, why="manual"), 402)["charge"]  # "Charge now" goes at once
+    assert c._dwell("car", True, dict(off), 402 + 600)["why"] == "min_on"  # 10 min on: still on
+    assert not c._dwell("car", True, dict(off), 402 + 900)["charge"]  # 15 min: may stop
+    d = Controller.__new__(Controller)
+    assert not d._dwell("car", False, dict(off), 1)["charge"]  # a charger that turns down: untouched
+
+
+def test_today_counts_all_the_charges_of_the_day():
+    from energy_pilot.ghost import Ghosts
+    g = Ghosts({})
+    for i in range(120):  # an hour at 2 kW, half of it from the sun
+        g.see("car", T0, True, 2000, 1.0, 30, sun_w=1000, sell=0.2)
+    g.see("car", T0, False, 0, 1.0, 30)
+    g.see("car", T0, True, 2000, 1.0, 1800)  # a second charge the same day
+    t = g.today("car", T0)
+    assert t["kwh"] == 3.0 and t["sun"] == 0.33 and t["cost"] == round(1.0 * 1.0 + 1.0 * 0.2 + 1.0 * 1.0, 2)
+    assert g.today("car", T0 + timedelta(days=1)) is None
