@@ -2,6 +2,12 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.148.2 – 2026-12-05
+
+- Solinteg: the working mode is set first and the power after, since switching the mode resets the power
+- On phones, the notes under "What it learned" now wrap onto their own line, so the whole text shows
+- The whole-charge efficiency measure shows the days it has measured, instead of "0 of 30 points" while it is still collecting
+
 ## 0.148.1 – 2026-12-05
 
 - Heat pumps: a pause is held at least 10 minutes before it's let go as usual (the SG Ready rule). Cold, faults and Stop still end it at once

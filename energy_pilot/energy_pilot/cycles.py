@@ -171,7 +171,9 @@ class CycleMeter:
         # days counted on the matched points only, each way
         days = min(len({r[1] for p in pts for r in a[p]}), len({r[1] for p in pts for r in b[p]})) if pts else 0
         out: dict[str, Any] = {"rt": None, "points": len(pts), "days": days, "need": MIN_POINTS, "need_days": MIN_DAYS,
-                               "seen": len(set(a) & set(b))}  # points seen both ways at least once (the panel's progress)
+                               "seen": len(set(a) & set(b)),  # points seen both ways at least once (the panel's progress)
+                               # days with readings both ways - shown while no point has enough yet
+                               "seen_days": min(len({r[1] for v in a.values() for r in v}), len({r[1] for v in b.values() for r in v}))}
         if not pts:
             return out
         kin = sum(median(self._vals(a[p])) for p in pts)

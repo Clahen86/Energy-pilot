@@ -15,9 +15,10 @@ def test_solinteg_is_found_and_runs_battctrl_in_kw():
     assert adapters.guess_profile(ENTS, {"solax_modbus"}, "MHT-20K-40") == "solinteg_solax"
     p = adapters.PROFILES["solinteg_solax"]
     calls = adapters.resolve(p["charge"], ENTS, {"power_kw": 3.2})
-    assert calls[0]["data"]["value"] == -3.2 and calls[1]["data"]["option"] == "EMS BattCtrl"  # the power first; minus = charging
-    assert adapters.resolve(p["export"], ENTS, {"power_kw": 2.0})[0]["data"]["value"] == 2.0
-    assert adapters.resolve(p["hold"], ENTS, {})[0]["data"]["value"] == 0
+    # the mode first (switching it resets the power), then the power; minus = charging
+    assert calls[0]["data"]["option"] == "EMS BattCtrl" and calls[1]["data"]["value"] == -3.2
+    assert adapters.resolve(p["export"], ENTS, {"power_kw": 2.0})[1]["data"]["value"] == 2.0
+    assert adapters.resolve(p["hold"], ENTS, {})[1]["data"]["value"] == 0
     assert adapters.resolve(p["normal"], ENTS, {})[0]["data"]["option"] == "EMS General"
     assert not adapters.missing(adapters.check({i: p[i] for i in ("normal", "hold", "charge")}, ENTS))
 

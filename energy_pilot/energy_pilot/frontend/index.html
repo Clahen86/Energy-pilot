@@ -268,7 +268,7 @@
   .period { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0; border-top:1px solid var(--line); }
   .pname { flex:1; min-width:120px; font:600 14px system-ui; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:7px 9px; } .numin.sm { width:62px; font-size:14px; padding:6px; } .unitin { display:flex; align-items:center; gap:6px; } .unitin i { font-style:normal; color:var(--muted); font-size:13px; min-width:26px; } .times2 { display:flex; align-items:center; gap:6px; } .times2 input { font-size:15px; padding:5px 6px; } .times2 i { color:var(--muted); font-style:normal; }
   .lrow { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; }
-  .lrow span { flex:1; } .lrow b { font-weight:650; } .lrow b.good { color:var(--ok); } .lrow em { font-style:normal; font-size:12px; color:var(--muted); text-align:right; overflow-wrap:anywhere; } .lrow em:empty { display:none; } @media (max-width:480px) { .lrow em { flex-basis:100%; text-align:left; } }
+  .lrow span { flex:1; } .lrow b { font-weight:650; } .lrow b.good { color:var(--ok); } .lrow em { font-style:normal; font-size:12px; color:var(--muted); text-align:right; overflow-wrap:anywhere; white-space:normal; min-width:0; max-width:100%; } .lrow em:empty { display:none; } @media (max-width:700px) { .lrow em { flex-basis:100%; text-align:left; } }
   .sec-head { display:flex; gap:12px; align-items:center; margin-bottom:4px; }
   .sec-ic { width:36px; height:36px; border-radius:11px; display:grid; place-items:center; flex:none; background:color-mix(in srgb, var(--sc) 15%, transparent); color:var(--sc); }
   .sec-ic svg { width:19px; height:19px; } .sec-head b { display:block; font-size:16px; font-weight:650; } .sec-head span { font-size:12.5px; color:var(--muted); }
@@ -2922,7 +2922,7 @@ function effRow(b) {
   let cyRow = "";
   if (cy.seen && !(cy.rt != null && Math.abs(used - cy.rt) < 0.0005)) {
     const note = cy.check ? a.cycNo.replace("{why}", a.cycWhy[cy.check] || cy.check)
-      : a.cycWait.replace("{p}", Math.min(cy.points, cy.need)).replace("{np}", cy.need).replace("{d}", Math.min(cy.days, cy.need_days)).replace("{nd}", cy.need_days);
+      : (cy.points ? a.cycWait : a.cycWait.replace(/\{p\}[^,]*, /, "")).replace("{p}", Math.min(cy.points, cy.need)).replace("{np}", cy.need).replace("{d}", Math.min(cy.points ? cy.days : Math.max(cy.days, cy.seen_days || 0), cy.need_days)).replace("{nd}", cy.need_days);
     cyRow = `<div class="lrow"><span>${a.cycT}</span><b>${cy.raw != null ? Math.round(cy.raw * 100) + " %" : "–"}</b><em>${note}</em></div>`;
   }
   return `<div class="lrow"><span>${k.eff}</span><b>${Math.round(used * 100)} %</b><em>${why}</em></div>${cyRow}`;
