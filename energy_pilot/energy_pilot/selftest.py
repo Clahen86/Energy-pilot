@@ -20,6 +20,8 @@ import time
 from typing import Any
 from urllib.parse import quote
 
+from . import react
+
 _LOGGER = logging.getLogger(__name__)
 
 REPO = "https://github.com/Clahen86/Energy-pilot/issues/new"
@@ -389,8 +391,15 @@ class SelfTest:
             seen = True
             good_since = (good_since or time.time()) if ok else None
             if good_since and time.time() - good_since >= STEADY_S and time.time() - t0 >= MIN_S:
+                self._react_s = good_since - (getattr(self, "_sent_t", None) or t0)  # from the command to the power right (react.py)
                 return True, last
         return (False if seen else None), last
+
+    def _seen_react(self, part: str, secs: float) -> None:
+        eng = getattr(self.ctl, "engine", None)
+        if eng is not None and getattr(eng, "learning", None) is not None:
+            kind = (getattr(self.ctl, "platforms", None) or {}).get("car") if part.startswith("car") else self.ctl.profile_key("battery")
+            react.seen(eng.learning.state, "car" if part.startswith("car") else part, secs, kind)
 
     async def _wake(self, part: str, intent: str) -> None:
         """An inverter that was asleep (a Kostal at night) first starts up and checks the grid - several minutes. The
@@ -415,6 +424,7 @@ class SelfTest:
         # write that went through (a charger's switch only there while it charges) keeps the real reason.
         before = {c["data"]["entity_id"] for c in calls if isinstance((c.get("data") or {}).get("entity_id"), str)
                   and self._offline(c["data"]["entity_id"])}
+        self._sent_t = time.time()
         sent = await self.ctl._send(calls, force=True)
         split = {"writes": "one_by_one"} if getattr(self.ctl, "last_split", False) is True else {}
         # A register write the inverter refused: failed, whatever the battery happens to be doing (a hold "passed" on a
@@ -427,7 +437,9 @@ class SelfTest:
             await self._wake(part, intent)
             ok, f = await self._watch(check, wait_s, base)
         if ok:
-            self._result(part, intent, "ok", **split)
+            secs = round(getattr(self, "_react_s", 0) or 0)
+            self._seen_react(part, secs)
+            self._result(part, intent, "ok", secs=secs, **split)
             return
         if self._stop:
             return
@@ -523,7 +535,7 @@ class SelfTest:
         ctx = _limit(ctx, soc)
         steps = self.ctl.profile_steps("battery") or {}
         key = self.ctl.profile_key("battery") or ""
-        wait_s = WAIT_S["cloud" if key in CLOUD else "local"]
+        wait_s = react.wait(WAIT_S["cloud" if key in CLOUD else "local"], self.ov.settings, react.key("battery", key))
         plan = ["hold", "charge"]
         if steps.get("export") and self.ov.settings.get("battery_export"):
             plan.append("export")
@@ -582,13 +594,14 @@ class SelfTest:
             return
         onoff = bool(getattr(self.ctl, "onoff", lambda _p: False)("car"))
         low = max(6, int(getattr(self.ctl, "min_amps", lambda _p: None)("car") or 6))
+        car_wait = react.wait(WAIT_S["car"], self.ov.settings, react.key("car", (getattr(self.ctl, "platforms", None) or {}).get("car")))
         for step, intent, amps in (("start", "charge", top), ("low", "charge", low), ("stop", "stop", top)):
             if self._stop:
                 return
             if step == "low" and onoff:
                 continue
             calls = self.ctl.calls("car", {"intent": intent, "ctx": {"current": amps}})
-            await self._step("car", step, calls, lambda fl, b, s=step: _expect_car(s, fl, b), WAIT_S["car"], base)
+            await self._step("car", step, calls, lambda fl, b, s=step: _expect_car(s, fl, b), car_wait, base)
             if step == "low" and (self.state.get("results") or [{}])[-1].get("result") == "failed" \
                     and (self.ov.flow().get("ev") or 0) < 200 and amps < 10:
                 # The charging stopped at this current (some cars stop at 6 A, and the charger then won't start again
@@ -596,10 +609,10 @@ class SelfTest:
                 self.ov.save({"car_min_a": {**(self.ov.settings.get("car_min_a") or {}), "car": amps + 1}})
                 _LOGGER.info("The car stopped charging at %d A - %d A is the least from now on", amps, amps + 1)
                 await self._step("car", "start", self.ctl.calls("car", {"intent": "charge", "ctx": {"current": top}}),
-                                 lambda fl, b: _expect_car("start", fl, b), WAIT_S["car"], base)
+                                 lambda fl, b: _expect_car("start", fl, b), car_wait, base)
                 # (the start again replaces the first start's line; the low step's new result replaces the failed one)
                 calls = self.ctl.calls("car", {"intent": "charge", "ctx": {"current": amps + 1}})
-                await self._step("car", "low", calls, lambda fl, b: _expect_car("low", fl, b), WAIT_S["car"], base)
+                await self._step("car", "low", calls, lambda fl, b: _expect_car("low", fl, b), car_wait, base)
             if step == "start" and onoff:
                 # Full power or nothing: there is no slower charging to test (it failed as "no reaction")
                 self._result("car", "low", "skipped", why="onoff")

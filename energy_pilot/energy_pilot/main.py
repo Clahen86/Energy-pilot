@@ -353,6 +353,8 @@ async def main() -> None:
                     engine.ghosts.see(f"car{i + 2}", now, c.get("plug"), c.get("power"), price, 30)
                 car1 = carlist.car_in(st, "car")
                 if car1 is None:  # with more cars on one charger the size is each car's own, not learned as one
+                    if controller is not None and hasattr(controller, "car_model"):
+                        engine.car_size.model = controller.car_model()  # for other homes' size of the same car
                     engine.car_size.see(f.get("plug"), ev.get("soc"), ev.get("session_kwh"), own_w)
                 from .evsoc import trip_done
 

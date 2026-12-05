@@ -177,6 +177,17 @@ class Telemetry:
                         learned["cell"] = skynet.cell(*home)
                 if tp := eng.batt_learn.taper():
                     learned["taper"] = [[float(lvl), float(sh)] for lvl, sh in tp]
+                from . import react
+
+                if rc := react.mine(ls):  # how long the inverter and the charger take to react (react.py)
+                    learned["react"] = rc
+                # the car's battery size as learned here, with its make and model (never its name) - one car only
+                from . import carlist
+
+                if c and carlist.car_in(s, "car") is None and hasattr(eng, "car_size") and (cm := c.car_model()):
+                    kwh, src = eng.car_size.kwh(s)
+                    if src == "learned":
+                        learned["car"] = {"model": cm, "kwh": round(float(kwh), 1)}
                 t = ls.get("tune") or {}
                 if eng.learning.tuned() and int(t.get("days") or 0) >= 5 and isinstance(t.get("f"), (int, float)):
                     learned["tune"] = {"f": round(float(t["f"]), 2), "m": round(float(t.get("m") or 0), 2)}  # tested on its own days
@@ -187,7 +198,7 @@ class Telemetry:
 
     def test_result(self, results: list[dict[str, Any]]) -> None:
         c = getattr(self.ov, "controller", None)
-        keep = ("part", "step", "result", "why", "option_from", "option_to", "offline")
+        keep = ("part", "step", "result", "why", "option_from", "option_to", "offline", "secs")
         self.event("test", {"profile": c.profile_key("battery") if c else None, "model": getattr(c, "model", None) if c else None,
                             "version": os.environ.get("BUILD_VERSION", "dev"),
                             "charger": c.platforms.get("car") if c else None,
@@ -562,7 +573,7 @@ class Telemetry:
         common = d.get("common") if isinstance(d.get("common"), dict) else {}
         # ("tune" was left out here, so the shared tuning never reached common.tune_start)
         self.ov.save({"community": {"fixes": (d.get("fixes") or [])[:500], "tested": d.get("tested") or {},
-                                    "common": {k: v for k, v in common.items() if k in ("sun", "eff", "taper", "peers", "health", "tariff", "sensors", "tune", "house_model") and isinstance(v, dict)},
+                                    "common": {k: v for k, v in common.items() if k in ("sun", "eff", "taper", "peers", "health", "tariff", "sensors", "tune", "house_model", "react", "cars") and isinstance(v, dict)},
                                     "t": time.time()}})
         # The shared house model (sharedmodel.py): fetched once per version, dropped when the worker names none
         try:

@@ -310,7 +310,7 @@ async function sharedKnowledge(env) {
   const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
   const week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10); // a week old at least (see sky())
   const rows = (await env.DB.prepare("SELECT data, last_seen FROM installs WHERE last_seen >= ?1 AND first_seen <= ?2").bind(since, week).all()).results || [];
-  const sun = {}, eff = {}, taper = {}, peers = {}, health = {}, tariffs = {}, tunes = {};
+  const sun = {}, eff = {}, taper = {}, peers = {}, health = {}, tariffs = {}, tunes = {}, reacts = Object.create(null), cars = Object.create(null);
   const recent = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
   const add = (map, key, v) => { if (key && Number.isFinite(v)) (map[key] = map[key] || []).push(v); };
   for (const r of rows) {
@@ -344,6 +344,13 @@ async function sharedKnowledge(env) {
     }
     // The battery's health: usable kWh learned against the label, per model
     if (d.model && Number(l.cap) > 0 && Number(l.nominal) > 0) add(health, String(d.model), Number(l.cap) / Number(l.nominal));
+    // How long the inverter and the charger take to react (Energy Pilot's react.py): each home's middle time
+    if (l.react && typeof l.react === "object") {
+      if (d.profile) add(reacts, `battery|${d.profile}`, Number(l.react.battery));
+      if (d.charger) add(reacts, `car|${d.charger}`, Number(l.react.car));
+    }
+    // The car's battery size as learned, per make and model
+    if (l.car && typeof l.car.model === "string" && l.car.model.length <= 60) add(cars, l.car.model, Number(l.car.kwh));
     if (d.profile && d.model && Array.isArray(l.taper)) {
       // a level missing from an installation's curve means it charged at full speed there
       const seen = Object.fromEntries(l.taper.map(([lvl, sh]) => [String(lvl), Number(sh)]));
@@ -356,7 +363,7 @@ async function sharedKnowledge(env) {
     const q = (p) => v[Math.min(v.length - 1, Math.floor(p * (v.length - 1) + 0.5))], med = q(0.5);
     return (q(0.75) - q(0.25)) / med <= 0.25 ? { med: Math.round(med * 100) / 100, n: v.length } : null;
   };
-  const c = { sun: {}, eff: {}, taper: {}, peers: {}, health: {}, tariff: {}, tune: {} };
+  const c = { sun: {}, eff: {}, taper: {}, peers: {}, health: {}, tariff: {}, tune: {}, react: {}, cars: {} };
   for (const key of new Set(Object.keys(sun).map((k) => k.replace(/\|(cloudy|clear)$/, "")))) {
     const cl = agreed(sun[`${key}|cloudy`] || [], 0.3, 2), cr = agreed(sun[`${key}|clear`] || [], 0.3, 2);
     if (cl && cr) c.sun[key] = { cloudy: cl.med, clear: cr.med, n: Math.min(cl.n, cr.n) };
@@ -385,6 +392,17 @@ async function sharedKnowledge(env) {
     if (n < CONFIRM) continue; // at least three neighbours typed exactly the same
     const [low, high, peak] = tk.split("|").map(Number);
     c.tariff[cell] = { low, high, peak, n };
+  }
+  // The slow end of a kind (the 90th of its homes' middle times): how long Energy Pilot waits before it says "no
+  // reaction" - times need not agree, a spread just means a longer wait
+  for (const [key, vals] of Object.entries(reacts)) {
+    const v = vals.filter((x) => x >= 0 && x <= 3600).sort((a, b) => a - b);
+    if (v.length >= CONFIRM) c.react[key] = { p90: Math.round(v[Math.min(v.length - 1, Math.floor(0.9 * (v.length - 1) + 0.5))]), med: Math.round(med(v)), n: v.length };
+  }
+  // A car's size only where at least three of the same model agree (a hybrid and the full electric share no name)
+  for (const [key, vals] of Object.entries(cars)) {
+    const a = agreed(vals, 4, 220);
+    if (a) c.cars[key] = { kwh: Math.round(a.med * 10) / 10, n: a.n };
   }
   for (const [key, vals] of Object.entries(health)) {
     const v = vals.filter((x) => x >= 0.5 && x <= 1.1);

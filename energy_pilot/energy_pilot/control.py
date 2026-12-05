@@ -24,7 +24,7 @@ import time
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import adapters, registers
+from . import adapters, react, registers
 
 # Platforms that hold anything (helpers, sums, MQTT): their entities never belong to one inverter or charger.
 GENERIC_PLATFORMS = ("mqtt", "template", "group", "min_max", "integration", "utility_meter", "statistics", "filter",
@@ -823,6 +823,17 @@ class Controller:
         status = [(e, r.get("device_id")) for e, r in reg.items() if r.get("platform") == "easee" and r.get("translation_key") == "easee_status"]
         mine = next((circuit(e) for e, d in status if d == dev), None)
         return mine is not None and any(d != dev and circuit(e) == mine for e, d in status)
+
+    def car_model(self, soc_entity: str | None = None) -> str | None:
+        """The car's make and model from its own integration's device ("Renault Megane E-Tech") - never the name the
+        owner gave it. For the shared car sizes (common "cars")."""
+        e = soc_entity or self.ov.role("ev_soc")
+        dev = (getattr(self, "_devices", None) or {}).get(((getattr(self, "_ent_reg", None) or {}).get(e or "") or {}).get("device_id") or "") or {}
+        mk, md = str(dev.get("manufacturer") or "").strip(), str(dev.get("model") or "").strip()
+        if not md:
+            return None
+        name = md if mk and md.lower().startswith(mk.lower()) else f"{mk} {md}".strip()
+        return name[:60]
 
     def onoff(self, part: str) -> bool:
         """A charger that can only be switched on and off (a Shelly, a smart plug, or an Ohme / evcc / zappi through
@@ -2271,12 +2282,16 @@ class Controller:
             return
         if (self.mode("car") != "control" or "car" in self.testing or not prev or prev.get("intent") != "charge"
                 or prev.get("result") != "ok" or (f.get("ev") or 0) >= 100):
+            self._start_seen(prev, f, now_t)
             self._car_idle.pop("car", None)
             if (f.get("ev") or 0) >= 100:
                 self.car_stuck.pop("car", None)
             return
+        if "car" not in self._car_idle and now_t - prev["t"] <= 120:
+            self._start_t = prev["t"]  # told to start just now and nothing flows yet: timed until it does (react.py)
         since = self._car_idle.setdefault("car", now_t)
-        if now_t - since < self.CAR_IDLE_S or now_t - prev["t"] < self.CAR_IDLE_S:
+        idle_s = react.wait(self.CAR_IDLE_S, self.ov.settings, react.key("car", self.platforms.get("car")))  # slow kit: longer
+        if now_t - since < idle_s or now_t - prev["t"] < idle_s:
             return
         if not self._kicked.get("car"):
             _LOGGER.info("The car is in and told to charge, but nothing flows - stopping and starting the charger once")
@@ -2288,6 +2303,17 @@ class Controller:
             await self.tick(("car",))
         else:
             self.car_stuck["car"] = True  # shown as a note: the car may be full or wait for its own timer
+
+    def _start_seen(self, prev: dict[str, Any] | None, f: dict[str, Any], now_t: float) -> None:
+        """The car told to start (in control, a write that went through) began to draw: how long that took. Only for
+        the same command that was timed - a newer one, a test or another charger starting say nothing."""
+        t0, self._start_t = getattr(self, "_start_t", None), None
+        own = (f.get("ev") or 0) - sum((c.get("power") or 0) for c in f.get("cars") or [])
+        if (t0 is None or not prev or prev.get("t") != t0 or prev.get("intent") != "charge" or prev.get("result") != "ok"
+                or self.mode("car") != "control" or "car" in self.testing or own < 100):
+            return
+        if self.engine is not None and getattr(self.engine, "learning", None) is not None:
+            react.seen(self.engine.learning.state, "car", now_t - t0, self.platforms.get("car"))
 
     async def recheck(self) -> None:
         """Every minute: a battery value that held and then changed by itself (the inverter left its slot) is found

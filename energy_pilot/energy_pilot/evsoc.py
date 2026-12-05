@@ -95,6 +95,7 @@ class CarSize:
         self.state = state
         self._start: tuple[float, float] | None = None  # soc, session kWh when this charge began
         self._kw: list[float] = []  # this session's charging power (kW), one a minute
+        self.model: str | None = None  # the car's make and model (control.car_model) - for the shared sizes
 
     def see(self, plug: bool | None, soc: float | None, session_kwh: float | None, power_w: float | None = None) -> None:
         self._see_power(plug, power_w)
@@ -141,6 +142,14 @@ class CarSize:
         seen = self.state.get("ev_kwh_seen") or []
         if len(seen) >= 2:
             return round(median(seen), 1), "learned"
+        # Not learned yet: what other homes learned for the same make and model (common "cars", at least three agree)
+        cars = ((settings.get("community") or {}).get("common") or {}).get("cars") or {}
+        try:
+            peers = float((cars.get(self.model or "") or {}).get("kwh") or 0)
+        except (TypeError, ValueError):
+            peers = 0.0
+        if MIN_KWH <= peers <= 220:
+            return round(peers, 1), "peers"
         return DEFAULT_KWH, "guess"
 
 

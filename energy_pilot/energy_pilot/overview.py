@@ -1149,7 +1149,7 @@ class Overview:
             e = self.role("ev_soc")
             st = self.settings
             size = self.engine.car_size.kwh(self.settings) if self.engine and hasattr(self.engine, "car_size") else (evsoc.DEFAULT_KWH, "guess")
-            if size[1] == "guess" and (c := evsoc.charger_kwh(self.ha.states)):
+            if size[1] in ("guess", "peers") and (c := evsoc.charger_kwh(self.ha.states)):
                 size = (c, "charger")  # what the charger (evcc) knows of the car, until it is learned or set
         soc = evsoc.num(self.ha.states.get(e)) if e else None
         return {"soc": soc, "soc_known": e is not None, "target": evsoc.target(st), "trip": bool(st.get("ev_trip")),
