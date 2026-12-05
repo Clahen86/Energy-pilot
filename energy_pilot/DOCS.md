@@ -162,3 +162,41 @@ inverter_sell:
 
 Then run the **self-test** (**Test your system**): it checks that the battery really holds, charges and goes back to
 normal with your scripts.
+
+## Solinteg (SolaX Modbus)
+
+Energy Pilot finds a Solinteg MHT/MHS through the SolaX Modbus integration by itself. Nothing to set up:
+
+| Step | What Energy Pilot does |
+|---|---|
+| **Normal** | Working mode **EMS General** (the inverter's own self-use) |
+| **Hold** | **EMS BattCtrl** at 0 kW: the battery stands still |
+| **Charge** | **EMS BattCtrl** at minus the planned power (kW) |
+| **Sell** | **EMS BattCtrl** at the planned power (kW) |
+
+EMS BattCtrl at 0 kW also keeps the sun out of the battery. When sun the plan didn't foresee goes out to the grid
+while it holds, Energy Pilot lets it into the battery (EMS General) and holds again as soon as the battery starts to
+cover the house.
+
+**Your own tariff rules.** Some owners want the battery to cover the house in every high-tariff hour, whatever the plan
+says. You can do that with your own steps (**Inverter control → Chosen by you**): a Hold script that picks EMS General
+in high tariff and EMS BattCtrl at 0 kW in low tariff, plus an automation that runs it again when the tariff changes.
+Thanks to a Solinteg owner in Sweden for writing this up.
+
+## Heat pump (SG Ready)
+
+Energy Pilot can tell a heat pump to run more when the sun would otherwise be sold. Your heat pump keeps its own
+temperatures, schedule and safety.
+
+1. Add a **Heat pump** under **Settings → Things** (or say yes when Energy Pilot finds one) and pick the contact for
+   SG Ready's recommended operation ("run more"), or a hot water boost button.
+2. Confirm on its card that it is the right contact (your heat pump's manual says which), then switch it from
+   **Shadow** to **Control** when you like what it shows.
+
+- Each boost runs 15–60 minutes, never when it is colder than 3 °C outside.
+- A Shelly is told to switch itself off after an hour, so it ends even if Home Assistant is down (Home Assistant
+  2026.12 or newer). Another relay is only used once you have set its own auto-off and said so.
+- Now and then a boost is skipped on purpose and compared. After about 20 of each, Energy Pilot knows what a boost
+  really saves. Only then does it also use cheap hours and show the savings.
+- A pause with the other contact in the dearest hours is only offered when the measurements show your house holds
+  its heat, and only runs if you say yes.

@@ -763,6 +763,24 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"number\..*vpp_time$", "number", "60"), (r"select\..*vpp_remote_control$", "select", "Enabled")],
         "optional": [r"number\..*vpp_ac_charge_max_power_2$", r"select\..*vpp_allow_ac_charging$"],
     },
+    # Solinteg (MHT/MHS) through SolaX Modbus: "EMS BattCtrl" runs the battery at a set power in kW (minus = charging,
+    # plus = giving), "EMS General" is its own self-use. Hold is BattCtrl at 0 kW - it keeps the sun out too, so sun the
+    # plan didn't foresee is let in by Controller._sun_into_hold (#92, an owner's own write-up of the same).
+    "solinteg_solax": {
+        "name": "Solinteg (SolaX Modbus)", "platform": "solax_modbus", "match": r"ems_battctrl_charge_discharge_power_target",
+        "models": r"solinteg|\bMH[ST]",
+        "sun_in_hold": True,  # its hold keeps the sun out: unforeseen sun is let in (Controller._sun_into_hold)
+        # The power first, then the mode: BattCtrl never runs a moment on an old power.
+        "normal": [(r"select\..*working_mode$", "select", "EMS General")],
+        "hold": [(r"number\..*ems_battctrl_charge_discharge_power_target$", "number", "0"),
+                 (r"select\..*working_mode$", "select", "EMS BattCtrl")],
+        "hold_sun": [(r"number\..*ems_battctrl_charge_discharge_power_target$", "number", "0"),
+                     (r"select\..*working_mode$", "select", "EMS BattCtrl")],  # (the same: it keeps the sun out - selling it works)
+        "charge": [(r"number\..*ems_battctrl_charge_discharge_power_target$", "number", "-{power_kw}"),
+                   (r"select\..*working_mode$", "select", "EMS BattCtrl")],
+        "export": [(r"number\..*ems_battctrl_charge_discharge_power_target$", "number", "{power_kw}"),
+                   (r"select\..*working_mode$", "select", "EMS BattCtrl")],
+    },
     # Off-grid inverters through ESPHome: normal = SBU + charger solar only (else the grid fills it at night); hold =
     # output from the grid (UTI/SUB) - the battery rests, the sun may still fill it, and it is still the UPS; charge =
     # the grid charges too. They can't feed the grid: no export. No stop level of their own - EP ends a charge.

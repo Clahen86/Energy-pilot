@@ -137,6 +137,7 @@ class Controller:
         self._devices: dict[str, dict[str, Any]] = {}
         self.registry: list[dict[str, Any]] = []
         self.discovered = False  # the controls looked up at least once since the start
+        self._sunin: dict[str, Any] = {}  # sun let into the battery while the plan holds (_sun_into_hold)
         self.thing_candidates: list[dict[str, Any]] = []  # machines and small batteries worth offering (things.find)
         # Controls that went back to another value after they were set (Victron's defaults, Predbat, an automation):
         # part -> [(time, entity)], the last hour.
@@ -1322,6 +1323,12 @@ class Controller:
                 and step["action"] == "hold" and self._selling_sun_pays(b["steps"], bat)
             if intent == "hold" and (step.get("grid") or 0.0) <= 0.01 and not sells_sun:
                 intent = "normal"
+            # Sun the plan didn't foresee while it holds (buying, the battery kept): let it into the battery - not when
+            # the plan sells the sun on purpose. Back to holding when the battery starts to give power.
+            if intent == "hold" and not sells_sun and self._sun_in_ok() and self._sun_into_hold(f, bat):
+                intent = "normal"
+            elif intent != "hold":
+                getattr(self, "_sunin", {}).clear()
             slot_h = (b.get("slot_min") or 60) / 60  # the step is one price slot (a quarter of an hour in Europe)
             # The time left of the slot: the battery is to reach the step's level by its end, so the power follows
             # what is really left - not the whole slot (that left the battery above the plan when the house used less).
@@ -2311,6 +2318,71 @@ class Controller:
             await self.tick(("car",))
         else:
             self.car_stuck["car"] = True  # shown as a note: the car may be full or wait for its own timer
+
+    SUNIN_W = 250  # sent out this much …
+    SUNIN_S = 5 * 60  # … for this long while holding, the battery standing still: the sun is let into it
+    SUNIN_BACK_W = 300  # the battery giving this much …
+    SUNIN_BACK_S = 60  # … for this long: holding again
+
+    def _sun_in_ok(self) -> bool:
+        """Only where the profile asks for it (its hold keeps the sun out), Energy Pilot in control of one battery, not
+        testing or blocked, and not with "Car first" (that hold is for the car)."""
+        try:
+            prof = adapters.PROFILES.get(self.profile_key("battery") or "") or {}
+            ok = (bool(prof.get("sun_in_hold")) and self.mode("battery") == "control" and "battery" not in self.testing
+                  and not self.blocked("battery") and not self.bat_parts() and self.ov.settings.get("style") != "car_first")
+        except (AttributeError, TypeError):
+            ok = False
+        if not ok:
+            getattr(self, "_sunin", {}).clear()
+        return ok
+
+    SUNIN_REST_S = 10 * 60  # after holding again, this long before the sun is let in again
+
+    def _sun_into_hold(self, f: dict[str, Any], bat: Any) -> bool:
+        """A hold that keeps the sun out (Solinteg's EMS BattCtrl at 0 kW, #92) while sun the plan didn't foresee goes
+        out to the grid for little: normal instead, so the sun fills the battery - until the battery starts to cover
+        the house (the sun gone), then the hold again. Not near full, and only on measured power."""
+        st = self.__dict__.setdefault("_sunin", {})
+        now = time.time()
+        grid, b, soc = f.get("grid"), f.get("battery"), f.get("soc")
+        if grid is None or b is None or soc is None or f.get("grid_measured") is False:
+            st.pop("exp", None)
+            if st.get("on"):
+                st.clear()
+                st["rest"] = now
+            return False
+        full = soc is not None and soc >= bat.max_soc - 2
+        if st.get("on"):
+            if full:
+                st.clear()
+                st["rest"] = now
+                return False
+            if b < -150:  # giving power (any amount for a minute; a lot at once)
+                st.setdefault("dis", now)
+                if b < -self.SUNIN_BACK_W and now - st["dis"] >= self.SUNIN_BACK_S or now - st["dis"] >= 3 * self.SUNIN_BACK_S:
+                    st.clear()
+                    st["rest"] = now
+                    return False
+            else:
+                st.pop("dis", None)
+            return True
+        if st.get("rest") and now - st["rest"] < self.SUNIN_REST_S:
+            return False
+        if grid < -self.SUNIN_W and abs(b) < self.SUNIN_BACK_W and not full:
+            st.setdefault("exp", now)
+            if now - st["exp"] >= self.SUNIN_S:
+                st.clear()
+                st["on"] = True
+                _LOGGER.info("Holding, but sun nobody foresaw goes out to the grid - let into the battery")
+                return True
+        else:
+            st.pop("exp", None)
+        return False
+
+    def sun_in(self) -> bool:
+        st = getattr(self, "_sunin", {})
+        return bool(st.get("on") or st.get("exp"))
 
     SUN_HOLD_MIN = 15  # minutes seen: a hold that still takes the sun, or that keeps it out
 

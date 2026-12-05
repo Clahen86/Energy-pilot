@@ -252,6 +252,9 @@ async def main() -> None:
                 last = (controller.last.get("battery") or {}) if hasattr(controller, "last") else {}
                 if last.get("intent") == "charge" and controller.mode("battery") == "control" and (engine.settings().import_limit_kw or overview.settings.get("fuse_a")):
                     await controller.tick(("battery", *controller.bat_parts()))
+                elif controller.mode("battery") == "control" and (last.get("intent") == "hold" or controller.sun_in()) and controller._sun_in_ok():
+                    # holding: sun nobody foresaw is let into the battery within minutes (Controller._sun_into_hold)
+                    await controller.tick(("battery", *controller.bat_parts()))
             except Exception:  # noqa: BLE001
                 logging.getLogger("energy_pilot.engine").debug("Charge limit check failed", exc_info=True)
             for job in (controller.keep, controller.guard, controller.recheck, controller.finish_hand_back):

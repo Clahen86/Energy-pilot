@@ -2,6 +2,12 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.148.0 – 2026-12-05
+
+- Solinteg (SolaX Modbus): a built-in profile, no scripts needed. Normal is EMS General, Hold is EMS BattCtrl at 0 kW, and charging and selling use EMS BattCtrl at the planned power
+- On Solinteg, sun the plan didn't foresee is let into the battery while it holds, and Hold comes back as soon as the battery starts covering the house
+- New guides in the documentation: Solinteg (including how to keep the house on the battery in high tariff) and heat pumps (SG Ready)
+
 ## 0.147.0 – 2026-12-05
 
 - Heat pumps (SG Ready): Energy Pilot tells your heat pump to run more when the sun would otherwise be sold. Pick the "run more" contact under Things (or say yes when Energy Pilot finds it), confirm it once, and it starts in shadow mode
