@@ -2,6 +2,12 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.146.0 – 2026-12-05
+
+- On inverters where "hold" still lets the sun charge the battery, the plan used to count on selling that sun. Energy Pilot now notices this by itself after about 15 minutes, and plans those hours as charging from the sun, so the plan matches what the inverter really does
+- Sigenergy: when its controls are switched off in Home Assistant, Energy Pilot says which ones to switch on
+- A warning when the battery power sensor is the whole plant's power (sun, battery and grid together)
+
 ## 0.145.0 – 2026-12-05
 
 - Energy Pilot measures how long your inverter and charger take to react, and learns from homes with the same equipment. The self-test and the "car isn't charging" check wait long enough for slow equipment before they call it a failure (never shorter than before, at most 15 minutes)
