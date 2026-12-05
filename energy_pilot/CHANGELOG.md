@@ -2,6 +2,12 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.145.0 – 2026-12-05
+
+- Energy Pilot measures how long your inverter and charger take to react, and learns from homes with the same equipment. The self-test and the "car isn't charging" check wait long enough for slow equipment before they call it a failure (never shorter than before, at most 15 minutes)
+- A new car starts with the battery size other homes have learned for the same make and model, instead of a 60 kWh guess, until it has learned its own. Only the make and model are shared, never the name you gave the car
+- The training upload of the shared house model now shows why it fails, and tries 3 times
+
 ## 0.144.0 – 2026-12-05
 
 - "Charge now" charges to 100 %, past the everyday target, and switches off when the car is unplugged. The plan and the sun still stop at the target
