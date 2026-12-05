@@ -171,6 +171,20 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
         alt, why = BATTERY_READ_ONLY[plat]
         key = "battery_" + why + ("_alt" if alt else "")
         out.append({"key": key, "level": "info", "vals": {"i": plat, **({"alt": alt} if alt else {})}, "goto": "battery"})
+    # 3f. Sigenergy without its controls (#107): the plant's Remote EMS and ESS limits are switched off (disabled) in
+    #     Home Assistant, so nothing can be controlled - which ones to switch on, by name.
+    ctl = getattr(engine.ov, "controller", None)
+    if plat == "sigen" and not (ctl and ctl.profile_key("battery")) and not engine.ov.settings.get("custom_profile"):
+        want = re.compile(r"remote_ems|ess_max_(dis)?charging_limit")
+        ems = [(e, r) for e, r in reg.items() if (r or {}).get("platform") == "sigen" and e.split(".")[0] in ("number", "select", "switch")
+               and want.search(f"{e} {r.get('translation_key') or ''}")]
+        if not [e for e, r in ems if not r.get("disabled_by")]:
+            off = [r.get("name") or r.get("original_name") or e for e, r in ems if r.get("disabled_by")]
+            out.append({"key": "sigen_no_ems", "level": "warn", "vals": {"list": ", ".join(off[:4]) or "Remote EMS"}, "goto": "battery"})
+    # 3g. The battery's power is the whole plant's (Sigenergy's "plant active power": sun, battery and grid together) -
+    #     the plan would count the sun as the battery. Told, never changed.
+    if (bp := engine.ov.role("battery_power")) and re.search(r"plant_active_power", f"{bp} {(reg.get(bp) or {}).get('translation_key') or ''}"):
+        out.append({"key": "battery_power_plant", "level": "warn", "vals": {"e": name(bp)}, "goto": "roles"})
 
     # 3c. Victron's persistent ESS limit "Max inverter power" (/Settings/CGwacs/MaxDischargePower) at 0: the battery can't
     #     discharge whatever Energy Pilot allows through the Hub4 override. Told, never changed.

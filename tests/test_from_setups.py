@@ -82,3 +82,22 @@ def test_a_garden_sensor_is_no_house_battery():
     states["sensor.battery_power"] = {"state": "300", "attributes": {"device_class": "power", "unit_of_measurement": "W"}}
     states["sensor.battery_level"] = {"state": "55", "attributes": pct}  # Sungrow through Modbus YAML: kept
     assert asyncio.run(detect(HA([], [], states)))["battery_soc"]["entity_id"] == "sensor.battery_level"
+
+
+def test_sigen_without_its_controls_says_which_to_switch_on():
+    reg = [{"entity_id": "sensor.sigen_soc", "platform": "sigen"},
+           {"entity_id": "select.sigen_plant_remote_ems_control_mode", "platform": "sigen", "disabled_by": "integration", "original_name": "Remote EMS control mode"},
+           {"entity_id": "number.sigen_plant_ess_max_discharging_limit", "platform": "sigen", "disabled_by": "integration", "original_name": "ESS max discharging limit"}]
+    e = _engine({"battery_soc": "sensor.sigen_soc"}, reg)
+    e.ov.controller.profile_key = lambda p: None
+    got = [c for c in checks.run(e, [], Battery(), None, 0.0) if c["key"] == "sigen_no_ems"]
+    assert got and "Remote EMS control mode" in got[0]["vals"]["list"]
+    reg[1] = {**reg[1], "disabled_by": None}  # switched on: nothing to say
+    e = _engine({"battery_soc": "sensor.sigen_soc"}, reg)
+    e.ov.controller.profile_key = lambda p: None
+    assert "sigen_no_ems" not in [c["key"] for c in checks.run(e, [], Battery(), None, 0.0)]
+
+
+def test_told_when_the_battery_power_is_the_whole_plant():
+    e = _engine({"battery_power": "sensor.home_plant_active_power"})
+    assert "battery_power_plant" in [c["key"] for c in checks.run(e, [], Battery(), None, 0.0)]
