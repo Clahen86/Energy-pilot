@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.0.0 – 2026-12-06
+
+- Energy Pilot is out of beta. It has run real homes every day for a month - battery, solar, EV and the rest of the house - with no serious faults. Inverters not yet tried on real hardware stay marked 🧪, and the self-test still checks every setup before it takes control
+- The same as 0.150.1 otherwise
+
 ## 0.150.1 – 2026-12-06
 
 - Sofar ME 3000-SP / HYD-ES / ZCS: while the sun is sold, the battery now holds in Passive mode (register 4608 = 3), where it truly stays idle - in Timed at 0 W the sun still charged it. Turn on "Sell the sun instead of storing it" to use it (#85)
