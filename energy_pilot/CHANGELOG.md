@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.1.1 – 2026-12-06
+
+- Phone links: Energy Pilot now offers to go on your home screen, like an app - an "Install" button where the browser has one, a short tip on iPhone/iPad. "Not now" waits a week
+
 ## 1.1.0 – 2026-12-06
 
 - **Phone links**: under Settings → "On your phone", make links that open Energy Pilot straight from your phone's home screen, without the Home Assistant login. Each link has a name, may only view or also change things, and can be deleted on its own. Add it to the home screen for an Energy Pilot icon without the browser bar. Works away from home through Nabu Casa or your own remote access. Needs the companion 1.7.0 (#111)

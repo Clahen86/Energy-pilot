@@ -1192,6 +1192,12 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
 
     app.router.add_get("/api/app_links", links_get)
     app.router.add_post("/api/app_links", links_post)
+    async def sw(_req: web.Request) -> web.Response:
+        """A service worker that does nothing but be there: some browsers offer "Install" only with one."""
+        return web.Response(text="self.addEventListener('fetch', () => {});\n", content_type="application/javascript",
+                            headers={"Cache-Control": "no-cache"})
+
     app.router.add_get("/manifest.webmanifest", manifest)
+    app.router.add_get("/sw.js", sw)
     app.router.add_static("/static", FRONTEND)
     return app
