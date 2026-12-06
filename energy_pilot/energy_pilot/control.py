@@ -526,7 +526,7 @@ class Controller:
                     ctx["export_w"] = int(min(max(ew, 0.0), lim))
         if why is None:
             return {**want, "ctx": ctx}
-        seen = self.__dict__.setdefault("guarded", {})
+        seen = self.__dict__.setdefault("_refused", {})  # not "guarded": that is the method status() calls
         if seen.get(part, (None, None))[1] != why:
             _LOGGER.warning("%s: %s not sent - %s; the battery runs as normal", part, intent, why)
         seen[part] = (time.time(), why)

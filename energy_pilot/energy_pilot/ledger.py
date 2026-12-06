@@ -201,11 +201,15 @@ class Ledger:
             kwh = watts / 1000 * hours
             return kwh * price if kwh > 0 else kwh * sell
 
-        day = s["days"].setdefault(now.date().isoformat(), {"saved": 0.0, "cost": 0.0, "without": 0.0, "bought": 0.0, "sold": 0.0})
+        day = s["days"].setdefault(now.date().isoformat(), {"saved": 0.0, "cost": 0.0, "without": 0.0, "bought": 0.0, "sold": 0.0, "split": True})
         # What the power in the battery cost when the day began - so power bought for later isn't a loss today
         day.setdefault("stored_start", round(s["stored_cost"], 4))
         c, w = cost(grid), cost(without)
         day["cost"] += c
+        if grid > 0:  # bought and sold apart (the bill) - by the power's direction, so a negative price stays a purchase
+            day["paid"] = day.get("paid", 0.0) + c
+        else:
+            day["earned"] = day.get("earned", 0.0) - c
         day["without"] += w
         day["saved"] += w - c
         # Sun and battery together: against buying all the house used (grid without battery and sun) - closer to the bill
@@ -297,6 +301,9 @@ class Ledger:
                       "total_lo": round(p_all - p_spread, 2), "total_hi": round(p_all + p_spread, 2)}
             if any("pilot" in v for v in days.values()) else None,
             # this month day by day, for the picture to share (both views)
+            # what was really paid this month, and from which day the ledger has it (the picture to share)
+            "month_cost": total(m, "cost"), "month_paid": total(m, "paid"), "month_earned": total(m, "earned"),
+            "month_kwh": total(m, "bought"), "month_split": all(v.get("split") for k, v in days.items() if k.startswith(m)), "month_from": min((k for k in days if k.startswith(m)), default=None),
             "month_days": {"bat": [round(days[k].get("saved", 0.0), 2) for k in sorted(days) if k.startswith(m)],
                            "all": [round(days[k].get("all", 0.0), 2) for k in sorted(days) if k.startswith(m)]},
             "since": s.get("since"), "today_detail": {k: round(v, 2) for k, v in (days.get(d) or {}).items()},

@@ -30,6 +30,92 @@ FRONTEND = Path(__file__).parent / "frontend"
 REPORT_URL = os.environ.get("EP_REPORT_URL", "https://ep-reports.clahen86.workers.dev")
 
 
+def _bill(overview: Any, g: dict[str, Any], now: Any, country: str | None) -> dict[str, Any] | None:
+    """This month's electricity bill so far, and the whole month expected: the power (measured, at the real prices),
+    the supplier's part of it, the subscriptions (supplier, grid company, Energinet) and what was sold. Each fixed sum
+    only when it is really known - what isn't is named, never guessed."""
+    import calendar
+
+    try:
+        if not g or not g.get("month_from"):
+            return None
+        from datetime import datetime as _d
+
+        start = _d.fromisoformat(g["month_from"]).replace(tzinfo=now.tzinfo)
+        dim = calendar.monthrange(now.year, now.month)[1]
+        covered = max(0.5, (now - start).total_seconds() / 86400)
+        split = bool(g.get("month_split"))
+        paid = float(g.get("month_paid") or 0) if split else float(g.get("month_cost") or 0)
+        earned = float(g.get("month_earned") or 0) if split else 0.0
+        subs: list[dict[str, Any]] = []
+        missing: list[str] = []
+        markup = None
+        tf, cur = getattr(overview, "tariffs", None), overview.settings.get("tariff_current")
+        if tf and cur:
+            o = next((x for x in tf.offers() if x["id"] == cur), None)
+            if o:
+                from .tariffs import dk_part
+
+                parts = {round(dk_part(o, h), 4) for h in range(24)}
+                if len(parts) == 1:  # the same all day: exact. By the hour it depends on when it was bought - not shown
+                    markup = round(parts.pop() * float(g.get("month_kwh") or 0), 2)
+                subs.append({"kind": "supplier", "name": o["supplier"], "kr": float(o.get("monthly") or 0)})
+            elif (u := (tf.c.get("uk") or {}).get(cur)) and u.get("standing") is not None:
+                subs.append({"kind": "supplier", "name": u.get("name") or "Octopus", "kr": round(u["standing"] * dim, 2)})
+        ask = pick = None
+        if country == "DK":
+            gc = getattr(overview, "gridco", None)
+            found = (gc.c.get("found") if gc else None) or {}
+            gln = overview.settings.get("grid_gln") or ((found.get("best") or {}).get("gln") if found.get("sure") else None)
+            sub = gc.subscription(gln, bool(overview.role("pv_power")), now) if gc and gln else None
+            if sub:
+                name = next((x["name"] for x in gc.names() if x["gln"] == gln), "") or (found.get("best") or {}).get("name", "")
+                subs.append({"kind": "grid", "name": name, "kr": sub["kr"]})
+            else:
+                missing.append("grid")
+                if gc and found.get("best") and not overview.settings.get("grid_gln"):
+                    ask = {"best": found["best"], "all": gc.names()}
+            # always a way to pick or correct it
+            pick = {"gln": gln, "all": gc.names()} if gc and gc.names() else None
+            from .gridco import tso_month
+
+            subs.append({"kind": "tso", "name": "Energinet", "kr": tso_month(now.year)})
+        if not any(x["kind"] == "supplier" for x in subs):
+            missing.append("supplier")
+        fixed = sum(x["kr"] for x in subs)
+        so_far = paid - earned + fixed * min(1.0, covered / dim)
+        whole = (paid - earned) / covered * dim + fixed if covered >= 3 else None
+        return {"from": g["month_from"], "days": dim, "covered": round(covered, 1), "kwh": round(float(g.get("month_kwh") or 0), 1),
+                "paid": round(paid, 2), "earned": round(earned, 2), "markup": markup, "subs": subs, "fixed": round(fixed, 2),
+                "so_far": round(so_far, 2), "whole": round(whole, 2) if whole is not None else None, "missing": missing, "ask": ask, "pick": pick}
+    except Exception:  # noqa: BLE001 - only shown
+        logging.getLogger(__name__).debug("Bill failed", exc_info=True)
+        return None
+
+
+def _share_facts(eng: Any) -> dict[str, Any]:
+    """What Energy Pilot has learned about the house, for the picture to share - each only once it is really known."""
+    out: dict[str, Any] = {}
+    try:
+        st = eng.learning.state
+        out["days"] = len(st.get("reports") or [])
+        if out["days"] >= 7 and eng.ov.role("pv_power"):
+            sun = float((st.get("solar_bias") or {}).get("clear") or 0)
+            out["sun"] = round(sun, 2) if 0 < sun and abs(sun - 1.0) > 0.01 else None  # 1.0 is where it starts: not learned
+        cyc = getattr(eng, "cycles", None)
+        out["eff"] = round(cyc.round_trip(), 2) if cyc is not None and cyc.round_trip() is not None else None
+        by: dict[int, list[float]] = {}
+        for k, v in (st.get("house_hist") or {}).items():
+            by.setdefault(int(k[11:13]), []).append(float(v))
+        if len(by) == 24 and min(len(v) for v in by.values()) >= 5:
+            out["house"] = [round(sum(v) / len(v), 2) for _, v in sorted(by.items())]
+        need = sorted(float(x) for x in ((st.get("habits") or {}).get("need") or []) if x)
+        out["car"] = round(need[len(need) // 2]) if len(need) >= 3 else None
+    except Exception:  # noqa: BLE001 - only a picture
+        pass
+    return out
+
+
 def _fixed_lines(overview: Overview) -> list:
     """What was mended by itself, and the shared fixes from other installations in use here."""
     a = getattr(overview, "autofix", None)
@@ -200,6 +286,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                     other = None
             data["ledger"] = overview.engine.ledger.summary(_dt.now(_Z(runner.ha.config.get("time_zone") or "UTC")), other)
             data["ledger"]["view"] = overview.settings.get("saved_view") or "bat"
+            data["bill"] = _bill(overview, data["ledger"], _dt.now(_Z(runner.ha.config.get("time_zone") or "UTC")), runner.ha.config.get("country"))
             data["whatif"] = getattr(overview.engine, "whatif", None)
             tf = getattr(overview, "tariffs", None)
             data["tariffs"] = None
@@ -225,6 +312,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                               "fixed": _fixed_lines(overview),
                               "can_sell": bool(eng.can_export()), "slot_min": b.get("slot_min"),
                               "tested": _tested(overview)}
+        if eng:
+            data["share_facts"] = _share_facts(eng)
         try:
             from . import trial
 
@@ -403,7 +492,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                 pass
         if overview.engine and set(body) & {"tariff", "markup", "vat", "price_area", "price_source"}:
             overview.engine._prices_at = 0.0  # the own spot prices are fetched again with the new taxes and area
-        if overview.engine and set(body) - {"saved_view"}:  # only what the card shows: no new plan
+        if overview.engine and set(body) - {"saved_view", "grid_gln"}:  # only what the card shows: no new plan
             try:
                 overview.engine.run()  # the new choices show at once
             except Exception:  # noqa: BLE001

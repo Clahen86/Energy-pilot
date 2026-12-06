@@ -283,6 +283,10 @@
   .chk-i { margin-top:8px; } .chk-i table td:first-child { width:18px; } .muted.warn { color:var(--warn); }
   .shareb { margin-left:6px; padding:0 2px; vertical-align:middle; opacity:.7; }
   .shareb:hover { opacity:1; }
+  .billtop { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; margin:4px 0 8px; } .billtop span { display:block; font-size:12px; color:var(--muted); }
+  .billbig { font-size:30px; font-weight:750; letter-spacing:-.02em; } .billmid { font-size:18px; font-weight:650; }
+  .billbar { height:5px; border-radius:3px; background:var(--line); overflow:hidden; margin-bottom:6px; } .billbar i { display:block; height:100%; background:var(--ok); border-radius:3px; }
+  .billmore { margin-top:10px; border-top:1px solid var(--line); padding-top:8px; } .billmore summary { cursor:pointer; font-weight:650; font-size:14px; }
   .stiles { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:10px; }
   .stile { background:var(--card2, rgba(127,127,127,.08)); border-radius:12px; padding:8px 10px; } .stile span { display:block; font-size:12px; color:var(--muted); }
   .stile b { font-size:17px; } .stile b.bad { color:var(--warn); }
@@ -2561,32 +2565,151 @@ function trialCard() {
   return `<div class="card fade"><div class="eyebrow"><span>${esc(k.ask)}</span></div><p>${esc(k.askH)}${why ? " " + esc(why) : ""}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${btn("start", k.try)}${btn("no", k.no, "off")}</div></div>`;
 }
-const T_SHARE = {  // the month's picture to share (no names, no address - the amount and the month only)
-  da: { btn: "Del", bat: "Mit batteri sparede mig", all: "Sol og batteri sparede mig", in: "i {m}" },
-  en: { btn: "Share", bat: "My battery saved me", all: "Sun and battery saved me", in: "in {m}" },
-  de: { btn: "Teilen", bat: "Meine Batterie hat mir gespart", all: "Sonne und Batterie haben mir gespart", in: "im {m}" },
-  fr: { btn: "Partager", bat: "Ma batterie m'a fait économiser", all: "Soleil et batterie m'ont fait économiser", in: "en {m}" },
-  nl: { btn: "Delen", bat: "Mijn batterij bespaarde me", all: "Zon en batterij bespaarden me", in: "in {m}" },
-  sv: { btn: "Dela", bat: "Mitt batteri sparade mig", all: "Sol och batteri sparade mig", in: "i {m}" },
-  nb: { btn: "Del", bat: "Batteriet mitt sparte meg", all: "Sol og batteri sparte meg", in: "i {m}" },
-  it: { btn: "Condividi", bat: "La mia batteria mi ha fatto risparmiare", all: "Sole e batteria mi hanno fatto risparmiare", in: "a {m}" },
+const T_SHARE = {  // the month's picture to share (no names, no address - the amounts, the month and what was learned)
+  da: { btn: "Del", h1: "Min strøm kostede", h2: "{x} mindre", bought: "Strøm", woBat: "Uden batteri", woAll: "Uden sol og batteri", paid: "Med batteri", paidAll: "Med sol og batteri", saved: "Sparet", pct: "på strømmen", how: "Den gør det selv", steps: ["Kigger frem på pris og sol", "Lægger en plan", "Styrer selv"], bars: "Så meget sparede jeg hver dag", perDay: "pr. dag", best: "Bedste dag · {x}", learn: "Det har den lært om mit hus", sun: "af solprognosen rammer mit tag", eff: "af strømmen kommer ud af batteriet igen", house: "Hvornår bruger vi mest strøm?", peak: "Mest kl. {h}", car: "lader bilen typisk hver gang", days: "Lært på {n} dage – uden at jeg har indstillet noget", cta: "Få Energy Pilot gratis", cta1: "Styrer batteriet efter elprisen – helt selv", cta2: "Gratis · open source · 40+ invertere" },
+  en: { btn: "Share", h1: "My power cost", h2: "{x} less", bought: "Power", woBat: "Without battery", woAll: "Without sun and battery", paid: "With battery", paidAll: "With sun and battery", saved: "Saved", pct: "on power", how: "It does it by itself", steps: ["Looks ahead at price and sun", "Makes a plan", "Runs it by itself"], bars: "What I saved each day", perDay: "per day", best: "Best day · {x}", learn: "What it learned about my home", sun: "of the solar forecast hits my roof", eff: "of the power comes back out of the battery", house: "When do we use the most?", peak: "Most at {h}:00", car: "the car usually charges each time", days: "Learned in {n} days – without me setting anything", cta: "Get Energy Pilot for free", cta1: "Runs the battery by the power price – by itself", cta2: "Free · open source · 40+ inverters" },
+  de: { btn: "Teilen", h1: "Mein Strom kostete", h2: "{x} weniger", bought: "Strom", woBat: "Ohne Batterie", woAll: "Ohne Sonne und Batterie", paid: "Mit Batterie", paidAll: "Mit Sonne und Batterie", saved: "Gespart", pct: "beim Strom", how: "Es läuft von selbst", steps: ["Schaut auf Preis und Sonne", "Macht einen Plan", "Steuert selbst"], bars: "So viel habe ich jeden Tag gespart", perDay: "pro Tag", best: "Bester Tag · {x}", learn: "Das hat es über mein Haus gelernt", sun: "der Solarprognose erreichen mein Dach", eff: "des Stroms kommen aus der Batterie zurück", house: "Wann brauchen wir am meisten?", peak: "Am meisten um {h} Uhr", car: "lädt das Auto meist pro Ladung", days: "Gelernt in {n} Tagen – ohne dass ich etwas eingestellt habe", cta: "Hol dir Energy Pilot kostenlos", cta1: "Steuert die Batterie nach dem Strompreis – von selbst", cta2: "Kostenlos · Open Source · 40+ Wechselrichter" },
+  fr: { btn: "Partager", h1: "Mon électricité a coûté", h2: "{x} de moins", bought: "Électricité", woBat: "Sans batterie", woAll: "Sans soleil ni batterie", paid: "Avec batterie", paidAll: "Avec soleil et batterie", saved: "Économisé", pct: "sur l'électricité", how: "Il le fait tout seul", steps: ["Anticipe prix et soleil", "Fait un plan", "Pilote tout seul"], bars: "Ce que j'ai économisé chaque jour", perDay: "par jour", best: "Meilleur jour · {x}", learn: "Ce qu'il a appris sur ma maison", sun: "de la prévision solaire atteint mon toit", eff: "de l'électricité ressort de la batterie", house: "Quand consommons-nous le plus ?", peak: "Surtout à {h} h", car: "la voiture charge en général à chaque fois", days: "Appris en {n} jours – sans rien régler", cta: "Obtenez Energy Pilot gratuitement", cta1: "Pilote la batterie selon le prix de l'électricité – tout seul", cta2: "Gratuit · open source · 40+ onduleurs" },
+  nl: { btn: "Delen", h1: "Mijn stroom kostte", h2: "{x} minder", bought: "Stroom", woBat: "Zonder batterij", woAll: "Zonder zon en batterij", paid: "Met batterij", paidAll: "Met zon en batterij", saved: "Bespaard", pct: "op stroom", how: "Het doet het zelf", steps: ["Kijkt vooruit naar prijs en zon", "Maakt een plan", "Stuurt zelf"], bars: "Zoveel bespaarde ik per dag", perDay: "per dag", best: "Beste dag · {x}", learn: "Wat het over mijn huis leerde", sun: "van de zonverwachting haalt mijn dak", eff: "van de stroom komt terug uit de batterij", house: "Wanneer gebruiken we het meest?", peak: "Meest om {h}:00", car: "laadt de auto meestal per keer", days: "Geleerd in {n} dagen – zonder dat ik iets instelde", cta: "Krijg Energy Pilot gratis", cta1: "Stuurt de batterij op de stroomprijs – helemaal zelf", cta2: "Gratis · open source · 40+ omvormers" },
+  sv: { btn: "Dela", h1: "Min el kostade", h2: "{x} mindre", bought: "El", woBat: "Utan batteri", woAll: "Utan sol och batteri", paid: "Med batteri", paidAll: "Med sol och batteri", saved: "Sparat", pct: "på elen", how: "Den sköter det själv", steps: ["Tittar framåt på pris och sol", "Gör en plan", "Styr själv"], bars: "Så mycket sparade jag varje dag", perDay: "per dag", best: "Bästa dag · {x}", learn: "Det har den lärt sig om mitt hus", sun: "av solprognosen når mitt tak", eff: "av elen kommer ut ur batteriet igen", house: "När använder vi mest el?", peak: "Mest kl. {h}", car: "laddar bilen oftast varje gång", days: "Inlärt på {n} dagar – utan att jag ställt in något", cta: "Skaffa Energy Pilot gratis", cta1: "Styr batteriet efter elpriset – helt själv", cta2: "Gratis · öppen källkod · 40+ växelriktare" },
+  nb: { btn: "Del", h1: "Strømmen min kostet", h2: "{x} mindre", bought: "Strøm", woBat: "Uten batteri", woAll: "Uten sol og batteri", paid: "Med batteri", paidAll: "Med sol og batteri", saved: "Spart", pct: "på strømmen", how: "Den gjør det selv", steps: ["Ser fremover på pris og sol", "Lager en plan", "Styrer selv"], bars: "Så mye sparte jeg hver dag", perDay: "per dag", best: "Beste dag · {x}", learn: "Det har den lært om huset mitt", sun: "av solprognosen treffer taket mitt", eff: "av strømmen kommer ut av batteriet igjen", house: "Når bruker vi mest strøm?", peak: "Mest kl. {h}", car: "lader bilen vanligvis hver gang", days: "Lært på {n} dager – uten at jeg har stilt inn noe", cta: "Få Energy Pilot gratis", cta1: "Styrer batteriet etter strømprisen – helt selv", cta2: "Gratis · åpen kildekode · 40+ vekselrettere" },
+  it: { btn: "Condividi", h1: "La mia energia è costata", h2: "{x} in meno", bought: "Energia", woBat: "Senza batteria", woAll: "Senza sole né batteria", paid: "Con batteria", paidAll: "Con sole e batteria", saved: "Risparmiato", pct: "sull'energia", how: "Fa tutto da solo", steps: ["Guarda avanti a prezzo e sole", "Fa un piano", "Gestisce da solo"], bars: "Quanto ho risparmiato ogni giorno", perDay: "al giorno", best: "Giorno migliore · {x}", learn: "Cosa ha imparato sulla mia casa", sun: "della previsione solare arriva sul mio tetto", eff: "dell'energia torna fuori dalla batteria", house: "Quando consumiamo di più?", peak: "Di più alle {h}", car: "carica di solito l'auto ogni volta", days: "Imparato in {n} giorni – senza impostare nulla", cta: "Prendi Energy Pilot gratis", cta1: "Gestisce la batteria in base al prezzo dell'energia – da solo", cta2: "Gratis · open source · 40+ inverter" },
 };
 const SHR = T_SHARE[L] || T_SHARE.en;
-async function shareMonth(view) {
-  const g = data.ledger, v = view === "all" && g.all ? g.all : g, days = ((g.month_days || {})[view === "all" ? "all" : "bat"]) || [];
-  const W = 1080, H = 1080, c = document.createElement("canvas"); c.width = W; c.height = H;
-  const x = c.getContext("2d"), month = new Date().toLocaleDateString(LOCALE, { month: "long" });
-  const bg = x.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#0f172a"); bg.addColorStop(1, "#14532d");
-  x.fillStyle = bg; x.fillRect(0, 0, W, H);
-  x.fillStyle = "#e2e8f0"; x.font = "600 54px system-ui, sans-serif"; x.textAlign = "center";
-  x.fillText(view === "all" ? SHR.all : SHR.bat, W / 2, 230);
-  x.fillStyle = "#4ade80"; x.font = "800 170px system-ui, sans-serif"; x.fillText(kr(v.month), W / 2, 430);
-  x.fillStyle = "#e2e8f0"; x.font = "500 58px system-ui, sans-serif"; x.fillText(SHR.in.replace("{m}", month), W / 2, 520);
-  if (days.length) {  // the month's days as bars
-    const top = Math.max(...days.map((d) => Math.abs(d)), 1), bw = 760 / Math.max(days.length, 20), x0 = (W - bw * days.length) / 2, base = 860;
-    days.forEach((d, i) => { const h = Math.abs(d) / top * 220; x.fillStyle = d >= 0 ? "#4ade80" : "#f87171"; x.fillRect(x0 + i * bw + 3, base - h, bw - 6, h); });
+// The QR code to the project's page (github.com/Clahen86/Energy-pilot), made once - no library needed
+const QR_EP = ["11111110000001110111001111111","10000010001110011100101000001","10111010011110101110001011101","10111010001100111011001011101","10111010011000111010001011101","10000010111001011011101000001","11111110101010101010101111111","00000000000110010110100000000","10010110101111111001010100000","01111000000100000000101001001","10000011100000001101010011110","01001101100111010000100010110","00000110011011010110111001011","01101101000000100010110000000","01101010010010100110101111111","11001001001001001100111001010","00111011010111100110100100010","00110000101010101010111101001","10100111100001001100010110011","00101101000011001100110110011","10111111011110100011111110100","00000000101011001001100010111","11111110011101101100101010010","10000010111001011010100011110","10111010010100101000111110000","10111010111010100101101111110","10111010011010101101100011101","10000010001011101111110010010","11111110111000010100111111010"];
+const SHARE_IMG = (() => {
+  const F = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", MO = "ui-monospace, Menlo, Consolas, monospace";
+  const LI = "#C6FF3D", PK = "#FF4FA3", BL = "#38BDF8", YE = "#FACC15", INK = "#14082e";
+  const rr = (x, X, Y, w, h, r) => { r = Math.min(r, w / 2, h / 2); x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
+  const sp = (x, px) => { if ("letterSpacing" in x) x.letterSpacing = px + "px"; };
+  const glow = (x, cx, cy, r, col) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, col); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2); };
+  const fit = (x, t, w, size, wt) => { let s = size; do { x.font = `${wt} ${s}px ${F}`; s -= 2; } while (x.measureText(t).width > w && s > 10); return s + 2; };
+  const lines = (x, text, w, size, wt, max) => { for (let s = size; s > size * .6; s -= 1) { x.font = `${wt} ${s}px ${F}`; const out = []; let cur = "";
+      for (const q of text.split(" ")) { const t = cur ? cur + " " + q : q; if (x.measureText(t).width > w && cur) { out.push(cur); cur = q; } else cur = t; } out.push(cur); if (out.length <= max) return { l: out, s }; } return { l: [text], s: size * .6 }; };
+  const bolt = (x, cx, cy, s) => { x.beginPath(); x.moveTo(cx + 3 * s, cy - 18 * s); x.lineTo(cx - 10 * s, cy + 3 * s); x.lineTo(cx, cy + 3 * s); x.lineTo(cx - 3 * s, cy + 18 * s); x.lineTo(cx + 10 * s, cy - 3 * s); x.lineTo(cx, cy - 3 * s); x.closePath(); x.fill(); };
+  const glass = (x, X, Y, w, h, r = 28) => { rr(x, X, Y, w, h, r); x.fillStyle = "rgba(12,6,36,.6)"; x.fill(); x.strokeStyle = "rgba(255,255,255,.14)"; x.lineWidth = 1.5; x.stroke(); };
+  function grain(x, W, H) { const t = document.createElement("canvas"); t.width = t.height = 128; const g = t.getContext("2d"), im = g.createImageData(128, 128); let sd = 7;
+    for (let i = 0; i < im.data.length; i += 4) { sd = (sd * 16807) % 2147483647; const r = sd / 2147483647, v = r > .5 ? 255 : 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 6 + (r * 1000 % 1) * 10; }
+    g.putImageData(im, 0, 0); x.fillStyle = x.createPattern(t, "repeat"); x.fillRect(0, 0, W, H); }
+  function icon(x, kind, cx, cy, s, col) { x.save(); x.translate(cx, cy); x.strokeStyle = col; x.fillStyle = col; x.lineWidth = 5 * s; x.lineCap = x.lineJoin = "round";
+    if (kind === "sun") { x.beginPath(); x.arc(0, 0, 14 * s, 0, 7); x.fill(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; x.beginPath(); x.moveTo(Math.cos(a) * 21 * s, Math.sin(a) * 21 * s); x.lineTo(Math.cos(a) * 28 * s, Math.sin(a) * 28 * s); x.stroke(); } }
+    if (kind === "bat") { rr(x, -24 * s, -14 * s, 44 * s, 28 * s, 6 * s); x.stroke(); x.fillRect(22 * s, -6 * s, 5 * s, 12 * s); x.fillRect(-18 * s, -8 * s, 26 * s, 16 * s); }
+    if (kind === "car") { rr(x, -26 * s, -6 * s, 52 * s, 18 * s, 6 * s); x.stroke(); x.beginPath(); x.moveTo(-16 * s, -6 * s); x.lineTo(-9 * s, -18 * s); x.lineTo(9 * s, -18 * s); x.lineTo(16 * s, -6 * s); x.stroke(); x.beginPath(); x.arc(-14 * s, 14 * s, 5 * s, 0, 7); x.arc(14 * s, 14 * s, 5 * s, 0, 7); x.fill(); }
+    if (kind === "eye") { x.beginPath(); x.ellipse(0, 0, 26 * s, 15 * s, 0, 0, 7); x.stroke(); x.beginPath(); x.arc(0, 0, 7 * s, 0, 7); x.fill(); }
+    if (kind === "plan") { x.strokeRect(-20 * s, -24 * s, 40 * s, 48 * s); [-10, 2, 14].forEach((yy) => { x.beginPath(); x.moveTo(-11 * s, yy * s); x.lineTo(11 * s, yy * s); x.stroke(); }); }
+    if (kind === "bolt") bolt(x, 0, 0, 1.4 * s);
+    x.restore(); }
+  function background(x, W, H, big) {
+    x.fillStyle = "#0c0624"; x.fillRect(0, 0, W, H);
+    glow(x, 0, H * .12, 700, "rgba(255,46,136,.5)"); glow(x, W, H * .55, 760, "rgba(124,58,237,.75)"); glow(x, W * .8, H * .45, 420, "rgba(198,255,61,.28)"); glow(x, W * .1, H, 600, "rgba(56,189,248,.25)");
+    x.save(); x.translate(W * .55, H * .55); x.rotate(-0.18); x.textAlign = "center"; x.textBaseline = "middle"; x.font = `900 520px ${F}`; sp(x, -20); x.strokeStyle = "rgba(255,255,255,.08)"; x.lineWidth = 4; x.strokeText(big, 0, 0); sp(x, 0); x.restore();
+    const cols = [LI, PK, BL, "#fff", YE]; let sd = 11; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 120; i++) { const cx = rnd() * W, cy = rnd() * H, r = 5 + rnd() * 9, a = rnd() * 6; if (cx > 40 && cx < W - 40 && cy > 30 && cy < H - 30) continue;
+      x.save(); x.translate(cx, cy); x.rotate(a); x.globalAlpha = .6 + rnd() * .4; x.fillStyle = cols[i % 5]; if (i % 3 === 0) { x.beginPath(); x.arc(0, 0, r * .6, 0, 7); x.fill(); } else if (i % 3 === 1) x.fillRect(-r, -r * .35, r * 2, r * .7); else bolt(x, 0, 0, r / 14); x.restore(); }
+    grain(x, W, H);
   }
-  x.fillStyle = "#94a3b8"; x.font = "600 40px system-ui, sans-serif"; x.fillText("⚡ Energy Pilot", W / 2, 990);
+  function title(x, l1, l2, y, M, W) { const hs = fit(x, l1.length > l2.length ? l1 : l2, W - 2 * M - 20, 74, 850); x.font = `850 ${hs}px ${F}`; x.fillStyle = "#fff"; x.fillText(l1, M, y);
+    y += hs * 1.16; const w = x.measureText(l2).width; x.save(); x.translate(M - 14, y - hs * .82); x.rotate(-0.025); x.fillStyle = LI; x.shadowColor = "rgba(198,255,61,.6)"; x.shadowBlur = 40; rr(x, 0, 0, w + 28, hs * 1.08, 10); x.fill(); x.restore(); x.fillStyle = INK; x.fillText(l2, M, y); return y; }
+  function receipt(x, d, rx, ry, sc, ang) {
+    const rw = 640 * sc, rh = 520 * sc, p = 44;
+    x.save(); x.translate(rx + rw / 2, ry + rh / 2); x.rotate(ang); x.translate(-rw / 2, -rh / 2); x.scale(sc, sc);
+    x.shadowColor = "rgba(198,255,61,.55)"; x.shadowBlur = 70; const zz = 18; x.beginPath(); x.moveTo(0, 0); x.lineTo(640, 0); x.lineTo(640, 520); for (let k = 640; k > 0; k -= zz * 2) { x.lineTo(k - zz, 520 - zz); x.lineTo(k - zz * 2, 520); } x.closePath(); x.fillStyle = "#FBFAF5"; x.fill(); x.shadowColor = "transparent";
+    let ty = 74; x.fillStyle = "#6b6880"; x.font = `700 ${fit(x, d.rTitle.toUpperCase(), 640 - 2 * p - 40, 22, 700)}px ${MO}`; sp(x, 3); x.fillText(d.rTitle.toUpperCase(), p, ty); sp(x, 0);
+    ty += 22; x.setLineDash([8, 8]); x.strokeStyle = "#cfcbd8"; x.lineWidth = 2; x.beginPath(); x.moveTo(p, ty); x.lineTo(640 - p, ty); x.stroke(); x.setLineDash([]);
+    const ln = (lab, val, col, strike) => { ty += 60; x.font = `800 33px ${MO}`; const vw = x.measureText(val).width; x.fillStyle = "#2a2740"; x.font = `600 ${fit(x, lab, 640 - 2 * p - vw - 24, 29, 600)}px ${F}`; x.fillText(lab, p, ty);
+      x.textAlign = "right"; x.fillStyle = col; x.font = `800 33px ${MO}`; x.fillText(val, 640 - p, ty); x.textAlign = "left";
+      if (strike) { x.strokeStyle = "#ff3b5c"; x.lineWidth = 5; x.beginPath(); x.moveTo(640 - p - vw - 8, ty - 10); x.lineTo(640 - p + 8, ty - 13); x.stroke(); } };
+    ln(d.woLab, d.wo, "#8a8799", true); ln(d.paidLab, d.paid, "#2a2740");
+    ty += 34; x.strokeStyle = "#2a2740"; x.lineWidth = 3; x.beginPath(); x.moveTo(p, ty); x.lineTo(640 - p, ty); x.stroke();
+    ty += 54; x.fillStyle = "#2a2740"; x.font = `800 30px ${F}`; sp(x, 2); x.fillText(d.savedLab.toUpperCase(), p, ty); sp(x, 0);
+    ty += 118; x.fillStyle = "#12a150"; const as = fit(x, d.amount, 640 - 2 * p, 136, 900); sp(x, -as * .04); x.fillText(d.amount, p - 4, ty); sp(x, 0);
+    x.restore(); return [rw, rh];
+  }
+  function stamp(x, d, sx, sy, sr) { x.save(); x.translate(sx, sy); x.rotate(.22); x.fillStyle = LI; x.shadowColor = "rgba(198,255,61,.6)"; x.shadowBlur = 40; x.beginPath();
+    for (let k = 0; k < 32; k++) { const a = k * Math.PI / 16, r = k % 2 ? sr * .9 : sr; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); x.fill(); x.shadowColor = "transparent";
+    x.fillStyle = INK; x.textAlign = "center"; x.textBaseline = "middle"; x.font = `900 ${sr * .52}px ${F}`; x.fillText(d.pct, 0, -sr * .08);
+    x.font = `800 ${fit(x, d.pctLab.toUpperCase(), sr * 1.5, sr * .17, 800)}px ${F}`; x.fillText(d.pctLab.toUpperCase(), 0, sr * .38); x.restore(); x.textAlign = "left"; x.textBaseline = "alphabetic"; }
+  function label(x, t, X, Y) { x.fillStyle = "rgba(255,255,255,.6)"; x.font = `800 22px ${F}`; sp(x, 3); x.fillText(t.toUpperCase(), X, Y); sp(x, 0); }
+  function bars(x, d, X, Y, w, h) {
+    glass(x, X, Y, w, h); x.save(); rr(x, X, Y, w, h, 28); x.clip(); glow(x, X + 165, Y + 155, 360, "rgba(139,92,246,.23)"); x.restore();
+    x.fillStyle = "#fff"; x.font = `700 ${fit(x, d.barsLab, w - 220, 34, 700)}px ${F}`; x.fillText(d.barsLab, X + 36, Y + 49);
+    x.textAlign = "right"; x.fillStyle = "rgba(255,255,255,.65)"; x.font = `600 22px ${F}`; x.fillText(d.perDay, X + w - 36, Y + 47); x.textAlign = "left";
+    const v = d.days, n = v.length, slot = (w - 72) / Math.max(n, 1), zero = Y + h - 66, top = Y + 110, mx = Math.max(...v, 1), mn = Math.min(...v, 0), scale = (zero - top) / (mx - mn * .5 || 1);
+    const best = v.indexOf(Math.max(...v));
+    const gl = x.createLinearGradient(0, top, 0, zero); gl.addColorStop(0, LI); gl.addColorStop(1, "#587D32");
+    const gy = x.createLinearGradient(0, top, 0, zero); gy.addColorStop(0, YE); gy.addColorStop(1, "#A56B17");
+    const bw = Math.min(26, slot * .72);
+    for (const pass of [0, 1]) v.forEach((a, i) => { if (Math.abs(a) < .05) return; const bx = X + 36 + i * slot + (slot - bw) / 2, hh = Math.min(a < 0 ? 24 : 1e9, Math.max(2, Math.abs(a) * scale));
+      x.save(); if (!pass) { x.shadowColor = i === best ? "rgba(250,204,21,.65)" : a < 0 ? "rgba(255,79,163,.5)" : "rgba(198,255,61,.35)"; x.shadowBlur = i === best ? 18 : 9; }
+      x.fillStyle = a < 0 ? PK : i === best ? gy : gl; rr(x, bx, a < 0 ? zero : zero - hh, bw, hh, Math.min(5, hh / 2)); x.fill(); x.restore(); });
+    x.fillStyle = "rgba(255,255,255,.22)"; x.fillRect(X + 36, zero, w - 72, 1.5);
+    if (v[best] > 0) { const bx = X + 36 + best * slot + slot / 2, by = zero - v[best] * scale, right = bx < X + w * .6, ly = by - 18;
+      x.strokeStyle = YE; x.lineWidth = 2; x.beginPath(); x.moveTo(bx, by - 4); x.lineTo(bx, ly); x.lineTo(bx + (right ? 22 : -22), ly); x.stroke();
+      x.fillStyle = YE; x.font = `700 23px ${F}`; x.textAlign = right ? "left" : "right"; x.fillText(d.bestLab, bx + (right ? 30 : -30), ly + 8); x.textAlign = "left"; }
+    x.fillStyle = "rgba(255,255,255,.75)"; x.font = `600 22px ${F}`; x.fillText(d.from, X + 36, Y + h - 27); x.textAlign = "right"; x.fillText(d.to, X + w - 36, Y + h - 27); x.textAlign = "left";
+  }
+  function house(x, d, X, Y, w, h) {
+    x.fillStyle = "#fff"; x.font = `750 ${fit(x, d.houseLab, w - 52, 24, 750)}px ${F}`; x.fillText(d.houseLab, X + 26, Y + 44);
+    const v = d.house, slot = (w - 52) / 24, zero = Y + h - 46, top = Y + 92, mx = Math.max(...v), sc = (zero - top) / mx, pk = v.indexOf(mx);
+    const gp = x.createLinearGradient(0, top, 0, zero); gp.addColorStop(0, PK); gp.addColorStop(1, "#702267"); const gl = x.createLinearGradient(0, top, 0, zero); gl.addColorStop(0, LI); gl.addColorStop(1, "#689424");
+    v.forEach((a, i) => { const bw = Math.min(12, slot * .7), bx = X + 26 + i * slot + (slot - bw) / 2, hh = a * sc; x.save(); x.shadowColor = i === pk ? "rgba(198,255,61,.6)" : "rgba(255,79,163,.3)"; x.shadowBlur = i === pk ? 14 : 6; x.fillStyle = i === pk ? gl : gp; rr(x, bx, zero - hh, bw, hh, 3); x.fill(); x.restore(); });
+    const px = X + 26 + pk * slot + slot / 2, t = d.peakLab.replace("{h}", String(pk).padStart(2, "0")); x.fillStyle = LI; x.font = `750 22px ${F}`; x.textAlign = "center"; const tw = x.measureText(t).width / 2 + 8; x.fillText(t, Math.min(Math.max(px, X + 26 + tw), X + w - 26 - tw), top - 12);
+    x.fillStyle = "rgba(255,255,255,.7)"; x.font = `600 19px ${F}`; [0, 6, 12, 18, 23].forEach((hh) => x.fillText(String(hh).padStart(2, "0"), X + 26 + hh * slot + slot / 2, Y + h - 16)); x.textAlign = "left";
+  }
+  function draw(c, d) {
+    const W = 1080, H = 1920, M = 64; c.width = W; c.height = H; const x = c.getContext("2d");
+    background(x, W, H, d.pct);
+    x.textBaseline = "middle"; x.fillStyle = LI; bolt(x, M + 12, 84, 1); x.fillStyle = "#fff"; x.font = `800 32px ${F}`; x.fillText("Energy Pilot", M + 36, 84);
+    x.textAlign = "right"; x.fillStyle = "rgba(255,255,255,.7)"; x.font = `600 26px ${F}`; x.fillText(d.month, W - M, 84); x.textAlign = "left"; x.textBaseline = "alphabetic";
+    let y = title(x, d.h1, d.h2, 200, M, W);
+    const ry = y + 70, [rw, rh] = receipt(x, d, M + 4, ry, .68, -0.06), cx = M + rw + 50, cw = W - M - cx;
+    stamp(x, d, cx + cw / 2 + 10, ry + 50, 100);
+    let sy = ry + 196; label(x, d.howLab, cx, sy); sy += 22;
+    [[d.steps[0], "eye", LI], [d.steps[1], "plan", BL], [d.steps[2], "bolt", PK]].forEach(([t, ic, col]) => { glass(x, cx, sy, cw, 58, 18); icon(x, ic, cx + 40, sy + 29, .9, col);
+      x.fillStyle = "#fff"; x.font = `750 ${fit(x, t, cw - 90, 26, 750)}px ${F}`; x.fillText(t, cx + 76, sy + 38); sy += 68; });
+    const bh = d.facts.length ? 300 : 560; y = Math.max(ry + rh, sy) + 34; bars(x, d, M, y, W - 2 * M, bh); y += bh + 54;
+    if (d.facts.length) {
+      label(x, d.learnLab, M, y); y += 24; const gh = 200, half = (W - 2 * M - 24) / 2;
+      for (let k = 0; k < d.facts.length; k += 2) { const row = d.facts.slice(k, k + 2), gw = row.length === 1 ? W - 2 * M : half;
+        row.forEach((f, j) => { const X = M + j * (half + 24); glass(x, X, y, gw, gh);
+          if (f.house) return house(x, d, X, y, gw, gh);
+          icon(x, f.icon, X + 50, y + 50, 1, f.col); x.fillStyle = f.col; x.font = `900 76px ${F}`; sp(x, -3); x.fillText(f.big, X + 32, y + 138); sp(x, 0);
+          const t = lines(x, f.txt, gw - 64, 24, 600, 2); x.fillStyle = "rgba(255,255,255,.8)"; t.l.forEach((l, i) => x.fillText(l, X + 32, y + 170 + i * t.s * 1.2)); });
+        y += gh + 24; }
+      if (d.daysLab) { x.fillStyle = "#fff"; x.font = `700 ${fit(x, d.daysLab, W - 2 * M, 28, 700)}px ${F}`; x.fillText(d.daysLab, M, y + 18); y += 40; }
+      y += 12;
+    }
+    const ch = Math.min(260, H - y - 50), cy = H - 50 - ch; glass(x, M, cy, W - 2 * M, ch, 32);
+    const qs = ch - 48, qx = W - M - qs - 24, qy = cy + 24; rr(x, qx, qy, qs, qs, 16); x.fillStyle = "#fff"; x.fill();
+    const n = QR_EP.length, mod = Math.floor((qs - 8) / (n + 2)), off = Math.round((qs - mod * n) / 2); x.fillStyle = INK;
+    QR_EP.forEach((row, r) => { for (let j = 0; j < n; j++) if (row[j] === "1") x.fillRect(qx + off + j * mod, qy + off + r * mod, mod, mod); });
+    const tw = qx - M - 60; let ty = cy + ch / 2 - 58; x.fillStyle = "#fff"; x.font = `850 ${fit(x, d.cta, tw, 42, 850)}px ${F}`; x.fillText(d.cta, M + 36, ty);
+    ty += 42; x.fillStyle = "rgba(255,255,255,.8)"; x.font = `600 ${fit(x, d.cta1, tw, 24, 600)}px ${F}`; x.fillText(d.cta1, M + 36, ty);
+    ty += 34; x.font = `600 ${fit(x, d.cta2, tw, 24, 600)}px ${F}`; x.fillText(d.cta2, M + 36, ty);
+    ty += 42; x.fillStyle = LI; x.font = `700 ${fit(x, "github.com/Clahen86/Energy-pilot", tw, 23, 700)}px ${F}`; x.fillText("github.com/Clahen86/Energy-pilot", M + 36, ty);
+  }
+  return { draw };
+})();
+async function shareMonth(view) {
+  const g = data.ledger, all = view === "all" && g.all, v = all ? g.all : g, k = SHR, f = data.share_facts || {};
+  const days = ((g.month_days || {})[all ? "all" : "bat"]) || [], paid = g.month_cost, now = new Date();
+  const sv = v.month || 0, money = (x) => sv < 10 ? kr(x) : krR(x), wo = paid != null ? paid + sv : null, pct = wo > 0 && paid >= 0 ? Math.round(sv / wo * 100) : null;
+  const from = g.month_from ? new Date(g.month_from + "T12:00:00") : new Date(now.getFullYear(), now.getMonth(), 1);
+  const dm = (dt) => dt.toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
+  const facts = [];
+  if (f.sun) facts.push({ big: `${Math.round(f.sun * 100)} %`, txt: k.sun, icon: "sun", col: "#FACC15" });
+  if (f.eff) facts.push({ big: `${Math.round(f.eff * 100)} %`, txt: k.eff, icon: "bat", col: "#C6FF3D" });
+  if (f.house && Math.max(...f.house) > 0) facts.push({ house: true });
+  if (f.car) facts.push({ big: `${f.car} kWh`, txt: k.car, icon: "car", col: "#38BDF8" });
+  const d = { month: from.toLocaleDateString(LOCALE, { month: "long", year: "numeric" }).replace(/^./, (c) => c.toUpperCase()),
+    h1: k.h1, h2: k.h2.replace("{x}", money(sv)), rTitle: `${k.bought} · ${dm(from)} – ${dm(now)}`,
+    woLab: all ? k.woAll : k.woBat, wo: sv < 10 ? kr(wo) : krR(Math.round(paid) + Math.round(sv)), paidLab: all ? k.paidAll : k.paid, paid: money(paid), savedLab: k.saved, amount: money(sv),
+    pct: pct != null ? `−${pct}%` : "", pctLab: k.pct, howLab: k.how, steps: k.steps, barsLab: k.bars, perDay: k.perDay, days,
+    bestLab: k.best.replace("{x}", kr(Math.max(...days, 0))), from: dm(from), to: dm(now), learnLab: k.learn, facts,
+    house: f.house, houseLab: k.house, peakLab: k.peak, daysLab: facts.length && f.days >= 7 ? k.days.replace("{n}", f.days) : "",
+    cta: k.cta, cta1: k.cta1, cta2: k.cta2 };
+  const c = document.createElement("canvas"); SHARE_IMG.draw(c, d);
   const blob = await new Promise((r) => c.toBlob(r, "image/png"));
   const file = new File([blob], "energy-pilot.png", { type: "image/png" });
   try {
@@ -2594,6 +2717,40 @@ async function shareMonth(view) {
   } catch (e) { if (e && e.name === "AbortError") return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "energy-pilot.png"; document.body.appendChild(a); a.click(); a.remove();
 }
+// This month's electricity bill (web.py _bill): what was paid so far and the whole month expected, the power and the
+// subscriptions - the savings below it, folded. Only sums that are really known; what isn't is said.
+const T_BILL = {
+  da: { gridCo: "Netselskab", title: "Min elregning", sofar: "betalt indtil nu", whole: "forventet hele måneden", power: "Strøm ({k} kWh)", ofSup: "heraf {n} {x}", sold: "Solgt strøm", subs: "Abonnementer", perMonth: "{x} pr. md.", saved: "Sparet af batteriet", savedAll: "Sparet af sol og batteri", savings: "Besparelse", noFees: "Uden gebyrer som betalingsservice.", noGrid: "Netselskabets abonnement mangler – EP finder netselskabet ud fra elprisen efter 14 dage.", noSup: "Vælg din elaftale under Indstillinger → Elpris, så kommer elselskabets abonnement med.", ask: "Er dit netselskab {n}?", yes: "Ja", other: "Et andet …", grid: "Net", tso: "Energinet", day: "dag {d} af {n}" },
+  en: { gridCo: "Grid company", title: "My electricity bill", sofar: "paid so far", whole: "expected for the month", power: "Power ({k} kWh)", ofSup: "of which {n} {x}", sold: "Power sold", subs: "Subscriptions", perMonth: "{x} a month", saved: "Saved by the battery", savedAll: "Saved by sun and battery", savings: "Savings", noFees: "Fees such as payment service not included.", noGrid: "The grid company's subscription is missing – EP finds the grid company from the price after 14 days.", noSup: "Pick your deal under Settings → Price to add the supplier's subscription.", ask: "Is your grid company {n}?", yes: "Yes", other: "Another …", grid: "Grid", tso: "Energinet", day: "day {d} of {n}" },
+  de: { gridCo: "Netzbetreiber", title: "Meine Stromrechnung", sofar: "bisher bezahlt", whole: "erwartet für den Monat", power: "Strom ({k} kWh)", ofSup: "davon {n} {x}", sold: "Verkaufter Strom", subs: "Grundgebühren", perMonth: "{x} im Monat", saved: "Gespart durch die Batterie", savedAll: "Gespart durch Sonne und Batterie", savings: "Ersparnis", noFees: "Ohne Gebühren wie Lastschrift.", noGrid: "Die Grundgebühr des Netzbetreibers fehlt – EP erkennt ihn nach 14 Tagen am Strompreis.", noSup: "Wähle deinen Tarif unter Einstellungen → Strompreis, dann kommt die Grundgebühr dazu.", ask: "Ist dein Netzbetreiber {n}?", yes: "Ja", other: "Ein anderer …", grid: "Netz", tso: "Energinet", day: "Tag {d} von {n}" },
+  fr: { gridCo: "Gestionnaire de réseau", title: "Ma facture d'électricité", sofar: "payé jusqu'ici", whole: "prévu pour le mois", power: "Électricité ({k} kWh)", ofSup: "dont {n} {x}", sold: "Électricité vendue", subs: "Abonnements", perMonth: "{x} par mois", saved: "Économisé par la batterie", savedAll: "Économisé par soleil et batterie", savings: "Économies", noFees: "Hors frais comme le prélèvement.", noGrid: "L'abonnement du gestionnaire de réseau manque – EP le trouve d'après le prix après 14 jours.", noSup: "Choisissez votre offre dans Réglages → Prix pour ajouter l'abonnement du fournisseur.", ask: "Votre gestionnaire de réseau est-il {n} ?", yes: "Oui", other: "Un autre …", grid: "Réseau", tso: "Energinet", day: "jour {d} sur {n}" },
+  nl: { gridCo: "Netbeheerder", title: "Mijn energierekening", sofar: "tot nu betaald", whole: "verwacht voor de maand", power: "Stroom ({k} kWh)", ofSup: "waarvan {n} {x}", sold: "Verkochte stroom", subs: "Vaste kosten", perMonth: "{x} per maand", saved: "Bespaard door de batterij", savedAll: "Bespaard door zon en batterij", savings: "Besparing", noFees: "Zonder kosten zoals incasso.", noGrid: "Het abonnement van de netbeheerder ontbreekt – EP vindt de netbeheerder na 14 dagen uit de prijs.", noSup: "Kies je contract onder Instellingen → Prijs om het abonnement van de leverancier toe te voegen.", ask: "Is je netbeheerder {n}?", yes: "Ja", other: "Een andere …", grid: "Net", tso: "Energinet", day: "dag {d} van {n}" },
+  sv: { gridCo: "Nätbolag", title: "Min elräkning", sofar: "betalt hittills", whole: "väntat för månaden", power: "El ({k} kWh)", ofSup: "varav {n} {x}", sold: "Såld el", subs: "Abonnemang", perMonth: "{x} per mån.", saved: "Sparat av batteriet", savedAll: "Sparat av sol och batteri", savings: "Besparing", noFees: "Utan avgifter som autogiro.", noGrid: "Nätbolagets abonnemang saknas – EP hittar nätbolaget från elpriset efter 14 dagar.", noSup: "Välj ditt avtal under Inställningar → Elpris så kommer elbolagets abonnemang med.", ask: "Är ditt nätbolag {n}?", yes: "Ja", other: "Ett annat …", grid: "Nät", tso: "Energinet", day: "dag {d} av {n}" },
+  nb: { gridCo: "Nettselskap", title: "Min strømregning", sofar: "betalt så langt", whole: "ventet for måneden", power: "Strøm ({k} kWh)", ofSup: "herav {n} {x}", sold: "Solgt strøm", subs: "Abonnementer", perMonth: "{x} per mnd.", saved: "Spart av batteriet", savedAll: "Spart av sol og batteri", savings: "Besparelse", noFees: "Uten gebyrer som avtalegiro.", noGrid: "Nettselskapets abonnement mangler – EP finner nettselskapet ut fra strømprisen etter 14 dager.", noSup: "Velg avtalen din under Innstillinger → Strømpris, så kommer strømselskapets abonnement med.", ask: "Er nettselskapet ditt {n}?", yes: "Ja", other: "Et annet …", grid: "Nett", tso: "Energinet", day: "dag {d} av {n}" },
+  it: { gridCo: "Distributore", title: "La mia bolletta", sofar: "pagato finora", whole: "previsto per il mese", power: "Energia ({k} kWh)", ofSup: "di cui {n} {x}", sold: "Energia venduta", subs: "Quote fisse", perMonth: "{x} al mese", saved: "Risparmiato dalla batteria", savedAll: "Risparmiato da sole e batteria", savings: "Risparmio", noFees: "Senza commissioni come la domiciliazione.", noGrid: "Manca la quota del distributore – EP lo trova dal prezzo dopo 14 giorni.", noSup: "Scegli la tua offerta in Impostazioni → Prezzo per aggiungere la quota del fornitore.", ask: "Il tuo distributore è {n}?", yes: "Sì", other: "Un altro …", grid: "Rete", tso: "Energinet", day: "giorno {d} di {n}" },
+};
+function billBlock(b, saved, all) {
+  const k = T_BILL[L] || T_BILL.en, now = new Date();
+  const short = (n) => String(n || "").replace(/\s+(A\/S|ApS|A\.m\.b\.a\.?)$/i, ""), subName = (x) => x.kind === "grid" ? `${k.grid} · ${short(x.name)}` : x.kind === "tso" ? k.tso : short(x.name);
+  const pct = Math.min(100, Math.round(b.covered / b.days * 100));
+  const subsSoFar = b.fixed * Math.min(1, b.covered / b.days);
+  const lines = [
+    [k.power.replace("{k}", num(b.kwh, 0)), krR(b.paid), b.markup && b.subs.find((x) => x.kind === "supplier") ? k.ofSup.replace("{n}", short(b.subs.find((x) => x.kind === "supplier").name)).replace("{x}", krR(b.markup)) : ""],
+    b.earned > 0.5 ? [k.sold, `−${krR(b.earned)}`, ""] : null,
+    b.subs.length ? [k.subs, krR(subsSoFar), b.subs.map((x) => `${subName(x)} ${k.perMonth.replace("{x}", kr(x.kr))}`).join(" · ")] : null,
+  ].filter(Boolean);
+  const ask = b.ask ? `<div class="stnote" style="margin-top:10px"><b>${esc(k.ask.replace("{n}", b.ask.best.name.replace(/ A\/S$/, "")))}</b>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><button class="stgo" style="margin:0;width:auto;padding:9px 22px" data-gridgln="${esc(b.ask.best.gln)}">${k.yes}</button>
+      <select data-gridpick><option value="">${k.other}</option>${(b.ask.all || []).map((x) => `<option value="${esc(x.gln)}">${esc(x.name)}</option>`).join("")}</select></div></div>` : "";
+  const notes = [b.missing.includes("grid") && !b.ask ? k.noGrid : "", b.missing.includes("supplier") ? k.noSup : "", k.noFees].filter(Boolean);
+  return `<div class="billtop"><div><b class="billbig">${krR(b.so_far)}</b><span>${k.sofar}</span></div>${b.whole != null ? `<div style="text-align:right"><b class="billmid">~${krR(b.whole)}</b><span>${k.whole}</span></div>` : ""}</div>
+    <div class="billbar" title="${esc(k.day.replace("{d}", Math.ceil(b.covered)).replace("{n}", b.days))}"><i style="width:${pct}%"></i></div>
+    ${lines.map((r) => `<div class="lrow"><span>${r[0]}</span><b>${r[1]}</b><em>${esc(r[2])}</em></div>`).join("")}
+    ${saved > 0 ? `<div class="lrow"><span>${(all ? k.savedAll : k.saved)}</span><b class="good">${kr(saved)}</b><em></em></div>` : ""}
+    ${ask}<div class="muted" style="margin-top:6px;font-size:12px">${notes.join(" ")}</div>
+    ${b.pick && !b.ask ? `<label class="muted" style="font-size:12px;display:flex;gap:8px;align-items:center;margin-top:6px">${k.gridCo}<select data-gridpick style="font-size:12px"><option value="">–</option>${b.pick.all.map((x) => `<option value="${esc(x.gln)}" ${x.gln === b.pick.gln ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}`;
+}
+let billMore = false;
 // This month's saving, by where it comes from: the panels alone, the battery, and Energy Pilot's own share of the battery's.
 const T_SPLIT = { da: "Denne måned: sol {s} · batteri {b}{p}", en: "This month: sun {s} · battery {b}{p}", de: "Diesen Monat: Sonne {s} · Batterie {b}{p}",
   fr: "Ce mois-ci : soleil {s} · batterie {b}{p}", nl: "Deze maand: zon {s} · batterij {b}{p}", sv: "Denna månad: sol {s} · batteri {b}{p}",
@@ -2612,14 +2769,18 @@ function savedCard() {
   const since = view === "all" ? g.all.since : g.since;
   const tile = (label, x) => `<div class="stile"><span>${label}</span><b class="${x < 0 ? "bad" : "good"}">${kr(x)}</b></div>`;
   const share = `<button class="link shareb" data-share="${view}" title="${esc(SHR.btn)}" aria-label="${esc(SHR.btn)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button>`;
-  return `<div class="card fade"><div class="eyebrow"><span>${both ? S.title : k.title}${(v.month || 0) > 0 ? " " + share : ""}</span>${since ? `<span>${k.since} ${new Date(since).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" })}</span>` : ""}</div>
+  const bill = data.bill, B = T_BILL[L] || T_BILL.en;
+  const sinceTxt = since ? `<span>${k.since} ${new Date(since).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" })}</span>` : "";
+  const head = bill ? `<div class="eyebrow"><span>${B.title} · ${new Date().toLocaleDateString(LOCALE, { month: "long" })}${(v.month || 0) > 0 ? " " + share : ""}</span></div>${billBlock(bill, v.month, view === "all")}<details class="billmore" ${billMore ? "open" : ""}><summary>${B.savings}</summary><div class="eyebrow" style="margin-top:8px"><span></span>${sinceTxt}</div>`
+    : `<div class="eyebrow"><span>${both ? S.title : k.title}${(v.month || 0) > 0 ? " " + share : ""}</span>${sinceTxt}</div>`;
+  return `<div class="card fade">${head}
     ${both ? `<div class="seg mini" style="margin:2px 0 10px">${["bat", "all"].map((m) => `<button class="${view === m ? "on" : ""}" data-savview="${m}">${S[m]}</button>`).join("")}</div>` : ""}
-    <div class="stiles">${tile(k.today, v.today)}${tile(k.month, v.month)}${tile(k.year, v.year)}${tile(k.total, v.total)}</div>
+    <div class="stiles"${bill ? ' style="grid-template-columns:repeat(3,1fr)"' : ""}>${tile(k.today, v.today)}${bill ? "" : tile(k.month, v.month)}${tile(k.year, v.year)}${tile(k.total, v.total)}</div>
     ${splitLine(g)}
     ${data.engine?.retro ? `<div class="lrow"><span>${RTR.t}</span><b class="good">${kr(data.engine.retro.per_month)}</b><em>${RTR.h.replace("{n}", data.engine.retro.days)}</em></div>` : ""}
     ${g.pilot ? `<div class="lrow"><span>${S.pilot}</span><b class="${g.pilot.total < 0 ? "bad" : "good"}">${span(g.pilot.total, g.pilot.total_lo, g.pilot.total_hi)}</b><em>${S.pilotH.replace("{d}", kr(g.pilot.today)).replace("{m}", span(g.pilot.month, g.pilot.month_lo, g.pilot.month_hi))}</em></div>` : ""}
     ${g.avg_cost != null ? `<div class="lrow"><span>${k.inBattery}</span><b>${num(g.avg_source === "other" ? (g.battery_kwh ?? g.stored_kwh) : (g.stored_kwh ?? g.battery_kwh), 1)} kWh</b><em>${k.costs.replace("{p}", kr(g.avg_cost))}${g.avg_source === "other" ? " · " + k.fromOther : (g.est_kwh > 0.05 && k.estPart ? " · " + k.estPart.replace("{n}", num(g.est_kwh, 1)) : (g.measured === "counters" && k.byInverter ? " · " + k.byInverter : ""))}</em></div>` : ""}
-    <div class="muted" style="margin-top:6px">${view === "all" ? S.hint : k.hint}</div></div>`;
+    <div class="muted" style="margin-top:6px">${view === "all" ? S.hint : k.hint}</div>${bill ? "</details>" : ""}</div>`;
 }
 const CAR_ART = `<svg class="pic" viewBox="0 0 240 90" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   <path d="M14 62c0-8 4-12 14-14l26-5 22-18c6-5 13-7 21-7h40c9 0 17 3 24 9l17 15 28 5c10 2 14 7 14 15v4c0 3-2 5-5 5h-11"/>
@@ -2965,7 +3126,6 @@ function learnCard() {
   if (!l) return "";
   const y = l.yesterday, pct = (v) => v == null ? "–" : `${Math.round(v * 100)} %`;
   const rows = y ? [
-    y.saving != null ? [k.saved, `<b class="good">${kr(y.saving)}</b>`, `${k.without} ${kr(y.cost_without)}`] : null,
     y.house_error != null ? [k.house, `± ${num(y.house_error, 2)} kWh`, k.perHour] : null,
     y.sun_cloudy != null ? [k.sunCloudy, pct(y.sun_cloudy), k.ofForecast] : null,
     y.sun_clear != null ? [k.sunClear, pct(y.sun_clear), k.ofForecast] : null,
@@ -3394,18 +3554,22 @@ function wireFix() {
   document.querySelectorAll("[data-fixundo]").forEach((b) => b.onclick = async () => { await api("/api/autofix", { undo: b.dataset.fixundo }); await load(); render(); });
   document.querySelectorAll("[data-fixok]").forEach((b) => b.onclick = async () => { await api("/api/autofix", { seen: b.dataset.fixok }); await load(); render(); });
   $("[data-testskip]")?.addEventListener("click", async () => { await api("/api/settings", { test_skipped: Math.floor(Date.now() / 1000) }); await load(); render(); });
+  $(".billmore")?.addEventListener("toggle", (e) => { billMore = e.target.open; });
+  const gridSet = async (gln) => { if (!gln) return; await api("/api/settings", { grid_gln: gln }); await load(); render(true); };
+  $("[data-gridgln]")?.addEventListener("click", (e) => gridSet(e.currentTarget.dataset.gridgln));
+  $("[data-gridpick]")?.addEventListener("change", (e) => gridSet(e.target.value));
   document.querySelectorAll("[data-savview]").forEach((b) => b.onclick = () => {
     if (data.ledger) data.ledger.view = b.dataset.savview;
     render();
     api("/api/settings", { saved_view: b.dataset.savview }).catch(() => {});
   });
   $("[data-light]")?.addEventListener("click", async () => {
-    tab = "settings"; localStorage.setItem("ep_tab", tab); settings = await api("/api/settings"); control = await api("/api/control"); render(); window.scrollTo(0, 0);
+    tab = "settings"; localStorage.setItem("ep_tab", tab); settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); render(); window.scrollTo(0, 0);
   });
   $("[data-g3go]")?.addEventListener("click", async () => {
     await api("/api/settings", { setup_done: true }); await load();
     selftest = await api("/api/selftest", { action: "start", parts: ["battery"] });
-    tab = "shadow"; localStorage.setItem("ep_tab", tab); status = await api("/api/status"); control = await api("/api/control"); render(); window.scrollTo(0, 0);
+    tab = "shadow"; localStorage.setItem("ep_tab", tab); status = await api("/api/status"); control = await api("/api/control").catch(() => control); render(); window.scrollTo(0, 0);
   });
   $("[data-g3skip]")?.addEventListener("click", async () => { await api("/api/settings", { setup_done: true, test_skipped: Math.floor(Date.now() / 1000) }); await load(); tab = "home"; localStorage.setItem("ep_tab", tab); render(); });
 }
@@ -3680,7 +3844,7 @@ function wireTest() {
   });
   $("[data-gotest]")?.addEventListener("click", async () => {
     tab = "shadow"; localStorage.setItem("ep_tab", tab);
-    status = await api("/api/status"); control = await api("/api/control"); selftest = await api("/api/selftest"); render(); window.scrollTo(0, 0);
+    status = await api("/api/status"); control = await api("/api/control").catch(() => control); selftest = await api("/api/selftest"); render(); window.scrollTo(0, 0);
   });
 }
 function shadowView() {
@@ -4327,8 +4491,8 @@ function wire() {
   wireTariffs();
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = async () => {
     tab = b.dataset.tab; localStorage.setItem("ep_tab", tab);
-    if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control"); selftest = await api("/api/selftest").catch(() => null); }
-    if (tab === "settings") { settings = await api("/api/settings"); control = await api("/api/control"); tarChoices = (await api("/api/tariffs").catch(() => ({}))).choices || null; }
+    if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control").catch(() => control); selftest = await api("/api/selftest").catch(() => null); }
+    if (tab === "settings") { settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); tarChoices = (await api("/api/tariffs").catch(() => ({}))).choices || null; }
     render(); window.scrollTo(0, 0);
   });
   document.querySelectorAll("[data-pvr-k]").forEach((b) => b.onclick = () => { pvrKind = b.dataset.pvrK; pvrHour = null; render(); });
@@ -4346,20 +4510,20 @@ function wire() {
     if (b.dataset.cmode === "control" && !confirm(T.ctl.confirm)) return;
     control = await api("/api/control", { part: b.dataset.cpart, mode: b.dataset.cmode }); await load(); render();
   });
-  $("[data-ctldev]")?.addEventListener("change", async (e) => { await api("/api/settings", { battery_control_device: e.target.value || null }); settings = await api("/api/settings"); control = await api("/api/control"); render(); });
-  $("[data-iprof]")?.addEventListener("change", async (e) => { await api("/api/settings", { inverter_profile: e.target.value || null }); settings = await api("/api/settings"); control = await api("/api/control"); render(); });
+  $("[data-ctldev]")?.addEventListener("change", async (e) => { await api("/api/settings", { battery_control_device: e.target.value || null }); settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); render(); });
+  $("[data-iprof]")?.addEventListener("change", async (e) => { await api("/api/settings", { inverter_profile: e.target.value || null }); settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); render(); });
   const cust = () => JSON.parse(JSON.stringify(settings.settings.custom_profile || { normal: [], hold: [], charge: [] }));
   document.querySelectorAll("[data-cadd]").forEach((b) => b.onclick = async () => { const c = cust(); (c[b.dataset.cadd] ||= []).push({ entity: "", kind: "select", value: "" }); await api("/api/settings", { custom_profile: c }); settings = await api("/api/settings"); render(); });
   document.querySelectorAll("[data-cent],[data-cval]").forEach((el) => el.onchange = async () => {
     const c = cust(), [intent, i] = (el.dataset.cent || el.dataset.cval).split(":"), step = c[intent][Number(i)];
     if (el.dataset.cent) { step.entity = el.value; step.kind = el.value.startsWith("select.") ? "select" : el.value.startsWith("number.") ? "number" : el.value.startsWith("script.") ? "script" : el.value.startsWith("button.") ? "press" : "on"; }
     else step.value = el.value;
-    await api("/api/settings", { custom_profile: c }); settings = await api("/api/settings"); control = await api("/api/control"); render();
+    await api("/api/settings", { custom_profile: c }); settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); render();
   });
   document.querySelectorAll("[data-copt]").forEach((b) => b.onclick = async () => {
     const c = cust(), [intent, i] = b.dataset.copt.split(":");
     c[intent][Number(i)].value = b.dataset.v;
-    await api("/api/settings", { custom_profile: c }); settings = await api("/api/settings"); control = await api("/api/control"); render();
+    await api("/api/settings", { custom_profile: c }); settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); render();
   });
   document.querySelectorAll("[data-cdel]").forEach((b) => b.onclick = async () => { const c = cust(), [intent, i] = b.dataset.cdel.split(":"); c[intent].splice(Number(i), 1); await api("/api/settings", { custom_profile: c }); settings = await api("/api/settings"); render(); });
   document.querySelectorAll("[data-mode]").forEach((b) => b.onclick = async () => {
@@ -4597,8 +4761,8 @@ function staleLine() {
       loadRep();
       if (data && !data.setup_done) tab = "setup";
       if (tab === "setup") settings = await api("/api/settings");
-      if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control"); selftest = await api("/api/selftest").catch(() => null); }
-      if (tab === "settings") { settings = await api("/api/settings"); control = await api("/api/control"); }
+      if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control").catch(() => control); selftest = await api("/api/selftest").catch(() => null); }
+      if (tab === "settings") { settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); }  // one part failing doesn't hold the page
       return true;
     } catch (e) { return false; }
   };
@@ -4611,7 +4775,7 @@ function staleLine() {
     await load();
     if (!data) return;
     try {
-      if (!had || !ready) { ready = await initTab(); render(); return; }  // it came back: the tab's own data, then the page
+      if (!had || !ready) { ready = await initTab(); render(had); return; }  // it came back: the tab's own data, then the page (no fade-in again while it was there)
       if (tab === "home") {
         // what it does now (the status card) follows at once - not up to 5 minutes later; the rest is patched.
         // Not while something is being typed (the question field keeps its place)
@@ -4619,7 +4783,7 @@ function staleLine() {
         if (now !== shown && !document.activeElement?.matches("input,textarea,select")) { shown = now; render(true); } else patch();
       }
       if (tab === "setup" && step !== 2 && step !== 3 && !document.activeElement?.matches("select,input")) render(true);  // the setup's numbers live
-      if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control"); selftest = await api("/api/selftest").catch(() => selftest); if (!document.querySelector("details[open]") && !document.activeElement?.matches("select,input") && repState !== "open" && repState !== "sending") render(true); }
+      if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control").catch(() => control); selftest = await api("/api/selftest").catch(() => selftest); if (!document.querySelector("details[open]") && !document.activeElement?.matches("select,input") && repState !== "open" && repState !== "sending") render(true); }
     } catch (e) { /* the next round tries again */ }
   }, 4000);
   setInterval(() => { if (tab === "home" || tab === "plan") render(true); }, 300000);

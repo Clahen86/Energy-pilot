@@ -2,6 +2,14 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.149.0 – 2026-12-06
+
+- New "My electricity bill" at the top of the savings card: paid so far this month and the whole month expected, the power with the supplier's part, and the subscriptions (supplier, grid company, Energinet). The savings are folded in below it, and each figure is shown in one place only
+- Denmark: Energy Pilot finds your grid company by itself from the price, by matching it against every grid company's tariff in Energinet's open price list, and reads its subscription from there (self-producer with panels). When two fit about as well, it asks once with one tap, and you can always pick it yourself
+- The share picture is new: one tall card with this month's saving as a receipt, the saving day by day, what Energy Pilot has learned about the house (only what it really knows) and a QR code, in 8 languages
+- The settings page no longer blinks: one status call failed over and over after a battery command had been refused for safety, and the page kept redrawing itself
+- Bought and sold power are now kept apart in the ledger, so the bill can show sold power as its own line
+
 ## 0.148.2 – 2026-12-05
 
 - Solinteg: the working mode is set first and the power after, since switching the mode resets the power

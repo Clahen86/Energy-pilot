@@ -928,6 +928,26 @@ class Engine:
         except Exception:  # noqa: BLE001 - a comparison never stops the plan
             _LOGGER.debug("Tariff comparison failed", exc_info=True)
 
+    async def refresh_gridco(self) -> None:
+        """Denmark: the grid companies' price list once a day, and which one is the house's - looked at once a day
+        (gridco.py). Never stops the plan."""
+        g = getattr(self.ov, "gridco", None)
+        if g is None or (getattr(self, "_grid_task", None) and not self._grid_task.done()):
+            return
+        self._grid_task = asyncio.create_task(self._gridco_once(g))
+
+    async def _gridco_once(self, g: Any) -> None:
+        try:
+            await g.refresh(self.ha.config.get("country"))
+            today = datetime.now(self.tz).date().isoformat()
+            if g.c.get("d03") and g.c.get("found_day") != today:
+                spot = (getattr(self.ov, "tariffs", None) and self.ov.tariffs.c.get("spot")) or {}
+                g.c["found"] = await asyncio.to_thread(g.detect, dict(self.price_model.hist), spot, self.tz, datetime.now(self.tz))
+                g.c["found_day"] = today
+                g._save()
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Grid company failed", exc_info=True)
+
     async def refresh_whatif(self) -> None:
         """Once a day, in the background: the last 30 days with a bigger battery or more panels (whatif.py)."""
         from . import whatif

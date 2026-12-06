@@ -232,7 +232,7 @@ class Overview:
                          # the session meter at plug-in (async_plug_marks)
                          "plug_marks", "sell_sun",
                          # which savings the card shows (battery / sun and battery)
-                         "saved_view", "report_notes", "home_cards",
+                         "saved_view", "report_notes", "home_cards", "grid_gln",
                          # "No thanks" on the automatic-updates card (autoupdate.py)
                          "battery_once", "reg_single", "profile_shared", "autoupdate_no", "night_update", "night_update_seen", "trial", "trial_done", "trial_done_seen", "ready_no"):
                 self.settings[key] = value

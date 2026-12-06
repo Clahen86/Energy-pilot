@@ -132,6 +132,9 @@ async def main() -> None:
     from .tariffs import Tariffs
 
     overview.tariffs = Tariffs(data_dir)  # which electricity deal would have been cheapest
+    from .gridco import GridCompany
+
+    overview.gridco = GridCompany(data_dir)  # Denmark: the grid company, found from the price (for the bill)
 
     async def run_engine() -> None:
         await ha.connected.wait()
@@ -187,6 +190,7 @@ async def main() -> None:
                 await engine.refresh_whatif()
                 await engine.join_power_down()
                 await engine.refresh_tariffs()
+                await engine.refresh_gridco()
             except Exception:  # noqa: BLE001 - tries again next round
                 log.warning("Engine round failed", exc_info=True)
             # Every 5 minutes, and just after each quarter hour starts - prices change on the quarter, so the battery
