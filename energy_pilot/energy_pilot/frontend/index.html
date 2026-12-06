@@ -2127,13 +2127,25 @@ const T_DISN = {
   nb: "Batteriet dekker huset etter planen – strøm nå {p}.",
   it: "La batteria alimenta la casa come previsto – energia ora {p}.",
 };
+// The plan says "cover the house", but the battery is at its minimum: it can't - the same words as the battery card (#106)
+const T_EMPTYNOW = {
+  da: "Huset tager strøm fra nettet, indtil batteriet bliver ladet igen – strøm nu {p}.",
+  en: "The house takes power from the grid until the battery is charged again – power now {p}.",
+  de: "Das Haus nimmt Strom aus dem Netz, bis die Batterie wieder geladen ist – Strom jetzt {p}.",
+  fr: "La maison prend le courant du réseau jusqu'à ce que la batterie soit rechargée – électricité maintenant {p}.",
+  nl: "Het huis neemt stroom van het net tot de batterij weer geladen is – stroom nu {p}.",
+  sv: "Huset tar el från nätet tills batteriet laddas igen – el nu {p}.",
+  nb: "Huset tar strøm fra nettet til batteriet lades igjen – strøm nå {p}.",
+  it: "La casa prende energia dalla rete finché la batteria non si ricarica – energia ora {p}.",
+};
 function home() {
   const d = data, f = d.flow, dec = d.decision;
   const blk = dec?.blocked ? (T_BLK[L] || T_BLK.en) : null;
   const vlim = blk && (d.engine?.selfcheck || []).some((c) => c.key === "victron_limit") ? " " + ({ ...TF.chk, ...T.chk }.victron_limit || "") : "";
   const lv = level(d.price.now, d.plan);
   // "Power is dear now" only when the price tile says dear too - else the plan's own reason in plain words (#101)
-  const why = dec?.kind === "discharge" && lv && lv !== "dear" ? (T_DISN[L] || T_DISN.en) : T.reasons[dec?.kind];
+  const empty = dec?.kind === "discharge" && !!d.runtime?.empty && !((f.battery ?? 0) < -100);  // not while it does give power
+  const why = empty ? (T_EMPTYNOW[L] || T_EMPTYNOW.en) : dec?.kind === "discharge" && lv && lv !== "dear" ? (T_DISN[L] || T_DISN.en) : T.reasons[dec?.kind];
   const reason = dec ? (blk ? blk.w + vlim : sunStore(d) || (dec.kind === "hold" && holdFor(d)) || why.replace("{p}", `${kr(d.price.now)}/kWh`)) : "";
   const metric = (ic, lbl, v, unit, sub, id, extra = "") => `<div class="metric"><div class="lbl">${icon(ic)}${lbl}</div><div class="v" ${id ? `id="${id}"` : ""}>${v}<small>${unit}</small></div>${sub ? `<div class="s">${sub}</div>` : ""}${extra}</div>`;
   const metrics = [
@@ -2147,7 +2159,7 @@ function home() {
   const parts = {
     flow: `<div class="card flow fade" id="flowcard">${sceneSvg()}<div id="flow">${flowSvg(f)}</div></div>`,
     status: `${dec ? `<div class="card status fade" style="--c:${DECCOL[dec.kind]}"><div class="dotc">${icon(DECICON[dec.kind])}</div>
-      <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(dec.text)}</h2><p>${esc(reason)}</p>${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}${nextLine(d)}
+      <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(empty ? (RT[L] || RT.en).empty : dec.text)}</h2><p>${esc(reason)}</p>${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}${nextLine(d)}
       ${dec.other ? `<p class="muted">${esc(T.otherSays.replace("{x}", dec.other.text.toLowerCase()))}</p>` : ""}
       ${dec.reason ? `<details><summary>${T.why}</summary>${esc(dec.reason)}</details>` : ""}</div></div>` : ""}`,
     ask: askCard(),

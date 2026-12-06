@@ -2,6 +2,10 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.149.1 – 2026-12-06
+
+- The status card no longer says the battery is covering the house when it is at its minimum: it now says the battery is at its minimum and the house takes power from the grid until the battery is charged again, the same words as the battery card
+
 ## 0.149.0 – 2026-12-06
 
 - New "My electricity bill" at the top of the savings card: paid so far this month and the whole month expected, the power with the supplier's part, and the subscriptions (supplier, grid company, Energinet). The savings are folded in below it, and each figure is shown in one place only
