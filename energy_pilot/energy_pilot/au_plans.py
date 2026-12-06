@@ -20,7 +20,7 @@ AER = "https://cdr.energymadeeasy.gov.au/{brand}/cds-au/v1/energy/plans"
 NOMINATIM = "https://nominatim.openstreetmap.org/reverse"
 GST = 1.10
 DAYS = {"MON": 0, "TUE": 1, "WED": 2, "THU": 3, "FRI": 4, "SAT": 5, "SUN": 6}
-MAX_PLANS = 400
+MAX_PLANS = 1500  # after the network filter; details are cached a week by plan
 
 
 def slug(brand: str) -> str:
@@ -89,6 +89,36 @@ def parse(plan: dict[str, Any]) -> dict[str, Any] | None:
             "periods": periods}
 
 
+def one_network(plans: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A postcode on a border lists the plans of two networks (distributors), each with its own prices - the house is on
+    one: the network most plans name (#112). Plans that name none are kept."""
+    from collections import Counter
+
+    n = Counter(d for p in plans for d in set((p.get("geography") or {}).get("distributors") or []))
+    if len(n) < 2:
+        return plans
+    top = n.most_common(1)[0][0]
+    return [p for p in plans if not (p.get("geography") or {}).get("distributors") or top in p["geography"]["distributors"]]
+
+
+def tidy(deals: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The same plan twice (identical prices) shown once; plans with the same name but other prices told apart by
+    their daily supply charge (#112)."""
+    seen, out = set(), []
+    for d in deals:
+        key = (d["supplier"], d["name"], d.get("monthly"), d.get("fit"), repr(d.get("periods")))
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+    from collections import Counter
+
+    names = Counter((d["supplier"], d["name"]) for d in out)
+    for d in out:
+        if names[(d["supplier"], d["name"])] > 1:
+            d["name"] = f"{d['name']} · ${d.get('monthly', 0) / 30.4:.2f}/day"
+    return out
+
+
 def for_postcode(plans: list[dict[str, Any]], postcode: str) -> list[dict[str, Any]]:
     """The residential electricity plans offered at this postcode."""
     out = []
@@ -130,7 +160,7 @@ async def fetch(s: aiohttp.ClientSession, pc: str, cache: dict[str, Any]) -> lis
                 except Exception:  # noqa: BLE001 - one retailer missing is fine
                     return []
 
-        found = [p for lst in await asyncio.gather(*(plans_of(b) for b in brands)) for p in lst][:MAX_PLANS]
+        found = one_network([p for lst in await asyncio.gather(*(plans_of(b) for b in brands)) for p in lst])[:MAX_PLANS]
 
         async def detail(p: dict[str, Any]) -> dict[str, Any] | None:
             key, at = p["planId"], p.get("lastUpdated")
@@ -148,7 +178,7 @@ async def fetch(s: aiohttp.ClientSession, pc: str, cache: dict[str, Any]) -> lis
             cache[key] = {"at": at, "deal": deal}
             return deal
 
-        deals = [d for d in await asyncio.gather(*(detail(p) for p in found)) if d]
+        deals = tidy([dict(d) for d in await asyncio.gather(*(detail(p) for p in found)) if d])
         for k in [k for k in cache if k not in {p["planId"] for p in found}]:
             cache.pop(k)
         return deals

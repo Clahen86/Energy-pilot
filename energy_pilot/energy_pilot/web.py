@@ -17,6 +17,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+from . import applinks
 from . import safefile
 from . import adapters
 from .overview import Overview
@@ -222,13 +223,27 @@ def _auth_ok(header: str | None, password: str) -> bool:
 ADDON_FROM = {"172.30.32.1", "172.30.32.2", "127.0.0.1", "::1"}
 
 
-def guard(password: str | None, addon: bool | None = None) -> object:
+def guard(password: str | None, addon: bool | None = None, overview: Any = None) -> object:
     addon = bool(os.environ.get("SUPERVISOR_TOKEN")) if addon is None else addon
 
     @web.middleware
     async def middleware(req: web.Request, handler: object) -> web.StreamResponse:
         if addon and req.remote not in ADDON_FROM:
             return web.Response(status=403, text="Only through Home Assistant")
+        if overview is not None and (out := req.headers.get("X-EP-Outside")) and out.startswith("https://") \
+                and req.remote in ("172.30.32.1", "127.0.0.1", "::1") and applinks.HEADER not in req.headers \
+                and getattr(overview, "outside", None) != out:
+            overview.outside = out[:200]  # Home Assistant's address from outside: the phone links (companion)
+        if applinks.HEADER in req.headers:
+            # A phone link (through the companion): only a link Energy Pilot made, and only what that link may
+            link = applinks.find(overview.settings if overview is not None else {}, req.headers.get(applinks.HEADER))
+            if link is None:
+                return web.Response(status=403, text="This link was deleted")
+            if not applinks.allowed(link, req.method, req.path):
+                return web.json_response({"error": "view_only"}, status=403)
+            req["link"] = link
+            if applinks.touch(link):
+                overview.save({"app_links": overview.settings.get("app_links")})
         if password and not _auth_ok(req.headers.get("Authorization"), password):
             return web.Response(status=401, headers={"WWW-Authenticate": 'Basic realm="Energy Pilot"'})
         # Changes only as JSON: a web page elsewhere can't send that without the browser asking first (CORS), and it
@@ -241,7 +256,7 @@ def guard(password: str | None, addon: bool | None = None) -> object:
 
 # Kept by Energy Pilot itself - never written from outside (a page, a script): they steer the hand-back and the sharing
 INTERNAL = {"install_id", "hand_back_due", "restore_values", "community", "latest", "trial", "owner_settings", "owner_pending",
-            "role_scale_for", "price_scale_for", "telemetry_sent", "first_seen", "first_control", "behind"}
+            "role_scale_for", "price_scale_for", "telemetry_sent", "first_seen", "first_control", "behind", "app_links"}
 # Numbers a setting can sensibly have: an unreadable one is left out (the old value stays), one outside is brought in.
 RANGES = {"battery_kwh": (0.5, 2000), "battery_min_soc": (0, 100), "import_limit_kw": (0, 1000), "fuse_a": (1, 400),
           "battery_charge_kw": (0.1, 500), "battery_discharge_kw": (0.1, 500), "charger_kw": (0.5, 400), "ev_need_kwh": (0, 300),
@@ -269,7 +284,7 @@ def clean_settings(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def make_app(runner: Runner, overview: Overview, password: str | None = None) -> web.Application:
-    app = web.Application(client_max_size=10 * 1024 * 1024, middlewares=[guard(password)])  # "Get help" may carry a few pictures
+    app = web.Application(client_max_size=10 * 1024 * 1024, middlewares=[guard(password, overview=overview)])  # "Get help" may carry a few pictures
 
     def lang(req: web.Request) -> str:
         code = str(req.query.get("lang", overview.settings.get("language") or overview.ha.config.get("language") or "en"))[:2].lower()
@@ -391,7 +406,11 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
 
         country = (runner.ha.config.get("country") or "DK").upper()
         area = price_area(float(runner.ha.config.get("latitude") or 56), float(runner.ha.config.get("longitude") or 10), country)
-        return web.json_response({"settings": overview.settings, "roles": overview.roles(), "capacity_guess": guess, "area_guess": area,
+        hide = applinks.PRIVATE | INTERNAL if "link" in _req else {"app_links"}
+        return web.json_response({"settings": {k: v for k, v in overview.settings.items() if k not in hide},
+                                  "link": ({"name": _req["link"].get("name"), "control": bool(_req["link"].get("control"))}
+                                           if "link" in _req else None),
+                                  "roles": overview.roles(), "capacity_guess": guess, "area_guess": area,
                                   "zones": ZONES.get(country, []), "tou_presets": __import__("energy_pilot.sources", fromlist=["TOU_PRESETS"]).TOU_PRESETS, "country": country, "currency": runner.ha.config.get("currency"), "bare_spot": overview.bare_spot(), "phase_meters": overview.phase_meters(), "night_update_ok": __import__("energy_pilot.nightupdate", fromlist=["possible"]).possible(),
                                   "sources": {r: overview.source(r) for r in overview.roles()},
                                   # the power tariff found for the house (Norway's steps; Flanders' areas) - offered, never set
@@ -730,7 +749,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         roles = overview.roles()
         ents = sorted({e for v in roles.values() for e in (v if isinstance(v, list) else [v]) if e})
         secret = ("token", "password", "api_key", "apikey", "secret")
-        settings = {k: v for k, v in overview.settings.items() if not any(w in k.lower() for w in secret)}
+        settings = {k: v for k, v in overview.settings.items() if not any(w in k.lower() for w in secret) and k != "app_links"}
         out = {
             "made": _dt.now().isoformat(timespec="seconds"),
             "version": os.environ.get("BUILD_VERSION", "dev"),
@@ -1148,5 +1167,31 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
     app.router.add_post("/api/things/arm", things_arm)
     app.router.add_post("/api/mode", mode)
     app.router.add_post("/api/shadow_all", stop_all)
+    async def links_get(_req: web.Request) -> web.Response:
+        return web.json_response({"links": applinks.shown(overview.settings, getattr(overview, "outside", None)),
+                                  "outside": bool(getattr(overview, "outside", None))})
+
+    async def links_post(req: web.Request) -> web.Response:
+        """New link {name, control}, or {delete: id} - from Home Assistant's own page only (a link can't reach this)."""
+        b = await req.json()
+        cur = applinks.links(overview.settings)
+        if b.get("delete"):
+            cur = [x for x in cur if x.get("id") != b["delete"]]
+        elif len(cur) < applinks.MAX:
+            cur.append(applinks.make(str(b.get("name") or ""), bool(b.get("control"))))
+        overview.save({"app_links": cur})
+        return await links_get(req)
+
+    async def manifest(_req: web.Request) -> web.Response:
+        """The phone's home screen icon: opens on its own, without the browser's bar."""
+        return web.json_response({"name": "Energy Pilot", "short_name": "Energy Pilot", "start_url": "./", "scope": "./",
+                                  "display": "standalone", "background_color": "#06080d", "theme_color": "#06080d",
+                                  "icons": [{"src": "static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                                            {"src": "static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"}]},
+                                 content_type="application/manifest+json")
+
+    app.router.add_get("/api/app_links", links_get)
+    app.router.add_post("/api/app_links", links_post)
+    app.router.add_get("/manifest.webmanifest", manifest)
     app.router.add_static("/static", FRONTEND)
     return app

@@ -29,7 +29,7 @@ POWER_ROLES = ("pv_power", "battery_power", "grid_power", "house_power", "ev_pow
 # A meter for one phase only (Deye "Load L1 Power", "phase_a") - never taken for the whole house or grid.
 PHASE_METER = re.compile(r"(^|[\s_.-])(l[123]|phase[\s_-]?[abc123])([\s_-]|$)", re.I)
 STUCK_ROLES = ("grid_power", "house_power")  # these never sit still for hours in a lived-in house
-GONE_ROLES = ("battery_soc", "battery_power", "pv_power")  # may sit still (night, idle) - only "unavailable" counts
+GONE_ROLES = ("battery_soc", "battery_power", "pv_power", "grid_power")  # grid: #111 (a SolaX "…_total" unavailable); may sit still (night, idle) - only "unavailable" counts
 ONE_PHASE = {"GB", "IE", "US", "CA", "AU", "NZ", "JP", "MX", "PH"}  # houses mostly on one phase
 STUCK_S = 6 * 3600
 GONE_S = 30 * 60

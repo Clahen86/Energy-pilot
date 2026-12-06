@@ -250,3 +250,21 @@ def test_a_stand_in_comes_from_the_same_integration():
     o.controller = SimpleNamespace(_ent_reg={"sensor.soc_old": {"platform": "growatt"}, "sensor.soc_phone": {"platform": "other_battery"},
                                              "sensor.soc_2": {"platform": "growatt"}})
     assert A.AutoFix(o)._alternative("battery_soc", "sensor.soc_old", states, time.time()) == "sensor.soc_2"
+
+
+def test_an_unavailable_grid_sensor_is_stood_in_for():
+    """SolaX Modbus (#111): "meter_active_power_total" unavailable, "meter_active_power" works - EP worked the grid
+    out from the others and showed the inverter's losses as selling."""
+    from datetime import datetime, timezone
+
+    fresh = datetime.now(timezone.utc).isoformat()
+    bad, good = "sensor.solax_meter_active_power_total", "sensor.solax_meter_active_power"
+    st = {bad: {"state": "unavailable", "attributes": {"unit_of_measurement": "kW"}},
+          good: {"state": "-120", "last_changed": fresh, "attributes": {"unit_of_measurement": "W", "device_class": "power"}}}
+    o, store = ov({"roles": {"grid_power": bad}}, states=st, roles={"grid_power": bad})
+    o.candidates = lambda: {"grid_power": [{"entity_id": good, "guess": True}]}
+    a = A.AutoFix(o)
+    t = time.time()
+    a.gone(st, {"grid_power": bad}, t)
+    a.gone(st, {"grid_power": bad}, t + A.GONE_S + 1)
+    assert store["roles"]["grid_power"] == good

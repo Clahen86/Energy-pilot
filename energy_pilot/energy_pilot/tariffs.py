@@ -258,6 +258,8 @@ def compare(days: list, b: Any | None, tz: Any, offers: list[dict[str, Any]], sp
 
 # ---------- fetching ----------
 
+SCHED_V = 2  # Australia: one network, no duplicates (#112) - fetched again at once
+
 class Tariffs:
     def __init__(self, data_dir: Path) -> None:
         self.path = data_dir / "energy_pilot_tariffs.json"
@@ -293,10 +295,10 @@ class Tariffs:
         try:
             async with aiohttp.ClientSession(headers=HEADERS) as s:
                 if country in ("AU", "IT", "US") and lat is not None and lon is not None:
-                    if now - self.c.get("sched_at", 0) > WEEK or self.c.get("sched_country") != country:
+                    if now - self.c.get("sched_at", 0) > WEEK or self.c.get("sched_country") != country or self.c.get("sched_v") != SCHED_V:
                         deals = await self._sched(s, country, lat, lon)
                         if deals or self.c.get("sched_country") != country:  # a failed fetch keeps last week's
-                            self.c.update(sched=deals, sched_country=country)
+                            self.c.update(sched=deals, sched_country=country, sched_v=SCHED_V)
                         if not deals:
                             _gone(f"{country} deals")
                         self.c["sched_at"] = now

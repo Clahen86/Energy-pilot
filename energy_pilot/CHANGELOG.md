@@ -6,6 +6,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.1.0 – 2026-12-06
+
+- **Phone links**: under Settings → "On your phone", make links that open Energy Pilot straight from your phone's home screen, without the Home Assistant login. Each link has a name, may only view or also change things, and can be deleted on its own. Add it to the home screen for an Energy Pilot icon without the browser bar. Works away from home through Nabu Casa or your own remote access. Needs the companion 1.7.0 (#111)
+- Australia: only your network's plans, identical plans shown once, same-named plans told apart by their daily charge, and the list grouped by retailer - it used to stop at around 400 plans (#112)
+- An unavailable grid sensor is replaced by a working one from the same integration after half an hour, as for the battery and solar - the grid was worked out from the others and showed the inverter's losses as selling (SolaX/Solis)
+- "Stop selling at negative prices" also finds a control Home Assistant named with "_2" (an integration added twice) (#109)
+
 ## 1.0.5 – 2026-12-06
 
 - Self-test: when the battery does the opposite of what was asked, at about the asked power, its power sensor counts the other way - the test turns the sign round by itself and checks again (Marstek, #110)

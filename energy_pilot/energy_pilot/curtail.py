@@ -36,7 +36,7 @@ def candidates(states: dict[str, Any]) -> list[dict[str, Any]]:
     """The settings in Home Assistant that look like an export limit - for the user to pick from."""
     out = []
     for e, st in states.items():
-        if any(re.search(p, e) for p in PATTERNS) and (st.get("state") not in (None, "unavailable")):
+        if any(re.search(p, e) or re.search(p, re.sub(r"_\d+$", "", e)) for p in PATTERNS) and (st.get("state") not in (None, "unavailable")):
             a = st.get("attributes") or {}
             out.append({"entity_id": e, "name": a.get("friendly_name") or e, "state": st.get("state"), "options": a.get("options"),
                         "unit": a.get("unit_of_measurement"), "min": a.get("min")})
@@ -56,7 +56,8 @@ class Curtail:
         key = self.ctl.profile_key("battery") if self.ctl and hasattr(self.ctl, "profile_key") else None
         found = []
         for pat, val in PRESETS.get(key or "", []):
-            e = next((x for x in sorted(self.ha.states) if re.search(pat, x)), None)
+            # (Home Assistant's "_2" for a re-added integration counts too - #109)
+            e = next((x for x in sorted(self.ha.states) if re.search(pat, x) or re.search(pat, re.sub(r"_\d+$", "", x))), None)
             if e:
                 found.append((e, val))
         if found:

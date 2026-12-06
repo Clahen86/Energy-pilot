@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Energipilot</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="static/icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Energy Pilot">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#06080d">
 <style>
   :root {
     --bg:#06080d; --surface:#0d1118; --surface2:#131924; --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.12);
@@ -2470,8 +2477,7 @@ function tariffCard() {
       <p class="tarhead" style="color:${d >= 0 ? "var(--ok)" : "var(--muted)"}">${(d >= 0 ? k.hourlyWins : k.fixedWins).replace("{d}", krR(Math.abs(d)))}</p>
       <div class="muted" style="margin-top:6px;font-size:12px">${esc(k.flatHint.replace("{n}", t.days))}</div></div>`;
   }
-  const pickBtn = (cur) => tarChoices ? `<select class="tarsel" data-tarpick="1"><option value="">${k.choose}</option>${tarChoices.map((c) =>
-      `<option value="${esc(c.id)}" ${cur && cur.id === c.id ? "selected" : ""}>${esc(c.supplier)} – ${esc(c.name)}</option>`).join("")}</select>`
+  const pickBtn = (cur) => tarChoices ? `<select class="tarsel" data-tarpick="1"><option value="">${k.choose}</option>${tarOpts(tarChoices, cur && cur.id)}</select>`
     : `<button class="link" data-tarload="1">${cur ? k.change : k.pick}</button>`;
   if (t.mode === "collecting") {
     const left = Math.max(1, t.need - t.days);
@@ -4183,7 +4189,7 @@ function styleView() {
     ${thingsSection(v, row)}
     ${settings.roles.pv_power ? section("bolt", (T_PANEL[L] || T_PANEL.en).t, (T_PANEL[L] || T_PANEL.en).h, panelsBody(), "panels") : ""}
     ${section("bolt", y.secPrice, y.secPriceH, `${row((T_TAR[L] || T_TAR.en).show, (T_TAR[L] || T_TAR.en).showH, tog("tariff_show", true))}${tarChoices && tarChoices.length ? row((T_TAR[L] || T_TAR.en).yours, (T_TAR[L] || T_TAR.en).yoursH,
-      `<select class="tarsel" data-tarset="1" style="max-width:260px"><option value="">${(T_TAR[L] || T_TAR.en).none}</option>${tarChoices.map((c) => `<option value="${esc(c.id)}" ${v.tariff_current === c.id ? "selected" : ""}>${esc(c.supplier)} – ${esc(c.name)}</option>`).join("")}</select>`) : ""}${row(y.source, y.sourceH, `<div class="seg mini wide">${["auto", "spot", "tou"].map((m) => `<button class="${(v.price_source || "auto") === m ? "on" : ""}" data-psrc="${m}">${y.sources[m]}</button>`).join("")}</div>`)}
+      `<select class="tarsel" data-tarset="1" style="max-width:260px"><option value="">${(T_TAR[L] || T_TAR.en).none}</option>${tarOpts(tarChoices, v.tariff_current)}</select>`) : ""}${row(y.source, y.sourceH, `<div class="seg mini wide">${["auto", "spot", "tou"].map((m) => `<button class="${(v.price_source || "auto") === m ? "on" : ""}" data-psrc="${m}">${y.sources[m]}</button>`).join("")}</div>`)}
       ${v.price_source === "tou" ? touEditor(v) : ""}
       ${!settings.roles.price && v.price_source !== "tou" && (settings.zones || []).length ? `${row(y.area, settings.country === "DK" ? y.areaH : "", `<div class="seg mini">${(settings.zones || ["DK1", "DK2"]).map((a) => `<button class="${(v.price_area || settings.area_guess) === a ? "on" : ""}" data-area="${a}">${a}</button>`).join("")}</div>`)}
         ${settings.country === "DK" || legacyTariff(v) ? `${row(y.tariff, y.tariffH, `<span class="times2">${["low", "high", "peak"].map((k) => `<input class="numin sm" type="number" step="0.01" data-tariff="${k}" value="${(v.tariff || {})[k] ?? ""}" placeholder="${settings.country === "DK" ? { low: 0.115, high: 0.346, peak: 1.038 }[k] : 0}">`).join("")}</span>`)}` : extraIn()}` : ""}
@@ -4397,11 +4403,62 @@ const T_PTC = {
   nb: { t: "Batteriet dekker huset i høylasttimene", h: "Planen holder ikke igjen batteriet og lader ikke fra nettet i de timene – solen kan fortsatt lade. Er batteriet tomt, kjøper huset." },
   it: { t: "La batteria alimenta la casa nelle ore di punta", h: "Il piano non trattiene la batteria e non la carica dalla rete in quelle ore – il sole può ancora caricarla. Se la batteria è vuota, la casa preleva." },
 };
+// Phone links (#111): Energy Pilot straight from a phone's home screen, without Home Assistant's login. One folded
+// row in the settings; open, the links with their name, what they may and when they were last used.
+const T_APP = {
+  da: { t: "📱 På din telefon", h: "Åbn Energy Pilot direkte fra hjemmeskærmen – uden at logge ind i Home Assistant.", n: "{n} link", nn: "{n} links", add: "Nyt link", name: "Navn, fx Min iPhone", ctl: "Må også ændre indstillinger", look: "Kun se", both: "Se og ændre", used: "Brugt {d}", never: "Ikke brugt endnu", copy: "Kopiér", copied: "Kopieret ✓", del: "Slet", delq: "Slette linket? Telefonen med det kan ikke åbne Energy Pilot mere.", how: "Åbn linket på telefonen, og tryk Del → Føj til hjemmeskærm.", away: "Virker også ude, når Home Assistant kan nås udefra (fx Nabu Casa).", noout: "Home Assistant har ingen adresse udefra – linket virker kun hjemme.", ro: "Kun visning – ændringer kan ikke gemmes fra dette link." },
+  en: { t: "📱 On your phone", h: "Open Energy Pilot straight from your home screen – without logging in to Home Assistant.", n: "{n} link", nn: "{n} links", add: "New link", name: "Name, e.g. My iPhone", ctl: "May also change settings", look: "View only", both: "View and change", used: "Used {d}", never: "Not used yet", copy: "Copy", copied: "Copied ✓", del: "Delete", delq: "Delete the link? The phone with it can't open Energy Pilot any more.", how: "Open the link on your phone and tap Share → Add to Home Screen.", away: "Works away from home too when Home Assistant can be reached from outside (e.g. Nabu Casa).", noout: "Home Assistant has no address from outside – the link only works at home.", ro: "View only – changes can't be saved from this link." },
+  de: { t: "📱 Auf dem Handy", h: "Energy Pilot direkt vom Startbildschirm öffnen – ohne Anmeldung bei Home Assistant.", n: "{n} Link", nn: "{n} Links", add: "Neuer Link", name: "Name, z. B. Mein iPhone", ctl: "Darf auch Einstellungen ändern", look: "Nur ansehen", both: "Ansehen und ändern", used: "Benutzt {d}", never: "Noch nicht benutzt", copy: "Kopieren", copied: "Kopiert ✓", del: "Löschen", delq: "Link löschen? Das Handy damit kann Energy Pilot nicht mehr öffnen.", how: "Link auf dem Handy öffnen und Teilen → Zum Home-Bildschirm tippen.", away: "Funktioniert auch unterwegs, wenn Home Assistant von außen erreichbar ist (z. B. Nabu Casa).", noout: "Home Assistant hat keine Adresse von außen – der Link funktioniert nur zu Hause.", ro: "Nur ansehen – Änderungen können über diesen Link nicht gespeichert werden." },
+  fr: { t: "📱 Sur votre téléphone", h: "Ouvrez Energy Pilot directement depuis l'écran d'accueil – sans vous connecter à Home Assistant.", n: "{n} lien", nn: "{n} liens", add: "Nouveau lien", name: "Nom, p. ex. Mon iPhone", ctl: "Peut aussi modifier les réglages", look: "Consultation", both: "Consulter et modifier", used: "Utilisé {d}", never: "Pas encore utilisé", copy: "Copier", copied: "Copié ✓", del: "Supprimer", delq: "Supprimer le lien ? Le téléphone qui l'a ne pourra plus ouvrir Energy Pilot.", how: "Ouvrez le lien sur le téléphone puis Partager → Sur l'écran d'accueil.", away: "Fonctionne aussi hors de chez vous si Home Assistant est joignable de l'extérieur (p. ex. Nabu Casa).", noout: "Home Assistant n'a pas d'adresse extérieure – le lien ne marche qu'à la maison.", ro: "Consultation seule – les modifications ne peuvent pas être enregistrées depuis ce lien." },
+  nl: { t: "📱 Op je telefoon", h: "Open Energy Pilot direct vanaf je beginscherm – zonder in te loggen bij Home Assistant.", n: "{n} link", nn: "{n} links", add: "Nieuwe link", name: "Naam, bv. Mijn iPhone", ctl: "Mag ook instellingen wijzigen", look: "Alleen bekijken", both: "Bekijken en wijzigen", used: "Gebruikt {d}", never: "Nog niet gebruikt", copy: "Kopiëren", copied: "Gekopieerd ✓", del: "Verwijderen", delq: "Link verwijderen? De telefoon met deze link kan Energy Pilot niet meer openen.", how: "Open de link op je telefoon en tik op Deel → Zet op beginscherm.", away: "Werkt ook onderweg als Home Assistant van buitenaf bereikbaar is (bv. Nabu Casa).", noout: "Home Assistant heeft geen adres van buitenaf – de link werkt alleen thuis.", ro: "Alleen bekijken – wijzigingen kunnen via deze link niet worden opgeslagen." },
+  sv: { t: "📱 På din telefon", h: "Öppna Energy Pilot direkt från hemskärmen – utan att logga in i Home Assistant.", n: "{n} länk", nn: "{n} länkar", add: "Ny länk", name: "Namn, t.ex. Min iPhone", ctl: "Får också ändra inställningar", look: "Bara titta", both: "Titta och ändra", used: "Använd {d}", never: "Inte använd än", copy: "Kopiera", copied: "Kopierad ✓", del: "Ta bort", delq: "Ta bort länken? Telefonen med den kan inte öppna Energy Pilot längre.", how: "Öppna länken på telefonen och tryck Dela → Lägg till på hemskärmen.", away: "Fungerar också borta när Home Assistant nås utifrån (t.ex. Nabu Casa).", noout: "Home Assistant har ingen adress utifrån – länken fungerar bara hemma.", ro: "Bara visning – ändringar kan inte sparas från den här länken." },
+  nb: { t: "📱 På telefonen", h: "Åpne Energy Pilot rett fra hjemskjermen – uten å logge inn i Home Assistant.", n: "{n} lenke", nn: "{n} lenker", add: "Ny lenke", name: "Navn, f.eks. Min iPhone", ctl: "Kan også endre innstillinger", look: "Bare se", both: "Se og endre", used: "Brukt {d}", never: "Ikke brukt ennå", copy: "Kopier", copied: "Kopiert ✓", del: "Slett", delq: "Slette lenken? Telefonen med den kan ikke åpne Energy Pilot lenger.", how: "Åpne lenken på telefonen og trykk Del → Legg til på Hjem-skjerm.", away: "Virker også borte når Home Assistant kan nås utenfra (f.eks. Nabu Casa).", noout: "Home Assistant har ingen adresse utenfra – lenken virker bare hjemme.", ro: "Bare visning – endringer kan ikke lagres fra denne lenken." },
+  it: { t: "📱 Sul telefono", h: "Apri Energy Pilot direttamente dalla schermata Home – senza accedere a Home Assistant.", n: "{n} link", nn: "{n} link", add: "Nuovo link", name: "Nome, es. Il mio iPhone", ctl: "Può anche cambiare le impostazioni", look: "Solo visualizzare", both: "Visualizzare e cambiare", used: "Usato {d}", never: "Non ancora usato", copy: "Copia", copied: "Copiato ✓", del: "Elimina", delq: "Eliminare il link? Il telefono con questo link non potrà più aprire Energy Pilot.", how: "Apri il link sul telefono e tocca Condividi → Aggiungi alla schermata Home.", away: "Funziona anche fuori casa se Home Assistant è raggiungibile dall'esterno (es. Nabu Casa).", noout: "Home Assistant non ha un indirizzo esterno – il link funziona solo a casa.", ro: "Solo visualizzazione – le modifiche non possono essere salvate da questo link." },
+};
+let appOpen = false, appLinks = null, appCtl = false;
+function appCard() {
+  if (settings?.link) return "";  // opened through a link: links are made in Home Assistant only
+  const A = T_APP[L] || T_APP.en, n = appLinks ? appLinks.links.length : null;
+  const ago = (t) => t ? A.used.replace("{d}", new Date(t * 1000).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : A.never;
+  const head = `<div class="ctl" data-app-open style="cursor:pointer"><div class="t"><b>${A.t}</b><span>${n ? (n === 1 ? A.n : A.nn).replace("{n}", n) : A.h}</span></div><span class="muted" style="font-size:18px">${appOpen ? "▾" : "▸"}</span></div>`;
+  if (!appOpen) return `<div class="card fade">${head}</div>`;
+  const rows = (appLinks?.links || []).map((x) => `<div class="ctl" style="margin-top:10px;align-items:flex-start"><div class="t"><b>${esc(x.name)}</b><span>${x.control ? A.both : A.look} · ${ago(x.used)}</span></div>
+    <span style="display:flex;gap:6px"><button class="slight" data-app-copy="${esc(x.url)}">${A.copy}</button><button class="slight" data-app-del="${esc(x.id)}">${A.del}</button></span></div>`).join("");
+  return `<div class="card fade">${head}<div class="muted" style="margin-top:6px">${A.h} ${A.how} ${appLinks && !appLinks.outside ? A.noout : A.away}</div>${rows}
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><input id="app-name" placeholder="${A.name}" maxlength="40" style="flex:1;min-width:150px">
+    <button class="ghostbtn" data-app-add style="margin:0">${A.add}</button></div>
+    <div class="ctl" style="margin-top:8px"><div class="t"><span>${A.ctl}</span></div><button class="toggle ${appCtl ? "on" : ""}" data-app-ctl></button></div></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("[data-app-open],[data-app-add],[data-app-del],[data-app-copy],[data-app-ctl]");
+  if (!t) return;
+  e.preventDefault();
+  const A = T_APP[L] || T_APP.en;
+  if (t.matches("[data-app-open]")) { appOpen = !appOpen; if (appOpen && !appLinks) appLinks = await api("/api/app_links").catch(() => null); render(true); return; }
+  if (t.matches("[data-app-ctl]")) { appCtl = !appCtl; t.classList.toggle("on", appCtl); return; }
+  if (t.matches("[data-app-copy]")) { try { await navigator.clipboard.writeText(t.dataset.appCopy); toast(A.copied); } catch (_) { window.prompt(A.copy, t.dataset.appCopy); } return; }
+  if (t.matches("[data-app-del]")) { if (!confirm(A.delq)) return; appLinks = await api("/api/app_links", { delete: t.dataset.appDel }).catch(() => appLinks); render(true); return; }
+  if (t.matches("[data-app-add]")) {
+    const name = ($("#app-name")?.value || "").trim() || A.name.split(",")[0];
+    appLinks = await api("/api/app_links", { name, control: appCtl }).catch(() => appLinks);
+    appCtl = false;
+    render(true);
+  }
+});
+// The deals grouped by company (Australia lists hundreds - #112): one heading per company, its plans under it.
+function tarOpts(list, cur) {
+  const by = {};
+  (list || []).forEach((c) => (by[c.supplier] = by[c.supplier] || []).push(c));
+  const one = (c, label) => `<option value="${esc(c.id)}" ${cur === c.id ? "selected" : ""}>${esc(label)}</option>`;
+  const groups = Object.keys(by);
+  if (groups.length < 2) return (list || []).map((c) => one(c, `${c.supplier} – ${c.name}`)).join("");
+  return groups.map((g) => `<optgroup label="${esc(g)}">${by[g].map((c) => one(c, c.name)).join("")}</optgroup>`).join("");
+}
 function settingsView() {
   if (!settings) return `<div class="card">…</div>`;
   return `${checksCard()}${styleView()}<div class="card fade" id="sec-roles"><div class="eyebrow"><span>${T.setTitle}</span><button class="link" data-redetect>${T.findAgain}</button></div><div class="muted">${T.setHint}</div>
     ${Object.entries(GROUPS).map(([g, roles]) => `<div class="group"><h4>${icon(GROUPICON[g])}${T.groups[g]}</h4>${roleRows(roles)}</div>`).join("")}
-    <button class="ghostbtn" data-setup>${T.runGuide}</button></div>${curtailCard()}${stormCard()}
+    <button class="ghostbtn" data-setup>${T.runGuide}</button></div>${curtailCard()}${stormCard()}${appCard()}
     ${settings.night_update_ok ? `<div class="card fade"><div class="ctl"><div class="t"><b>${NU.t}</b><span>${NU.h}</span></div><button class="toggle ${(settings.settings.night_update ?? true) ? "on" : ""}" data-bool="night_update" data-def="true"></button></div></div>` : ""}
     <div class="card fade"><div class="ctl" style="margin-bottom:10px"><div class="t"><b>${TF.share}</b><span>${(T_SH[L] || T_SH.en).base}</span></div><button class="toggle ${(settings.settings.share_anonymous ?? true) ? "on" : ""}" data-bool="share_anonymous" data-def="true"></button></div>${(settings.settings.share_anonymous ?? true) ? `<div class="ctl" style="margin-bottom:10px"><div class="t"><b>${(T_SH[L] || T_SH.en).t}</b><span>${(T_SH[L] || T_SH.en).b} ${(T_SH[L] || T_SH.en).g.join(". ")}.</span></div><button class="toggle ${settings.settings.share_hours ? "on" : ""}" data-bool="share_hours" data-def="false"></button></div>${commonLines()}<div class="ctl" style="margin-bottom:10px"><div class="t"><b>${TF.full}</b><span>${TF.fullH}</span></div><button class="toggle ${settings.settings.share_full ? "on" : ""}" data-bool="share_full" data-def="false"></button></div>` : ""}</div><div id="ep-suggest"></div>`;
 }
@@ -4492,7 +4549,7 @@ function render(quiet = false) {
   const body = tab === "setup" ? setupView() : tab === "help" ? helpView() : tab === "plan" ? planView() : tab === "shadow" ? shadowView() : tab === "settings" ? settingsView() : home();
   document.querySelector("nav").style.display = tab === "setup" ? "none" : "";
   const html = `<div class="top"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="#fff"><path d="${"M13 2 4 14h7l-1 8 9-12h-7z"}"/></svg></span><h1>${T.title}</h1></div>
-    <span style="display:flex;align-items:center">${tab !== "setup" && data.engine ? `<button class="slight ${lightState()}" data-light><i></i>${TF.light[lightState()]}</button>` : ""}<span class="badge ${control ? "live" : ""}"><i></i>${control ? `${control} ${T.modes.control.toLowerCase()}` : T.modes.shadow}</span></span></div>${body}`;
+    <span style="display:flex;align-items:center">${tab !== "setup" && data.engine ? `<button class="slight ${lightState()}" data-light><i></i>${TF.light[lightState()]}</button>` : ""}<span class="badge ${control ? "live" : ""}"><i></i>${control ? `${control} ${T.modes.control.toLowerCase()}` : T.modes.shadow}</span></span></div>${settings?.link && !settings.link.control ? `<div class="muted" style="text-align:center;font-size:12px;margin:2px 0 8px">${(T_APP[L] || T_APP.en).ro}</div>` : ""}${body}`;
   if (quiet && html === lastHtml) return;  // nothing changed: leave the page alone (no blinking)
   root.classList.toggle("nofade", quiet);  // updates don't fade in again
   root.innerHTML = lastHtml = html;

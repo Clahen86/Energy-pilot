@@ -50,6 +50,48 @@ class CardView(HomeAssistantView):
         return web.Response(body=body, content_type="application/javascript", headers={"Cache-Control": "no-cache"})
 
 
+class AppView(HomeAssistantView):
+    """Energy Pilot on a phone without Home Assistant's login: /energy_pilot/app/<link>/ - the app itself is behind it,
+    reached from here. The link is the key: the app knows each one, what it may (look, or also change), and refuses any
+    other. The app's own access stays as it was (only from Home Assistant)."""
+
+    url = "/energy_pilot/app/{token}/{path:.*}"
+    extra_urls = ["/energy_pilot/app/{token}"]
+    name = "energy_pilot:app"
+    requires_auth = False
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+
+    async def _go(self, request: web.Request, token: str, path: str = "") -> web.StreamResponse:
+        entries = self.hass.config_entries.async_entries(DOMAIN)
+        if not entries or len(token) < 20 or not all(c.isalnum() or c in "-_" for c in token) or ".." in path or "//" in path:
+            return web.Response(status=404)
+        if not request.path.startswith(f"/energy_pilot/app/{token}/"):
+            raise web.HTTPFound(f"/energy_pilot/app/{token}/")  # the page's own links are relative to the folder
+        url = entries[0].data["url"].rstrip("/")
+        body = await request.read() if request.method not in ("GET", "HEAD") else None
+        headers = {"X-EP-Link": token}
+        if ct := request.headers.get("Content-Type"):
+            headers["Content-Type"] = ct
+        try:
+            async with async_get_clientsession(self.hass).request(
+                    request.method, f"{url}/{path}", params=request.query, data=body, headers=headers,
+                    allow_redirects=False, timeout=aiohttp.ClientTimeout(total=60)) as r:
+                data = await r.read()
+                # the address is the key: kept out of caches and out of other sites' "came from"
+                return web.Response(body=data, status=r.status, content_type=r.content_type,
+                                    headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+        except (aiohttp.ClientError, TimeoutError):
+            return web.Response(status=503, text="Energy Pilot isn't answering")
+
+    async def get(self, request: web.Request, token: str, path: str = "") -> web.StreamResponse:
+        return await self._go(request, token, path)
+
+    async def post(self, request: web.Request, token: str, path: str = "") -> web.StreamResponse:
+        return await self._go(request, token, path)
+
+
 async def _card(hass: HomeAssistant) -> None:
     """Serve the card and load it on every dashboard; drop the old copy's resource the app made in /local/."""
     from homeassistant.components.frontend import add_extra_js_url
@@ -57,6 +99,7 @@ async def _card(hass: HomeAssistant) -> None:
     if hass.data.setdefault(DOMAIN, {}).get("card"):
         return
     hass.http.register_view(CardView(hass))
+    hass.http.register_view(AppView(hass))
     add_extra_js_url(hass, CARD_URL)
     hass.data[DOMAIN]["card"] = True
     try:
@@ -178,7 +221,7 @@ class Pilot(DataUpdateCoordinator[dict[str, Any]]):
         t = aiohttp.ClientTimeout(total=10)
         try:
             # The control status first: the guard goes by it alone (the app answering), not by the other two
-            async with self.session.get(f"{self.url}/api/control", headers={"X-EP-Guard": "1"}, timeout=t) as r:
+            async with self.session.get(f"{self.url}/api/control", headers={"X-EP-Guard": "1", **self._outside()}, timeout=t) as r:
                 control = await r.json() if r.status == 200 else None
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             self.guard.silent()
@@ -198,6 +241,17 @@ class Pilot(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(f"Energy Pilot isn't answering: {err}") from err
         data["control"] = control
         return data
+
+    def _outside(self) -> dict[str, str]:
+        """Home Assistant's address from outside (Nabu Casa or its own), for the phone links the app shows."""
+        try:
+            from homeassistant.helpers.network import NoURLAvailableError, get_url
+
+            return {"X-EP-Outside": get_url(self.hass, allow_internal=False, prefer_cloud=True)}
+        except (NoURLAvailableError, ImportError):
+            return {}
+        except Exception:  # noqa: BLE001 - only the address for the links
+            return {}
 
     async def post(self, path: str, body: dict[str, Any]) -> None:
         async with self.session.post(f"{self.url}{path}", json=body, timeout=aiohttp.ClientTimeout(total=20)) as r:
