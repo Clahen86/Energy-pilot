@@ -2,6 +2,8 @@
 
 # ⚡ Energipilot
 
+<a href="https://ko-fi.com/clahen86"><img src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" height="44" alt="Giv mig en kop kaffe på ko-fi.com"></a>
+
 **Husbatteri, solceller og elbil – planlagt til den laveste pris.**<br>
 Én app til Home Assistant, der selv finder dine ting, lærer dit hjem og bliver bedre hver nat.
 
@@ -337,6 +339,3 @@ billede. Det kræver ingen GitHub-konto. Du kan også *Hente diagnosefil* dér o
 
 MIT-licens.
 
----
-
-☕ Gør den dit hjem bedre, kan du [give mig en kop kaffe på Ko-fi](https://ko-fi.com/clahen86). Tak!
