@@ -206,6 +206,9 @@ Two ways of forecasting side by side, and the better one decides:
 - **What it did today** – a thin strip under the plan shows hour by hour what the battery did, with a mark where it
   didn't follow.
 - **Dashboard cards** for the energy flow, battery, car and plan.
+- **On your phone** – links that open Energy Pilot straight from the phone's home screen, like an app, without the Home
+  Assistant login. Give each link a name ("My iPhone"), let it only view or also change things, and delete any link on
+  its own. Works away from home through Nabu Casa or your own remote access (needs the companion integration).
 - **Quarter-hour prices** – planned and drawn in 15 or 30 minute slots when your price comes like that, not as the hour's average.
 - **Sensors** for your own automations: the decision now, next battery charge, next car charge, next sale, **cheapest
   hour** (start the dishwasher then), what the battery saved and what the power in it cost, **price level** (cheap /
@@ -270,7 +273,7 @@ Marketplace (HACS): [energy-pilot-companion](https://github.com/Clahen86/energy-
 | | |
 |---|---|
 | **Required** | Home Assistant, and a house power sensor (W) – or grid and solar sensors, it works the house out from them |
-| **Prices** | Nothing – spot prices for 26 European countries are built in. Strømligning, Nord Pool, Tibber, Octopus, Amber, EDF Tempo and many more are used if you have them. No spot price (USA, UK …)? Enter your tariff plan or start from a template. |
+| **Prices** | Nothing – spot prices for 26 European countries are built in. Strømligning, Nord Pool, Tibber, Octopus, Amber, Ecosmart, EDF Tempo and many more are used if you have them. No spot price (USA, UK …)? Enter your tariff plan or start from a template. |
 | **Optional** | Solar panels, a home battery, an EV charger – any of them, all of them, or none |
 
 ## Brands
@@ -284,7 +287,7 @@ self-test, one tap shares it, so the next version finds that inverter by itself 
 |---|---|
 | **Inverter / battery** | ✅ Growatt SPH (SPA) · ✅ Victron (ESS) · ✅ Deye (Solarman) · 🧪 Deye / Sunsynk (Sunsynk add-on) · 🧪 Luxpower (LuxPython) · 🧪 Solis FB00+ (SolaX Modbus) · 🧪 Victron (Home Assistant's Victron GX) · 🧪 SolaX Gen4+ (remote control) · 🧪 Canadian Solar EP Cube · ✅ GoodWe (ET/EH/BT/BH) · ✅ Alpha ESS · ✅ SolaX (SolaX Modbus) · ✅ Deye (ESPHome) · ✅ EcoFlow PowerStream · ✅ Kostal (Modbus control) · 🧪 GoodWe EMS · 🧪 Growatt MIN/MOD TL-XH · 🧪 Growatt (cloud) · 🧪 Sofar (Solarman or SolaX Modbus) · 🧪 Sigenergy (local Modbus or sigenergy2mqtt) · 🧪 Tesla Powerwall · 🧪 Enphase IQ Battery · 🧪 Megarevo · 🧪 Huawei SUN2000/LUNA2000 · 🧪 Sungrow · 🧪 SolarEdge · 🧪 Fox ESS · 🧪 GivEnergy · 🧪 Solis · 🧪 myenergi libbi · 🧪 Marstek Venus · 🧪 Luxpower · 🧪 E3DC · 🧪 GivEnergy (GivTCP) · 🧪 Anker SOLIX (also Anker's own integration) · 🧪 Kostal Plenticore · 🧪 SolaX Gen2/Gen3 · 🧪 Growatt (SolaX Modbus) · 🧪 Solinteg (SolaX Modbus) · 🧪 Off-grid via ESPHome (Growatt SPF, SRNE, Voltronic/MPP) · 🧪 Luxpower/EG4 (MonitorMySolar) · 🧪 Zendure SolarFlow/Hyper · 🧪 EcoFlow PowerOcean (local Modbus) · 🧪 Marstek Venus (local API) · 🧪 Voltronic/Axpert (MQTT, chosen by hand) · any other with a guide: search its controls and pick an option with one tap |
 | **EV charger** | ✅ KEBA · ✅ Easee · 🧪 Zaptec · 🧪 go-e · 🧪 Wallbox · 🧪 Peblar · 🧪 OCPP · 🧪 Alfen · 🧪 Ohme · 🧪 myenergi zappi · 🧪 Hypervolt · 🧪 evcc · any with a switch and a current setting |
-| **Prices** | ✅ Strømligning · ✅ built-in spot prices · ✅ Octopus Energy (Intelligent Go, Agile Outgoing) · 🧪 Octopus Agile import · 🧪 Nord Pool · 🧪 Tibber · 🧪 Energi Data Service · 🧪 ENTSO-E · 🧪 Amber · 🧪 EDF Tempo · 🧪 EnergyZero · 🧪 easyEnergy · 🧪 Frank Energie · 🧪 Zonneplan · tariff plans |
+| **Prices** | ✅ Strømligning · ✅ built-in spot prices · ✅ Octopus Energy (Intelligent Go, Agile Outgoing) · 🧪 Octopus Agile import · 🧪 Nord Pool · 🧪 Tibber · 🧪 Energi Data Service · 🧪 ENTSO-E · 🧪 Amber · 🧪 EDF Tempo · 🧪 EnergyZero · 🧪 easyEnergy · 🧪 Frank Energie · 🧪 Zonneplan · 🧪 Ecosmart and Warden (New Zealand) · tariff plans |
 
 **SolarEdge (Modbus Multi):** turn on *Power Control Options → Storage Control* in the integration's options – its battery controls only show then.<br>
 **Luxpower/EG4 through MonitorMySolar:** set AC charge and forced discharge window 1 to 00:00–23:59 once – they only run inside their windows.<br>
