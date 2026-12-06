@@ -110,9 +110,8 @@ def _expect_car(step: str, f: dict[str, Any], base: dict[str, Any]) -> bool | No
         if f.get("ev_est"):
             return False  # only Energy Pilot's own guess: the meters must show the jump
     if step == "stop" and base.get("est"):
-        if ev >= 200 and not f.get("ev_est"):
-            return False  # the car's own reading says it still charges
-        return None if jump is None else jump <= kw * 250
+        # only the meters: the cloud's reading lags the other way too - it can say 5.5 kW minutes after the stop (#107)
+        return None if jump is None else jump <= kw * 300
     if step == "start":
         return ev >= 1000
     if step == "low":

@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.0.4 – 2026-12-06
+
+- Cars measured through the car maker's cloud: the self-test's stop is judged by the grid meter alone - the cloud's reading can still say "charging" minutes after the car stopped (#107)
+
 ## 1.0.3 – 2026-12-06
 
 - Deye via ESPHome: "Stop selling at negative prices" can now use the inverter's "Solar sell" switch, and suggests it by itself - the sun still covers the house and the battery, only the grid gets none (#109)

@@ -28,9 +28,10 @@ def test_a_wall_charger_isnt_judged_by_the_meters():
     assert _expect_car("start", {"ev": 0, "grid": 7700, "grid_measured": True}, base) is False
 
 
-def test_stop_fails_while_the_car_still_reads_power():
+def test_stop_by_the_meters_though_the_cloud_still_says_charging():
     base = {"kw": 5.5, "used0": 1600, "cloud": True, "est": True}
-    assert _expect_car("stop", {"ev": 3000, "grid": 1700, "grid_measured": True}, base) is False
+    assert _expect_car("stop", {"ev": 5500, "grid": 1700, "grid_measured": True}, base) is True  # the cloud lags (#107)
+    assert _expect_car("stop", {"ev": 0, "grid": 6900, "grid_measured": True}, base) is False  # still drawing
 
 
 class _Eng:
