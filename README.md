@@ -19,9 +19,9 @@ One app for Home Assistant that finds what you have, learns your home and gets b
 </div>
 
 > [!TIP]
-> **🧪 Beta testers wanted.** Any setup counts – just a charger, just solar, or battery + solar + car. I especially need
-> people with other inverters and chargers than mine. [Open an issue](https://github.com/Clahen86/Energy-pilot/issues)
-> and tell me what you have.
+> **🧪 Help test your inverter.** Energy Pilot runs homes every day. Many inverters and chargers marked 🧪 below are
+> built from their integration's own code but not yet tried on real hardware. Have one? Run the self-test and
+> [open an issue](https://github.com/Clahen86/Energy-pilot/issues) – one tap in the app shares what's needed.
 
 ## Why Energy Pilot
 
@@ -278,7 +278,7 @@ Marketplace (HACS): [energy-pilot-companion](https://github.com/Clahen86/energy-
 Everything goes through the device's own Home Assistant integration. No profile for yours? Pick its controls yourself –
 or your own scripts – for each step under Settings → House battery → Inverter control → Chosen by you. When it passes the
 self-test, one tap shares it, so the next version finds that inverter by itself for everyone (only the controls – no names).<br>
-✅ runs in real use · 🧪 built from the integration's own code, waiting for a beta tester with the hardware
+✅ runs in real use · 🧪 built from the integration's own code, waiting for someone with the hardware to try it
 
 | | |
 |---|---|
