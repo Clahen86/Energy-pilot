@@ -2,7 +2,7 @@
 
 # ⚡ Energipilot
 
-<a href="https://ko-fi.com/clahen86"><img src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" height="44" alt="Giv mig en kop kaffe på ko-fi.com"></a>
+<a href="https://ko-fi.com/clahen86"><img src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" height="64" alt="Giv mig en kop kaffe på ko-fi.com"></a>
 
 **Husbatteri, solceller og elbil – planlagt til den laveste pris.**<br>
 Én app til Home Assistant, der selv finder dine ting, lærer dit hjem og bliver bedre hver nat.

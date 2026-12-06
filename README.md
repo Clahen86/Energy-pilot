@@ -2,7 +2,7 @@
 
 # ⚡ Energy Pilot
 
-<a href="https://ko-fi.com/clahen86"><img src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" height="44" alt="Buy me a coffee at ko-fi.com"></a>
+<a href="https://ko-fi.com/clahen86"><img src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" height="64" alt="Buy me a coffee at ko-fi.com"></a>
 
 **Your home battery, solar panels and electric car – planned for the lowest price.**<br>
 One app for Home Assistant that finds what you have, learns your home and gets better every night.
