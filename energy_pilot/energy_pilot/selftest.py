@@ -466,6 +466,20 @@ class SelfTest:
             return
         if self._stop:
             return
+        # The battery did the opposite of what was asked, at about the asked power: its sensor counts the other way
+        # (Marstek's "+ discharging", #110) - turned round, and the step watched again; kept only if it then passes.
+        bw = (f or {}).get("battery") or 0
+        if part == "battery" and intent in ("charge", "export") and not reg_refused and f \
+                and (bw <= -300 if intent == "charge" else bw >= 300) and self.ov.settings.get("battery_sign") not in (1, -1) \
+                and not (hasattr(self.ov, "battery_pair") and self.ov.battery_pair()):
+            self.ov.save({"battery_sign": -self.ov.battery_sign()})
+            ok, f = await self._watch(check, wait_s, base)
+            if ok:
+                self._result(part, intent, "fixed", entity=self.ov.role("battery_power"), option_from="+", option_to="-")
+                return
+            self.ov.save({"battery_sign": None})
+            if self._stop:
+                return
         # Not right: try the control's other options, one at a time.
         for c, opt in ([] if reg_refused else self._alternatives(calls, intent)):
             if self._stop:

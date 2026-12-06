@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.0.5 – 2026-12-06
+
+- Self-test: when the battery does the opposite of what was asked, at about the asked power, its power sensor counts the other way - the test turns the sign round by itself and checks again (Marstek, #110)
+
 ## 1.0.4 – 2026-12-06
 
 - Cars measured through the car maker's cloud: the self-test's stop is judged by the grid meter alone - the cloud's reading can still say "charging" minutes after the car stopped (#107)

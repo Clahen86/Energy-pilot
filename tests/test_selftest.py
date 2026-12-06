@@ -135,3 +135,15 @@ def test_a_step_without_controls_says_so_not_no_reaction():
     run(t)
     res = {r["step"]: (r["result"], r.get("why")) for r in store["selftest"]["results"]}
     assert res["hold"] == ("failed", "no_controls") and res["charge"][0] == "ok"
+
+
+def test_a_battery_sensor_counting_the_other_way_is_turned_round():
+    """Marstek (#110): it charged at the asked power, but its sensor says charging is negative."""
+    t, inv, store = make({"Self Use": 0, "Battery Hold": 0, "Force Charge": -900, "Force Discharge": 800}, OPTS, STEPS)
+    raw = inv.flow
+    t.ov.battery_sign = lambda: store.get("battery_sign") or 1
+    t.ov.role = lambda _r: "sensor.venus_power"
+    t.ov.flow = lambda: {**raw(), "battery": raw()["battery"] * t.ov.battery_sign()}
+    run(t)
+    charge = next(r for r in store["selftest"]["results"] if r["step"] == "charge")
+    assert charge["result"] == "fixed" and store["battery_sign"] == -1
