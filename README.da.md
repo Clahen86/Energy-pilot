@@ -336,3 +336,7 @@ billede. Det kræver ingen GitHub-konto. Du kan også *Hente diagnosefil* dér o
 - Sprog: dansk, engelsk, tysk, fransk, hollandsk, svensk, norsk og italiensk – følger Home Assistants sprog.
 
 MIT-licens.
+
+---
+
+☕ Gør den dit hjem bedre, kan du [give mig en kop kaffe på Ko-fi](https://ko-fi.com/clahen86). Tak!

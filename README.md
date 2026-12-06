@@ -344,3 +344,7 @@ like. No GitHub account needed. You can also *Download diagnostics* there and at
   Corrections from native speakers are very welcome.
 
 MIT licence.
+
+---
+
+☕ If it makes your home better, you can [buy me a coffee on Ko-fi](https://ko-fi.com/clahen86). Thank you!
