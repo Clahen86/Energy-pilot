@@ -35,11 +35,16 @@ VAT = 1.25
 # Energinet's system subscription, kr a year per consumption meter, excl. VAT (tariff catalogue)
 TSO_YEAR = {2026: 187.0, 2027: 190.0}
 D03_NOTES = ["Nettarif C", "Nettarif C time"]
+TSO_GLN = "5790000432752"  # Energinet (also files the electricity duty)
+TSO_CODES = {"EA-001": "elafgift", "41000": "system", "40000": "transmission", "41004": "subscription"}
 D01_NOTES = ["Net abo C forbrug", "Net abo C egenproducent", "Net abo C forbrug time", "Net abo C egenprod time"]
 
 
-def tso_month(year: int) -> float:
-    """Energinet's system subscription a month, incl. VAT."""
+def tso_month(year: int, live: dict[str, float] | None = None) -> float:
+    """Energinet's system subscription a month, incl. VAT - the price list's own (dated) when fetched, else the
+    catalogue's yearly sum."""
+    if live and live.get("subscription"):
+        return round(live["subscription"] * VAT, 2)
     known = sorted(TSO_YEAR)
     y = TSO_YEAR[max([k for k in known if k <= year] or [known[0]])]
     return round(y / 12 * VAT, 2)
@@ -69,15 +74,20 @@ class GridCompany:
         if country != "DK" or time.time() < self.c.get("next", 0):
             return
         self.c["next"] = time.time() + TRY_S
-        due = [k for k in ("D03", "D01") if time.time() - self.c.get(k.lower() + "_at", 0) > DAY]
-        # taking turns: one failing never keeps the other from being fetched
-        kind = (due[1] if len(due) == 2 and self.c.get("last") == "D03" else due[0]) if due else None
+        order = ["D03", "D01", "TSO"]
+        due = [k for k in order if time.time() - self.c.get(k.lower() + "_at", 0) > DAY]
+        # taking turns: one failing never keeps the others from being fetched
+        last = self.c.get("last")
+        kind = next((k for k in due if order.index(k) > order.index(last)), due[0]) if due and last in order else (due[0] if due else None)
         self.c["last"] = kind
         if not kind:
             return
-        # only the households' (C) charges, asked for by name: a small answer instead of the whole list
-        notes = D03_NOTES if kind == "D03" else D01_NOTES
-        params = {"filter": json.dumps({"ChargeType": [kind], "Note": notes}), "sort": "ValidFrom DESC", "limit": "5000"}
+        if kind == "TSO":  # Energinet's own: the electricity duty, its two tariffs, its subscription (dated, so they change by themselves)
+            params = {"filter": json.dumps({"GLN_Number": [TSO_GLN], "ChargeTypeCode": list(TSO_CODES)}), "sort": "ValidFrom DESC", "limit": "200"}
+        else:
+            # only the households' (C) charges, asked for by name: a small answer instead of the whole list
+            notes = D03_NOTES if kind == "D03" else D01_NOTES
+            params = {"filter": json.dumps({"ChargeType": [kind], "Note": notes}), "sort": "ValidFrom DESC", "limit": "5000"}
         try:
             async with aiohttp.ClientSession() as s, s.get(URL, params=params, timeout=aiohttp.ClientTimeout(total=90)) as r:
                 if r.status != 200:
@@ -94,7 +104,9 @@ class GridCompany:
             return
         old = (datetime.now(timezone.utc) - timedelta(days=45)).strftime("%Y-%m-%dT%H:%M:%S")
         live = [x for x in recs if not x.get("ValidTo") or x["ValidTo"] > old]
-        if kind == "D03":  # the households' (C) tariffs by the hour
+        if kind == "TSO":
+            keep = [{**_rec(x), "p": x.get("Price1")} for x in live if x.get("ChargeTypeCode") in TSO_CODES]
+        elif kind == "D03":  # the households' (C) tariffs by the hour
             keep = [_rec(x) for x in live if x.get("Note") in D03_NOTES and x.get("Price2") is not None]
         else:  # the households' (C) subscriptions
             keep = [{**_rec(x), "p": x.get("Price1")} for x in live if x.get("Note") in D01_NOTES]
@@ -181,6 +193,27 @@ class GridCompany:
         if not pick or pick["p"] is None:
             return None
         return {"note": pick["note"], "kr": round(float(pick["p"]) * VAT, 2)}
+
+    def energinet(self, at: datetime) -> dict[str, float]:
+        """Energinet's charges in force now, excl. VAT: elafgift, system and transmission tariff (kr/kWh), subscription
+        (kr a month). Only what the price list has."""
+        now = at.strftime("%Y-%m-%dT%H:%M:%S")
+        out: dict[str, float] = {}
+        for code, key in TSO_CODES.items():
+            r = next((x for x in self._valid([x for x in self.c.get("tso") or [] if x.get("code") == code], now)), None)
+            if r and isinstance(r.get("p"), (int, float)):
+                out[key] = float(r["p"])
+        return out
+
+    def dso_hours(self, gln: str | None, at: datetime) -> list[float] | None:
+        """The grid company's tariff for each hour of the day now (kr/kWh excl. VAT), or None."""
+        if not gln:
+            return None
+        recs = self._valid([r for r in self.c.get("d03") or [] if r["gln"] == gln], at.strftime("%Y-%m-%dT%H:%M:%S"))
+        r = next((x for x in recs if x["note"] == "Nettarif C time"), None) or (recs[0] if recs else None)
+        if not r or any(v is None for v in r["p"]):
+            return None
+        return [float(v) for v in r["p"]]
 
     def names(self) -> list[dict[str, str]]:
         """Every company in the list, for the one-tap choice."""

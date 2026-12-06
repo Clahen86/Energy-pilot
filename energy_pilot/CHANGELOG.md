@@ -4,6 +4,17 @@
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.150.0 – 2026-12-06
+
+- Power tariff with the three highest days (Sweden, Norway): the plan now prices a day that would push into the top three, not only one above the average, so it uses the battery in the day when that pays. Quarter-hour prices are added up to the metered hour
+- New, opt-in: "Cover the house from the battery in the high-tariff hours". The plan doesn't keep the battery waiting or charge it from the grid in those hours; the sun may still charge it, and if the battery is empty the house buys
+- Sweden: pick your grid company and fuse, and the price, peaks, hours and seasons are filled in. Companies that publish their tariffs in the national standard (Göteborg, Linköping, Katrineholm, Mjölby, Falun, and any that join) are fetched daily and kept current by themselves; the rest come from a checked list. Five peaks and a lower summer price are now understood
+- Norway: one tap finds your grid company and its capacity steps from NVE's open list (only when you ask), and the plan prices the steps; the prices stay current while you use them
+- Flanders: pick your Fluvius area and the capacity tariff is filled in, with the 2.5 kW minimum. The official rates are read from the regulator's yearly workbook, so the new year's prices come by themselves
+- Denmark: the electricity duty and Energinet's tariffs and subscription are fetched from Energinet's price list, so new rates come by themselves. Energy Pilot's own price (without Strømligning or similar) now includes Energinet's transmission tariff too, and uses your grid company's hourly tariff once it is known
+- A price nothing keeps current says so after 13 months: "The price is from 2026 – check it on your bill"
+- "100 % for the next trip" switches off once the car has been unplugged for 10 minutes, also when it left before it was full. A short unplug to move the car doesn't count
+
 ## 0.149.1 – 2026-12-06
 
 - The status card no longer says the battery is covering the house when it is at its minimum: it now says the battery is at its minimum and the house takes power from the grid until the battery is charged again, the same words as the battery card

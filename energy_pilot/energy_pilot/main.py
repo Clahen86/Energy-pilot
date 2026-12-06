@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from datetime import datetime
 import json
 import logging
@@ -135,6 +136,12 @@ async def main() -> None:
     from .gridco import GridCompany
 
     overview.gridco = GridCompany(data_dir)  # Denmark: the grid company, found from the price (for the bill)
+    from .ptsource import PowerTariffSource
+
+    overview.ptsource = PowerTariffSource(data_dir)  # Norway: the grid company's capacity steps, offered with one tap
+    from .autotariffs import AutoTariffs
+
+    overview.autotariffs = AutoTariffs(data_dir)  # Flanders' and Sweden's tariffs, fetched by themselves
 
     async def run_engine() -> None:
         await ha.connected.wait()
@@ -191,6 +198,8 @@ async def main() -> None:
                 await engine.join_power_down()
                 await engine.refresh_tariffs()
                 await engine.refresh_gridco()
+                await engine.refresh_ptsource()
+                await engine.refresh_autotariffs()
             except Exception:  # noqa: BLE001 - tries again next round
                 log.warning("Engine round failed", exc_info=True)
             # Every 5 minutes, and just after each quarter hour starts - prices change on the quarter, so the battery
@@ -363,10 +372,11 @@ async def main() -> None:
                     if controller is not None and hasattr(controller, "car_model"):
                         engine.car_size.model = controller.car_model()  # for other homes' size of the same car
                     engine.car_size.see(f.get("plug"), ev.get("soc"), ev.get("session_kwh"), own_w)
-                from .evsoc import trip_done
+                from .evsoc import trip_off
 
-                if trip_done({"ev_trip": car1.get("trip")} if car1 else st, f.get("plug"), getattr(engine, "_was_plugged", False), ev.get("soc")):
-                    # the car left full: back to the everyday target
+                away = engine.__dict__.setdefault("_trip_away", {})
+                if trip_off(away, "car", bool((car1 or {}).get("trip") if car1 else st.get("ev_trip")), f.get("plug"), ev.get("soc"), time.time()):
+                    # the car left (full, or unplugged 10 minutes): back to the everyday target
                     overview.save(carlist.update_car(st, car1["id"], {"trip": False}) if car1 else {"ev_trip": False})
                 try:
                     from .evsoc import end_charge_now
@@ -382,7 +392,7 @@ async def main() -> None:
 
                 for i, (c, x) in enumerate(zip(_extras(st), extra)):
                     car = carlist.car_in(st, f"car{i + 2}")
-                    if (car or c).get("trip") and was.get(i) and not x.get("plug") and (x.get("soc") is None or x["soc"] >= 95):
+                    if trip_off(away, f"car{i + 2}", bool((car or c).get("trip")), x.get("plug"), x.get("soc"), time.time()):
                         if car:
                             overview.save(carlist.update_car(st, car["id"], {"trip": False}))
                         else:

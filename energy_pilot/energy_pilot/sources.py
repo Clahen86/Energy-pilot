@@ -133,6 +133,12 @@ def price_area(lat: float, lon: float, country: str | None = None) -> str:
     return (ZONES.get(country) or ["DE-LU"])[0]
 
 
+# Fetched once a day from Energinet's price list (gridco.py), when the house is in Denmark: the duty and Energinet's two
+# tariffs in force now, and the grid company's hourly tariff once it is known - so the own price follows new rates by
+# itself. Empty: the numbers below.
+LIVE_DK: dict[str, Any] = {}
+
+
 def consumer_price(spot_mwh: float, hour: int, s: dict[str, Any], country: str | None = None) -> float:
     """What a kWh costs at home: spot + grid tariff + taxes + markup, with VAT. Spot in the local currency per MWh.
     Denmark has its tariff model built in; elsewhere the user says what is added (default: VAT only)."""
@@ -140,7 +146,11 @@ def consumer_price(spot_mwh: float, hour: int, s: dict[str, Any], country: str |
     vat = float(s.get("vat", VAT.get(country, 0.2)))
     if country == "DK":
         tariff = {**DEFAULT_TARIFF, **(s.get("tariff") or {})}
-        extra = tariff[TARIFF_HOURS[hour]] + float(s.get("system_tariff", 0.072)) + float(s.get("elafgift", 0.008)) + float(s.get("markup", 0.012))
+        dso = LIVE_DK.get("dso") if not s.get("tariff") else None  # the user's own tariff wins
+        grid = dso[hour] if dso and len(dso) == 24 else tariff[TARIFF_HOURS[hour]]
+        # Energinet: the system tariff and the transmission tariff (both - the second was missing before 0.150)
+        tso = LIVE_DK["system"] + LIVE_DK["transmission"] if "system" in LIVE_DK and "transmission" in LIVE_DK else 0.115
+        extra = grid + float(s.get("system_tariff", tso)) + float(s.get("elafgift", LIVE_DK.get("elafgift", 0.008))) + float(s.get("markup", 0.012))
     else:
         tariff = {"low": 0.0, "high": 0.0, "peak": 0.0, **(s.get("tariff") or {})}
         extra = tariff[TARIFF_HOURS[hour]] + float(s.get("markup", 0.0))

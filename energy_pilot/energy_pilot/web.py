@@ -79,7 +79,7 @@ def _bill(overview: Any, g: dict[str, Any], now: Any, country: str | None) -> di
             pick = {"gln": gln, "all": gc.names()} if gc and gc.names() else None
             from .gridco import tso_month
 
-            subs.append({"kind": "tso", "name": "Energinet", "kr": tso_month(now.year)})
+            subs.append({"kind": "tso", "name": "Energinet", "kr": tso_month(now.year, gc.energinet(now) if gc else None)})
         if not any(x["kind"] == "supplier" for x in subs):
             missing.append("supplier")
         fixed = sum(x["kr"] for x in subs)
@@ -91,6 +91,36 @@ def _bill(overview: Any, g: dict[str, Any], now: Any, country: str | None) -> di
     except Exception:  # noqa: BLE001 - only shown
         logging.getLogger(__name__).debug("Bill failed", exc_info=True)
         return None
+
+
+def _pt_areas(overview: Any, country: str, lat: Any, lon: Any) -> dict[str, Any] | None:
+    """Flanders' areas for a house in Flanders: this year's fetched from the regulator, else the built-in ones."""
+    from datetime import datetime as _d
+
+    from .powertariff import flanders
+
+    base = flanders(country, lat, lon)
+    if not base:
+        return None
+    at = getattr(overview, "autotariffs", None)
+    live = at.flanders(_d.now().year) if at else None
+    return {**base, "areas": live["areas"], "year": live["year"], "src": "vnr"} if live else {**base, "src": "list"}
+
+
+def _pt_companies(overview: Any) -> dict[str, Any]:
+    """Sweden: the plans the grid companies publish themselves (RISE, fetched daily), then the built-in list for the
+    companies that don't publish yet."""
+    from .powertariff import SE_COMPANIES, SE_UPDATED
+
+    at = getattr(overview, "autotariffs", None)
+    import re as _re
+
+    live = (at.sweden() or {}).get("plans", []) if at else []
+    norm = lambda n: _re.sub(r"\s+ab$", "", n.strip().lower())  # noqa: E731
+    have = {norm(p["company"]) for p in live}
+    rest = [{**c, "src": "list"} for c in SE_COMPANIES
+            if not any(norm(c["name"]).startswith(h) or h.startswith(norm(c["name"])) for h in have)]
+    return {"updated": SE_UPDATED, "list": [{**p, "src": "rise"} for p in live] + rest}
 
 
 def _share_facts(eng: Any) -> dict[str, Any]:
@@ -364,6 +394,10 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         return web.json_response({"settings": overview.settings, "roles": overview.roles(), "capacity_guess": guess, "area_guess": area,
                                   "zones": ZONES.get(country, []), "tou_presets": __import__("energy_pilot.sources", fromlist=["TOU_PRESETS"]).TOU_PRESETS, "country": country, "currency": runner.ha.config.get("currency"), "bare_spot": overview.bare_spot(), "phase_meters": overview.phase_meters(), "night_update_ok": __import__("energy_pilot.nightupdate", fromlist=["possible"]).possible(),
                                   "sources": {r: overview.source(r) for r in overview.roles()},
+                                  # the power tariff found for the house (Norway's steps; Flanders' areas) - offered, never set
+                                  "pt_offer": (getattr(overview, "ptsource", None) and overview.ptsource.offer()) or None,
+                                  "pt_areas": _pt_areas(overview, country, runner.ha.config.get("latitude"), runner.ha.config.get("longitude")),
+                                  "pt_companies": _pt_companies(overview) if country == "SE" else None,
                                   "phones": __import__("energy_pilot.alerts", fromlist=["phones"]).phones(getattr(overview.controller, "services", None)),
                                   "candidates": overview.candidates(),
                                   "phase_ctl": _phase_ctl(),
@@ -459,6 +493,11 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                     except Exception:  # noqa: BLE001
                         pass
                 return web.json_response({"ok": True})
+        # The user's own price or hours after picking a published tariff: theirs from now on - not put back by the
+        # next refresh of the published one
+        if {"power_tariff_price", "power_tariff_hours", "power_tariff_peaks", "power_tariff_price_off"} & set(body) and "power_tariff_ref" not in body:
+            body["power_tariff_ref"] = None
+            body.setdefault("power_tariff_checked", None)
         if isinstance(body.get("cars"), list):  # a new car gets its id here
             from .carlist import new_id
 

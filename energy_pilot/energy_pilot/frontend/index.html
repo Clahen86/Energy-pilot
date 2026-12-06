@@ -4097,6 +4097,25 @@ function styleView() {
       <span class="times2"><input class="numin sm" type="time" data-pth="from" value="${esc(w.from || "")}"> – <input class="numin sm" type="time" data-pth="to" value="${esc(w.to || "")}"></span>
       <div class="seg mini wide">${[1,2,3,4,5,6,7,8,9,10,11,12].map((m) => `<button class="${mon.includes(m) ? "on" : ""}" data-pth-month="${m}">${mName(m)}</button>`).join("")}</div>`);
   };
+  // A price older than 13 months that nothing keeps current: said, so it's checked against the bill
+  const ptStale = () => {
+    const c = String(v.power_tariff_checked || ""), m = c.match(/^(\d{4})(?:-(\d{2}))?$/);
+    if (!m || !v.power_tariff_price) return "";
+    const age = (new Date().getFullYear() - +m[1]) * 12 + (new Date().getMonth() + 1 - (+m[2] || 12));
+    return age > 13 ? `<br><b class="warn">${esc((T_PTO[L] || T_PTO.en).stale.replace("{d}", m[1]))}</b>` : "";
+  };
+  // The power tariff found for the house: Norway's capacity steps (one tap), Flanders' area (one pick) - never set by itself
+  const ptOffer = () => {
+    const k = T_PTO[L] || T_PTO.en, o = settings.pt_offer, areas = settings.pt_areas;
+    const steps = (t) => t.slice(0, 4).map(([a, b, p]) => `${num(a, 0)}–${num(b, 0)} kW ${num(p, 0)}`).join(" · ") + (t.length > 4 ? " …" : "");
+    if (v.power_tariff_tiers?.length) return row(k.using.replace("{n}", esc(v.power_tariff_source || "")), steps(v.power_tariff_tiers) + " " + (settings.currency || "") + k.perMonth, `<button class="ghostbtn" data-pt-tiers="">${k.remove}</button>`);
+    if (o?.tiers?.length) return row(k.found.replace("{n}", esc(o.name || "")), steps(o.tiers) + " " + (settings.currency || "") + k.perMonth, `<button class="cta" data-pt-tiers="1">${k.use}</button>`);
+    const co = settings.pt_companies;
+    if (co) return row(k.company, k.companyH2, `<select data-pt-company><option value="">${k.other}</option>${co.list.map((c) => `<option value="${esc(c.name)}" ${v.power_tariff_area === c.name ? "selected" : ""}>${esc(c.name)} · ${num(c.price, 2)} kr/kW${c.src === "rise" ? " ✓" : ""}</option>`).join("")}</select>`);
+    if (settings.country === "NO") return row(k.find, k.findH, `<button class="ghostbtn" data-pt-lookup>${k.findB}</button>`);
+    if (areas) return row(k.area, k.areaH.replace("{y}", areas.year) + (areas.src === "vnr" ? " ✓" : ""), `<select data-pt-area><option value="">–</option>${Object.entries(areas.areas).map(([n, y]) => `<option value="${esc(n)}" ${v.power_tariff_area === n ? "selected" : ""}>${esc(n)} · ${num(y, 2)} €/kW</option>`).join("")}</select>`);
+    return "";
+  };
   const numIn = (key, ph, step = "0.1", unit = "") => `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="${step}" data-num="${key}" value="${v[key] ?? ""}" placeholder="${ph ?? ""}"><i>${unit}</i></span>`;
   const row = (title, hint, ctl) => `<div class="ctl"><div class="t"><b>${title}</b>${hint ? `<span>${hint}</span>` : ""}</div>${ctl}</div>`;
   const hasBatt = !!settings.roles.battery_soc, hasCar = !!(settings.roles.ev_power || settings.roles.ev_plug);
@@ -4180,8 +4199,10 @@ function styleView() {
     ${alertSection(section, row, v)}
     ${section("grid", y.secGrid, y.secGridH, `${row(y.fuse, y.fuseH, numIn("import_limit_kw", 10, "1", "kW"))}
       ${settings.phase_meters ? row((T_FUSEPH[L] || T_FUSEPH.en).t, (T_FUSEPH[L] || T_FUSEPH.en).h, numIn("fuse_a", 25, "1", "A")) : ""}
-      ${row(T.pt.title, ptHint(), numIn("power_tariff_price", "", "0.5", SYM() + "/kW"))}
-      ${v.power_tariff_price ? row(T.pt.kind, "", `<div class="seg mini">${["auto", "hour", "top3", "15min"].map((k) => `<button class="${(v.power_tariff_kind || "auto") === k ? "on" : ""}" data-ptkind="${k}">${T.pt.kinds[k]}</button>`).join("")}</div>`) + ptHours(v) : ""}
+      ${ptOffer()}
+      ${row(T.pt.title, ptHint() + ptStale(), numIn("power_tariff_price", "", "0.5", SYM() + "/kW"))}
+      ${v.power_tariff_price || v.power_tariff_tiers?.length ? row(T.pt.kind, "", `<div class="seg mini">${["auto", "hour", "top3", "15min"].map((k) => `<button class="${(v.power_tariff_kind || "auto") === k ? "on" : ""}" data-ptkind="${k}">${T.pt.kinds[k]}</button>`).join("")}</div>`) + ptHours(v)
+        + (hasBatt && Object.keys(v.power_tariff_hours || {}).length ? row((T_PTC[L] || T_PTC.en).t, (T_PTC[L] || T_PTC.en).h, tog("power_tariff_cover")) : "") : ""}
       ${adv("grid", `${v.sell && settings.roles.sell_price ? row(y.sellPrice, y.sellFromSensor, numIn("sell_price", "0.5", "0.05", SYM())) : ""}
       ${v.sell ? row(y.sellFee, y.sellFeeH, numIn("sell_fee", "0", "0.01", SYM())) : ""}
       ${row(y.gsign, settings.grid_sign_found === -1 ? y.gsignRev : settings.grid_sign_found === 1 ? y.gsignNorm : y.gsignUnknown,
@@ -4354,6 +4375,28 @@ function commonLines() {
   if (h && h.mine && h.others) out.push(TF.cmHealth.replace("{m}", Math.round(h.mine * 100)).replace("{o}", Math.round(h.others.ratio * 100)));
   return out.length ? `<div class="muted" style="font-size:13px;margin:-2px 0 10px">${out.map(esc).join("<br>")}</div>` : "";
 }
+// The power tariff found for the house: Norway's grid company and its capacity steps (NVE), or Flanders' areas
+const T_PTO = {
+  da: { companyH2: "Vælg dit selskab og din sikring. ✓ = selskabet udgiver selv sine priser, og de opdateres af sig selv. De andre er fra vores liste. Står det ikke på listen, så skriv det selv nedenfor.", stale: "Prisen er fra {d} – tjek den på din regning", company: "Dit netselskab", companyH: "Vælg dit selskab, så udfyldes pris og timer (tjekket {d}). Står det ikke på listen, så skriv det selv nedenfor.", other: "Andet / skriv selv", find: "Find dit netselskabs trin", findH: "Sender husets omtrentlige placering (ca. 1 km) til NVE én gang og finder dit netselskab og dets kapacitetstrin.", findB: "Find", found: "Fundet for dit hus: {n}", using: "Kapacitetstrin fra {n}", perMonth: " om måneden", use: "Brug dem", remove: "Fjern", area: "Dit netområde (Fluvius)", areaH: "Vælg dit område, så udfyldes prisen ({y}). Under 2,5 kW er gratis." },
+  en: { companyH2: "Pick your company and fuse. ✓ = the company publishes its own prices and they update by themselves; the others are from our list. Not on the list? Type it in below.", stale: "The price is from {d} – check it on your bill", company: "Your grid company", companyH: "Pick your company and the price and hours are filled in (checked {d}). Not on the list? Type it in below.", other: "Other / type it in", find: "Find your grid company's steps", findH: "Sends your home's rough position (about 1 km) to NVE once, to find your grid company and its capacity steps.", findB: "Find", found: "Found for your home: {n}", using: "Capacity steps from {n}", perMonth: " a month", use: "Use them", remove: "Remove", area: "Your network area (Fluvius)", areaH: "Pick your area and the price is filled in ({y}). Under 2.5 kW is free." },
+  de: { companyH2: "Wähle Betreiber und Sicherung. ✓ = der Betreiber veröffentlicht seine Preise selbst, sie aktualisieren sich von selbst; die anderen stammen aus unserer Liste. Nicht dabei? Unten selbst eintragen.", stale: "Der Preis ist von {d} – prüfe ihn auf deiner Rechnung", company: "Dein Netzbetreiber", companyH: "Wähle deinen Betreiber, dann werden Preis und Stunden eingetragen (geprüft {d}). Nicht dabei? Unten selbst eintragen.", other: "Anderer / selbst eintragen", find: "Stufen deines Netzbetreibers finden", findH: "Sendet die ungefähre Lage deines Hauses (ca. 1 km) einmal an NVE, um deinen Netzbetreiber und seine Leistungsstufen zu finden.", findB: "Finden", found: "Für dein Haus gefunden: {n}", using: "Leistungsstufen von {n}", perMonth: " im Monat", use: "Übernehmen", remove: "Entfernen", area: "Dein Netzgebiet (Fluvius)", areaH: "Wähle dein Gebiet, dann wird der Preis eingetragen ({y}). Unter 2,5 kW ist frei." },
+  fr: { companyH2: "Choisissez votre gestionnaire et votre fusible. ✓ = le gestionnaire publie lui-même ses prix, mis à jour automatiquement ; les autres viennent de notre liste. Absent ? Saisissez-le ci-dessous.", stale: "Le prix date de {d} – vérifiez-le sur votre facture", company: "Votre gestionnaire de réseau", companyH: "Choisissez votre gestionnaire et le prix et les heures sont remplis (vérifié {d}). Absent de la liste ? Saisissez-le ci-dessous.", other: "Autre / saisir", find: "Trouver les paliers de votre gestionnaire", findH: "Envoie une fois la position approximative de la maison (environ 1 km) à NVE pour trouver votre gestionnaire et ses paliers.", findB: "Trouver", found: "Trouvé pour votre maison : {n}", using: "Paliers de puissance de {n}", perMonth: " par mois", use: "Les utiliser", remove: "Retirer", area: "Votre zone de réseau (Fluvius)", areaH: "Choisissez votre zone et le prix est rempli ({y}). Sous 2,5 kW, c'est gratuit." },
+  nl: { companyH2: "Kies je netbeheerder en zekering. ✓ = de netbeheerder publiceert zelf zijn prijzen en ze worden vanzelf bijgewerkt; de andere komen uit onze lijst. Niet in de lijst? Vul het hieronder in.", stale: "De prijs is van {d} – controleer hem op je factuur", company: "Je netbeheerder", companyH: "Kies je netbeheerder en prijs en uren worden ingevuld (gecontroleerd {d}). Niet in de lijst? Vul het hieronder zelf in.", other: "Ander / zelf invullen", find: "Trappen van je netbeheerder zoeken", findH: "Stuurt eenmalig de ruwe ligging van je huis (ca. 1 km) naar NVE om je netbeheerder en zijn trappen te vinden.", findB: "Zoeken", found: "Gevonden voor je huis: {n}", using: "Capaciteitstrappen van {n}", perMonth: " per maand", use: "Gebruiken", remove: "Verwijderen", area: "Je netgebied (Fluvius)", areaH: "Kies je gebied en de prijs wordt ingevuld ({y}). Onder 2,5 kW is gratis." },
+  sv: { companyH2: "Välj bolag och säkring. ✓ = bolaget publicerar sina priser själv och de uppdateras av sig själva; de andra kommer från vår lista. Finns det inte med? Skriv in det själv nedan.", stale: "Priset är från {d} – kontrollera det på din faktura", company: "Ditt nätbolag", companyH: "Välj ditt bolag så fylls pris och timmar i (kontrollerat {d}). Finns det inte med? Skriv in det själv nedan.", other: "Annat / skriv själv", find: "Hitta ditt nätbolags steg", findH: "Skickar husets ungefärliga läge (ca 1 km) till NVE en gång för att hitta ditt nätbolag och dess effektsteg.", findB: "Hitta", found: "Hittat för ditt hus: {n}", using: "Effektsteg från {n}", perMonth: " i månaden", use: "Använd dem", remove: "Ta bort", area: "Ditt nätområde (Fluvius)", areaH: "Välj ditt område så fylls priset i ({y}). Under 2,5 kW är gratis." },
+  nb: { companyH2: "Velg selskap og sikring. ✓ = selskapet publiserer prisene selv, og de oppdateres av seg selv; de andre er fra listen vår. Står det ikke der? Skriv det inn selv nedenfor.", stale: "Prisen er fra {d} – sjekk den på regningen din", company: "Ditt nettselskap", companyH: "Velg selskapet ditt, så fylles pris og timer inn (sjekket {d}). Står det ikke på listen? Skriv det inn selv nedenfor.", other: "Annet / skriv selv", find: "Finn nettselskapets trinn", findH: "Sender husets omtrentlige posisjon (ca. 1 km) til NVE én gang for å finne nettselskapet ditt og kapasitetstrinnene.", findB: "Finn", found: "Funnet for huset ditt: {n}", using: "Kapasitetstrinn fra {n}", perMonth: " i måneden", use: "Bruk dem", remove: "Fjern", area: "Ditt nettområde (Fluvius)", areaH: "Velg området ditt, så fylles prisen inn ({y}). Under 2,5 kW er gratis." },
+  it: { companyH2: "Scegli distributore e fusibile. ✓ = il distributore pubblica i propri prezzi, aggiornati da soli; gli altri vengono dalla nostra lista. Non c'è? Inseriscilo qui sotto.", stale: "Il prezzo è del {d} – verificalo in bolletta", company: "Il tuo distributore", companyH: "Scegli il distributore e prezzo e ore vengono compilati (verificato {d}). Non è in elenco? Inseriscilo qui sotto.", other: "Altro / inserisci", find: "Trova gli scaglioni del distributore", findH: "Invia una volta la posizione approssimativa della casa (circa 1 km) a NVE per trovare il distributore e i suoi scaglioni.", findB: "Trova", found: "Trovato per la tua casa: {n}", using: "Scaglioni di potenza di {n}", perMonth: " al mese", use: "Usali", remove: "Rimuovi", area: "La tua zona di rete (Fluvius)", areaH: "Scegli la tua zona e il prezzo viene compilato ({y}). Sotto 2,5 kW è gratis." },
+};
+// Power tariff: the battery covers the house in the high-tariff hours instead of waiting (only with those hours set)
+const T_PTC = {
+  da: { t: "Batteriet dækker huset i højlasttimerne", h: "Planen holder ikke på batteriet og lader ikke fra nettet i de timer – solen må stadig lade. Er batteriet tomt, køber huset." },
+  en: { t: "Cover the house from the battery in the high-tariff hours", h: "The plan doesn't keep the battery waiting or charge it from the grid in those hours – the sun may still charge it. If the battery is empty, the house buys." },
+  de: { t: "Batterie versorgt das Haus in den Hochtarifstunden", h: "Der Plan hält die Batterie in diesen Stunden nicht zurück und lädt nicht aus dem Netz – die Sonne darf weiter laden. Ist die Batterie leer, kauft das Haus." },
+  fr: { t: "La batterie alimente la maison aux heures de pointe", h: "Le plan ne garde pas la batterie en attente et ne la charge pas depuis le réseau à ces heures – le soleil peut toujours la charger. Si elle est vide, la maison achète." },
+  nl: { t: "Batterij voedt het huis in de piekuren", h: "Het plan houdt de batterij in die uren niet vast en laadt niet van het net – de zon mag nog laden. Is de batterij leeg, dan koopt het huis." },
+  sv: { t: "Batteriet täcker huset under höglasttimmarna", h: "Planen håller inte inne batteriet och laddar inte från nätet de timmarna – solen får fortfarande ladda. Är batteriet tomt köper huset." },
+  nb: { t: "Batteriet dekker huset i høylasttimene", h: "Planen holder ikke igjen batteriet og lader ikke fra nettet i de timene – solen kan fortsatt lade. Er batteriet tomt, kjøper huset." },
+  it: { t: "La batteria alimenta la casa nelle ore di punta", h: "Il piano non trattiene la batteria e non la carica dalla rete in quelle ore – il sole può ancora caricarla. Se la batteria è vuota, la casa preleva." },
+};
 function settingsView() {
   if (!settings) return `<div class="card">…</div>`;
   return `${checksCard()}${styleView()}<div class="card fade" id="sec-roles"><div class="eyebrow"><span>${T.setTitle}</span><button class="link" data-redetect>${T.findAgain}</button></div><div class="muted">${T.setHint}</div>
@@ -4698,6 +4741,29 @@ function wire() {
   document.querySelectorAll("[data-pth-month]").forEach((b) => b.onclick = () => { const m = Number(b.dataset.pthMonth), cur = (settings.settings.power_tariff_hours || {}).months || [];
     pth({ months: cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m].sort((a, c) => a - c) }); });
   document.querySelectorAll("[data-ptkind]").forEach((b) => b.onclick = () => saveSet({ power_tariff_kind: b.dataset.ptkind === "auto" ? null : b.dataset.ptkind }));
+  document.querySelectorAll("[data-pt-tiers]").forEach((b) => b.onclick = () => {
+    const o = settings.pt_offer;
+    saveSet(b.dataset.ptTiers && o ? { power_tariff_tiers: o.tiers, power_tariff_source: o.name, power_tariff_kind: "top3" } : { power_tariff_tiers: null, power_tariff_source: null, power_tariff_kind: null });
+  });
+  document.querySelectorAll("[data-pt-lookup]").forEach((b) => b.onclick = () => {
+    b.disabled = true; saveSet({ power_tariff_lookup: Math.floor(Date.now() / 1000) });
+    setTimeout(async () => { settings = await api("/api/settings"); render(); }, 20000);  // NVE answers in a few seconds
+  });
+  document.querySelectorAll("[data-pt-company]").forEach((el) => el.onchange = () => {
+    const c = (settings.pt_companies?.list || []).find((x) => x.name === el.value), now = new Date();
+    saveSet(c ? { power_tariff_area: c.name, power_tariff_price: c.price, power_tariff_price_off: c.off || null, power_tariff_peaks: c.peaks, power_tariff_kind: c.peaks === 1 ? "hour" : "top3",
+      power_tariff_hours: { months: c.months, days: c.days, from: c.from, to: c.to },
+      // where it came from, so it follows the company's new prices by itself (the published ones), and how fresh it is
+      power_tariff_ref: c.src === "rise" ? { src: "rise", company: c.company, product: c.product } : { src: "list" },
+      power_tariff_checked: c.src === "rise" ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}` : settings.pt_companies.updated }
+      : { power_tariff_area: null, power_tariff_price: null, power_tariff_price_off: null, power_tariff_peaks: null, power_tariff_kind: null, power_tariff_hours: null, power_tariff_ref: null, power_tariff_checked: null });
+  });
+  document.querySelectorAll("[data-pt-area]").forEach((el) => el.onchange = () => {
+    const a = settings.pt_areas, y = a?.areas?.[el.value];
+    saveSet(y ? { power_tariff_area: el.value, power_tariff_price: Math.round(y / 12 * 100) / 100, power_tariff_kind: "15min", power_tariff_floor: a.min_kw,
+        power_tariff_ref: { src: a.src || "list", area: el.value }, power_tariff_checked: String(a.year) }
+      : { power_tariff_area: null, power_tariff_floor: null, power_tariff_price: null, power_tariff_kind: null, power_tariff_ref: null, power_tariff_checked: null });
+  });
   $("[data-btype]")?.addEventListener("change", (e) => saveSet({ battery_type: e.target.value || null }));
   document.querySelectorAll("[data-gsign]").forEach((b) => b.onclick = () => saveSet({ grid_sign: { auto: null, norm: 1, rev: -1 }[b.dataset.gsign] }));
   document.querySelectorAll("[data-alertto]").forEach((b) => b.onclick = () => {

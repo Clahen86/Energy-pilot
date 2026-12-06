@@ -153,9 +153,29 @@ class CarSize:
         return DEFAULT_KWH, "guess"
 
 
+TRIP_AWAY_S = 600  # unplugged this long: the car has left - a moment to move it doesn't count
+
+
 def trip_done(settings: dict[str, Any], plug: bool | None, was_plugged: bool, soc: float | None) -> bool:
     """The trip button goes off by itself when the car leaves full (unplugged at 95 % or more)."""
     return bool(settings.get("ev_trip")) and was_plugged and not plug and (soc is None or soc >= 95)
+
+
+def trip_off(away: dict[str, float], part: str, trip: bool, plug: bool | None, soc: float | None, now: float) -> bool:
+    """The trip button goes off when the car leaves: at once when it leaves full, else once it has been unplugged
+    for 10 minutes - also when it left before it was full (#106). away keeps when each car was unplugged."""
+    if plug is None:
+        return False  # not known: nothing decided
+    if plug:
+        away.pop(part, None)
+        return False
+    since = away.setdefault(part, now)
+    if not trip:
+        return False
+    if soc is not None and soc >= 95 or now - since >= TRIP_AWAY_S:
+        away.pop(part, None)
+        return True
+    return False
 
 
 def unplugged(state: Any) -> bool:
