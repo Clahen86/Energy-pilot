@@ -694,6 +694,12 @@ class Overview:
         cars = [chargers.read(st, c, self.settings.get("plug_marks")) for c in chargers.live(self.settings)] or None
         if cars and any(c["power"] is not None for c in cars):
             ev = (ev or 0.0) + sum(c["power"] or 0.0 for c in cars)  # all the chargers: shown and taken out of the house together
+        ev_est, measured_grid_now = False, grid is not None
+        if r["ev_power"] and plug and not cars and (ev or 0) < 200 and grid is not None and measured_grid_now:
+            # A car measured only through its maker's cloud (MySkoda, Tesla, VW …) can show 0 for many minutes while it
+            # charges (#107): the charger's own power is taken when the car says it charges and the house really uses it
+            if (guess := self._ev_guess(st, r["ev_power"], (pv or 0) + grid - (batt or 0))) is not None:
+                ev, ev_est = guess, True
         # Positive battery = charging (Growatt reports discharge as negative). Grid: positive = buying.
         if house is not None and ev and self.engine and self.engine.ev_in_house():
             house = max(0.0, house - ev)  # the car is in the house's sensor: it is shown (and planned) on its own
@@ -704,10 +710,40 @@ class Overview:
             house = max(0.0, (pv or 0) + (grid or 0) - (batt or 0) - (ev or 0))  # what's left is the house
         return {
             "pv": pv, "sun": sun, "other": other, "house": house, "battery": batt, "soc": soc, "grid": grid, "ev": ev, "plug": plug,
-            "batteries": packs, "cars": cars, "grid_measured": measured_grid,
+            "batteries": packs, "cars": cars, "grid_measured": measured_grid, "ev_est": ev_est,
             "has": {"pv": pv is not None, "battery": soc is not None or batt is not None, "grid": grid is not None,
                     "ev": r["ev_power"] is not None or r["ev_plug"] is not None},
         }
+
+    def ev_cloud(self) -> str | None:
+        """The car's power sensor comes from a car maker's cloud (MySkoda, Tesla …), not a charger on the wall: its
+        "charging state" entity on the same car, if it has one (else "")."""
+        from .detect import CAR_PLATFORMS
+
+        e = self.roles().get("ev_power")
+        reg = getattr(self.controller, "_ent_reg", None) or {} if self.controller else {}
+        me = reg.get(e) if e else None
+        if not me or me.get("platform") not in CAR_PLATFORMS or me.get("platform") in ("evcc_intg", "ocpp"):
+            return None
+        for x in reg.values():
+            if x.get("device_id") and x.get("device_id") == me.get("device_id") and x["entity_id"].startswith("sensor.") \
+                    and re.search(r"charg(ing|e)_(state|status)$", str(x.get("translation_key") or x["entity_id"])):
+                return x["entity_id"]
+        return ""
+
+    def _ev_guess(self, st: dict[str, Any], ev_entity: str, used_w: float) -> float | None:
+        """The car's power when its own sensor lags (a car maker's cloud): its "charging state" says charging and the
+        house uses at least most of the charger's power. Else None."""
+        state_e = self.ev_cloud()
+        if not state_e:
+            return None
+        try:
+            kw = float(self.engine.charger_kw() if self.engine and hasattr(self.engine, "charger_kw") else self.settings.get("charger_kw") or 0)
+        except (TypeError, ValueError):
+            return None
+        if kw <= 0 or used_w < kw * 800 or str((st.get(state_e) or {}).get("state", "")).lower() != "charging":
+            return None
+        return min(kw * 1000, used_w)
 
     def engine_decision(self, lang: str) -> dict[str, Any] | None:
         b = ((self.engine.result if self.engine else None) or {}).get("battery")

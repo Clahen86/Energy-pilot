@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.0.1 – 2026-12-06
+
+- Cars measured only through the car maker's cloud (Skoda, Tesla, VW, Kia, BMW …): the self-test now sees the start and stop on your grid meter when the car's own reading lags, and the Now view keeps the car in its own bubble while its charging state says "charging", instead of counting it as house use (#107)
+
 ## 1.0.0 – 2026-12-06
 
 - Energy Pilot is out of beta. It has run real homes every day for a month - battery, solar, EV and the rest of the house - with no serious faults. Inverters not yet tried on real hardware stay marked 🧪, and the self-test still checks every setup before it takes control

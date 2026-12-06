@@ -85,10 +85,34 @@ def _expect(intent: str, f: dict[str, Any], base: dict[str, Any]) -> bool | None
     return not (b > 300 and (g or 0) > 300) and not (b < -300 and (g or 0) < -300) and not idle_buying
 
 
+def _used(f: dict[str, Any]) -> float | None:
+    """What the house and the car use together, from the meters (W)."""
+    if f.get("grid") is None:
+        return None
+    return (f.get("pv") or 0) + f["grid"] - (f.get("battery") or 0)
+
+
 def _expect_car(step: str, f: dict[str, Any], base: dict[str, Any]) -> bool | None:
     ev = f.get("ev")
+    kw, used, used0 = base.get("kw") or 0, _used(f), base.get("used0")
+    jump = used - used0 if base.get("cloud") and f.get("grid_measured") and used is not None and used0 is not None and kw else None
     if ev is None:
-        return None
+        if jump is None:
+            return None
+        ev = 0.0  # a cloud car's power unavailable: the meters alone tell
+    # The car's own power only from its maker's cloud (#107): it can say 0 for many minutes while charging. The jump on
+    # the meters tells instead - up by most of the charger's power at the start, back down at the stop (an oven going
+    # on at the same time can't do both).
+    if step == "start" and (ev < 1000 or f.get("ev_est")):
+        if jump is not None and jump >= kw * 600:
+            base["est"] = True
+            return True
+        if f.get("ev_est"):
+            return False  # only Energy Pilot's own guess: the meters must show the jump
+    if step == "stop" and base.get("est"):
+        if ev >= 200 and not f.get("ev_est"):
+            return False  # the car's own reading says it still charges
+        return None if jump is None else jump <= kw * 250
     if step == "start":
         return ev >= 1000
     if step == "low":
@@ -592,6 +616,15 @@ class SelfTest:
             for step in ("start", "low", "stop"):
                 self._result("car", step, "skipped", why="car_full", seen={"soc": soc})
             return
+        f0 = self.ov.flow()
+        base["used0"] = _used(f0) if (f0.get("ev") or 0) < 200 else None  # before the start, the car not charging
+        eng = getattr(self.ov, "engine", None)
+        try:
+            base["kw"] = float(eng.charger_kw() if eng is not None and hasattr(eng, "charger_kw") else self.ov.settings.get("charger_kw") or 0)
+        except (TypeError, ValueError):
+            base["kw"] = 0
+        # only a car measured through its maker's cloud is judged by the meters too - a charger on the wall measures itself
+        base["cloud"] = getattr(self.ov, "ev_cloud", lambda: None)() is not None
         onoff = bool(getattr(self.ctl, "onoff", lambda _p: False)("car"))
         low = max(6, int(getattr(self.ctl, "min_amps", lambda _p: None)("car") or 6))
         car_wait = react.wait(WAIT_S["car"], self.ov.settings, react.key("car", (getattr(self.ctl, "platforms", None) or {}).get("car")))
@@ -599,6 +632,9 @@ class SelfTest:
             if self._stop:
                 return
             if step == "low" and onoff:
+                continue
+            if step == "low" and base.get("est"):
+                self._result("car", "low", "skipped", why="cloud_car")  # slower charging can't be seen on the meters for sure
                 continue
             calls = self.ctl.calls("car", {"intent": intent, "ctx": {"current": amps}})
             await self._step("car", step, calls, lambda fl, b, s=step: _expect_car(s, fl, b), car_wait, base)
@@ -618,6 +654,8 @@ class SelfTest:
                 self._result("car", "low", "skipped", why="onoff")
             if step == "start":
                 base["ev_high"] = self.ov.flow().get("ev")
+                if base.get("est") and (base["ev_high"] or 0) < 1000:
+                    base["ev_high"] = base["kw"] * 1000  # seen on the meters, not the car's own sensor (#107)
                 if not base["ev_high"] or base["ev_high"] < 1000:
                     self._result("car", "low", "skipped", why="not_charging")
                     self._result("car", "stop", "skipped", why="not_charging")
