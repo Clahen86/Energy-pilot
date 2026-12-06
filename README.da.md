@@ -188,6 +188,15 @@ To slags prognoser side om side, og den bedste bestemmer:
 - Et panel i sidepanelet på 8 sprog, lyst og mørkt – med det rigtige vejr, årstider og højtider i energibilledet.
 - **En rolig forside**: energiflowet, hvad batteriet gør nu og næste skridt, besparelsen og bilen – resten ét tryk væk
   under *Vis mere*.
+- **Min elregning** – betalt indtil nu i måneden og hele måneden forventet: strømmen med elselskabets del og
+  abonnementerne (elselskab, netselskab, Energinet), med besparelsen foldet ind nedenunder. Netselskabet findes af sig
+  selv ud fra din elpris, sammenholdt med alle netselskabers takster i Energinets åbne prisliste – ingen adresse, ingen
+  indstillinger.
+- **Et billede at dele** – ét tryk laver et højt kort med månedens besparelse, besparelsen dag for dag og det, Energy
+  Pilot har lært om dit hus (kun det, den rent faktisk ved). Ingen navne, ingen adresse.
+
+<p align="center"><img src="docs/bill_da.png" width="380" alt="Min elregning"> <img src="docs/share_da.png" width="300" alt="Billedet at dele"></p>
+
 - **Hvad den gjorde i dag** – en tynd strimmel under planen viser time for time, hvad batteriet gjorde, med et mærke
   hvor det ikke fulgte.
 - **Dashboard-kort** til energiflow, batteri, bil og plan.

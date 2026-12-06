@@ -192,6 +192,15 @@ Two ways of forecasting side by side, and the better one decides:
 - A sidebar panel in 8 languages, in light and dark – with the real weather, seasons and holidays on the energy picture.
 - **A calm front page**: the energy flow, what the battery does now and what comes next, the savings and the car – the
   rest one tap away under *Show more*.
+- **My electricity bill** – paid so far this month and the whole month expected: the power with the supplier's part,
+  and the subscriptions (supplier, grid company, Energinet), with the savings folded in below. In Denmark the grid
+  company is found by itself from your price, matched against every grid company's tariff in Energinet's open price
+  list – no address, no settings.
+- **A picture to share** – one tap makes a tall card with the month's saving, the saving day by day and what Energy
+  Pilot has learned about your home (only what it really knows). No names, no address.
+
+<p align="center"><img src="docs/bill_en.png" width="380" alt="My electricity bill"> <img src="docs/share_en.png" width="300" alt="The picture to share"></p>
+
 - **What it did today** – a thin strip under the plan shows hour by hour what the battery did, with a mark where it
   didn't follow.
 - **Dashboard cards** for the energy flow, battery, car and plan.
