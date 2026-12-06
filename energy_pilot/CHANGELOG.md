@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.150.1 – 2026-12-06
+
+- Sofar ME 3000-SP / HYD-ES / ZCS: while the sun is sold, the battery now holds in Passive mode (register 4608 = 3), where it truly stays idle - in Timed at 0 W the sun still charged it. Turn on "Sell the sun instead of storing it" to use it (#85)
+
 ## 0.150.0 – 2026-12-06
 
 - Power tariff with the three highest days (Sweden, Norway): the plan now prices a day that would push into the top three, not only one above the average, so it uses the battery in the day when that pays. Quarter-hour prices are added up to the metered hour

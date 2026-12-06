@@ -228,6 +228,10 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"time\..*timed_charge_start$", "time", "{lease_from}"), (r"time\..*timed_charge_end$", "time", "{lease_to}"),
                    (r"number\..*timed_charge_power$", "number", "{power_w}"),
                    (r"select\..*(?<!energy_pattern_)work_mode$", "select", "Timed")],
+        # Holding while the sun is sold: Passive mode (register 4608 = 3). Without commands the inverter stands by:
+        # the battery neither charges nor discharges, the sun covers the house and the rest goes to the grid (tested
+        # by an owner, #85) - in Timed at 0 W the sun still charged the battery.
+        "hold_sun": [(r"select\..*(?<!energy_pattern_)work_mode$", "select", "Passive")],
     },
     # Sigenergy (TypQxQ/Sigenergy-Local-Modbus): Remote EMS on, then its control mode; limits in kW.
     "sigen": {

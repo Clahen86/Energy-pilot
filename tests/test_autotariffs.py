@@ -100,3 +100,12 @@ def test_trip_goes_off_when_the_car_leaves():
     away = {}
     assert trip_off(away, "car", True, False, 99, 0)           # left full: off at once
     assert not trip_off({}, "car", True, None, 50, 0)          # plug unknown: nothing decided
+
+
+def test_sofar_sells_the_sun_in_passive_mode():
+    from energy_pilot import adapters, registers
+
+    p = adapters.PROFILES["sofar_me"]
+    assert p["hold_sun"] == [(r"select\..*(?<!energy_pattern_)work_mode$", "select", "Passive")]
+    lookup = registers._SOFAR_ME["controls"][r"select\..*(?<!energy_pattern_)work_mode$"]["lookup"]
+    assert lookup["Passive"] == 3  # register 4608 = 3 (#85)
