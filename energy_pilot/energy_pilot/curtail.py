@@ -18,12 +18,14 @@ _LOGGER = logging.getLogger(__name__)
 PATTERNS = [
     r"^number\..*(export_limit|export_power_limit|feed_?in_limit|max_feed_?in|grid_export_limit|export_control_user_limit|export_power_rate|active_power_limit|zero_export|export_max)",
     r"^select\..*(export_limiter|active_power_control|export_rule|allow_export|limit_control_mode|export_limit_mode|zero_export)",
-    r"^switch\..*(export_limit|export_power_limit|feed_?in|zero_export|grid_export)",
+    r"^switch\..*(export_limit|export_power_limit|feed_?in|zero_export|grid_export|solar_sell$)",
 ]
 # By brand (the battery's inverter profile): the settings that stop the export, and the value. Growatt needs the
 # limiter on AND the limit at 0 %.
 PRESETS = {
     "growatt": [(r"^select\..*export_limiter$", "Enabled"), (r"^number\..*export_power_rate$", "0")],
+    # Deye through ESPHome: its "Solar sell" switch off - the sun still covers the house and the battery (#109)
+    "deye_esphome": [(r"^switch\..*solar_sell$", "off")],
     "growatt_tlxh": [(r"^select\..*export_limit(er)?(_enabled|_mode)?$", "Enabled"), (r"^number\..*export_(power_rate|limit_power_rate)$", "0")],
 }
 TEST_S = 120  # the test: how long it waits for the export to stop
@@ -59,7 +61,7 @@ class Curtail:
                 found.append((e, val))
         if found:
             return {"entity": found[0][0], "value": found[0][1], "extra": [list(x) for x in found[1:]], "from": key}
-        num = next((c for c in candidates(self.ha.states) if c["entity_id"].startswith("number.")), None)
+        num = next((c for c in candidates(self.ha.states) if c["entity_id"].startswith("number.") and "solar_sell" not in c["entity_id"]), None)
         return {"entity": num["entity_id"], "value": "0", "extra": [], "from": None} if num else None
 
     def targets(self) -> list[tuple[str, str]]:

@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.0.3 – 2026-12-06
+
+- Deye via ESPHome: "Stop selling at negative prices" can now use the inverter's "Solar sell" switch, and suggests it by itself - the sun still covers the house and the battery, only the grid gets none (#109)
+
 ## 1.0.2 – 2026-12-06
 
 - Sigenergy: the right "Remote EMS" switch is used (not the power limit switch beside it), the battery limits are found under their old and new names, and Remote EMS is turned on before the limits are set
