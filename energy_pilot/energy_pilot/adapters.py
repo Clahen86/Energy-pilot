@@ -36,6 +36,12 @@ _OUT = r"select\..*(output_(source_)?pri?ority|inverter_priority|source_priority
 _CHG = r"select\..*(charger?_(source_)?pri?ority|source_priority_charge|charge_source)" + _SFX
 _CUR = r"number\..*(mains|ac|utility|grid|line)_charg\w*_current(_limit)?" + _SFX
 
+# Sigenergy local Modbus: the Remote EMS switch itself ("Remote EMS (controlled by Home Assistant)") - not its "power
+# limit global enable" beside it - and the ESS limits under their old and new names
+_SIG_EMS = r"switch\..*remote_ems(_enable|_controlled_by_home_assistant)?$"
+_SIG_CH = r"number\..*ess_(max_charging_limit|maximum_charging_power_limit)$"
+_SIG_DIS = r"number\..*ess_(max_discharging_limit|maximum_discharging_power_limit)$"
+
 PROFILES: dict[str, dict[str, Any]] = {
     "growatt": {
         "name": "Growatt (SPH/SPA)",
@@ -233,27 +239,45 @@ PROFILES: dict[str, dict[str, Any]] = {
         # by an owner, #85) - in Timed at 0 W the sun still charged the battery.
         "hold_sun": [(r"select\..*(?<!energy_pattern_)work_mode$", "select", "Passive")],
     },
-    # Sigenergy (TypQxQ/Sigenergy-Local-Modbus): Remote EMS on, then its control mode; limits in kW.
+    # Sigenergy through sigenergy2mqtt (seud0nym): its limits only take a value once the mode is a Command mode (it
+    # refuses them before), so the mode goes first; limits in kW. Holding: its PV-first discharge at 0 kW - the sun
+    # covers the house and the rest goes out, the battery stays as it is.
+    "sigen_mqtt": {
+        "name": "Sigenergy (sigenergy2mqtt)",
+        "match": r"sigen|plant_remote_ems",
+        "source": "integration",
+        "normal": [(r"switch\..*_plant_remote_ems$", "on", None),
+                   (r"select\..*_plant_remote_ems_control_mode$", "select", "Maximum Self-consumption (Default)")],
+        "hold": [(r"switch\..*_plant_remote_ems$", "on", None),
+                 (r"select\..*_plant_remote_ems_control_mode$", "select", "Command Discharging (Output power from PV first)"),
+                 (r"number\..*_plant_max_discharging_limit$", "number", "0")],
+        "charge": [(r"switch\..*_plant_remote_ems$", "on", None),
+                   (r"select\..*_plant_remote_ems_control_mode$", "select", "Command Charging (Consume power from the grid first)"),
+                   (r"number\..*_plant_max_charging_limit$", "number", "{power_kw}")],
+        "export": [(r"switch\..*_plant_remote_ems$", "on", None),
+                   (r"select\..*_plant_remote_ems_control_mode$", "select", "Command Discharging (Output power from the battery first)"),
+                   (r"number\..*_plant_max_discharging_limit$", "number", "{power_kw}")],
+    },
+    # Sigenergy (TypQxQ/Sigenergy-Local-Modbus): Remote EMS on, then its control mode; limits in kW. Newer installs
+    # name the limits "ess_maximum_…_power_limit" (the same controls; the integration's own keys match them too).
     "sigen": {
         "name": "Sigenergy (local Modbus)",
         # The discharge limit is what holds (it is off by default in the integration: then the app says to turn it on)
-        "optional": [r"number\..*ess_max_charging_limit$"],
+        "optional": [_SIG_CH],
         "match": r"sigen",
         "source": "integration",
-        "normal": [(r"number\..*ess_max_discharging_limit$", "number", "{max_power_kw}"), (r"number\..*ess_max_charging_limit$", "number", "{max_charge_kw}"),
-                   (r"switch\..*remote_ems.*$", "on", None), (r"select\..*remote_ems_control_mode$", "select", "Maximum Self Consumption")],
+        "normal": [(_SIG_EMS, "on", None), (_SIG_DIS, "number", "{max_power_kw}"), (_SIG_CH, "number", "{max_charge_kw}"),
+                   (r"select\..*remote_ems_control_mode$", "select", "Maximum Self Consumption")],
         # Hold: its own self-consumption with discharging limited to 0 - the sun may still charge it. "Command
         # Charging (PV First)" is a grid charge (Predbat's Charging maps to it), and a discharge cut-off above the level
         # makes it import from the grid to reach it (a Sigenergy firmware bug Predbat documents).
-        "hold": [(r"switch\..*remote_ems.*$", "on", None), (r"select\..*remote_ems_control_mode$", "select", "Maximum Self Consumption"),
-                 (r"number\..*ess_max_discharging_limit$", "number", "0"),
-                 (r"number\..*ess_max_charging_limit$", "number", "{max_charge_kw}")],
-        "charge": [(r"switch\..*remote_ems.*$", "on", None), (r"number\..*ess_max_charging_limit$", "number", "{power_kw}"),
-                   (r"select\..*remote_ems_control_mode$", "select", "Command Charging (Grid First)")],
+        "hold": [(_SIG_EMS, "on", None), (r"select\..*remote_ems_control_mode$", "select", "Maximum Self Consumption"),
+                 (_SIG_DIS, "number", "0"), (_SIG_CH, "number", "{max_charge_kw}")],
+        "charge": [(_SIG_EMS, "on", None), (r"select\..*remote_ems_control_mode$", "select", "Command Charging (Grid First)"),
+                   (_SIG_CH, "number", "{power_kw}")],
         # Selling from the battery (only when the user turns it on): checked in the integration's source.
-        "export": [(r"switch\..*remote_ems.*$", "on", None),
-                   (r"number\..*ess_max_discharging_limit$", "number", "{power_kw}"),
-                   (r"select\..*remote_ems_control_mode$", "select", "Command Discharging (ESS First)")],
+        "export": [(_SIG_EMS, "on", None), (r"select\..*remote_ems_control_mode$", "select", "Command Discharging (ESS First)"),
+                   (_SIG_DIS, "number", "{power_kw}")],
     },
     # Sofar via SolaX Modbus (wills106): "Energy Storage Mode" and its passive mode battery power min/max.
     "sofar_solax": {

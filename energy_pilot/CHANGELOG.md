@@ -6,6 +6,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.0.2 – 2026-12-06
+
+- Sigenergy: the right "Remote EMS" switch is used (not the power limit switch beside it), the battery limits are found under their old and new names, and Remote EMS is turned on before the limits are set
+- Sigenergy through sigenergy2mqtt: its own profile - the mode is set before the limits, which it refuses otherwise
+- New Zealand: ecosmart's spot price forecasts (a week, every half hour) and Warden's forecasts are picked up by themselves; prices in c/kWh are scaled by themselves
+- Amber Electric (Australia) is found by itself
+
 ## 1.0.1 – 2026-12-06
 
 - Cars measured only through the car maker's cloud (Skoda, Tesla, VW, Kia, BMW …): the self-test now sees the start and stop on your grid meter when the car's own reading lags, and the Now view keeps the car in its own bubble while its charging state says "charging", instead of counting it as house use (#107)

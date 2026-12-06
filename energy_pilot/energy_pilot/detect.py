@@ -20,7 +20,7 @@ from typing import Any
 _LOGGER = logging.getLogger(__name__)
 
 PRICE = ("stromligning", "nordpool", "energidataservice", "tibber", "octopus_energy", "entsoe", "easyenergy", "frank_energie",
-         "awattar", "zonneplan_one", "amber", "elering")
+         "awattar", "zonneplan_one", "amber", "amberelectric", "elering", "ecosmart", "warden")
 SOLAR_FORECAST = ("solcast_solar", "forecast_solar", "open_meteo_solar_forecast", "solarman_forecast")
 CHARGERS = ("keba", "easee", "zaptec", "goecharger", "go_e", "goe_charger", "wallbox", "ocpp", "ohme", "myenergi", "hypervolt_charger",
             "tesla_wall_connector", "evse_wifi", "openevse", "peblar", "alfen_wallbox", "v2c")

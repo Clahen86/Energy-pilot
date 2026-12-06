@@ -1656,7 +1656,7 @@ class Engine:
 
     async def refresh_service_prices(self) -> None:
         """Integrations that give the coming prices only through an action (Nord Pool and Tibber built into Home
-        Assistant, EnergyZero, easyEnergy): asked every half hour for today and tomorrow."""
+        Assistant, EnergyZero, easyEnergy, ecosmart in New Zealand): asked every half hour for today and tomorrow."""
         e = self.ov.role("price")
         if not e or time.time() - getattr(self, "_svc_at", 0.0) < 1800 or self.ha.session is None:
             return
@@ -1665,7 +1665,7 @@ class Engine:
         except Exception:  # noqa: BLE001
             return
         platform, entry = reg.get("platform"), reg.get("config_entry_id")
-        if platform not in ("nordpool", "tibber", "energyzero", "easyenergy"):
+        if platform not in ("nordpool", "tibber", "energyzero", "easyenergy", "ecosmart"):
             self.service_prices = []
             return
         self._svc_at = time.time()
@@ -1689,6 +1689,11 @@ class Engine:
             vals = sorted(x["price"] for x in rows if isinstance(x.get("price"), (int, float)))
             if vals and vals[len(vals) // 2] > 20:  # per MWh, as the exchange gives it
                 rows = [{**x, "price": x["price"] / 1000} for x in rows if isinstance(x.get("price"), (int, float))]
+        elif platform == "ecosmart":
+            # New Zealand: a week of half-hour spot price forecasts for the house's connection point, in c/kWh incl.
+            # GST like its sensor (the sensor's cents are found and scaled for both)
+            r = await ask("ecosmart", "get_forecasts", {"device_id": reg.get("device_id")}) if reg.get("device_id") else None
+            rows = [{"start": x.get("start_time"), "price": x.get("price")} for x in ((r or {}).get("forecasts") or [])]
         elif platform == "tibber":
             r = await ask("tibber", "get_prices", {"start": day0.isoformat(), "end": (day0 + timedelta(days=2)).isoformat()}) or {}
             homes = (r.get("prices") or {}) if isinstance(r, dict) else {}

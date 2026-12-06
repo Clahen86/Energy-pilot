@@ -302,7 +302,7 @@ def test_normal_gives_back_the_limits_a_charge_or_sale_set():
     """A limit set for a grid charge or a sale must not stay: the sun and the house need the full power after."""
     def pats(key, intent):
         return {s[0] for s in adapters.PROFILES[key][intent] if isinstance(s[0], str)}
-    assert r"number\..*ess_max_charging_limit$" in pats("sigen", "normal")
+    assert adapters._SIG_CH in pats("sigen", "normal")
     assert r"number\..*ess_maximum_charge_power$" in pats("victron", "normal") & pats("victron", "hold")
     assert r"number\..*max_charge_level$" in pats("ecoflow", "normal") & pats("ecoflow", "hold")
     assert r"number\..*battery_charge_power_limit$" in pats("givenergy_local", "normal")
@@ -577,7 +577,7 @@ def test_sigenergy_without_its_discharge_limit_says_so():
     ents = ["switch.sigen_plant_remote_ems_controlled_by_home_assistant", "select.sigen_plant_remote_ems_control_mode",
             "number.sigen_plant_ess_max_charging_limit"]
     assert adapters.missing(adapters.check({i: p[i] for i in ("normal", "hold", "charge")}, ents, p.get("optional"))) \
-        == [r"number\..*ess_max_discharging_limit$"] * 2
+        == [adapters._SIG_DIS] * 2
 
 
 

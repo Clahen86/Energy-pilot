@@ -20,7 +20,8 @@ from zoneinfo import ZoneInfo
 
 LIST_KEYS = ("prices", "raw_today", "raw_tomorrow", "today", "tomorrow", "forecast", "forecasts", "rates", "data", "prices_today",
              "prices_tomorrow")  # "forecasts": Amber, "rates": Octopus Energy
-TIME_KEYS = ("start", "startsAt", "starts_at", "hour", "time", "from", "start_time", "valid_from", "datetime", "timestamp")
+TIME_KEYS = ("start", "startsAt", "starts_at", "hour", "time", "from", "start_time", "valid_from", "datetime", "timestamp",
+             "trading_datetime")  # "trading_datetime": Warden (New Zealand)
 VALUE_KEYS = ("price", "value", "total", "price_inc_vat", "value_inc_vat", "price_ct_per_kwh", "per_kwh", "electricity_price")
 
 

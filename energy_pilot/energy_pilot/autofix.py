@@ -297,6 +297,12 @@ class AutoFix:
         key = "price"
         if self._ignored(key) or self.ov.settings.get("price_scale"):
             return
+        e = (self.ov.roles() or {}).get("price") if hasattr(self.ov, "roles") else None
+        unit = str(((self.ov.ha.states.get(e or "") or {}).get("attributes") or {}).get("unit_of_measurement") or "").lower()
+        if unit.replace(" ", "") == "c/kwh":
+            # the sensor says so itself (New Zealand's ecosmart: c/kWh) - also on a cheap day, under the limit below
+            self._done(key, "price_scale", 1, 0.01, {"price_scale": 0.01})
+            return
         prices = list((getattr(self.ov, "fine_prices", None) or {}).values())
         if len(prices) < 12:
             return
