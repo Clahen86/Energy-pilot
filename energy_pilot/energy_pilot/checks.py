@@ -157,6 +157,10 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     states = getattr(getattr(engine.ov, "ha", None), "states", None) or {}
     def name(e: str) -> str:
         return ((states.get(e) or {}).get("attributes") or {}).get("friendly_name") or e
+    # 3c2. A sensor picked by hand that can't be that part (a power in W as the feed-in price, the battery's health as
+    #      its level, a myenergi "lock when plugged in" as the plug) - passed over, and the user is told which.
+    for role, e in (engine.ov.unfit_picks() if hasattr(engine.ov, "unfit_picks") else []):
+        out.append({"key": "role_unfit", "level": "warn", "vals": {"e": name(e), "role": role}, "goto": "roles"})
     if (ee := engine.ov.role("ev_power")) and NOT_EV_POWER.search(f"{ee} {name(ee)}"):
         out.append({"key": "ev_power_other", "level": "warn", "vals": {"e": name(ee)}, "goto": "roles"})
     reg = {r.get("entity_id"): r for r in getattr(getattr(engine.ov, "controller", None), "registry", None) or []}

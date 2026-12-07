@@ -246,7 +246,9 @@ class Curtail:
             res["result"] = "no_setting"
         elif bad := [e for e, v in self.targets() if not self._fit(e, v)[1]]:
             res["result"], res["unsupported"] = "rejected", bad[0]  # it can't take that value - tested as a refusal
-        elif grid is None or grid > -150:
+        elif grid is None:
+            res["result"] = "no_grid"  # no grid meter reading: selling can't be seen (told apart from "nothing sold")
+        elif grid > -150:
             res["result"] = "no_sun"  # nothing is sold right now - nothing to see
         else:
             self.testing = True

@@ -538,13 +538,37 @@ class Overview:
             return None  # switched off by the user
         if name == "battery_soc" and chosen in self._phones():
             chosen = None  # a phone's battery is never the house battery (one was picked, and nothing was controlled)
-        if chosen and chosen in states and not (name in ("price", "sell_price") and chosen.split(".")[0] not in PRICE_DOMAINS):
+        if chosen and chosen in states and not (name in ("price", "sell_price") and chosen.split(".")[0] not in PRICE_DOMAINS) \
+                and not (hasattr(self, "_unfit") and self._unfit(name, chosen)):
             return chosen  # (a price is never an update, a button or a switch - such a pick is passed over)
         if name in GUARDED_ROLES and self._gone(name) and self._controlling():
             # The user's own sensor is gone (renamed, removed): while Energy Pilot steers the battery it doesn't guess
             # another meter - the battery runs as normal until the sensor is back or chosen again (control._guard).
             return None
         return self.role_found(name)
+
+    def _unfit(self, name: str, entity: str) -> bool:
+        """A pick that can't be this role (its unit says so: a power in W as the feed-in price, a session's kWh as the
+        car's power, the battery's health as its level): passed over - checks.py tells the user."""
+        from .detect import fits_role
+
+        if name not in ("price", "sell_price", "battery_soc", "battery_power", "pv_power", "grid_power", "house_power",
+                        "ev_power", "ev_plug", "ev_soc"):
+            return False
+        reg = getattr(getattr(self, "controller", None), "_ent_reg", None) or {}
+        try:
+            return not fits_role(name, entity, (self.ha.states.get(entity) or {}).get("attributes") or {}, (reg.get(entity) or {}).get("platform"))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def unfit_picks(self) -> list[tuple[str, str]]:
+        """(role, entity) for each of the user's own picks that is passed over as unfit."""
+        out = []
+        for name, chosen in (self.settings.get("roles") or {}).items():
+            for e in (chosen if isinstance(chosen, list) else [chosen]):
+                if isinstance(e, str) and e and e in self.ha.states and self._unfit(name, e):
+                    out.append((name, e))
+        return out
 
     def _gone(self, name: str) -> list[str]:
         """The sensor(s) the user chose for this role when none of them is in Home Assistant any more ([] otherwise)."""
@@ -658,8 +682,16 @@ class Overview:
             for e in self.role_all(name):
                 if not any(r["entity_id"] == e for r in rows):
                     rows.append({"entity_id": e, "name": (self.ha.states[e].get("attributes") or {}).get("friendly_name") or e, "guess": True})
+            # The user's own pick stays in the list, even one passed over as unfit (shown first: what they chose)
+            picked = (self.settings.get("roles") or {}).get(name)
+            picked = [e for e in (picked if isinstance(picked, list) else [picked]) if isinstance(e, str) and e in self.ha.states
+                      and not (name == "battery_soc" and e in self._phones())  # (a phone is never offered as the house battery,
+                      and not (name in ("price", "sell_price") and e.split(".")[0] not in PRICE_DOMAINS)]  # nor an update as a price)
+            for e in picked:
+                if not any(r["entity_id"] == e for r in rows):
+                    rows.append({"entity_id": e, "name": (self.ha.states[e].get("attributes") or {}).get("friendly_name") or e, "guess": True})
             # Best guesses first, then the rest by name.
-            out[name] = sorted(rows, key=lambda r: (not r.get("guess"), str(r["name"]).lower()))[:150]
+            out[name] = sorted(rows, key=lambda r: (r["entity_id"] not in picked, not r.get("guess"), str(r["name"]).lower()))[:150]
         return out
 
     def all_sensors(self) -> list[dict[str, str]]:

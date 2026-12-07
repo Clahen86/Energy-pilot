@@ -1170,6 +1170,22 @@ CHARGER_SERVICES = {
                         "stop": [(r"select\..*_frc$", "select", "1")]},
     # go-e over MQTT (syssi/homeassistant-goecharger-mqtt, #113 Energy-pilot): the same "Requested current" and
     # "Force state", here a list of words - both on by default (its Force state buttons are off by default)
+    # From the shared setups, each checked in its integration's source:
+    # Sigenergy's AC charger (sigen): start/stop buttons by the integration's own keys (the DC charger's have the same names)
+    "sigen": {"onoff": True, "charge": [(r"^button\.tk_ac_charger_start$", "press", None)],
+              "stop": [(r"^button\.tk_ac_charger_stop$", "press", None)]},
+    # DEFA Power: the connector's maximum current, then Start; Stop
+    "defa_power": {"charge": [(r"^number\..*(?:current_limit|defa_power_ampere)$", "number", "{current}"),
+                              (r"^button\..*start_charging$", "press", None)],
+                   "stop": [(r"^button\..*stop_charging$", "press", None)]},
+    # Evnex: a current profile, then "Charge now"; stop clears it and ends the session
+    "evnex": {"charge": [(r"^number\..*connector_1_maximum_current$", "number", "{current}"), (r"^switch\..*charge_now$", "on", None)],
+              "stop": [(r"^switch\..*charge_now$", "off", None),
+                       (r"^button\..*(?:stop_charging_session|charger_stop_session)$", "press", None)]},
+    # Tuya EV charger (tuya_ev_charger): the current, then its session switch
+    "tuya_ev_charger": {"charge": [(r"^number\..*(?:current_setpoint|charge_current)$", "number", "{current}"),
+                                   (r"^switch\..*(?:charging_session|charge_session)$", "on", None)],
+                        "stop": [(r"^switch\..*(?:charging_session|charge_session)$", "off", None)]},
     "goecharger_mqtt": {"charge": [(r"number\..*_amp$", "number", "{current}"), (r"select\..*_frc$", "select", "charge")],
                         "stop": [(r"select\..*_frc$", "select", "dont_charge")]},
     # Wallbox (built in): "Maximum charging current" and "Pause/resume" (on = charging)
@@ -1471,8 +1487,8 @@ def _amp_option(options: list[str], current: float) -> str | None:
     vals = []
     for o in options or []:
         m = re.search(r"\d+", str(o))
-        if m:
-            vals.append((int(m.group()), o))
+        if m and int(m.group()) > 0 and not re.search(r"ignore|off|disable", str(o), re.I):
+            vals.append((int(m.group()), o))  # (MG's "0A (Ignore)" is no current to charge at)
     if not vals:
         return None
     under = [v for v in vals if v[0] <= current + 0.01]
@@ -1508,7 +1524,8 @@ def lowest_amps(entities: list[str], states: dict[str, Any] | None) -> int | Non
     for e in entities or []:
         a = ((states or {}).get(e) or {}).get("attributes") or {}
         if hit(CHARGER_CURRENT_SELECT, e):
-            vals = [int(m.group()) for o in a.get("options") or [] if (m := re.search(r"\d+", str(o)))]
+            vals = [int(m.group()) for o in a.get("options") or [] if (m := re.search(r"\d+", str(o))) and int(m.group()) > 0
+                    and not re.search(r"ignore|off|disable", str(o), re.I)]
             if vals:
                 return min(vals)
         elif hit(CHARGER_CURRENT, e) and a.get("min") not in (None, ""):

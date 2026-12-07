@@ -198,11 +198,20 @@ class Telemetry:
 
     def test_result(self, results: list[dict[str, Any]]) -> None:
         c = getattr(self.ov, "controller", None)
-        keep = ("part", "step", "result", "why", "option_from", "option_to", "offline", "secs")
+        keep = ("part", "step", "result", "why", "option_from", "option_to", "offline", "secs", "sent", "ncalls", "nmiss")
         self.event("test", {"profile": c.profile_key("battery") if c else None, "model": getattr(c, "model", None) if c else None,
                             "version": os.environ.get("BUILD_VERSION", "dev"),
-                            "charger": c.platforms.get("car") if c else None,
+                            "charger": (c.platforms.get("car") or self._switch_kind()) if c else None,
                             "results": [{k: r.get(k) for k in keep if r.get(k) is not None} for r in results]})
+
+    def _switch_kind(self) -> str | None:
+        """A charger run by a plain switch (no charger integration): "switch:<its integration>" - so the shared car
+        tests aren't all "null" (27 of 30 were)."""
+        e = (self.ov.settings or {}).get("ev_switch")
+        if not e:
+            return None
+        reg = getattr(getattr(self.ov, "controller", None), "_ent_reg", None) or {}
+        return f"switch:{(reg.get(e) or {}).get('platform') or '?'}"[:60]
 
     def mended(self, key: str, what: str) -> None:
         self.event("autofix", {"key": f"{what}:{key.split(':', 1)[-1]}" if ":" in key else what})
@@ -217,6 +226,8 @@ class Telemetry:
         frames = [fr for fr in traceback.extract_tb(record.exc_info[2]) if "energy_pilot" in fr.filename]
         where = f"{os.path.basename(frames[-1].filename)}:{frames[-1].lineno} {frames[-1].name}" if frames else "?"
         text = f"{type(exc).__name__} at {where} ({record.name})"
+        if getattr(exc, "kind", None) and getattr(exc, "code", None):
+            text += f" [{exc.kind} {exc.code}]"  # Home Assistant's refusal: the command and its error code
         h = hashlib.sha1(text.encode()).hexdigest()[:16]
         today = date.today().isoformat()
         if self._errors_sent.get(h) == today:

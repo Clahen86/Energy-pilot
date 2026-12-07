@@ -6,6 +6,16 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.1.8 – 2026-12-07
+
+- myenergi: the zappi's "Lock when plugged in" setting is no longer taken for the plug, nor a grid CT or an Eddi's load for the car's power
+- A sensor picked by hand that can't be that part (a power in W as the feed-in price, a session's kWh as the car's power, the battery's health as its level, Sonnen's consumption as battery power) is passed over, and Energy Pilot says which one to change
+- Octopus Energy (and Octopus Germany): the import rate is found by itself, with the coming rates from its events
+- New chargers: Sigenergy's AC charger, DEFA Power, Evnex and the Tuya EV charger integration
+- MG: the "0A (Ignore)" current option is no longer taken as a charging current
+- The "stop selling" test tells "no grid meter reading" apart from "nothing sold right now"
+- Self-test and error reports carry a little more for the developer (how a write went, how many controls didn't take, the kind of Home Assistant refusal - never names), so failures can be traced
+
 ## 1.1.7 – 2026-12-07
 
 - Fixed: with "My supplier bills per hour" on, Energy Pilot couldn't make a plan (new in 1.1.6)

@@ -542,8 +542,11 @@ class SelfTest:
             offline_kind = error_kind(err)  # for the developer: what kind of refusal (no names)
         rejected = [{"entity": c["data"].get("entity_id"), "value": c["data"].get("option", c["data"].get("value"))}
                     for c in calls if self.ctl._matches(c) is False]
+        # for the developer (no names): how the write went, how many controls were sent and how many didn't stick -
+        # tells "the inverter ignored it" from "a value didn't take" in the shared results (Solarman, cars)
         self._result(part, intent, "failed", why=why, rejected=rejected, error=err,
-                     seen={k: f.get(k) for k in ("battery", "grid", "ev") if f}, **({"offline": offline_kind} if offline_kind else {}), **split)
+                     seen={k: f.get(k) for k in ("battery", "grid", "ev") if f}, **({"offline": offline_kind} if offline_kind else {}), **split,
+                     sent=str(sent)[:20], ncalls=len(calls), nmiss=len(rejected))
 
     def _alternatives(self, calls: list[dict[str, Any]], intent: str = "") -> list[tuple[dict[str, Any], str]]:
         """Other safe options for the selects in a step, the most alike first; at most a handful in all. Never the

@@ -19,11 +19,12 @@ from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
 
-PRICE = ("stromligning", "nordpool", "energidataservice", "tibber", "octopus_energy", "entsoe", "easyenergy", "frank_energie",
+PRICE = ("stromligning", "nordpool", "energidataservice", "tibber", "octopus_energy", "octopus_germany", "entsoe", "easyenergy", "frank_energie",
          "awattar", "zonneplan_one", "amber", "amberelectric", "elering", "ecosmart", "warden")
 SOLAR_FORECAST = ("solcast_solar", "forecast_solar", "open_meteo_solar_forecast", "solarman_forecast")
 CHARGERS = ("keba", "easee", "zaptec", "goecharger", "goecharger_api2", "goecharger_mqtt", "go_e", "goe_charger", "wallbox", "ocpp", "ohme", "myenergi", "hypervolt_charger",
-            "tesla_wall_connector", "evse_wifi", "openevse", "peblar", "alfen_wallbox", "v2c")
+            "tesla_wall_connector", "evse_wifi", "openevse", "peblar", "alfen_wallbox", "v2c",
+            "defa_power", "evnex", "tuya_ev_charger")
 INVERTERS = ("growatt_server", "huawei_solar", "solaredge", "solaredge_modbus_multi", "victron", "victron_ble", "givenergy",
              "givenergy_local", "sungrow", "solax", "solax_modbus", "foxess", "foxess_modbus", "sofar", "fronius",
              "enphase_envoy", "goodwe", "sma", "deye", "solarman", "sunsynk", "growatt_local", "huawei_solar_modbus", "anker_solix", "ha_ecoflow_official")
@@ -78,6 +79,10 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
         return False  # "grid_power_export" in W is no feed-in price
     if role in ("battery_soc", "battery_power") and (platform in NOT_HOME_BATTERY or GADGET_NAMES.search(text) or VIN.search(entity_id)):
         return False
+    if role in ("battery_soc", "ev_soc") and re.search(r"state_of_health|(^|[._])soh([._]|$)", entity_id, re.I):
+        return False  # Solis' "battery state of health" was saved as the level
+    if role == "ev_plug" and CHARGER_NOT_PLUG.search(entity_id):
+        return False  # myenergi's "lock when plugged in" is a setting
     if role == "ev_power" and platform not in CHARGERS and re.search(r"solar|photovolt|inverter|(^|_)pv(_|$|\d)|_scb_", text, re.I):
         return False  # Kostal's solar power ("scb") was taken for the car charger's
     if role == "house_power" and NOT_HOUSE.search(entity_id):
@@ -94,7 +99,7 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
 # One part's meter taken for another's (all found in the shared setups).
 NOT_HOUSE = re.compile(r"grid|import|export|feed_?in|(^|[._])net([._]|$)|solar_to|pv_to|(^|[._])batter|generator", re.I)
 NOT_PV = re.compile(r"grid|(^|[._])batter|(^|[._])load|house|home_(load|consumption|power)|energy_flow|generator|consumption", re.I)
-NOT_BATTERY_POWER = re.compile(r"generator|(^|[._])pv\d|energy_flow|(^|[._])load_power", re.I)
+NOT_BATTERY_POWER = re.compile(r"generator|(^|[._])pv\d|energy_flow|(^|[._])load_power|consumption", re.I)  # (Sonnen's "consumption")
 NOT_GRID = re.compile(r"(^|[._])(homekit_)?load(_|$)|(^|[._])batter|generator|(^|[._])pv\d", re.I)
 
 
@@ -112,6 +117,10 @@ def plain_score(role: str, entity_id: str) -> int:
 # Small things charged at home - an e-bike, a scooter, a mower - are no car (found in the shared setups:
 # "garage e-bike charger", a mower's plug, "tuin fiets lader" - a garden bike charger in Dutch).
 SMALL_CHARGED = r"(e_?)?bike|bicycle|cykel|fiets|fahrrad|velo(_|$)|scooter|mower|maaier|klipper|rasenm|automower|robot|drill|power_?bank"
+# On a charger's own device, these aren't the car: myenergi's "Lock when plugged in" is a setting, not the plug; its grid
+# CTs (ct1-ct6, "power ct grid") and an Eddi's "internal load" measure the house or the water heater, not the car.
+CHARGER_NOT_PLUG = re.compile(r"lock_when|when_locked|lock_when_plugged", re.I)
+CHARGER_NOT_POWER = re.compile(r"_ct_?\d|power_ct|_grid(_|$)|internal_load|eddi", re.I)
 NOT_EV_POWER = re.compile(r"air_?con|klima|heat_?pump|varmepumpe|warmtepomp|w(?:ä|ae)rmepumpe|dryer|t(?:ø|oe)rretumbler|washer|"
                           r"washing|vaskemaskine|dishwasher|opvask|\boven\b|fridge|freezer|fryser|k(?:ø|oe)leskab|boiler|pool|sauna|"
                           r"dehumid|affugter|" + SMALL_CHARGED, re.I)
@@ -263,6 +272,11 @@ async def detect(ha: Any, shared: dict[str, Any] | None = None) -> dict[str, dic
             if any(isinstance(a.get(k), list) for k in ("prices", "raw_today", "forecast", "today")):
                 score = 3 if re.search(r"current|aktuel", eid) else 2 if re.search(r"total", eid) else 1
                 prices.append((score, -len(eid), eid, platform))
+            elif platform in ("octopus_energy", "octopus_germany") and re.search(r"electricity_.*_current_rate$", eid) \
+                    and "export" not in eid:
+                # Octopus keeps the coming rates on its "current day / next day rates" events beside this sensor
+                # (pricefeed reads them as its companions): the import rate is the price (9 picked the event by hand)
+                prices.append((3, -len(eid), eid, platform))
         elif platform in SOLAR_FORECAST and eid.startswith("sensor."):
             if "peak" in eid or "remaining" in eid:
                 continue
@@ -271,9 +285,10 @@ async def detect(ha: Any, shared: dict[str, Any] | None = None) -> dict[str, dic
             elif re.search(r"forecast_tomorrow$|energy_production_tomorrow$|production_tomorrow$", eid):
                 put("solar_tomorrow", eid, f"integration:{platform}")
         elif platform in CHARGERS:
-            if eid.startswith("sensor.") and a.get("device_class") == "power" and not EXCLUDE.search(eid):
+            if eid.startswith("sensor.") and a.get("device_class") == "power" and not EXCLUDE.search(eid) and not CHARGER_NOT_POWER.search(eid):
                 put("ev_power", eid, f"integration:{platform}")
-            elif eid.startswith("binary_sensor.") and (a.get("device_class") == "plug" or re.search(r"plug|cable|stik", eid)):
+            elif eid.startswith("binary_sensor.") and (a.get("device_class") == "plug" or re.search(r"plug|cable|stik", eid)) \
+                    and not CHARGER_NOT_PLUG.search(eid):
                 put("ev_plug", eid, f"integration:{platform}")
             elif eid.startswith("sensor.") and re.search(r"session_energy|session|energy_charged|added_energy", eid) \
                     and str(a.get("unit_of_measurement") or "").lower() in ("kwh", "wh"):  # (OCPP's "time session" is minutes)
@@ -388,9 +403,10 @@ def charger_devices(entities: list[dict[str, Any]], devices: dict[str, Any], sta
         a = lambda x: (states.get(x) or {}).get("attributes") or {}  # noqa: E731
         unit = lambda x: str(a(x).get("unit_of_measurement") or "").lower()  # noqa: E731
         powers = [x for x in ids if x.startswith("sensor.") and (a(x).get("device_class") == "power" or unit(x) in ("w", "kw"))
-                  and not EXCLUDE.search(x)]
+                  and not EXCLUDE.search(x) and not CHARGER_NOT_POWER.search(x)]
         power = next((x for x in powers if re.search(r"charg", x)), powers[0] if powers else None)
-        plug = next((x for x in ids if x.startswith("binary_sensor.") and (a(x).get("device_class") == "plug" or CHARGER_PLUG.search(x))), None)
+        plug = next((x for x in ids if x.startswith("binary_sensor.") and (a(x).get("device_class") == "plug" or CHARGER_PLUG.search(x))
+                     and not CHARGER_NOT_PLUG.search(x)), None)
         if not power or not plug:
             continue
         session = next((x for x in ids if x.startswith("sensor.") and unit(x) in ("kwh", "wh") and CHARGER_SESSION.search(x)

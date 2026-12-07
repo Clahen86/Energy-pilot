@@ -24,6 +24,15 @@ def endpoints() -> tuple[str, str, str]:
     return url.replace("http", "ws", 1) + "/api/websocket", url + "/api", os.environ["HA_TOKEN"]
 
 
+
+class HAError(RuntimeError):
+    """Home Assistant answered a command with an error: which kind of command and HA's own error code (no names) -
+    so the shared error reports tell one refusal from another instead of all being "RuntimeError at ha.py"."""
+
+    def __init__(self, text: str, kind: str = "?", code: str = "?") -> None:
+        super().__init__(text)
+        self.kind, self.code = kind, str(code)[:40]
+
 class HomeAssistant:
     def __init__(self) -> None:
         self.ws_url, self.rest_url, self.token = endpoints()
@@ -92,7 +101,9 @@ class HomeAssistant:
                     if item.get("success", True):
                         fut.set_result(item.get("result"))
                     else:
-                        fut.set_exception(RuntimeError(str(item.get("error"))))
+                        err = item.get("error") or {}
+                        fut.set_exception(HAError(str(err), self.__dict__.get("_kinds", {}).pop(item.get("id"), "?"),
+                                                  err.get("code", "?") if isinstance(err, dict) else "?"))
 
     def _event(self, event: dict[str, Any]) -> None:
         kind = event.get("event_type")
@@ -115,6 +126,11 @@ class HomeAssistant:
         msg = {**msg, "id": self._id}
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
         self._pending[self._id] = fut
+        kinds = self.__dict__.setdefault("_kinds", {})
+        kinds[self._id] = f"{msg.get('type')}:{msg.get('domain', '')}.{msg.get('service', '')}".rstrip(".:")[:60]
+        if len(kinds) > 500:
+            for k in list(kinds)[:250]:
+                kinds.pop(k, None)
         await self._ws.send_json(msg)
         return await asyncio.wait_for(fut, timeout)
 
