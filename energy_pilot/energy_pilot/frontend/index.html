@@ -620,7 +620,7 @@ const T_ALL = {
     setTitle: "Det du har", setHint: "Fundet automatisk. Vælg \"Har ikke\" for at skjule en del.", auto: "Automatisk", none: "Har ikke",
     groups: { sun: "Sol", battery: "Batteri", grid: "Net og hus", car: "Bil", data: "Priser og prognoser" },
     roles: { other_power: "Anden produktion (vind, vand …)", generator_switch: "Generatorens kontakt", generator_running: "Generatoren kører", sell_price: "Salgspris (sensor)", pv_power: "Solcelle-effekt", solar_today: "Solprognose i dag", solar_tomorrow: "Solprognose i morgen", battery_power: "Batteri-effekt", battery_soc: "Batteri-niveau",
-      battery_plan: "Batteri-plan", grid_power: "Net-effekt", house_power: "Husets forbrug", house_forecast: "Forbrugsprognose", extra_load: "Ekstra forbrug (prognose, fx varmepumpe)", extra_load_power: "Det ekstra forbrugs effekt (trækkes fra huset)", ev_power: "Ladeeffekt", ev_plug: "Stik",
+      battery_plan: "Batteri-plan", grid_power: "Net-effekt", house_power: "Husets forbrug", house_forecast: "Forbrugsprognose", away_calendar: "Væk-kalender (begivenheder = ingen hjemme)", extra_load: "Ekstra forbrug (prognose, fx varmepumpe)", extra_load_power: "Det ekstra forbrugs effekt (trækkes fra huset)", ev_power: "Ladeeffekt", ev_plug: "Stik",
       ev_session: "Opladet i alt", ev_soc: "Bilens batteri (%)", ev_manual: "Lad nu-knap", ev_ready: "Klar kl.", ev_cap: "Højst kWh", price: "Elpris" },
     confirm: "Lad Energipilot styre denne del? Sluk den samme app i AppDaemon først, så kun én styrer.", saved: "Gemt ✓",
     reasons: { discharge: "Strømmen er dyr lige nu ({p}), så batteriet tager over.", charge: "Solen giver mere end huset bruger - overskuddet gemmes.",
@@ -756,7 +756,7 @@ const T_ALL = {
     setTitle: "What you have", setHint: "Found by itself. Pick \"Don't have\" to hide a part.", auto: "Automatic", none: "Don't have",
     groups: { sun: "Sun", battery: "Battery", grid: "Grid and home", car: "Car", data: "Prices and forecasts" },
     roles: { other_power: "Other generation (wind, hydro …)", generator_switch: "Generator switch", generator_running: "Generator running", sell_price: "Feed-in price (sensor)", pv_power: "Solar power", solar_today: "Solar forecast today", solar_tomorrow: "Solar forecast tomorrow", battery_power: "Battery power", battery_soc: "Battery level",
-      battery_plan: "Battery plan", grid_power: "Grid power", house_power: "House consumption", house_forecast: "Consumption forecast", extra_load: "Extra load (forecast, e.g. heat pump)", extra_load_power: "Extra load's power (taken out of the house)", ev_power: "Charging power", ev_plug: "Plug",
+      battery_plan: "Battery plan", grid_power: "Grid power", house_power: "House consumption", house_forecast: "Consumption forecast", away_calendar: "Away calendar (events = nobody home)", extra_load: "Extra load (forecast, e.g. heat pump)", extra_load_power: "Extra load's power (taken out of the house)", ev_power: "Charging power", ev_plug: "Plug",
       ev_session: "Charged", ev_soc: "Car battery (%)", ev_manual: "Charge now switch", ev_ready: "Ready at", ev_cap: "At most kWh", price: "Electricity price" },
     confirm: "Let Energy Pilot control this part? Switch the same app off in AppDaemon first, so only one controls.", saved: "Saved ✓",
     reasons: { discharge: "Power is expensive right now ({p}), so the battery takes over.", charge: "The sun gives more than the house uses - the surplus is stored.",
@@ -878,12 +878,12 @@ const T_EVSUN = {"da": {"gridTo": "Fra nettet op til", "gridToH": "Strøm fra ne
   it: {"gridTo": "Dalla rete fino a", "gridToH": "L'energia dalla rete si ferma qui – l'80 % risparmia la batteria", "sunTo": "Col sole fino a", "sunToH": "Il surplus gratuito del sole può riempirla ancora di più", "same": "Uguale"}};
 const T = deepMerge(deepMerge(T_ALL.en, T_EXTRA[L] || {}), T_ALL[L] || {});
 Object.assign(T.roles, ({
-  de: { extra_load: "Zusätzlicher Verbrauch (Prognose, z. B. Wärmepumpe)", extra_load_power: "Leistung des zusätzlichen Verbrauchs (vom Haus abgezogen)" },
-  fr: { extra_load: "Consommation en plus (prévision, ex. pompe à chaleur)", extra_load_power: "Puissance de cette consommation (retirée de la maison)" },
-  nl: { extra_load: "Extra verbruik (prognose, bijv. warmtepomp)", extra_load_power: "Vermogen van het extra verbruik (van het huis afgetrokken)" },
-  sv: { extra_load: "Extra förbrukning (prognos, t.ex. värmepump)", extra_load_power: "Den extra förbrukningens effekt (dras från huset)" },
-  nb: { extra_load: "Ekstra forbruk (prognose, f.eks. varmepumpe)", extra_load_power: "Det ekstra forbrukets effekt (trekkes fra huset)" },
-  it: { extra_load: "Consumo extra (previsione, es. pompa di calore)", extra_load_power: "Potenza del consumo extra (tolta dalla casa)" },
+  de: { away_calendar: "Abwesenheitskalender (Termine = niemand zu Hause)", extra_load: "Zusätzlicher Verbrauch (Prognose, z. B. Wärmepumpe)", extra_load_power: "Leistung des zusätzlichen Verbrauchs (vom Haus abgezogen)" },
+  fr: { away_calendar: "Calendrier d'absence (événements = personne à la maison)", extra_load: "Consommation en plus (prévision, ex. pompe à chaleur)", extra_load_power: "Puissance de cette consommation (retirée de la maison)" },
+  nl: { away_calendar: "Afwezigheidsagenda (afspraken = niemand thuis)", extra_load: "Extra verbruik (prognose, bijv. warmtepomp)", extra_load_power: "Vermogen van het extra verbruik (van het huis afgetrokken)" },
+  sv: { away_calendar: "Bortakalender (händelser = ingen hemma)", extra_load: "Extra förbrukning (prognos, t.ex. värmepump)", extra_load_power: "Den extra förbrukningens effekt (dras från huset)" },
+  nb: { away_calendar: "Bortekalender (hendelser = ingen hjemme)", extra_load: "Ekstra forbruk (prognose, f.eks. varmepumpe)", extra_load_power: "Det ekstra forbrukets effekt (trekkes fra huset)" },
+  it: { away_calendar: "Calendario assenze (eventi = nessuno a casa)", extra_load: "Consumo extra (previsione, es. pompa di calore)", extra_load_power: "Potenza del consumo extra (tolta dalla casa)" },
 })[L] || {});
 Object.assign(T.evs, T_EVSUN[L] || T_EVSUN.en);
 const T_NOEXP = {
@@ -928,7 +928,7 @@ const T_SW = {
 };
 T.sw = T_SW[L] || T_SW.en;
 const GROUPS = { sun: ["pv_power", "other_power", "solar_today", "solar_tomorrow"], battery: ["battery_soc", "battery_power", "battery_plan"],
-  grid: ["grid_power", "house_power", "house_forecast", "extra_load", "extra_load_power"], car: ["ev_power", "ev_plug", "ev_session", "ev_soc", "ev_manual", "ev_ready", "ev_cap"], data: ["price"] };
+  grid: ["grid_power", "house_power", "house_forecast", "extra_load", "extra_load_power", "away_calendar"], car: ["ev_power", "ev_plug", "ev_session", "ev_soc", "ev_manual", "ev_ready", "ev_cap"], data: ["price"] };
 const DEC = { discharge: ["#7c3aed", "#2563eb"], charge: ["#f59e0b", "#16a34a"], grid: ["#0ea5e9", "#6366f1"], hold: ["#334155", "#6d28d9"] };
 
 let tab = location.hash.slice(1) || localStorage.getItem("ep_tab") || "home", data = null, status = null, settings = null, flowKey = "", tipHour = null;

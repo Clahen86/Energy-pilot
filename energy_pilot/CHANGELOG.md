@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.2.0 – 2026-12-07
+
+- Away calendar: pick any calendar in Home Assistant (Google, CalDAV, local …) and every event in it counts as nobody home - the plan expects only the house's standby use for that time, known before you leave. No calendar or no events: the learned use, as before
+
 ## 1.1.9 – 2026-12-07
 
 - The battery test charges at 1 kW (or less, if the battery can't take that) instead of the plan's own rate, which could be as low as 250 W and too small to see

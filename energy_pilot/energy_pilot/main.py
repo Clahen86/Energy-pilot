@@ -196,6 +196,7 @@ async def main() -> None:
                 fl, ns = overview.flow() or {}, getattr(engine, "now_slot", None) or {}
                 overview.hourly.add(datetime.now(engine.tz), fl.get("house"), fl.get("sun", fl.get("pv")), ns.get("base_price", ns.get("price")), ns.get("base_sell", ns.get("sell")))
                 await engine.refresh_whatif()
+                await engine.refresh_away_calendar()
                 await engine.join_power_down()
                 await engine.refresh_tariffs()
                 await engine.refresh_gridco()

@@ -247,6 +247,8 @@ To slags prognoser side om side, og den bedste bestemmer:
 - **Særlige opsætninger** – flere solanlæg lægges sammen, batteriets og nettets fortegn findes selv (for hvert batteri,
   når du har flere), og en skiftende salgspris kan komme fra en sensor, din egen tarifplan (med daglig grænse) eller
   følge markedsprisen plus dit elselskabs eget tillæg – eller en procentbonus i de timer, du vælger (Holland fra 2027).
+- **Væk-kalender** – vælg en kalender i Home Assistant (Google, CalDAV, lokal). Dens begivenheder tæller som ingen
+  hjemme, så planen regner med lavt forbrug, før du tager af sted. Valgfri.
 - **Kvarters- eller timeafregning** – planlægger i kvarterer, hvor markedet sætter dem, eller i hele timer med *Mit
   elselskab afregner pr. time*.
 - **Overførsel dag og nat** (uden for Danmark) – netselskabets dag- og natpris oveni spotprisen, med landets

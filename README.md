@@ -253,6 +253,8 @@ Two ways of forecasting side by side, and the better one decides:
   when you have several), and a changing feed-in price can come from a sensor, your own tariff plan (with a daily cap)
   or follow the market price plus your supplier's own extra – or a percentage bonus in the hours you set (the
   Netherlands from 2027).
+- **Away calendar** – pick any calendar in Home Assistant (Google, CalDAV, local). Its events count as nobody
+  home, so the plan expects low use before you even leave. Optional.
 - **15-minute or hourly billing** – plans in quarters where the market sets them, or in whole hours with *My supplier
   bills per hour*.
 - **Day and night transfer** (outside Denmark) – your grid company's day and night price on top of spot, with your
