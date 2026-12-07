@@ -244,9 +244,13 @@ To slags prognoser side om side, og den bedste bestemmer:
 
 - **Ingen husforbrug-sensor nødvendig** – den regner huset ud fra net, sol, batteri og bil.
 - **Enhver solprognose** – Solcast, Open-Meteo, Forecast.Solar … eller sin egen ud fra vejret og anlæggets historik.
-- **Særlige opsætninger** – flere solanlæg lægges sammen, batteriets og nettets fortegn findes selv, og en skiftende
-  salgspris kan komme fra en sensor, din egen tarifplan (med daglig grænse) eller følge markedsprisen plus dit
-  elselskabs eget tillæg.
+- **Særlige opsætninger** – flere solanlæg lægges sammen, batteriets og nettets fortegn findes selv (for hvert batteri,
+  når du har flere), og en skiftende salgspris kan komme fra en sensor, din egen tarifplan (med daglig grænse) eller
+  følge markedsprisen plus dit elselskabs eget tillæg – eller en procentbonus i de timer, du vælger (Holland fra 2027).
+- **Kvarters- eller timeafregning** – planlægger i kvarterer, hvor markedet sætter dem, eller i hele timer med *Mit
+  elselskab afregner pr. time*.
+- **Overførsel dag og nat** (uden for Danmark) – netselskabets dag- og natpris oveni spotprisen, med landets
+  sædvanlige nattimer udfyldt (Finland 22–07, Sverige og Norge 22–06).
 - **Effekttarif** (Belgien, Norge, Sverige) – holder øje med månedens top og barberer den af med batteriet.
 - **Off-grid** – generatoren bliver "nettet": den starter, før batteriet når reserven, kører længe ad gangen og altid ved nødgrænsen.
 - **Din egen AppDaemon i skygge** – kører din nuværende opsætning uændret ved siden af og viser, hvor tit de er enige.

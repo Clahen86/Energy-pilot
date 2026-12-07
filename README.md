@@ -249,9 +249,14 @@ Two ways of forecasting side by side, and the better one decides:
 
 - **No house sensor needed** – it works the house out from your grid, solar, battery and car meters.
 - **Any solar forecast** – Solcast, Open-Meteo, Forecast.Solar … or its own from the weather and your panels' history.
-- **Odd setups** – several solar arrays are added up, the battery's and grid's sign is found by itself, and a changing
-  feed-in price can come from a sensor, your own tariff plan (with a daily cap) or follow the market price plus
-  your supplier's own extra.
+- **Odd setups** – several solar arrays are added up, the battery's and grid's sign is found by itself (for each battery
+  when you have several), and a changing feed-in price can come from a sensor, your own tariff plan (with a daily cap)
+  or follow the market price plus your supplier's own extra – or a percentage bonus in the hours you set (the
+  Netherlands from 2027).
+- **15-minute or hourly billing** – plans in quarters where the market sets them, or in whole hours with *My supplier
+  bills per hour*.
+- **Day and night transfer** (outside Denmark) – your grid company's day and night price on top of spot, with your
+  country's usual night hours filled in (Finland 22–07, Sweden and Norway 22–06).
 - **Power tariffs** (Belgium, Norway, Sweden) – keeps track of the month's peak and shaves it with the battery.
 - **Off-grid** – the generator becomes the "grid": it starts before the battery reaches your reserve, runs in long runs
   and always at the emergency level.
