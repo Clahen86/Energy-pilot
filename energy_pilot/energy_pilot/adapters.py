@@ -1129,6 +1129,10 @@ CHARGER_SERVICES = {
     # (never the load balancer's "lot_amp")
     "goecharger_api2": {"charge": [(r"number\.(?!.*lot_amp).*_amp$", "number", "{current}"), (r"select\..*_frc$", "select", "2")],
                         "stop": [(r"select\..*_frc$", "select", "1")]},
+    # go-e over MQTT (syssi/homeassistant-goecharger-mqtt, #113 Energy-pilot): the same "Requested current" and
+    # "Force state", here a list of words - both on by default (its Force state buttons are off by default)
+    "goecharger_mqtt": {"charge": [(r"number\..*_amp$", "number", "{current}"), (r"select\..*_frc$", "select", "charge")],
+                        "stop": [(r"select\..*_frc$", "select", "dont_charge")]},
     # Wallbox (built in): "Maximum charging current" and "Pause/resume" (on = charging)
     "wallbox": {"charge": [(r"number\..*maximum_charging_current$", "number", "{current}"), (r"switch\..*pause_resume$", "on", None)],
                 "stop": [(r"switch\..*pause_resume$", "off", None)]},

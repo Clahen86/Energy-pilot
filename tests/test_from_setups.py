@@ -128,10 +128,12 @@ def test_an_own_profile_on_a_sofar_g3_is_told_the_built_in_one_fits():
 
 def test_a_wrong_built_in_profile_is_told_the_right_one():
     """#113: "Solis (Solis Modbus)" picked by hand on a Solis through SolaX Modbus - none of its controls are there."""
-    from tests.test_solis_solax import ENTS
+    ents = ["button.solax_update_charge_discharge_times", "number.solax_backup_mode_soc",
+            "number.solax_battery_control_override_charge_power", "number.solax_battery_control_override_discharge_power",
+            "select.solax_energy_storage_control_switch", "select.soliscostthishour_solax_battery_control_override"]
     e = _engine({})
     e.ov.settings = {"inverter_profile": "solis_modbus"}
-    e.ov.controller.entities = {"battery": ENTS}
+    e.ov.controller.entities = {"battery": ents}
     e.ov.controller.platforms = {"battery": "solax_modbus"}
     e.ov.controller.model = None
     e.ov.controller.regs = {}
