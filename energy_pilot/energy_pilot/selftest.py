@@ -740,10 +740,12 @@ def _ctx_defaults() -> dict[str, Any]:
 
 
 def _limit(ctx: dict[str, Any], soc: float | None) -> dict[str, Any]:
-    """At most 1 kW, and a target a few percent away - so a step can't run on."""
+    """1 kW (800 W selling), and a target a few percent away - so a step can't run on. Not the plan's own power:
+    a hold hour carries a tiny rate (250 W seen), too little to tell from the house's own swings."""
     out = dict(ctx)
-    for k in ("power_w", "export_w"):
-        out[k] = min(float(out.get(k) or TEST_W), TEST_W if k == "power_w" else 800)
+    cap = float(out.get("max_charge_w") or out.get("max_power_w") or TEST_W)
+    for k, top in (("power_w", TEST_W), ("export_w", 800)):
+        out[k] = min(top, cap) if cap > 0 else top
     out["power_kw"] = round(out["power_w"] / 1000, 2)
     if "charge_a" in out:
         out["charge_a"] = max(1, min(int(out["charge_a"] or 20), 20))

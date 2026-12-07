@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.1.9 – 2026-12-07
+
+- The battery test charges at 1 kW (or less, if the battery can't take that) instead of the plan's own rate, which could be as low as 250 W and too small to see
+
 ## 1.1.8 – 2026-12-07
 
 - myenergi: the zappi's "Lock when plugged in" setting is no longer taken for the plug, nor a grid CT or an Eddi's load for the car's power
