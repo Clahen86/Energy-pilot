@@ -625,6 +625,10 @@ class SelfTest:
             for step in ("start", "low", "stop"):
                 self._result("car", step, "skipped", why="not_plugged")
             return
+        if self._charger_locked():
+            for step in ("start", "low", "stop"):
+                self._result("car", step, "skipped", why="charger_locked")  # its switch is gone while locked (Wallbox)
+            return
         soc = self._car_soc()
         if soc is not None and soc >= CAR_FULL:
             for step in ("start", "low", "stop"):
@@ -641,7 +645,9 @@ class SelfTest:
         base["cloud"] = getattr(self.ov, "ev_cloud", lambda: None)() is not None
         onoff = bool(getattr(self.ctl, "onoff", lambda _p: False)("car"))
         low = max(6, int(getattr(self.ctl, "min_amps", lambda _p: None)("car") or 6))
-        car_wait = react.wait(WAIT_S["car"], self.ov.settings, react.key("car", (getattr(self.ctl, "platforms", None) or {}).get("car")))
+        car_plat = (getattr(self.ctl, "platforms", None) or {}).get("car")
+        # Wallbox's cloud is read every 90 s per Wallbox set up: two of them and the whole usual wait is one reading
+        car_wait = react.wait(WAIT_S["car"] * (2 if car_plat == "wallbox" else 1), self.ov.settings, react.key("car", car_plat))
         for step, intent, amps in (("start", "charge", top), ("low", "charge", low), ("stop", "stop", top)):
             if self._stop:
                 return
@@ -674,6 +680,14 @@ class SelfTest:
                     self._result("car", "low", "skipped", why="not_charging")
                     self._result("car", "stop", "skipped", why="not_charging")
                     return
+
+    def _charger_locked(self) -> bool:
+        """The charger's own lock is on (Wallbox): it takes no start - and Energy Pilot never unlocks it."""
+        reg = getattr(self.ctl, "_ent_reg", None) or {}
+        devs = {(reg.get(e) or {}).get("device_id") for e in (getattr(self.ctl, "entities", None) or {}).get("car", [])} - {None}
+        states = getattr(getattr(self.ctl, "ha", None), "states", None) or {}
+        return any(eid.startswith("lock.") and r.get("device_id") in devs and (states.get(eid) or {}).get("state") == "locked"
+                   for eid, r in reg.items())
 
     # ---------- the report ----------
     def report_url(self) -> str | None:

@@ -52,12 +52,42 @@ def _watts(s: dict[str, Any] | None) -> float | None:
     return v * 1000 if unit == "kw" else v
 
 
-def read(states: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
-    """One extra battery now: level (%), power (W, + = charging) and size."""
+def read(states: dict[str, Any], b: dict[str, Any], found: int | None = None) -> dict[str, Any]:
+    """One extra battery now: level (%), power (W, + = charging) and size. Its direction as chosen, else as found."""
     w = _watts(states.get(b["power"])) if b.get("power") else None
-    if w is not None and b.get("sign") == -1:
+    sign = b.get("sign") if b.get("sign") in (1, -1) else found
+    if w is not None and sign == -1:
         w = -w
     return {"name": b.get("name") or "", "soc": _num(states.get(b["soc"])), "power": w, "kwh": float(b.get("kwh") or 10)}
+
+
+def watch_sign(votes: dict[str, Any], prev: dict[str, Any], key: str, raw_w: float | None, soc: float | None) -> None:
+    """Is positive power charging or discharging for this battery? Seen from its own level going up or down while it
+    runs one way (votes kept per power sensor; prev: where the level was when the run started, in memory)."""
+    if raw_w is None or soc is None or not key:
+        return
+    v = votes.setdefault(key, {"same": 0, "opposite": 0})
+    if abs(raw_w) < 200:
+        prev.pop(key, None)  # idle: start over
+        return
+    p = prev.get(key)
+    if p is None or (p[0] > 0) != (raw_w > 0):
+        prev[key] = (raw_w, soc)  # a new run in one direction: remember where the level started
+        return
+    d = soc - p[1]
+    if abs(d) >= 1:  # the level moved a whole percent during the run
+        v["same" if (d > 0) == (raw_w > 0) else "opposite"] += 1
+        prev[key] = (raw_w, soc)
+
+
+def sign_found(v: dict[str, Any] | None) -> int | None:
+    """+1 / -1 once the votes are clear (at least 3, and three times the other way), else None."""
+    same, opp = (v or {}).get("same", 0), (v or {}).get("opposite", 0)
+    if opp >= 3 and opp > 3 * same:
+        return -1
+    if same >= 3 and same > 3 * opp:
+        return 1
+    return None
 
 
 def combine(main: dict[str, Any], others: list[dict[str, Any]]) -> tuple[float | None, float | None]:

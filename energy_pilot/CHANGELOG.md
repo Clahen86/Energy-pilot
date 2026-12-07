@@ -6,6 +6,16 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.1.5 – 2026-12-07
+
+- Several batteries: each extra battery has its own power direction ("Find out", "+ is charging", "+ is discharging") and finds it by itself from its own level - before, only battery 1 could be turned. Battery 1's direction is now found from its own level, not all the batteries' together (#117)
+- Detailed plan: the sun and house columns show what the plan really counts on (the forecasts after its own corrections), so each row adds up. A new Battery column shows kWh in and out each hour, an hour whose quarters do different things says "Mixed", and the hour under way says "rest of the hour"
+- A car measured through its maker's cloud (MySkoda …): a reading higher than the whole house takes from the grid is taken as stale - the car is shown stopped, the house keeps its own number, and the self-test sees the stop. "Unplugged" or "full" for a moment no longer stops a charging car: it has to hold a few minutes (the fuse still stops at once). Each start and stop now keeps its reason (#107)
+- Wallbox: the self-test waits for Wallbox's slower cloud, sends the resume though the switch says "on" (it also says so while the charger waits for the car), and says so when the charger is locked
+- Growatt SPH through SolarAssistant's own integration: the profile is found by itself
+- Battery level read through evcc: the inverter's controls are found on the inverter, not on evcc's device
+- Dashboard card, status view: "Selling from the battery" no longer shows "undefined" under the title (#119)
+
 ## 1.1.4 – 2026-12-07
 
 - A car charging on a charger Energy Pilot doesn't control (only a meter, e.g. Clever): the battery holds while the car charges and the sun doesn't cover it, so it isn't emptied into the car but kept for the house (#114)

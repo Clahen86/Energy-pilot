@@ -12,6 +12,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+from . import batteries as batteries_mod
 from .ha import HomeAssistant
 from .cards import Cards
 from .control import Controller
@@ -323,7 +324,14 @@ async def main() -> None:
                             * float((st.get("role_scale") or {}).get("battery_power") or 1)  # (a kW sensor without a unit, found)
                     except (TypeError, ValueError):
                         raw = None
-                    engine.watch_sign(raw, overview.flow().get("soc"))
+                    packs = overview.flow().get("batteries")
+                    # battery 1's own level - with more batteries the flow's level is all of them together
+                    engine.watch_sign(raw, packs[0]["soc"] if packs else overview.flow().get("soc"))
+                for x in batteries_mod.extras(st):  # each extra battery's own direction, from its own level
+                    if x.get("power") and x.get("sign") not in (1, -1):
+                        bs2 = ha.states.get(x["power"])
+                        batteries_mod.watch_sign(engine.learning.state.setdefault("battery_signs", {}), engine.__dict__.setdefault("_signs_prev", {}),
+                                                 x["power"], batteries_mod._watts(bs2), batteries_mod._num(ha.states.get(x.get("soc") or "")))
                 f = overview.flow()
                 try:  # the battery's own kWh counters, once they have shown they agree with its power (battcount.py)
                     counted = engine.batt_counters.step(ha.states, f.get("battery"), __import__("time").time(),

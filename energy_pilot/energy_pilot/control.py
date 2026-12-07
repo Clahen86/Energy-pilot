@@ -30,6 +30,9 @@ from . import adapters, react, registers
 GENERIC_PLATFORMS = ("mqtt", "template", "group", "min_max", "integration", "utility_meter", "statistics", "filter",
                      "derivative", "threshold", "trend", "compensation", "powercalc", "sql", "rest", "command_line")
 
+# Read the battery through these, never controlled through them (evcc has its own selects and switches - for its loadpoints)
+NOT_INVERTER = ("evcc_intg",)
+
 _LOGGER = logging.getLogger(__name__)
 REASSERT_S = 1800
 RATE_BAND = 5  # % of the charge power: a smaller change while charging isn't written (fewer writes to the inverter)
@@ -582,6 +585,16 @@ class Controller:
 
     # ---------- what the controls are ----------
 
+    def _battery_anchor(self, by_id: dict[str, Any]) -> str | None:
+        """The sensor whose device has the inverter's controls: the battery's level - or its power, when the level is
+        read through evcc (its device has evcc's controls, not the inverter's: "no controls" in the test). None when
+        both are: the controls are then looked for by the profile's integration."""
+        for role in ("battery_soc", "battery_power"):
+            e = self.ov.role(role)
+            if e and (by_id.get(e) or {}).get("platform") not in NOT_INVERTER:
+                return e
+        return None
+
     async def discover(self) -> None:
         """The inverter's and the charger's controls: select/number/switch/button entities on the same device."""
         try:
@@ -596,7 +609,7 @@ class Controller:
         try:
             devices = {d["id"]: d for d in await self.ha.command({"type": "config/device_registry/list"})}
             self._devices = devices
-            dev = devices.get((by_id.get(self.ov.role("battery_soc") or "") or {}).get("device_id") or "") or {}
+            dev = devices.get((by_id.get(self._battery_anchor(by_id) or "") or {}).get("device_id") or "") or {}
             parts = [x for x in (dev.get("model"), dev.get("model_id"), dev.get("name")) if x]
             self.model = " ".join(dict.fromkeys(parts)) or None  # "Growatt SPH", not "Growatt SPH Growatt SPH"
         except Exception:  # noqa: BLE001
@@ -613,7 +626,7 @@ class Controller:
         except Exception:  # noqa: BLE001
             self.services = None
         for part, role in (("battery", "battery_soc"), ("car", "ev_power")):
-            anchor = self.ov.role(role) or (self.ov.role("ev_plug") if part == "car" else None)
+            anchor = self._battery_anchor(by_id) if part == "battery" else self.ov.role(role) or self.ov.role("ev_plug")
             if part == "car":
                 # The charger's own device: the power sensor's - or, when that is a sum/group/template of several
                 # (no device), the plug's or the session's (a Zappi behind an "All EV power" group).
@@ -1470,7 +1483,7 @@ class Controller:
             st["phase_room_a"] = getattr(self.ov, "phase_room_a", lambda: None)()  # the main fuse per phase (carspeed.py)
             st["min_a"] = self.min_amps("car")
             st.update(self._phase_settings("car", st))
-            d = self._dwell("car", st["onoff"], decide(f, st, hour in planned, manual, need, self._sun_on and self._short_ok("car")))
+            d = self._dwell("car", st["onoff"], self._cloud_grace(decide(f, st, hour in planned, manual, need, self._sun_on and self._short_ok("car")), st["onoff"]))
             self._sun_on, self.car_why = d["sun"], d["why"]
             self._short_seen("car", d)
             self._phase_seen("car", st, d.get("phases"))
@@ -1481,6 +1494,25 @@ class Controller:
     MIN_ON_S = 15 * 60  # an on/off charger (a smart plug, a Shelly) stays on at least this long once started ...
     MIN_OFF_S = 10 * 60  # ... and off this long once stopped - a relay and a car aren't for switching every few minutes (#76)
     HARD_STOP = ("fuse", "not_plugged", "no_need")  # these stop at once: the fuse, unplugged, full
+
+    CLOUD_GRACE_S = 180  # a car maker's cloud blinks: "unplugged" or "full" for a reading or two while it charges on
+
+    def _cloud_grace(self, d: dict[str, Any], onoff: bool = True, now: float | None = None) -> dict[str, Any]:
+        """A car measured through its maker's cloud: charging, it isn't stopped for "unplugged" or "full" until that has
+        held a few minutes (#107: on at 6:00, off at 6:01:57, then ten minutes' wait). The fuse still stops at once."""
+        now = time.time() if now is None else now
+        last = self.__dict__.setdefault("_switched", {}).get("car")
+        if not onoff or d.get("charge") or d.get("why") not in ("not_plugged", "no_need") or not (last and last["on"]):
+            self.__dict__.pop("_cloud_off_since", None)
+            return d
+        try:
+            cloud = self.ov.ev_cloud() is not None
+        except Exception:  # noqa: BLE001
+            cloud = False
+        if not cloud:
+            return d
+        since = self.__dict__.setdefault("_cloud_off_since", now)
+        return d if now - since >= self.CLOUD_GRACE_S else {**d, "charge": True, "why": "cloud_grace"}
 
     def _dwell(self, part: str, onoff: bool, d: dict[str, Any], now: float | None = None) -> dict[str, Any]:
         """An on/off charger: the sun's ups and downs don't switch it on and off every few minutes. Started, it stays
@@ -1879,6 +1911,8 @@ class Controller:
                     prev["planned"] = time.time()  # the round still wants this order: keep() may keep it alive
                 continue
             entry = {"t": time.time(), "intent": want["intent"], "ctx": want["ctx"], "calls": calls, "mode": mode}
+            if part == "car" and getattr(self, "car_why", None):
+                entry["why"] = self.car_why  # why the car started or stopped - the 5-minute timeline misses a quick one
             if mode == "control" and not self.blocked(part) and not self.axle_hold(part):
                 entry["planned"] = entry["t"]
                 restored = self._restore(part, want["intent"])
@@ -2144,7 +2178,9 @@ class Controller:
         and then, so fewer writes is safer), or all of them when forced. A value that didn't stick is sent once more."""
         # Forced: everything again - but never a switch already as wanted: turning an OCPP charger's "charge control"
         # on while it charges is a remote start the charger refuses (#88), and an on/off already there changes nothing
-        todo = [c for c in calls if not (c.get("service") in ("turn_on", "turn_off") and self._matches(c) is True)] if force \
+        # (Wallbox's pause_resume is "on" while it waits for the car too: its resume is sent when forced)
+        todo = [c for c in calls if not (c.get("service") in ("turn_on", "turn_off") and self._matches(c) is True
+                                         and not (c["service"] == "turn_on" and str(c["data"].get("entity_id")).endswith("_pause_resume")))] if force \
             else [c for c in calls if not self._matches(c)]
         orig = list(todo)
         todo = await self._fresh_bits(orig)

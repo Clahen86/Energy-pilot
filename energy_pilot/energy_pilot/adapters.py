@@ -49,6 +49,8 @@ PROFILES: dict[str, dict[str, Any]] = {
         "match": r"growatt",
         "models": r"SPH|SPA",
         "tested": True,
+        # SolarAssistant's own integration names them "inverters_1_…", without "growatt": its controls tell
+        "platform": "solar_assistant",
         # "Load first" lets the battery follow the house. The free-mode rates decide how hard it may discharge and how
         # much of the sun it may take: discharge 100 % when it should cover the house, 0 % when it holds; the sun may
         # always fill it to 100 %. Slot 1 (battery first) is let go, or a stuck slot keeps the battery from discharging.
@@ -1404,8 +1406,8 @@ def guess_profile(entities: list[str], platforms: set[str], model: str | None = 
                     (any(re.search(p["match"], e) for e in entities) or key.split("_")[0] in platforms or any(key.startswith(x) for x in platforms if x)):
                 return key
     for key, p in auto.items():  # one integration, several makes or generations (SolaX Modbus: Gen3, Growatt)
-        if p.get("platform") in platforms and fits(p):
-            return key
+        if p.get("platform") in platforms and fits(p) and not (model and p.get("models") and not re.search(p["models"], model, re.I)):
+            return key  # (a model that is another one's - a TL-XH through SolarAssistant - isn't taken for an SPH)
     for key, p in auto.items():
         # The integration's name only counts when its controls are there too: Solarman serves Deye and Sofar alike.
         if key in platforms and fits(p):

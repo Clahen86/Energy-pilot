@@ -674,7 +674,8 @@ class Overview:
         if more := batteries.extras(self.settings):
             # More than one battery: the plan sees one - the level weighted by size, the powers added up.
             main = {"name": "", "soc": soc, "power": batt, "kwh": self.main_battery_kwh()}
-            others = [batteries.read(st, b) for b in more]
+            votes = ((self.engine.learning.state.get("battery_signs") if self.engine else None) or {})
+            others = [batteries.read(st, b, batteries.sign_found(votes.get(b.get("power") or ""))) for b in more]
             soc, batt = batteries.combine(main, others)
             packs = [main] + others
         grid = self.scaled("grid_power", _watts(st.get(r["grid_power"])) if r["grid_power"] else None)
@@ -695,6 +696,8 @@ class Overview:
         if cars and any(c["power"] is not None for c in cars):
             ev = (ev or 0.0) + sum(c["power"] or 0.0 for c in cars)  # all the chargers: shown and taken out of the house together
         ev_est, measured_grid_now = False, grid is not None
+        if r["ev_power"] and not cars and grid is not None and self._cloud_ev_stale(ev, (pv or 0) + grid - (batt or 0)):
+            ev = 0.0
         if r["ev_power"] and plug and not cars and (ev or 0) < 200 and grid is not None and measured_grid_now:
             # A car measured only through its maker's cloud (MySkoda, Tesla, VW …) can show 0 for many minutes while it
             # charges (#107): the charger's own power is taken when the car says it charges and the house really uses it
@@ -730,6 +733,11 @@ class Overview:
                     and re.search(r"charg(ing|e)_(state|status)$", str(x.get("translation_key") or x["entity_id"])):
                 return x["entity_id"]
         return ""
+
+    def _cloud_ev_stale(self, ev: float | None, used_w: float) -> bool:
+        """A car maker's cloud lags the other way too: 5 kW minutes after the car stopped, more than the whole house
+        takes from the meters (#107). The car can't use more than that - it isn't charging."""
+        return bool(ev) and ev > used_w + 300 and self.ev_cloud() is not None
 
     def _ev_guess(self, st: dict[str, Any], ev_entity: str, used_w: float) -> float | None:
         """The car's power when its own sensor lags (a car maker's cloud): its "charging state" says charging and the
@@ -1023,6 +1031,12 @@ class Overview:
             if (h := slot(datetime.fromisoformat(st["t"]))) is not None:
                 h["soc"] = st["soc"]
                 h["grid"] = round(h.get("grid", 0.0) + float(st.get("grid") or 0.0), 3)
+                if "sun" in st:  # the sun and the house the plan counts on (after its corrections): the table adds up
+                    h["p_sun"] = round(h.get("p_sun", 0.0) + float(st["sun"]), 3)
+                    h["p_house"] = round(h.get("p_house", 0.0) + float(st["house"]), 3)
+                    h["p_slots"] = h.get("p_slots", 0) + 1
+                if "action" in h and h.get("action") != st["action"] and not h.get("mixed"):
+                    h["mixed"] = True  # the quarters of the hour do different things
                 if st["action"] != "hold" or "action" not in h:
                     h["action"] = st["action"]
                 if "sell" not in h and self.engine is not None and hasattr(self.engine, "sell_at"):

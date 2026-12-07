@@ -2328,8 +2328,12 @@ class Engine:
             run = 0
             while run + 1 < len(p.steps) and p.steps[run + 1].action == p.steps[0].action:
                 run += 1
+            by_start = {h.start: h for h in bh}
             result["battery"] = {
-                "steps": [{"t": s.start.isoformat(), "action": s.action, "soc": lv, "grid": g}
+                # (with the sun and the house the plan counts on in that slot - the forecasts after its own corrections,
+                # which the detailed plan shows beside the grid, so its columns add up)
+                "steps": [{"t": s.start.isoformat(), "action": s.action, "soc": lv, "grid": g,
+                           **({"sun": round(sh.sun, 3), "house": round(sh.house, 3)} if (sh := by_start.get(s.start)) is not None else {})}
                           for s, (lv, g) in zip(p.steps, carried_out(p, bh, f["soc"], b))],
                 "slot_min": slot_min,
                 "now": ACTION_KIND[p.steps[0].action] if p.steps else "hold", "target": p.steps[run].soc_end if p.steps else None,

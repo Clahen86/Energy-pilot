@@ -80,3 +80,11 @@ def test_no_guess_for_a_wall_charger():
 def test_own_guess_alone_doesnt_pass_the_start():
     base = {"kw": 5.5, "used0": 6000, "cloud": True}  # an oven was already on
     assert _expect_car("start", {"ev": 5500, "ev_est": True, "grid": 7000, "grid_measured": True}, base) is False
+
+
+def test_a_cloud_reading_above_what_the_house_uses_is_stale():
+    """#107: the cloud said 5 kW while the meters showed 1.6 kW in all - the car had stopped."""
+    assert _ov()._cloud_ev_stale(5000, 1575) is True
+    assert _ov()._cloud_ev_stale(5000, 6700) is False  # really charging
+    assert _ov()._cloud_ev_stale(0, 1575) is False
+    assert _ov("easee")._cloud_ev_stale(5000, 1575) is False  # a wall charger measures itself
