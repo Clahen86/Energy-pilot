@@ -6,6 +6,14 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.1.6 – 2026-12-07
+
+- "My supplier bills per hour" under Prices: where the market sets a price each quarter but the supplier bills the hour's average (Budget Energie), Energy Pilot averages the quarters and plans in whole hours - buying and a market feed-in price alike (#118)
+- EcoFlow STREAM through EcoFlow's own local integration (ha_ecoflow_official): a profile of its own, found by itself - holding limits discharging to 0 so the sun still fills it, charging and selling by the battery's target power
+- Deye via ESPHome: the controls are also found when the battery level comes from another board (the battery's BMS) - through the battery power sensor's device. The Lewa-Reka names (time_of_use_N_soc, system_work_mode, max_sell_power) are known too, and a time point's own grid charge switch is no longer taken for the global one
+- Older GoodWe BP inverters (e.g. GW5000S-BP): the GoodWe library can't set their grid charging yet - the plan leaves it out and the self-test says so instead of failing (#120)
+- Runs cheaply: machines dismissed at the start can be offered again - "Show dismissed suggestions again" (#119)
+
 ## 1.1.5 – 2026-12-07
 
 - Several batteries: each extra battery has its own power direction ("Find out", "+ is charging", "+ is discharging") and finds it by itself from its own level - before, only battery 1 could be turned. Battery 1's direction is now found from its own level, not all the batteries' together (#117)

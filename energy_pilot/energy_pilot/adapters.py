@@ -43,6 +43,9 @@ _SIG_EMS = r"switch\..*remote_ems(_enable|_controlled_by_home_assistant)?$"
 _SIG_CH = r"number\..*ess_(max_charging_limit|maximum_charging_power_limit)$"
 _SIG_DIS = r"number\..*ess_(max_discharging_limit|maximum_discharging_power_limit)$"
 
+# Deye via ESPHome: the global "Grid Charge" switch - not a time point's own (Lewa-Reka: "time_of_use_1_grid_charge")
+_DEYE_GRID = r"switch\..*(?<![0-9]_)(grid_charge|battery_grid_charging)$"
+
 PROFILES: dict[str, dict[str, Any]] = {
     "growatt": {
         "name": "Growatt (SPH/SPA)",
@@ -157,29 +160,49 @@ PROFILES: dict[str, dict[str, Any]] = {
     # Deye via ESPHome and local Modbus (klatremis/esphome-for-deye): the six "Time point" programmes, set alike.
     "deye_esphome": {
         "name": "Deye (ESPHome, local Modbus)",
-        "match": r"deye|time_point_\d",
+        "match": r"deye|time_point_\d|time_of_use_\d_(soc|grid_charge)",
         "models": r"esphome|SG04LP3",
-        "normal": [(r"switch\..*time_of_use$", "on", None), (r"switch\..*grid_charge$", "grid", None)]
-        + [(rf"number\..*time_point_{n}_capacity$", "number", "{min_soc}") for n in range(1, 7)]
-        + [(rf"switch\..*time_point_{n}_charge_enable$", "off", None) for n in range(1, 7)],
-        "hold": [(r"switch\..*time_of_use$", "on", None), (r"switch\..*grid_charge$", "grid", None)]
-        + [(rf"number\..*time_point_{n}_capacity$", "number", "{hold_soc}") for n in range(1, 7)]
-        + [(rf"switch\..*time_point_{n}_charge_enable$", "off", None) for n in range(1, 7)],
-        "charge": [(r"switch\..*time_of_use$", "on", None), (r"switch\..*grid_charge$", "grid", None)]
-        + [(rf"number\..*time_point_{n}_capacity$", "number", "{target}") for n in range(1, 7)]
-        + [(rf"switch\..*time_point_{n}_charge_enable$", "on", None) for n in range(1, 7)]
+        "normal": [(r"switch\..*time_of_use$", "on", None), (_DEYE_GRID, "grid", None)]
+        + [(rf"number\..*(time_point_{n}_capacity|time_of_use_{n}_soc)$", "number", "{min_soc}") for n in range(1, 7)]
+        + [(rf"switch\..*(time_point_{n}_charge_enable|time_of_use_{n}_grid_charge)$", "off", None) for n in range(1, 7)],
+        "hold": [(r"switch\..*time_of_use$", "on", None), (_DEYE_GRID, "grid", None)]
+        + [(rf"number\..*(time_point_{n}_capacity|time_of_use_{n}_soc)$", "number", "{hold_soc}") for n in range(1, 7)]
+        + [(rf"switch\..*(time_point_{n}_charge_enable|time_of_use_{n}_grid_charge)$", "off", None) for n in range(1, 7)],
+        "charge": [(r"switch\..*time_of_use$", "on", None), (_DEYE_GRID, "grid", None)]
+        + [(rf"number\..*(time_point_{n}_capacity|time_of_use_{n}_soc)$", "number", "{target}") for n in range(1, 7)]
+        + [(rf"switch\..*(time_point_{n}_charge_enable|time_of_use_{n}_grid_charge)$", "on", None) for n in range(1, 7)]
         + [(r"number\..*maximum_battery_grid_charge_current$", "number", "{charge_a}")],
         # Selling (klatremis/esphome-for-deye): "Limit control mode" = "Selling first" with "Max Solar Sell Power",
         # every time point down to the target. The owner's own limit mode and sell power are put back after.
-        "export": [(r"switch\..*time_of_use$", "on", None), (r"switch\..*grid_charge$", "grid", None)]
-        + [(rf"number\..*time_point_{n}_capacity$", "number", "{target}") for n in range(1, 7)]
-        + [(rf"switch\..*time_point_{n}_charge_enable$", "off", None) for n in range(1, 7)]
+        "export": [(r"switch\..*time_of_use$", "on", None), (_DEYE_GRID, "grid", None)]
+        + [(rf"number\..*(time_point_{n}_capacity|time_of_use_{n}_soc)$", "number", "{target}") for n in range(1, 7)]
+        + [(rf"switch\..*(time_point_{n}_charge_enable|time_of_use_{n}_grid_charge)$", "off", None) for n in range(1, 7)]
         + [(r"switch\..*solar_sell$", "on", None),
-           (r"number\..*max_solar_sell_power$", "number", "{power_w}"),
-           (r"select\..*limit_control_mode$", "select", "Selling first")],
-        "restore": [r"select\..*limit_control_mode$", r"number\..*max_solar_sell_power$", r"switch\..*solar_sell$"],
+           (r"number\..*max_(solar_)?sell_power$", "number", "{power_w}"),
+           (r"select\..*(limit_control_mode|system_work_mode)$", "select", "re:^selling first$")],
+        "restore": [r"select\..*(limit_control_mode|system_work_mode)$", r"number\..*max_(solar_)?sell_power$", r"switch\..*solar_sell$"],
         "restore_charge": [r"number\..*maximum_battery_grid_charge_current$"],
         "optional": [r"switch\..*solar_sell$", r"number\..*maximum_battery_grid_charge_current$"],
+    },
+    # EcoFlow STREAM through EcoFlow's own local Modbus integration (ha_ecoflow_official): a "control point" picks what
+    # its target power steers - "none" hands back to EcoFlow's own EMS, "battery_point" makes the battery's target
+    # power apply (+ charges, - discharges; 0 keeps it still, sun included). Holding is the EMS with discharging
+    # limited to 0, so the sun may still fill it. Checked in the integration's source and EcoFlow's local API catalog.
+    "ecoflow_official": {
+        "name": "EcoFlow STREAM (EcoFlow's local integration)",
+        "match": r"s3_control_point$|s3_battery_target_power$",
+        "source": "integration",
+        "platform": "ha_ecoflow_official",
+        "normal": [(r"number\..*s3_battery_discharge_power_limit$", "number", "{max_power_w}"),
+                   (r"select\..*s3_control_point$", "select", "re:^none$")],
+        "hold": [(r"number\..*s3_battery_discharge_power_limit$", "number", "0"),
+                 (r"select\..*s3_control_point$", "select", "re:^none$")],
+        "charge": [(r"number\..*s3_battery_discharge_power_limit$", "number", "{max_power_w}"),
+                   (r"number\..*s3_battery_target_power$", "number", "{power_w}"),
+                   (r"select\..*s3_control_point$", "select", "re:^battery_point$")],
+        "export": [(r"number\..*s3_battery_discharge_power_limit$", "number", "{max_power_w}"),
+                   (r"number\..*s3_battery_target_power$", "number", "-{power_w}"),
+                   (r"select\..*s3_control_point$", "select", "re:^battery_point$")],
     },
     # Sofar hybrid (HYD, ESI …) via Solarman (sofar_g3hyd definition). Normal is "Self Use"; hold and charge use
     # "Passive", where the battery's power is kept between a minimum and a maximum (positive = charging):

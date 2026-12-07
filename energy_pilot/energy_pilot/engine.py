@@ -1132,8 +1132,8 @@ class Engine:
         if ctl is not None:
             from .adapters import PROFILES
 
-            if (PROFILES.get(ctl.profile_key() or "") or {}).get("grid_charge") is False:
-                grid = False  # this battery can't charge from the grid (EcoFlow PowerStream)
+            if (ctl.no_grid_charge() if hasattr(ctl, "no_grid_charge") else (PROFILES.get(ctl.profile_key() or "") or {}).get("grid_charge") is False):
+                grid = False  # this battery can't charge from the grid (EcoFlow PowerStream, an older GoodWe BP)
         # What the user set wins; then the capacity it has learned (the usable kWh); then a guess.
         cap = float(s.get("battery_kwh") or self.batt_learn.capacity() or self._guess_capacity() or 10)
         # Discharge as charge unless set on its own (extra chargers can make charging faster).
@@ -1987,6 +1987,10 @@ class Engine:
             extra = float(self.ov.settings.get("sell_extra") or 0)
         except (TypeError, ValueError):
             extra = 0.0
+        if self.ov.settings.get("price_hourly"):
+            from .overview import hourly
+
+            spot = hourly(spot)  # paid per hour too, at its quarters' average
         return {k: round(v + extra - self.sell_fee(), 5) for k, v in spot.items()}
 
     def sell_fee(self) -> float:

@@ -33,6 +33,12 @@ GENERIC_PLATFORMS = ("mqtt", "template", "group", "min_max", "integration", "uti
 # Read the battery through these, never controlled through them (evcc has its own selects and switches - for its loadpoints)
 NOT_INVERTER = ("evcc_intg",)
 
+
+def _profile_hits(ents: list[str]) -> int:
+    """How many of these entities some built-in profile steers - the inverter's controls, not a BMS's few switches."""
+    pats = {st[0] for p in adapters.PROFILES.values() for k in ("normal", "hold", "charge") for st in p.get(k, []) if st[1] != "service"}
+    return sum(1 for e in ents if any(adapters.hit(pt, e) for pt in pats))
+
 _LOGGER = logging.getLogger(__name__)
 REASSERT_S = 1800
 RATE_BAND = 5  # % of the charge power: a smaller change while charging isn't written (fewer writes to the inverter)
@@ -585,6 +591,14 @@ class Controller:
 
     # ---------- what the controls are ----------
 
+    def no_grid_charge(self) -> bool:
+        """This battery can't charge from the grid: its profile says so (EcoFlow PowerStream), or it is a GoodWe of the
+        older BP family - the GoodWe library can't set its grid charging yet (#120)."""
+        key = self.profile_key() or ""
+        if (adapters.PROFILES.get(key) or {}).get("grid_charge") is False:
+            return True
+        return key == "goodwe" and bool(re.search(r"-BP\b", str(getattr(self, "model", None) or "")))
+
     def _battery_anchor(self, by_id: dict[str, Any]) -> str | None:
         """The sensor whose device has the inverter's controls: the battery's level - or its power, when the level is
         read through evcc (its device has evcc's controls, not the inverter's: "no controls" in the test). None when
@@ -635,11 +649,21 @@ class Controller:
                     if e and (by_id.get(e) or {}).get("device_id"):
                         anchor = e
                         break
-            dev = (by_id.get(anchor) or {}).get("device_id")
-            plat = (by_id.get(anchor) or {}).get("platform")
-            found = [e["entity_id"] for e in entities if not e.get("disabled_by") and e["entity_id"].split(".")[0] in ("select", "number", "switch", "button", "time")
-                     and ((dev and e.get("device_id") == dev) or (plat and e.get("platform") == plat and plat not in GENERIC_PLATFORMS
-                                                                   and not (part == "car" and dev)))]
+            def around(a: str | None, part: str = part) -> tuple[Any, Any, list[str]]:
+                d = (by_id.get(a) or {}).get("device_id")
+                pl = (by_id.get(a) or {}).get("platform")
+                return d, pl, [e["entity_id"] for e in entities if not e.get("disabled_by") and e["entity_id"].split(".")[0] in ("select", "number", "switch", "button", "time")
+                               and ((d and e.get("device_id") == d) or (pl and e.get("platform") == pl and pl not in GENERIC_PLATFORMS
+                                                                         and not (part == "car" and d)))]
+
+            dev, plat, found = around(anchor)
+            if part == "battery" and (other := self.ov.role("battery_power")) and other != anchor \
+                    and (by_id.get(other) or {}).get("platform") not in NOT_INVERTER:
+                # The level from the battery's own BMS (an ESPHome board with a few switches of its own), the power from
+                # the inverter: the controls are where a profile's are (#126-128: "no controls" on a Deye)
+                d2, p2, f2 = around(other)
+                if _profile_hits(f2) > _profile_hits(found):
+                    dev, plat, found = d2, p2, f2
             # The charger: only its own device when it has one - Tuya, say, also has the air conditioner and the cat's
             # litter box, and their switches must never be taken for the charger's.
             if not found and anchor and part == "battery":  # MQTT inverters: same name prefix (never for a charger)

@@ -582,8 +582,9 @@ class SelfTest:
         for intent in plan:
             if self._stop:
                 return
-            if intent == "charge" and _adapters().PROFILES.get(key, {}).get("grid_charge") is False:
-                self._result("battery", intent, "skipped", why="no_grid_charge")  # the profile can't charge from the grid
+            if intent == "charge" and (self.ctl.no_grid_charge() if hasattr(self.ctl, "no_grid_charge") else _adapters().PROFILES.get(key, {}).get("grid_charge") is False):
+                bp = key == "goodwe" and not (_adapters().PROFILES.get(key, {}).get("grid_charge") is False)
+                self._result("battery", intent, "skipped", why="goodwe_bp" if bp else "no_grid_charge")  # it can't charge from the grid
                 continue
             # near full a battery tapers to a trickle (and a cold one takes little): no telling by its power then
             if intent == "charge" and soc is not None and soc >= 92:

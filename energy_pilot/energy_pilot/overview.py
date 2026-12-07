@@ -169,6 +169,14 @@ def _watts(state: dict | None) -> float | None:
     return v * 1000 if unit.lower() == "kw" else v
 
 
+def hourly(prices: dict[datetime, float]) -> dict[datetime, float]:
+    """Quarter (or half) hour prices as the hour's average, at the hour's start - for a supplier that bills per hour."""
+    buckets: dict[datetime, list[float]] = {}
+    for dt, v in prices.items():
+        buckets.setdefault(dt.replace(minute=0, second=0, microsecond=0), []).append(v)
+    return {k: round(sum(b) / len(b), 5) for k, b in sorted(buckets.items())}
+
+
 class Overview:
     def __init__(self, ha: Any, data_dir: Path) -> None:
         self.ha = ha
@@ -209,7 +217,7 @@ class Overview:
             if key == "roles":
                 self.settings.setdefault("roles", {}).update({k: v for k, v in value.items() if k in ROLES})
             elif key in ("battery_kwh", "import_limit_kw", "fuse_a", "language", "setup_done", "style", "price_area", "tariff", "markup", "price_source", "tou", "vat", "battery_min_soc", "grid_charge",
-                         "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "solar_value", "ev_in_house", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
+                         "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_hourly", "solar_value", "ev_in_house", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
                          "battery_export", "battery_no_export_cheap", "scene_fx", "battery_wear", "battery_care", "battery_type", "battery_price", "fuse_ok", "fuse_peak_ok", "own_history", "things", "things_dismissed", "power_tariff_price", "power_tariff_kind", "power_tariff_hours", "power_tariff_cover", "power_tariff_area", "power_tariff_tiers", "power_tariff_source", "power_tariff_floor", "power_tariff_lookup", "power_tariff_price_off", "power_tariff_peaks", "power_tariff_ref", "power_tariff_checked", "battery_grid_max", "export_limit_kw", "agile_region", "restore_values", "hand_back_due", "owner_settings", "owner_pending", "battery_control_device",
                          "offgrid", "reserve_soc", "emergency_soc", "gen_stop_soc", "gen_charge_kw", "gen_min_run_h",
                          "quiet_gen_from", "quiet_gen_to", "battery_charge_kw", "battery_discharge_kw", "ev_mode", "charger_kw", "ev_need_kwh",
@@ -907,6 +915,8 @@ class Overview:
                                           (self.engine.own_prices if self.engine else []) or [], tz,
                                           (self.engine.service_prices if self.engine else []) or [], self.price_scale(),
                                           *self.spot_extra())
+        if self.settings.get("price_hourly"):
+            prices = hourly(prices)  # the supplier bills each hour at its quarters' average (#118: Budget Energie)
         self.fine_prices = prices  # quarter/half-hour prices as they come - the engine plans in those slots
         if not prices and not self.settings.get("offgrid"):
             self.price_info["none"] = True  # no prices at all (the market's data is late): the battery runs as normal
