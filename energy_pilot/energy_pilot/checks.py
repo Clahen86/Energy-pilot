@@ -435,7 +435,8 @@ def custom_fits(engine: Any, st: dict[str, Any]) -> list[dict[str, Any]]:
     button that takes it. The built-in one sets the powers too (a hand-made "Passive" alone keeps whatever powers were
     left), and is tested in other homes. Not again once dismissed for that profile."""
     ctl = getattr(engine.ov, "controller", None)
-    if ctl is None or st.get("inverter_profile") != "custom":
+    chosen = st.get("inverter_profile")
+    if ctl is None or not chosen:
         return []
     try:
         ents = list((ctl.entities or {}).get("battery") or [])
@@ -443,6 +444,14 @@ def custom_fits(engine: Any, st: dict[str, Any]) -> list[dict[str, Any]]:
         guess = adapters.guess_profile(ents, {(ctl.platforms or {}).get("battery") or ""}, getattr(ctl, "model", None), set(regs))
     except (AttributeError, TypeError):
         return []
+    if chosen != "custom":
+        # A built-in profile none of whose controls are here (the wrong one picked by hand, #113): the one that fits
+        mine = adapters.PROFILES.get(chosen)
+        if not mine or guess == chosen:
+            return []
+        own = [pat for i in ("normal", "hold", "charge") for pat, k, _v in mine.get(i, []) if k != "service"]
+        if not own or any(adapters.hit(pat, e) for pat in own for e in ents):
+            return []
     p = adapters.PROFILES.get(guess or "")
     tag = f"fits:{guess}"
     if not p or tag in (st.get("readonly_dismissed") or []):

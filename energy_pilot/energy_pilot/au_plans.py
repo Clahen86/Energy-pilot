@@ -140,13 +140,18 @@ async def postcode(s: aiohttp.ClientSession, lat: float, lon: float) -> str | No
     return str(pc) if pc and re.match(r"^\d{4}$", str(pc)) else None
 
 
-async def fetch(s: aiohttp.ClientSession, pc: str, cache: dict[str, Any]) -> list[dict[str, Any]]:
-    """All retailers' plans for the postcode as deals. cache: planId -> {"at": lastUpdated, "deal": ...}. Never raises."""
+async def fetch(s: aiohttp.ClientSession, pc: str, cache: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """All retailers' plans for the postcode as deals. cache: planId -> {"at": lastUpdated, "deal": ...}. Never raises.
+    None: the source answered but nothing in it could be read (its format may have changed). [] is quiet: no
+    network, or no plans at this postcode (WA and the NT aren't in the national data)."""
     try:
         async with s.get(REGISTER, headers={"x-v": "1"}, timeout=aiohttp.ClientTimeout(total=30)) as r:
             r.raise_for_status()
             brands = sorted({b.get("brandName") for b in (await r.json()).get("data") or [] if b.get("brandName")})
+        if not brands:
+            return None
         sem = asyncio.Semaphore(6)
+        answered = []
 
         async def plans_of(brand: str) -> list[dict[str, Any]]:
             async with sem:
@@ -156,6 +161,7 @@ async def fetch(s: aiohttp.ClientSession, pc: str, cache: dict[str, Any]) -> lis
                                      timeout=aiohttp.ClientTimeout(total=60)) as r:
                         if r.status != 200:
                             return []
+                        answered.append(brand)
                         return for_postcode(((await r.json()).get("data") or {}).get("plans") or [], pc)
                 except Exception:  # noqa: BLE001 - one retailer missing is fine
                     return []
@@ -178,7 +184,15 @@ async def fetch(s: aiohttp.ClientSession, pc: str, cache: dict[str, Any]) -> lis
             cache[key] = {"at": at, "deal": deal}
             return deal
 
-        deals = tidy([dict(d) for d in await asyncio.gather(*(detail(p) for p in found)) if d])
+        if not answered:
+            return None  # not one retailer's list could be read
+        if not found:
+            _LOGGER.info("No Australian plans listed for postcode %s", pc)
+            return []
+        got = [d for d in await asyncio.gather(*(detail(p) for p in found)) if d]
+        if not got:
+            return None  # plans listed, but not one could be priced
+        deals = tidy([dict(d) for d in got])
         for k in [k for k in cache if k not in {p["planId"] for p in found}]:
             cache.pop(k)
         return deals

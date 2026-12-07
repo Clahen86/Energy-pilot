@@ -38,6 +38,7 @@ _CUR = r"number\..*(mains|ac|utility|grid|line)_charg\w*_current(_limit)?" + _SF
 
 # Sigenergy local Modbus: the Remote EMS switch itself ("Remote EMS (controlled by Home Assistant)") - not its "power
 # limit global enable" beside it - and the ESS limits under their old and new names
+_SOLIS_OVR = r"select\..*battery_control_override(_switch)?$"
 _SIG_EMS = r"switch\..*remote_ems(_enable|_controlled_by_home_assistant)?$"
 _SIG_CH = r"number\..*ess_(max_charging_limit|maximum_charging_power_limit)$"
 _SIG_DIS = r"number\..*ess_(max_discharging_limit|maximum_discharging_power_limit)$"
@@ -591,6 +592,23 @@ PROFILES: dict[str, dict[str, Any]] = {
         # The times are only sent to the inverter by their "Update … Times" button: never optional
         "optional": [r"number\..*timed_charge_current$",
                      r"number\..*timed_discharge_current$"],
+    },
+    # Solis before FB00 through SolaX Modbus (one "Update Charge/Discharge Times" button, #113): its battery override
+    # (registers 43135/43136/43129, power in W) charges and discharges at the planned power; the integration repeats it
+    # while it is on. Hold by the reserve at the level now, as on FB00.
+    "solis_solax": {
+        "name": "Solis before FB00 (SolaX Modbus)",
+        "match": r"update_charge_discharge_times$",
+        "source": "integration",
+        "reassert_s": 240,
+        "normal": [(_SOLIS_OVR, "select", "Off"),
+                   (r"select\..*energy_storage_control_switch$", "select", "Self-Use - No Grid Charging")],
+        "hold": [(_SOLIS_OVR, "select", "Off"), (r"number\..*backup_mode_soc$", "number", "{soc}"),
+                 (r"select\..*energy_storage_control_switch$", "select", "Backup/Reserve - No Grid Charging")],
+        "charge": [(r"select\..*energy_storage_control_switch$", "select", "Self-Use - No Timed Charge/Discharge"),
+                   (r"number\..*battery_control_override_charge_power$", "number", "{power_w}"), (_SOLIS_OVR, "select", "Force charge")],
+        "export": [(r"select\..*energy_storage_control_switch$", "select", "Self-Use - No Grid Charging"),
+                   (r"number\..*battery_control_override_discharge_power$", "number", "{power_w}"), (_SOLIS_OVR, "select", "Force discharge")],
     },
     # Canadian Solar EP Cube (SkiLtY/ha-ep-cube, the vendor's cloud - no local control): its own force_charge /
     # force_export services with a duration, ended by their _stop services; hold by the self-consumption reserve at the

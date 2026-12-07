@@ -296,10 +296,13 @@ class Tariffs:
             async with aiohttp.ClientSession(headers=HEADERS) as s:
                 if country in ("AU", "IT", "US") and lat is not None and lon is not None:
                     if now - self.c.get("sched_at", 0) > WEEK or self.c.get("sched_country") != country or self.c.get("sched_v") != SCHED_V:
-                        deals = await self._sched(s, country, lat, lon)
+                        got = await self._sched(s, country, lat, lon)
+                        deals = got or []
                         if deals or self.c.get("sched_country") != country:  # a failed fetch keeps last week's
                             self.c.update(sched=deals, sched_country=country, sched_v=SCHED_V)
-                        if not deals:
+                        # Australia tells "nothing here" ([]: no postcode, none listed, no network) from a source
+                        # that answered but couldn't be read (None, #112): only that is a changed format
+                        if got is None or (not deals and country != "AU"):
                             _gone(f"{country} deals")
                         self.c["sched_at"] = now
                 if country == "DK" and area in DK_AREA:
@@ -332,7 +335,7 @@ class Tariffs:
             _LOGGER.info("Could not fetch electricity deals", exc_info=True)
         self._save()
 
-    async def _sched(self, s: aiohttp.ClientSession, country: str, lat: float, lon: float) -> list[dict[str, Any]]:
+    async def _sched(self, s: aiohttp.ClientSession, country: str, lat: float, lon: float) -> list[dict[str, Any]] | None:
         """Australia, Italy, the US: their own modules; each returns [] when its source fails."""
         if country == "AU":
             from . import au_plans

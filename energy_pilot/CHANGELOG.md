@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.1.2 – 2026-12-07
+
+- Solis before firmware FB00 through SolaX Modbus: a profile of its own, picked by itself - charging and selling by the inverter's battery override at the planned power, holding by the reserve at the level now (#113)
+- A built-in profile none of whose controls are there (the wrong one picked by hand): Energy Pilot names the one that fits, with a button to switch (#113)
+- Australia: no plans at your postcode (WA and the NT aren't in the national data), no postcode found or no network is no longer reported as an error - only a source that answers but can't be read is (#112)
+
 ## 1.1.1 – 2026-12-06
 
 - Phone links: Energy Pilot now offers to go on your home screen, like an app - an "Install" button where the browser has one, a short tip on iPhone/iPad. "Not now" waits a week

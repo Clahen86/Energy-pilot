@@ -124,3 +124,18 @@ def test_an_own_profile_on_a_sofar_g3_is_told_the_built_in_one_fits():
     e.ov.settings = {"inverter_profile": "sofar"}
     e.ov.controller.entities = {"battery": ents}
     assert "custom_fits" not in [c["key"] for c in checks.run(e, [], Battery(), None, 0.0)]
+
+
+def test_a_wrong_built_in_profile_is_told_the_right_one():
+    """#113: "Solis (Solis Modbus)" picked by hand on a Solis through SolaX Modbus - none of its controls are there."""
+    from tests.test_solis_solax import ENTS
+    e = _engine({})
+    e.ov.settings = {"inverter_profile": "solis_modbus"}
+    e.ov.controller.entities = {"battery": ENTS}
+    e.ov.controller.platforms = {"battery": "solax_modbus"}
+    e.ov.controller.model = None
+    e.ov.controller.regs = {}
+    got = [c for c in checks.run(e, [], Battery(), None, 0.0) if c["key"] == "custom_fits"]
+    assert got and got[0]["fix"] == {"inverter_profile": "solis_solax"}
+    e.ov.settings = {"inverter_profile": "solis_solax"}  # the right one: nothing to say
+    assert "custom_fits" not in [c["key"] for c in checks.run(e, [], Battery(), None, 0.0)]
