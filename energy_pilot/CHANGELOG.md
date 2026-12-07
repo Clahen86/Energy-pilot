@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.1.4 – 2026-12-07
+
+- A car charging on a charger Energy Pilot doesn't control (only a meter, e.g. Clever): the battery holds while the car charges and the sun doesn't cover it, so it isn't emptied into the car but kept for the house (#114)
+- Self-test with a car measured through its maker's cloud: the stop is judged by the grid meter also when the cloud saw the start in time (#107)
+
 ## 1.1.3 – 2026-12-07
 
 - go-e over MQTT (go-e MQTT integration): start, stop and the charging current by its "Force state" and "Requested current" - no buttons or template switch needed (#113)

@@ -34,6 +34,14 @@ def test_stop_by_the_meters_though_the_cloud_still_says_charging():
     assert _expect_car("stop", {"ev": 0, "grid": 6900, "grid_measured": True}, base) is False  # still drawing
 
 
+def test_stop_by_the_meters_when_the_cloud_saw_the_start_in_time():
+    """#107 again: the cloud reported 5.5 kW at the start (no meter guess), and still did after the stop."""
+    base = {"kw": 5.5, "used0": 1600, "cloud": True}
+    assert _expect_car("start", {"ev": 5500, "grid": 7100, "pv": 0, "grid_measured": True}, base) is True
+    assert not base.get("est")
+    assert _expect_car("stop", {"ev": 5500, "grid": 1700, "pv": 0, "grid_measured": True}, base) is True
+
+
 class _Eng:
     def charger_kw(self):
         return 5.5

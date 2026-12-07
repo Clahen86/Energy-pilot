@@ -753,7 +753,9 @@ class Overview:
         first = (b.get("steps") or [{}])[0]
         if key == "FREE_HOLD" and (first.get("grid") or 0) < -0.01 and self.sell_sun() and self.controller and self.controller.can_block_sun():
             key = "SELL_SUN"  # the sun's surplus is sold, not stored
-        if ((self.flow() or {}).get("ev") or 0) > 1000 and key in ("FREE_DISCHARGE", "FREE_HOLD"):
+        if getattr(self.controller, "car_hold", False) and key in ("FREE_DISCHARGE", "FREE_HOLD"):
+            key = "CAR_GRID"  # a charger Energy Pilot doesn't control: the battery is kept for the house (control.intents)
+        elif ((self.flow() or {}).get("ev") or 0) > 1000 and key in ("FREE_DISCHARGE", "FREE_HOLD"):
             key = "CAR_HELP" if key == "FREE_DISCHARGE" else "CAR_GRID"  # the car charging: what the battery does for it
         text, kind = DECISIONS.get(lang, DECISIONS["en"]).get(key) or DECISIONS["en"][key]
         notes = NOTES.get(lang, NOTES["en"])

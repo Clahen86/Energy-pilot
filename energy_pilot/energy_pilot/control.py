@@ -131,6 +131,7 @@ class Controller:
         self._short_since: dict[str, float] = {}  # when each car's sun began falling short of its lowest step
         self._phase_at: dict[str, float] = {}  # when each charger last changed between 1 and 3 phases
         self.car_why = ""
+        self.car_hold = False  # the battery held for a car Energy Pilot doesn't control (intents)
         self.lone_ok: dict[str, bool] = {}  # a charger's only switch may start it (found on its own device)
         self.chosen: dict[str, str] = {}  # the switch picked for a charger in the settings
         self.switch_options: list[dict[str, Any]] = []
@@ -1289,6 +1290,27 @@ class Controller:
             return []  # nothing runs now: the battery as normal until the next step begins
         return out
 
+    def _foreign_car(self, f: dict[str, Any]) -> bool:
+        """A car charging now, measured, on a charger Energy Pilot doesn't control, that the sun doesn't cover. From
+        1 kW on; once holding, until below 0.5 kW (or the sun covers it with 0.5 kW to spare) - no flapping."""
+        if f.get("ev_est") or not getattr(self.ov, "role", lambda _r: None)("ev_power"):
+            return False
+
+        def controlled(part: str) -> bool:
+            try:
+                return self.mode(part) == "control"
+            except (AttributeError, KeyError, TypeError):
+                return True  # unknown: left to the plan
+
+        cars = f.get("cars") or []
+        extra = sum(float(c.get("power") or 0.0) for c in cars)
+        foreign = 0.0 if controlled("car") else max(0.0, float(f.get("ev") or 0.0) - extra)
+        foreign += sum(float(c.get("power") or 0.0) for i, c in enumerate(cars) if not controlled(f"car{i + 2}"))
+        was = bool(getattr(self, "car_hold", False))
+        if foreign < (500.0 if was else 1000.0):
+            return False
+        return float(f.get("pv") or 0.0) < float(f.get("house") or 0.0) + foreign + (500.0 if was else 0.0)
+
     def intents(self, letting_go: bool = False) -> dict[str, dict[str, Any]]:
         """letting_go: a hand-back with no plan yet (just after a start) still gets the battery's way back to normal."""
         res = (self.engine.result or {}) if self.engine else {}
@@ -1329,6 +1351,12 @@ class Controller:
                 intent = "normal"
             elif intent != "hold":
                 getattr(self, "_sunin", {}).clear()
+            # A car charging on a charger Energy Pilot doesn't control (Clever, a charger with only a meter - #114): the
+            # plan never saw it coming, and the battery would empty itself into the car, its power meant for the house.
+            # It holds while the car takes more than the sun gives; the plan's own car charging is planned with it.
+            self.car_hold = intent == "normal" and self._foreign_car(f)
+            if self.car_hold:
+                intent = "hold"
             slot_h = (b.get("slot_min") or 60) / 60  # the step is one price slot (a quarter of an hour in Europe)
             # The time left of the slot: the battery is to reach the step's level by its end, so the power follows
             # what is really left - not the whole slot (that left the battery above the plan when the house used less).
