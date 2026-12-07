@@ -6,6 +6,15 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.1.7 – 2026-12-07
+
+- Fixed: with "My supplier bills per hour" on, Energy Pilot couldn't make a plan (new in 1.1.6)
+- Outside Denmark: a transfer price by day and by night on top of spot, with the country's usual night hours filled in (Finland 22-07, Sweden and Norway 22-06) and changeable - for Energy Pilot's own spot prices and a spot sensor (Nord Pool) alike
+- Feed-in that follows the market price: a supplier's bonus as a percentage on top, in the hours set and only above 0 - ready for the Netherlands from 2027
+- Octopus Power Down sessions are only joined while Energy Pilot controls the battery - in shadow it touches nothing
+- A battery whose level is read but not its power (a Powerwall): the grid's direction is no longer guessed from the balance, and a wrong one found before is dropped (#121)
+- EcoFlow PowerOcean through ef_powerocean_tcpmodbus: a profile of its own, found by itself
+
 ## 1.1.6 – 2026-12-07
 
 - "My supplier bills per hour" under Prices: where the market sets a price each quarter but the supplier bills the hour's average (Budget Energie), Energy Pilot averages the quarters and plans in whole hours - buying and a market feed-in price alike (#118)

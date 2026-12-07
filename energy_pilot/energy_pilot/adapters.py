@@ -917,6 +917,20 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"number\..*(battery_power_setpoint|local_battery_setpoint_w)$", "number", "-{power_w}"),
                    (r"select\..*battery_mode$", "select", "discharge")],
     },
+    # EcoFlow PowerOcean through ef_powerocean_tcpmodbus (local Modbus TCP): a battery mode select with its own words,
+    # and the charge and discharge power. Taken from a user's own working setup (#123 in the reports).
+    "ef_powerocean": {
+        "name": "EcoFlow PowerOcean (ef_powerocean_tcpmodbus)",
+        "match": r"powerocean_battery_mode$",
+        "source": "integration",
+        "platform": "ef_powerocean_tcpmodbus",
+        "normal": [(r"select\..*battery_mode$", "select", "re:^automatic$")],
+        "hold": [(r"select\..*battery_mode$", "select", "re:^hold_battery$")],
+        "charge": [(r"number\..*battery_charge_power$", "number", "{power_w}"),
+                   (r"select\..*battery_mode$", "select", "re:^charge_battery$")],
+        "export": [(r"number\..*battery_discharge_power$", "number", "{power_w}"),
+                   (r"select\..*battery_mode$", "select", "re:^export_to_grid$")],
+    },
     # Marstek Venus E through its local API (taurgis/has-marstek-local-api, domain marstek): the select takes only
     # auto/ai/ups - passive mode is a service with a duration, so it falls back to auto by itself within 15 minutes.
     "marstek": {

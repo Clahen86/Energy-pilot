@@ -169,7 +169,7 @@ def _watts(state: dict | None) -> float | None:
     return v * 1000 if unit.lower() == "kw" else v
 
 
-def hourly(prices: dict[datetime, float]) -> dict[datetime, float]:
+def hourly_avg(prices: dict[datetime, float]) -> dict[datetime, float]:
     """Quarter (or half) hour prices as the hour's average, at the hour's start - for a supplier that bills per hour."""
     buckets: dict[datetime, list[float]] = {}
     for dt, v in prices.items():
@@ -217,7 +217,7 @@ class Overview:
             if key == "roles":
                 self.settings.setdefault("roles", {}).update({k: v for k, v in value.items() if k in ROLES})
             elif key in ("battery_kwh", "import_limit_kw", "fuse_a", "language", "setup_done", "style", "price_area", "tariff", "markup", "price_source", "tou", "vat", "battery_min_soc", "grid_charge",
-                         "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_hourly", "solar_value", "ev_in_house", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
+                         "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_hourly", "transfer", "sell_bonus_pct", "sell_bonus_from", "sell_bonus_to", "solar_value", "ev_in_house", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
                          "battery_export", "battery_no_export_cheap", "scene_fx", "battery_wear", "battery_care", "battery_type", "battery_price", "fuse_ok", "fuse_peak_ok", "own_history", "things", "things_dismissed", "power_tariff_price", "power_tariff_kind", "power_tariff_hours", "power_tariff_cover", "power_tariff_area", "power_tariff_tiers", "power_tariff_source", "power_tariff_floor", "power_tariff_lookup", "power_tariff_price_off", "power_tariff_peaks", "power_tariff_ref", "power_tariff_checked", "battery_grid_max", "export_limit_kw", "agile_region", "restore_values", "hand_back_due", "owner_settings", "owner_pending", "battery_control_device",
                          "offgrid", "reserve_soc", "emergency_soc", "gen_stop_soc", "gen_charge_kw", "gen_min_run_h",
                          "quiet_gen_from", "quiet_gen_to", "battery_charge_kw", "battery_discharge_kw", "ev_mode", "charger_kw", "ev_need_kwh",
@@ -267,6 +267,10 @@ class Overview:
     def grid_sign_found(self) -> int | None:
         """Found from the house's own balance: with the battery resting, what the grid gives is house - sun."""
         e_now = self.role("grid_power") if getattr(self, "ha", None) is not None else None
+        if e_now and self._battery_unmeasured():
+            # the balance can't tell with a battery whose power isn't read - and what it found before may be wrong
+            reg = getattr(getattr(self, "controller", None), "_ent_reg", None) or {}
+            return -1 if (reg.get(e_now) or {}).get("platform") in GRID_SELL_PLUS else None
         if getattr(self, "_grid_votes_for", e_now) != e_now and hasattr(self, "_grid_votes"):
             self._grid_votes.clear()  # another meter: its own sign is found afresh
         self._grid_votes_for = e_now
@@ -294,9 +298,18 @@ class Overview:
             return -1
         return None
 
+    def _battery_unmeasured(self) -> bool:
+        """A home battery (its level is read) without its power - nor a charge/discharge pair, nor extra batteries' power."""
+        try:
+            return bool(self.role("battery_soc")) and not self.role("battery_power") and not self.battery_pair()
+        except Exception:  # noqa: BLE001
+            return False
+
     def _watch_grid(self, raw: float | None, house: float | None, pv: float | None, batt: float | None, ev: float | None) -> None:
         if raw is None or house is None or pv is None or (batt is not None and abs(batt) > 150) or abs(raw) < 150:
             return
+        if batt is None and self._battery_unmeasured():
+            return  # a battery whose power isn't read: it may be giving the house what the grid seems to (#121, a Powerwall)
         expected = house - pv + (0.0 if (self.engine and self.engine.ev_in_house()) else (ev or 0.0))
         if abs(expected) < 150:
             return
@@ -348,11 +361,12 @@ class Overview:
         attrs = (self.ha.states.get(e) or {}).get("attributes") or {}
         return (reg.get(e) or {}).get("platform") == "nordpool" and "raw_today" not in attrs
 
-    def spot_extra(self) -> tuple[float, float]:
-        """(added per kWh, VAT) for a bare spot price sensor - nothing for any other."""
+    def spot_extra(self) -> tuple[Any, float]:
+        """(added per kWh, VAT) for a bare spot price sensor - nothing for any other. With a day/night transfer price
+        what is added depends on the hour: then a function of the slot's time."""
         if not self.bare_spot():
             return 0.0, 0.0
-        from .sources import VAT
+        from .sources import VAT, transfer_at
 
         country = str(self.ha.config.get("country") or "").upper()
         try:
@@ -360,6 +374,10 @@ class Overview:
             vat = float(self.settings.get("vat", VAT.get(country, 0.2)))
         except (TypeError, ValueError):
             return 0.0, 0.0
+        if country != "DK" and transfer_at(self.settings, 12, country) is not None:
+            tz = ZoneInfo(self.ha.config.get("time_zone") or "UTC")
+            st = self.settings
+            return (lambda t: add + (transfer_at(st, t.astimezone(tz).hour, country) or 0.0)), vat
         return add, vat
 
     def price_scale(self) -> float:
@@ -916,7 +934,7 @@ class Overview:
                                           (self.engine.service_prices if self.engine else []) or [], self.price_scale(),
                                           *self.spot_extra())
         if self.settings.get("price_hourly"):
-            prices = hourly(prices)  # the supplier bills each hour at its quarters' average (#118: Budget Energie)
+            prices = hourly_avg(prices)  # the supplier bills each hour at its quarters' average (#118: Budget Energie)
         self.fine_prices = prices  # quarter/half-hour prices as they come - the engine plans in those slots
         if not prices and not self.settings.get("offgrid"):
             self.price_info["none"] = True  # no prices at all (the market's data is late): the battery runs as normal

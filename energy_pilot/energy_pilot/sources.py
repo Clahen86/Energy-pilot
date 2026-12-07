@@ -104,6 +104,28 @@ class Weather:
 DEFAULT_TARIFF = {"low": 0.115, "high": 0.346, "peak": 1.038}  # Radius 2026, roughly - the user can adjust
 TARIFF_HOURS = {h: ("low" if h < 6 else "peak" if 17 <= h < 21 else "high") for h in range(24)}
 
+# Outside Denmark: the grid's transfer price by day and by night (Finland, Sweden, Norway …), on top of spot. The night
+# hours are the country's usual ones unless the user sets their own.
+NIGHT_HOURS = {"FI": (22, 7), "SE": (22, 6), "NO": (22, 6)}
+
+
+def transfer_at(s: dict[str, Any], hour: int, country: str | None = None) -> float | None:
+    """The transfer price this hour (per kWh, before VAT) - None when no day or night price is set."""
+    t = s.get("transfer") or {}
+    try:
+        day, night = float(t.get("day") or 0), float(t.get("night") or 0)
+    except (TypeError, ValueError):
+        return None
+    if not day and not night:
+        return None
+    f, to = NIGHT_HOURS.get((country or COUNTRY or "").upper(), (22, 7))
+    try:
+        f, to = int(t.get("from", f)), int(t.get("to", to))
+    except (TypeError, ValueError):
+        pass
+    is_night = (hour >= f or hour < to) if f > to else (f <= hour < to)
+    return night if is_night else day
+
 
 # Bidding zones per country (day-ahead prices), and VAT on electricity.
 ZONES = {
@@ -153,7 +175,8 @@ def consumer_price(spot_mwh: float, hour: int, s: dict[str, Any], country: str |
         extra = grid + float(s.get("system_tariff", tso)) + float(s.get("elafgift", LIVE_DK.get("elafgift", 0.008))) + float(s.get("markup", 0.012))
     else:
         tariff = {"low": 0.0, "high": 0.0, "peak": 0.0, **(s.get("tariff") or {})}
-        extra = tariff[TARIFF_HOURS[hour]] + float(s.get("markup", 0.0))
+        tr = transfer_at(s, hour, country)  # day/night transfer - else the old three fields (kept for who has them)
+        extra = (tr if tr is not None else tariff[TARIFF_HOURS[hour]]) + float(s.get("markup", 0.0))
     return round((spot_mwh / 1000 + extra) * (1 + vat), 4)
 
 

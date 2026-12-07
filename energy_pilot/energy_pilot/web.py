@@ -261,7 +261,7 @@ INTERNAL = {"install_id", "hand_back_due", "restore_values", "community", "lates
 RANGES = {"battery_kwh": (0.5, 2000), "battery_min_soc": (0, 100), "import_limit_kw": (0, 1000), "fuse_a": (1, 400),
           "battery_charge_kw": (0.1, 500), "battery_discharge_kw": (0.1, 500), "charger_kw": (0.5, 400), "ev_need_kwh": (0, 300),
           "ev_target": (10, 100), "ev_sun_target": (10, 100), "ev_battery_kwh": (1, 300), "reserve_soc": (0, 100),
-          "emergency_soc": (0, 100), "gen_stop_soc": (0, 100), "markup": (-10000, 10000), "vat": (0, 100), "sell_price": (-10000, 10000),
+          "emergency_soc": (0, 100), "gen_stop_soc": (0, 100), "markup": (-10000, 10000), "sell_bonus_pct": (0, 1000), "sell_bonus_from": (0, 23), "sell_bonus_to": (0, 23), "vat": (0, 100), "sell_price": (-10000, 10000),
           "sell_fee": (-10000, 10000), "battery_wear": (0, 10000), "battery_price": (0, 10_000_000)}
 
 
@@ -548,7 +548,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                 await overview.controller.discover()  # the chosen switch - or a charger picked by its sensors - is used at once
             except Exception:  # noqa: BLE001
                 pass
-        if overview.engine and set(body) & {"tariff", "markup", "vat", "price_area", "price_source"}:
+        if overview.engine and set(body) & {"tariff", "transfer", "markup", "vat", "price_area", "price_source"}:
             overview.engine._prices_at = 0.0  # the own spot prices are fetched again with the new taxes and area
         if overview.engine and set(body) - {"saved_view", "grid_gln"}:  # only what the card shows: no new plan
             try:

@@ -263,6 +263,25 @@ def end_price(hours: list[Hour], b: Battery) -> float:
     return prices[int(len(prices) * 0.1)] / eff + b.wear
 
 
+def sell_bonus(st: dict[str, Any]):
+    """The supplier's bonus on top of the market price for what is sent out (the Netherlands from 2027): a percentage
+    of the price, only in the hours set (none set: all day), and only when the price is above 0. -> f(hour, price)."""
+    try:
+        pct = float(st.get("sell_bonus_pct") or 0) / 100
+        f, to = int(st.get("sell_bonus_from") or 0), int(st.get("sell_bonus_to") or 0)
+    except (TypeError, ValueError):
+        return lambda _h, _v: 0.0
+    if not pct:
+        return lambda _h, _v: 0.0
+
+    def inside(h: int) -> bool:
+        if f == to:
+            return True  # no window: all day
+        return (h >= f or h < to) if f > to else f <= h < to
+
+    return lambda h, v: v * pct if v > 0 and inside(h) else 0.0
+
+
 TARGET_PENALTY = 1000.0  # per % short of a target, times the dearest price: a target wins over any saving
 
 
@@ -949,8 +968,16 @@ class Engine:
         self._sign_prev: tuple[float, float] | None = None
 
     async def join_power_down(self) -> None:
-        """Octopus Power Down sessions on offer: joined by itself (powerdown.py)."""
+        """Octopus Power Down sessions on offer: joined by itself (powerdown.py) - only while Energy Pilot controls the
+        battery. In shadow it touches nothing, not even a free sign-up."""
         from . import powerdown
+
+        ctl = getattr(self.ov, "controller", None)
+        try:
+            if ctl is None or ctl.mode("battery") != "control":
+                return
+        except Exception:  # noqa: BLE001
+            return
 
         if not hasattr(self, "_pd_done"):
             self._pd_done = set(self.ov.settings.get("pd_joined") or [])
@@ -1988,10 +2015,11 @@ class Engine:
         except (TypeError, ValueError):
             extra = 0.0
         if self.ov.settings.get("price_hourly"):
-            from .overview import hourly
+            from .overview import hourly_avg
 
-            spot = hourly(spot)  # paid per hour too, at its quarters' average
-        return {k: round(v + extra - self.sell_fee(), 5) for k, v in spot.items()}
+            spot = hourly_avg(spot)  # paid per hour too, at its quarters' average
+        bonus = sell_bonus(self.ov.settings)
+        return {k: round(v + extra + bonus(k.hour, v) - self.sell_fee(), 5) for k, v in spot.items()}
 
     def sell_fee(self) -> float:
         """What selling one kWh costs (the supplier's fee, the grid's feed-in tariff) - taken off every sell price."""
