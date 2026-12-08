@@ -1489,6 +1489,13 @@ class Controller:
                 st["peak_kw"] = pt["limit_kw"]  # (a free hour - night, weekend - has no peak to keep under)
             if st.get("ev_follow_sun") is None:
                 st["ev_follow_sun"] = bool(self.ov.role("pv_power"))  # on by default when there is solar
+            # A charger that follows the sun by itself (evcc on "smart"): it does that between our own charging - Energy
+            # Pilot only starts the planned hours and "charge now", and keeps the sun from it when selling pays more.
+            # (only when the user turned it on - "Let evcc follow the sun itself", off by default: on "smart" evcc's own
+            # plans may also buy from the grid, outside Energy Pilot's plan)
+            rests = bool(st.get("evcc_smart")) and bool(adapters.charger_rest(getattr(self, "platforms", {}).get("car"), getattr(self, "entities", {}).get("car", [])))
+            if rests:
+                st["ev_follow_sun"] = False
             need = float(car.get("need_kwh") if car.get("need_kwh") is not None else 1.0)
             ev = self.ov.ev() or {}
             # "Charge now" charges to full, past the everyday target - pressed by hand, power is wanted now (#106);
@@ -1511,7 +1518,18 @@ class Controller:
             self._sun_on, self.car_why = d["sun"], d["why"]
             self._short_seen("car", d)
             self._phase_seen("car", st, d.get("phases"))
-            out["car"] = {"intent": "charge" if d["charge"] else "stop", "ctx": {"current": d["current"], **({"phases": d["phases"]} if d.get("phases") else {})}}
+            intent = "charge" if d["charge"] else "stop"
+            if rests and d["charge"] and not manual and car.get("smart_now"):
+                # A planned slot with sun enough for evcc: it charges on the surplus by itself - "now" would buy the rest
+                intent, self.car_why = "rest", "own_plan_sun"
+            elif rests and not d["charge"] and d["why"] != "fuse":
+                # Not ours to charge now: back to its own planning - unless the sun sells for more now than a later
+                # car hour costs, then "off" keeps the sun from it (evcc's plans wait until it pays again). The main
+                # fuse always stops it: on "smart" evcc could go on charging.
+                intent = "stop" if car.get("sun_off") else "rest"
+                if intent == "stop":
+                    self.car_why = "sun_sold"
+            out["car"] = {"intent": intent, "ctx": {"current": d["current"], **({"phases": d["phases"]} if d.get("phases") else {})}}
         out.update(self._more_intents(f, res, out.get("car"), reserve))
         return out
 
@@ -1708,6 +1726,8 @@ class Controller:
         taken = watts(first, main_kw, ((first or {}).get("ctx") or {}).get("phases") or st.get("charger_phases"))
         cars_now = sum(max(0.0, x.get("power") or 0.0) for x in (f.get("cars") or []))
         main_now = max(0.0, (f.get("ev") or 0.0) - cars_now)  # flow's ev has all the chargers in it
+        if (first or {}).get("intent") == "rest":
+            taken = main_now  # evcc on "smart" runs by itself: what it draws now is taken
         base_grid = (f.get("grid") - main_now - cars_now) if f.get("grid") is not None else None
         out = {}
         for part, c, now_c, plan in zip(self.car_parts(), more, f.get("cars") or [{}] * len(more), res.get("cars") or [{}] * len(more)):
@@ -1789,6 +1809,8 @@ class Controller:
                 want["intent"], self.entities.get(part, []), self.platforms.get(part), want["ctx"]["current"],
                 self.car_devices.get(part), self.ha.states, switch=self.auto_switch(part), chosen=self.chosen.get(part),
                 shared_circuit=self._shared_circuit(part)))
+        if want["intent"] == "rest":  # its own sun-following mode (evcc "smart")
+            return self._clamp(adapters.charger_rest(self.platforms.get("car"), self.entities.get("car", [])))
         calls = self._clamp(adapters.charger_calls(
             want["intent"], self.entities["car"], self.platforms["car"], want["ctx"]["current"],
             getattr(self, "car_device", None), self.ha.states, switch=self.auto_switch("car"), chosen=self.chosen.get("car"),

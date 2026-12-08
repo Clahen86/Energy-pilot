@@ -513,7 +513,9 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         parts = ["car", *c.car_parts()]
         return {"options": c.switch_options, "used": {p: c.auto_switch(p) for p in parts},
                 "onoff": {p: c.onoff(p) for p in parts},
-                "native": {p: c.platforms.get(p) in adapters.CHARGER_SERVICES for p in parts}}
+                "native": {p: c.platforms.get(p) in adapters.CHARGER_SERVICES for p in parts},
+                "evcc": c.platforms.get("car") == "evcc_intg",
+                "evcc_api": (getattr(overview.engine, "evcc_state", None) is not None) if getattr(overview, "engine", None) else False}
 
     async def redetect(_req: web.Request) -> web.Response:
         await overview.async_detect()

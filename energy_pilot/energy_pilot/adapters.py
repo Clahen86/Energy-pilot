@@ -1215,8 +1215,12 @@ CHARGER_SERVICES = {
     # evcc (marq24/ha-evcc): the loadpoint's "Mode" - now / off (evcc keeps its own current and phases)
     # Handed back to evcc's own planning ("smart"; "pv" in evcc before 0.200) when Energy Pilot lets go - else it would
     # stay at "off" or "now" and the owner's evcc plans would stop working.
+    # "rest": between Energy Pilot's own charging evcc stays on "smart" (it switches to it itself when a car plugs in):
+    # it follows the sun's surplus by its own limits, and its plans stay as a safety net. "off" only keeps the sun from
+    # the car when selling it pays more than a later hour costs to buy (engine.car_sun_off).
     "evcc_intg": {"onoff": True,
                   "charge": [(r"select\..*_mode$", "select", "now")], "stop": [(r"select\..*_mode$", "select", "off")],
+                  "rest": [(r"select\..*_mode$", "select", "re:^(smart|pv)$")],
                   "hand_back": [(r"select\..*_mode$", "select", "re:^(smart|pv)$")]},
     # Hypervolt (gndean/home-assistant-hypervolt-charger): "Activation Mode" starts and stops it (Plug and Charge /
     # Schedule Charge - its own schedule then decides, so keep it empty), "Max Current" the speed, Boost = full power
@@ -1564,6 +1568,13 @@ def charger_hand_back(platform: str | None, entities: list[str]) -> list[dict[st
     """What gives the charger back to its own planning when Energy Pilot lets go (evcc: its "smart" mode). Most
     chargers have none: they are left as they are."""
     steps = (CHARGER_SERVICES.get(platform or "") or {}).get("hand_back")
+    return resolve(steps, entities, {}) if steps else []
+
+
+def charger_rest(platform: str | None, entities: list[str]) -> list[dict[str, Any]]:
+    """The charger's own sun-following mode between Energy Pilot's charging (evcc: "smart"). Most chargers have none:
+    Energy Pilot follows the sun for them itself."""
+    steps = (CHARGER_SERVICES.get(platform or "") or {}).get("rest")
     return resolve(steps, entities, {}) if steps else []
 
 

@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.6.0 – 2026-12-08
+
+- evcc: a new choice "Let evcc follow the sun itself" (off by default). Between Energy Pilot's own charging hours evcc stays on "smart" and gives the car the sun's surplus by its own limits; Energy Pilot charges in the planned hours and on "Charge now", and turns it off when selling the sun pays more. The battery plan counts what evcc gives the car. Thanks to mbuhansen for this contribution
+- "Charge now" switched on without a car plugged in now says it charges when the car is plugged in
+- Denmark: a failed price fetch from Strømligning is tried again at once, not after half an hour
+
 ## 1.5.1 – 2026-12-08
 
 - "Hide small grid flows" has an Off choice: the grid's direction and moving flow then show even at a few watts

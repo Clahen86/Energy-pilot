@@ -221,6 +221,7 @@ async def main() -> None:
         while True:
             try:
                 await overview.async_plug_marks()  # what the meter showed at plug-in (charged this session)
+                await engine.refresh_evcc()  # evcc's own API, when its address is set: the connected car's limits
                 if controller.entities["car"] or controller.platforms["car"] or controller.car_parts():
                     await controller.tick(("car",))  # charger 1 and the extra chargers (car2 …)
             except Exception as err:  # noqa: BLE001
