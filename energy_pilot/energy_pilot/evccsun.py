@@ -77,6 +77,12 @@ def settings(states: dict[str, Any], entities: list[str], platform: str | None,
             if ph and active and active < ph and lp.get("charging"):
                 ph = active  # fewer phases than set while it charges: the car's own limit
             lo_ph, hi_ph = (int(ph), int(ph)) if ph else (1, 3)  # 0: evcc switches 1 <-> 3 itself
+            # The connected car's own phases from evcc's vehicle list (a 1-phase car on a 3-phase charger) - known as
+            # soon as it is plugged in, before it charges
+            veh = ((api or {}).get("vehicles") or {}).get(lp.get("vehicleName") or "") if lp.get("connected") else None
+            vp = (veh or {}).get("phases") if isinstance(veh, dict) else None
+            if isinstance(vp, (int, float)) and 0 < vp < hi_ph:
+                lo_ph, hi_ph = min(lo_ph, int(vp)), int(vp)
             prio = (api or {}).get("prioritySoc")
             return {"min_kw": lo_a * VOLT * lo_ph / 1000, "max_kw": hi_a * VOLT * hi_ph / 1000,
                     "priority_soc": float(prio) if isinstance(prio, (int, float)) else _site_prio(states, mode),

@@ -381,3 +381,17 @@ def test_the_engine_reads_the_api_when_the_address_is_set(tmp_path):
     asyncio.run(e.refresh_evcc())
     assert e.ha.session.urls == ["http://192.168.1.10:7070/api/state"]
     assert e._evcc_ours()["source"] == "api"
+
+
+def test_the_cars_own_phases_from_evccs_vehicle_list():
+    lp = {"title": "Garage", "connected": True, "charging": False, "effectiveMinCurrent": 6, "effectiveMaxCurrent": 16,
+          "phasesConfigured": 3, "phasesActive": 3, "vehicleName": "db:3"}
+    api = {"loadpoints": [lp], "vehicles": {"db:3": {"title": "VW Passat GTE", "phases": 1, "maxCurrent": 16}}}
+    ev = evccsun.settings({}, [MODE], "evcc_intg", None, api)
+    assert (round(ev["min_kw"], 2), round(ev["max_kw"], 2)) == (1.38, 3.68)  # plugged in, not charging yet: 1 phase
+    auto = {**api, "loadpoints": [{**lp, "phasesConfigured": 0}]}
+    assert round(evccsun.settings({}, [MODE], "evcc_intg", None, auto)["max_kw"], 2) == 3.68
+    away = {**api, "loadpoints": [{**lp, "connected": False}]}
+    assert round(evccsun.settings({}, [MODE], "evcc_intg", None, away)["max_kw"], 2) == 11.04  # no car in: the charger's
+    three = {**api, "vehicles": {"db:3": {"phases": 3}}}
+    assert round(evccsun.settings({}, [MODE], "evcc_intg", None, three)["max_kw"], 2) == 11.04
