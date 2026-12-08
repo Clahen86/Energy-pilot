@@ -263,9 +263,10 @@ def end_price(hours: list[Hour], b: Battery) -> float:
     return prices[int(len(prices) * 0.1)] / eff + b.wear
 
 
-def sell_bonus(st: dict[str, Any]):
+def sell_bonus(st: dict[str, Any], lat: float | None = None, lon: float | None = None):
     """The supplier's bonus on top of the market price for what is sent out (the Netherlands from 2027): a percentage
-    of the price, only in the hours set (none set: all day), and only when the price is above 0. -> f(hour, price)."""
+    of the price, only in the hours set (none set: all day), and only when the price is above 0. "sell_bonus_sun":
+    from sunrise to sunset instead, at the home (#132 - a "solar bonus" in daylight). -> f(time or hour, price)."""
     try:
         pct = float(st.get("sell_bonus_pct") or 0) / 100
         f, to = int(st.get("sell_bonus_from") or 0), int(st.get("sell_bonus_to") or 0)
@@ -274,12 +275,19 @@ def sell_bonus(st: dict[str, Any]):
     if not pct:
         return lambda _h, _v: 0.0
 
-    def inside(h: int) -> bool:
+    sun = bool(st.get("sell_bonus_sun")) and lat is not None and lon is not None
+
+    def inside(t: Any) -> bool:
+        if sun and isinstance(t, datetime) and t.tzinfo is not None:
+            from .sunshape import sun_pos
+
+            return sun_pos(t + timedelta(minutes=7), float(lat), float(lon))[0] > 0  # the sun up in the slot
+        h = t.hour if isinstance(t, datetime) else int(t)
         if f == to:
             return True  # no window: all day
         return (h >= f or h < to) if f > to else f <= h < to
 
-    return lambda h, v: v * pct if v > 0 and inside(h) else 0.0
+    return lambda t, v: v * pct if v > 0 and inside(t) else 0.0
 
 
 TARGET_PENALTY = 1000.0  # per % short of a target, times the dearest price: a target wins over any saving
@@ -2101,8 +2109,9 @@ class Engine:
             from .overview import hourly_avg
 
             spot = hourly_avg(spot)  # paid per hour too, at its quarters' average
-        bonus = sell_bonus(self.ov.settings)
-        return {k: round(v + extra + bonus(k.hour, v) - self.sell_fee(), 5) for k, v in spot.items()}
+        cfg = getattr(getattr(self, "ha", None), "config", None) or {}
+        bonus = sell_bonus(self.ov.settings, cfg.get("latitude"), cfg.get("longitude"))
+        return {k: round(v + extra + bonus(k, v) - self.sell_fee(), 5) for k, v in spot.items()}
 
     def sell_fee(self) -> float:
         """What selling one kWh costs (the supplier's fee, the grid's feed-in tariff) - taken off every sell price."""
