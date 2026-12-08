@@ -1028,6 +1028,12 @@ function flowPaths(f) {
   const src = { pv: Math.max(0, f.pv || 0), batt: Math.max(0, -quiet(f.battery ?? f.batt, BATT_NOISE_W)), grid: Math.max(0, gridW(f)) };
   const need = { house: Math.max(0, f.house || 0), ev: Math.max(0, quiet(f.ev)), batt: Math.max(0, quiet(f.battery ?? f.batt, BATT_NOISE_W)), grid: Math.max(0, -gridW(f)) };
   const out = {};
+  // The sun straight into the battery (#95: an Anker Solarbank holding stores its sun while the grid covers the
+  // house): a battery charging by about what the sun gives, with the grid buying, is fed by the sun - not the grid.
+  if (need.batt > 0 && src.pv > 0 && src.grid > 0 && Math.abs(need.batt - src.pv) <= Math.max(30, 0.25 * src.pv)) {
+    const w = Math.min(src.pv, need.batt);
+    if (w > 1) { out["pv>batt"] = w; src.pv -= w; need.batt -= w; }
+  }
   for (const s of ["pv", "batt", "grid"]) {
     for (const d of ["house", "ev", "batt", "grid"]) {
       if (s === d || (s === "grid" && d === "grid")) continue;

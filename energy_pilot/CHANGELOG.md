@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.4.1 – 2026-12-08
+
+- The flow diagram (app and card) draws the sun straight into the battery when the battery takes what the sun gives while the grid covers the house – it looked as if the grid charged the battery
+
 ## 1.4.0 – 2026-12-08
 
 - Denmark: pick your own electricity deal (buying, e.g. Vindstød Elforbundet 2026) and your sale deal under Price – the plan then uses their real prices with the company's surcharge or fee, grid tariffs, taxes and VAT. The grid company is found by itself. Not listed: the market price and a fee, as before
