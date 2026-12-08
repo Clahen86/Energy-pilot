@@ -447,6 +447,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "charger_switches": switches(), "thing_options": thing_options(), "charger_devices": charger_devices(),
                                   "car_plugs": car_plugs(),
                                   "sl_catalog": getattr(overview.engine, "sl_catalog", None) if overview.engine else None,
+                                  "follow_ok": any(bool((__import__("energy_pilot.adapters", fromlist=["PROFILES"]).PROFILES.get(overview.controller.profile_key(p) or "") or {}).get("follow_start"))
+                                                   for p in ("battery", *overview.controller.bat_parts())) if getattr(overview, "controller", None) else False,
                                   "be_catalog": __import__("energy_pilot.vreg", fromlist=["catalog"]).catalog(getattr(overview.engine, "be_deals", None) or {}) if overview.engine and getattr(overview.engine, "be_deals", None) else None,
                                   "curtail": overview.curtail.status() if getattr(overview, "curtail", None) else None})
 

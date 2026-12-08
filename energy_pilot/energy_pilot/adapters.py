@@ -582,6 +582,12 @@ PROFILES: dict[str, dict[str, Any]] = {
         "export": [(r"switch\..*manual_mode$", "on", None), (r"switch\..*rs485_control_mode$", "on", None),
                    (r"number\..*set_discharge_power$", "number", "{power_w}"), (r"select\..*force_mode$", "select", "re:^discharge$")],
         "optional": [r"switch\..*manual_mode$"],
+        # Without its own meter (CT/P1) the Marstek's own self-consumption idles: with "Energy Pilot covers the house"
+        # on, normal is a forced discharge at 0 W, and the power then follows the house (follow.py) - the mode is set
+        # once, only the power is written after that
+        "follow_start": [(r"switch\..*manual_mode$", "on", None), (r"switch\..*rs485_control_mode$", "on", None),
+                         (r"number\..*set_discharge_power$", "number", "0"), (r"select\..*force_mode$", "select", "re:^discharge$")],
+        "follow_power": r"number\..*set_discharge_power$",
     },
     # Luxpower (ant0nkr/luxpower-ha-integration, lxp_modbus): AC charging to an end level; hold = the on-grid cut-off at
     # the level now; selling = forced discharge. Its time windows are the user's (set them to the whole day).

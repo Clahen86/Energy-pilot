@@ -296,6 +296,19 @@ async def main() -> None:
 
     asyncio.create_task(run_keep())
 
+    async def run_follow() -> None:
+        """Every 10 seconds: batteries without a meter of their own follow the house (follow.py) - only when turned on."""
+        await ha.connected.wait()
+        await asyncio.sleep(60)
+        while True:
+            try:
+                await controller.follow_tick()
+            except Exception:  # noqa: BLE001 - tried again in 10 seconds
+                logging.getLogger("energy_pilot.engine").debug("Follow the house failed", exc_info=True)
+            await asyncio.sleep(10)
+
+    asyncio.create_task(run_follow())
+
     async def run_ledger() -> None:
         """Every half minute: what the battery holds and what it cost, and what it saved."""
         from datetime import datetime as _dt

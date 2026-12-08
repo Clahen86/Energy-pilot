@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.7.0 – 2026-12-08
+
+- New choice "Energy Pilot covers the house itself" (off by default), for batteries without a meter of their own (Marstek Venus without CT or P1 reader): in the plan's normal hours Energy Pilot gives the battery what the house buys from the grid as its discharge, at most every 10 seconds and gently - only the power is written, and it goes to 0 W when the grid meter falls quiet
+
 ## 1.6.2 – 2026-12-08
 
 - Battery 1 can have a name too, like the extra batteries - shown in the flow, the battery list and under Control

@@ -1095,6 +1095,67 @@ class Controller:
             _LOGGER.warning("Profile %s finds none of its controls here - %s fits, and is used instead", chosen, guess)
             self.ov.save({"inverter_profile": guess}, "energy_pilot")
 
+    def follow_on(self, part: str) -> bool:
+        """"Energy Pilot covers the house itself" (follow.py): turned on, this battery's profile can, and in control."""
+        prof = adapters.PROFILES.get(self.profile_key(part) or "") or {}
+        return bool(self.ov.settings.get("follow_house")) and bool(prof.get("follow_start")) and self.mode(part) == "control"
+
+    async def follow_tick(self) -> None:
+        """Every 10 seconds: the batteries following the house get its import as their discharge (follow.py)."""
+        import time as _time
+
+        from . import batteries, follow
+
+        fol = self.__dict__.setdefault("_follow", {})
+        at = self.__dict__.setdefault("_follow_at", {})
+        sel = getattr(self.ov, "selftest", None)
+        if not self.ov.settings.get("follow_house") or (sel is not None and sel.status().get("running")):
+            fol.clear()
+            return
+        parts = [p for p in ("battery", *self.bat_parts()) if self.follow_on(p) and (self.last.get(p) or {}).get("intent") == "normal"]
+        for p in [p for p in list(fol) if p not in parts]:
+            fol.pop(p, None)  # left normal (the plan holds or charges now): its own steps took over
+        if not parts:
+            return
+        f = self.ov.flow() or {}
+        grid = f.get("grid") if f.get("grid_measured") else None
+        ge = self.ov.role("grid_power")
+        st = self.ha.states.get(ge or "") or {}
+        try:
+            from datetime import datetime as _dt
+
+            seen = _dt.fromisoformat(str(st.get("last_reported") or st.get("last_updated"))).timestamp()
+            if _time.time() - seen > follow.STALE_S:
+                grid = None  # the grid meter has gone quiet: no guessing - the batteries to 0 W
+        except (TypeError, ValueError):
+            pass
+        packs_f = f.get("batteries") or [{"soc": f.get("soc"), "power": f.get("battery")}]
+        extra = batteries.extras(self.ov.settings)
+        min_soc = float(self.ov.settings.get("battery_min_soc") or 10)
+        eng = getattr(self, "engine", None)
+        main_kw = float(self.ov.settings.get("battery_discharge_kw") or self.ov.settings.get("battery_charge_kw")
+                        or (eng.settings().max_discharge_kw if eng and hasattr(eng, "settings") else 2.5))
+        packs = []
+        for p in parts:
+            i = 0 if p == "battery" else int(p[3:]) - 1
+            row = packs_f[i] if i < len(packs_f) else {}
+            kw = main_kw if p == "battery" else float((extra[i - 1] if i - 1 < len(extra) else {}).get("discharge_kw")
+                                                     or (extra[i - 1] if i - 1 < len(extra) else {}).get("charge_kw") or 2.5)
+            packs.append({"part": p, "max_w": kw * 1000, "soc": row.get("soc"), "min_soc": min_soc,
+                          "out_w": max(0.0, -(row.get("power") or 0.0))})
+        total = follow.target(sum(fol.get(p, 0.0) for p in parts), grid, sum(x["out_w"] for x in packs),
+                              sum(x["max_w"] for x in packs))
+        shares = follow.split(total, packs)
+        now = _time.time()
+        for p in parts:
+            new, prev = shares.get(p, 0.0), fol.get(p, 0.0)
+            if not follow.write_due(prev, new, now - at.get(p, 0.0)):
+                continue
+            prof = adapters.PROFILES.get(self.profile_key(p) or "") or {}
+            calls = self._clamp(adapters.resolve([(prof["follow_power"], "number", "{power_w}")], self._pool(p), {"power_w": new}))
+            if calls and await self._send(calls, part=p) == "ok":
+                fol[p], at[p] = new, now
+
     def profile_key(self, part: str = "battery") -> str | None:
         if part != "battery":
             chosen = self._extra_battery(part).get("profile")
@@ -1802,6 +1863,12 @@ class Controller:
             # has no charge limit to set to 0 (SolarEdge's self-consumption, #106).
             if key == "normal" and want["ctx"].get("no_charge") and steps.get("normal_nocharge"):
                 key = "normal_nocharge"
+            if key == "normal" and self.follow_on(part):
+                # Energy Pilot covers the house itself (follow.py): a forced discharge, its power set by follow_tick -
+                # while it already follows, the power it has is left alone (a 30-minute re-send would zero it)
+                prof = adapters.PROFILES.get(self.profile_key(part) or "") or {}
+                start = [s for s in prof["follow_start"] if not ((getattr(self, "_follow", None) or {}).get(part) and s[1] == "number")]
+                return self._clamp(adapters.resolve(start, self._pool(part), want["ctx"], self.regs_for(part)))
             calls = self._clamp(adapters.resolve(steps.get(key) or steps.get("normal", []), self._pool(part), want["ctx"], self.regs_for(part)))
             return self._fixed(part, want["intent"], calls)
         if part.startswith("car") and part != "car":
