@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.5.1 – 2026-12-08
+
+- "Hide small grid flows" has an Off choice: the grid's direction and moving flow then show even at a few watts
+- The dashboard card follows that setting too (it hid everything under 100 W)
+
 ## 1.5.0 – 2026-12-08
 
 - My electricity bill: the month's expected total now uses the last 14 days' rate for the days left (bought and sold kWh at their prices) instead of multiplying the month so far - far steadier early in the month - and shows a rough range. Each home's own tie to the cold or the sun is learned and used only when its days show one

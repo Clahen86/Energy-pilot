@@ -1015,7 +1015,8 @@ const quiet = (w, n = NOISE_W) => (w == null || Math.abs(w) < n ? 0 : w);
 let gridSince = null;
 function gridLive(f) {
   if (!f) return;
-  const lim = Number((data?.settings || {}).grid_noise) || GRID_NOISE_W, now = Date.now();
+  const set = (data?.settings || {}).grid_noise, lim = set == null || set === "" ? GRID_NOISE_W : Number(set), now = Date.now();
+  if (lim === 0) { gridSince = null; f.gridQ = Math.abs(f.grid || 0) < 0.5; return; }  // "Off": every flow shows, at once (#136)
   if (Math.abs(f.grid || 0) <= lim) { gridSince = null; f.gridQ = true; return; }
   if (gridSince == null) gridSince = data._first ? now - GRID_SPIKE_MS : now;
   f.gridQ = now - gridSince < GRID_SPIKE_MS;
@@ -1173,14 +1174,14 @@ function palettePicker() {
     <span class="sw">${c.map((x) => `<i style="background:${x}"></i>`).join("")}</span><small>${esc(P2.n[k])}</small></button>`).join("")}</div>`;
 }
 const T_GN = {
-  da: { t: "Skjul små net-strømme", h: "Under grænsen, og når det kun varer få sekunder, vises nettet som roligt – ikke som køb eller salg. Nogle invertere trækker lidt fra nettet for at holde takten" },
-  en: { t: "Hide small grid flows", h: "Below the limit, and when it only lasts a few seconds, the grid shows as quiet – not as buying or selling. Some inverters draw a little from the grid to stay in sync" },
-  de: { t: "Kleine Netzflüsse ausblenden", h: "Unter der Grenze und wenn es nur wenige Sekunden dauert, zeigt das Netz Ruhe – nicht Kauf oder Verkauf. Manche Wechselrichter ziehen etwas aus dem Netz, um im Takt zu bleiben" },
-  fr: { t: "Masquer les petits flux réseau", h: "Sous la limite, et quand cela ne dure que quelques secondes, le réseau reste calme – ni achat ni vente. Certains onduleurs tirent un peu du réseau pour rester synchronisés" },
-  nl: { t: "Kleine netstromen verbergen", h: "Onder de grens, en als het maar een paar seconden duurt, toont het net rust – geen inkoop of verkoop. Sommige omvormers trekken wat van het net om in de pas te blijven" },
-  sv: { t: "Dölj små nätflöden", h: "Under gränsen, och när det bara varar några sekunder, visas nätet som lugnt – inte som köp eller sälj. Vissa växelriktare drar lite från nätet för att hålla takten" },
-  nb: { t: "Skjul små nettstrømmer", h: "Under grensen, og når det bare varer noen sekunder, vises nettet som rolig – ikke som kjøp eller salg. Noen invertere trekker litt fra nettet for å holde takten" },
-  it: { t: "Nascondi piccoli flussi di rete", h: "Sotto il limite, e quando dura solo pochi secondi, la rete appare tranquilla – non come prelievo o vendita. Alcuni inverter prelevano un po' dalla rete per restare sincronizzati" },
+  da: { off: "Fra", t: "Skjul små net-strømme", h: "Under grænsen, og når det kun varer få sekunder, vises nettet som roligt – ikke som køb eller salg. Nogle invertere trækker lidt fra nettet for at holde takten" },
+  en: { off: "Off", t: "Hide small grid flows", h: "Below the limit, and when it only lasts a few seconds, the grid shows as quiet – not as buying or selling. Some inverters draw a little from the grid to stay in sync" },
+  de: { off: "Aus", t: "Kleine Netzflüsse ausblenden", h: "Unter der Grenze und wenn es nur wenige Sekunden dauert, zeigt das Netz Ruhe – nicht Kauf oder Verkauf. Manche Wechselrichter ziehen etwas aus dem Netz, um im Takt zu bleiben" },
+  fr: { off: "Désactivé", t: "Masquer les petits flux réseau", h: "Sous la limite, et quand cela ne dure que quelques secondes, le réseau reste calme – ni achat ni vente. Certains onduleurs tirent un peu du réseau pour rester synchronisés" },
+  nl: { off: "Uit", t: "Kleine netstromen verbergen", h: "Onder de grens, en als het maar een paar seconden duurt, toont het net rust – geen inkoop of verkoop. Sommige omvormers trekken wat van het net om in de pas te blijven" },
+  sv: { off: "Av", t: "Dölj små nätflöden", h: "Under gränsen, och när det bara varar några sekunder, visas nätet som lugnt – inte som köp eller sälj. Vissa växelriktare drar lite från nätet för att hålla takten" },
+  nb: { off: "Av", t: "Skjul små nettstrømmer", h: "Under grensen, og når det bare varer noen sekunder, vises nettet som rolig – ikke som kjøp eller salg. Noen invertere trekker litt fra nettet for å holde takten" },
+  it: { off: "Off", t: "Nascondi piccoli flussi di rete", h: "Sotto il limite, e quando dura solo pochi secondi, la rete appare tranquilla – non come prelievo o vendita. Alcuni inverter prelevano un po' dalla rete per restare sincronizzati" },
 };
 const T_PRIO = {
   da: { t: "Salg og opladning", h: "Hvad Energy Pilot må gøre med nettet" },
@@ -4275,7 +4276,7 @@ function styleView() {
       ${v.sell ? row(y.sellFee, y.sellFeeH, numIn("sell_fee", "0", "0.01", SYM())) : ""}
       ${row(y.gsign, settings.grid_sign_found === -1 ? y.gsignRev : settings.grid_sign_found === 1 ? y.gsignNorm : y.gsignUnknown,
         `<div class="seg mini">${[["auto", null], ["norm", 1], ["rev", -1]].map(([k, val]) => `<button class="${(v.grid_sign ?? null) === val ? "on" : ""}" data-gsign="${k}">${y.gsigns[k]}</button>`).join("")}</div>`)}
-      ${row((T_GN[L] || T_GN.en).t, (T_GN[L] || T_GN.en).h, `<div class="seg mini">${[30, 50, 100, 200].map((w) => `<button class="${(Number(v.grid_noise) || 30) === w ? "on" : ""}" data-gnoise="${w}">${w} W</button>`).join("")}</div>`)}
+      ${row((T_GN[L] || T_GN.en).t, (T_GN[L] || T_GN.en).h, `<div class="seg mini">${[0, 30, 50, 100, 200].map((w) => `<button class="${Number(v.grid_noise ?? 30) === w ? "on" : ""}" data-gnoise="${w}">${w ? `${w} W` : ((T_GN[L] || T_GN.en).off || "Off")}</button>`).join("")}</div>`)}
       ${row(T.ledger.solarValue, T.ledger.solarValueH, `<div class="seg mini">${["free", "sell"].map((m) => `<button class="${(v.solar_value || "free") === m ? "on" : ""}" data-sval="${m}">${T.ledger.sv[m]}</button>`).join("")}</div>`)}`)}`)}
 `;
 }
