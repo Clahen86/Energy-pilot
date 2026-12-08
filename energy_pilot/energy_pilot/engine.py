@@ -833,6 +833,17 @@ def plan_car(hours: list[Hour], need_kwh: float, charger_kw: float, ready: datet
     return sorted(chosen)
 
 
+def car_sun_off(hours: list[Hour], chosen: set | frozenset, now: datetime) -> bool:
+    """Keep the sun from the car now? For a charger that follows the sun by itself (evcc on "smart"): only when the slot
+    now has a surplus the plan didn't pick for the car, and a later car slot is bought cheaper than the sun sells for
+    now - else the sun is worth more in the car than on the grid. No later car slot (the car is full): nothing held."""
+    cur = next((h for h in hours if h.start <= now < h.start + timedelta(hours=h.length)), None)
+    if cur is None or cur.start in chosen or cur.sun - cur.house <= 0.1 * cur.length:
+        return False
+    later = [h.price for h in hours if h.start in chosen and h.start > cur.start]
+    return bool(later) and cur.sell > min(later)
+
+
 def car_pins(settings: dict[str, Any], part: str) -> dict[str, str]:
     """The user's own hours for one charger's car (settings["car_manual"][part]): "charge" or "skip"."""
     own = ((settings.get("car_manual") or {}).get(part)) or {}
@@ -2427,6 +2438,7 @@ class Engine:
             car_plan = self._car(hours, now, f, skip)
         if car_plan:
             result["car"] = {"hours": car_plan["hours"], "need_kwh": car_plan["need"], "slot_min": slot_min,
+                             "sun_off": car_sun_off(hours, car_plan.get("set") or set(), now),
                              **{k: car_plan[k] for k in ("short_kwh", "ready") if k in car_plan}}
         result["cars"] = self._more_cars(hours, now, f, car_plan, slot_min)
         try:

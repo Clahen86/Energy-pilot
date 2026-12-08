@@ -1489,6 +1489,11 @@ class Controller:
                 st["peak_kw"] = pt["limit_kw"]  # (a free hour - night, weekend - has no peak to keep under)
             if st.get("ev_follow_sun") is None:
                 st["ev_follow_sun"] = bool(self.ov.role("pv_power"))  # on by default when there is solar
+            # A charger that follows the sun by itself (evcc on "smart"): it does that between our own charging - Energy
+            # Pilot only starts the planned hours and "charge now", and keeps the sun from it when selling pays more.
+            rests = bool(adapters.charger_rest(getattr(self, "platforms", {}).get("car"), getattr(self, "entities", {}).get("car", [])))
+            if rests:
+                st["ev_follow_sun"] = False
             need = float(car.get("need_kwh") if car.get("need_kwh") is not None else 1.0)
             ev = self.ov.ev() or {}
             # "Charge now" charges to full, past the everyday target - pressed by hand, power is wanted now (#106);
@@ -1511,7 +1516,13 @@ class Controller:
             self._sun_on, self.car_why = d["sun"], d["why"]
             self._short_seen("car", d)
             self._phase_seen("car", st, d.get("phases"))
-            out["car"] = {"intent": "charge" if d["charge"] else "stop", "ctx": {"current": d["current"], **({"phases": d["phases"]} if d.get("phases") else {})}}
+            intent = "charge" if d["charge"] else "stop"
+            if rests and not d["charge"]:
+                # Not ours to charge now: back to its own planning - unless the sun sells for more now than a later
+                # car hour costs, then "off" keeps the sun from it (evcc's plans wait until it pays again).
+                intent = "stop" if car.get("sun_off") else "rest"
+                self.car_why = "sun_sold" if intent == "stop" else "own_plan"
+            out["car"] = {"intent": intent, "ctx": {"current": d["current"], **({"phases": d["phases"]} if d.get("phases") else {})}}
         out.update(self._more_intents(f, res, out.get("car"), reserve))
         return out
 
@@ -1789,6 +1800,8 @@ class Controller:
                 want["intent"], self.entities.get(part, []), self.platforms.get(part), want["ctx"]["current"],
                 self.car_devices.get(part), self.ha.states, switch=self.auto_switch(part), chosen=self.chosen.get(part),
                 shared_circuit=self._shared_circuit(part)))
+        if want["intent"] == "rest":  # its own sun-following mode (evcc "smart")
+            return self._clamp(adapters.charger_rest(self.platforms.get("car"), self.entities.get("car", [])))
         calls = self._clamp(adapters.charger_calls(
             want["intent"], self.entities["car"], self.platforms["car"], want["ctx"]["current"],
             getattr(self, "car_device", None), self.ha.states, switch=self.auto_switch("car"), chosen=self.chosen.get("car"),
