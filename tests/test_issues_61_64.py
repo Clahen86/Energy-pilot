@@ -21,6 +21,7 @@ def test_deye_with_solarman_controls_still_gets_it():
 
 def _export_step(seen):
     ctl, ov = Ctl({"select.fox_work_mode": {"state": "Self Use"}}), Ov()
+    ov.battery_sign = lambda: 1
     ctl.profile_key = lambda part: "foxess_modbus"
     t = SelfTest(ctl, ov)
     out = []
@@ -44,4 +45,15 @@ def test_export_limited_is_not_a_fault():
 
 def test_export_without_discharge_is_still_a_fault():
     a, k = _export_step({"battery": 0, "grid": 800, "pv": 0})
+    assert a[2] == "failed" and k["why"] == "no_reaction"
+
+
+def test_battery_covering_house_with_wrong_sign_is_export_limited():
+    # #127 Solis: forced discharge shows +990 W (wrong sign), the grid at about 0, the house at 835 W, no sun
+    a, k = _export_step({"battery": 990, "grid": -23, "pv": 2, "house": 835})
+    assert a[2] == "skipped" and k["why"] == "export_limited"
+
+
+def test_grid_at_zero_with_a_quiet_house_is_still_a_fault():
+    a, k = _export_step({"battery": 0, "grid": 0, "pv": 0, "house": 120})
     assert a[2] == "failed" and k["why"] == "no_reaction"

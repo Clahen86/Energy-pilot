@@ -525,7 +525,11 @@ class SelfTest:
                 # it and the battery rests - nothing to tell by in daylight. Not a fault: tried again another time.
                 self._result(part, intent, "skipped", why="sun_covers")
                 return
-        if part == "battery" and intent == "export" and why == "no_reaction" and f and (f.get("battery") or 0) <= -300:
+        # (Or the grid at about zero with a house using power and no sun to speak of: only the battery can be covering
+        # it - Solis shows its battery power with the wrong sign while forced to discharge, #127.)
+        covers = bool(f) and f.get("grid") is not None and (f.get("house") or 0) >= 300 \
+            and abs(f["grid"]) <= 150 and (f.get("pv") or 0) < (f.get("house") or 0) / 2
+        if part == "battery" and intent == "export" and why == "no_reaction" and f and ((f.get("battery") or 0) <= -300 or covers):
             # The battery discharged but nothing was sold: an export limit in the inverter (zero export) or a house
             # using it all - the control worked, selling is just limited here (#61). Not a fault.
             self._result(part, intent, "skipped", why="export_limited", seen={k: f.get(k) for k in ("battery", "grid") if f})

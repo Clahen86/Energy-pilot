@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.2.1 – 2026-12-08
+
+- The selling test no longer fails when the battery discharges but the house uses it all (the grid at about zero, no sun) - also when the inverter shows the battery's power with the wrong sign while forced to discharge (Solis)
+
 ## 1.2.0 – 2026-12-07
 
 - Away calendar: pick any calendar in Home Assistant (Google, CalDAV, local …) and every event in it counts as nobody home - the plan expects only the house's standby use for that time, known before you leave. No calendar or no events: the learned use, as before
