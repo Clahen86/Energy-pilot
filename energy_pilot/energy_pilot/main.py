@@ -378,6 +378,11 @@ async def main() -> None:
                     overview.save(moved)
                     engine.run()  # another car: its level, target and ready time - a new plan now
                 own_w = None if f.get("ev") is None else f["ev"] - sum((c.get("power") or 0.0) for c in extra)
+                try:  # the car charging in Octopus Intelligent's slot: the rest of the half hour is cheap for the battery too
+                    if engine.see_dispatch(datetime.now(engine.tz), float(f.get("ev") or 0.0)):
+                        engine.run()
+                except Exception:  # noqa: BLE001 - seen again next minute
+                    log.debug("Dispatch watch failed", exc_info=True)
                 engine.ghosts.see("car", now, f.get("plug"), own_w, price, 30,
                                   engine.ghosts.sun_to_car(own_w, f.get("pv"), f.get("grid"), f.get("battery")), sell)
                 for i, c in enumerate(extra):

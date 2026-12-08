@@ -41,3 +41,22 @@ def test_slot_now_without_the_car_is_peak():
 def test_without_dispatches_nothing_changes():
     d = _day()
     assert [x.price for x in dispatch_peak(d, [], T0, 0.0, UTC)] == [x.price for x in d]
+
+
+def test_the_rest_of_a_half_hour_stays_cheap_after_the_car_stops():
+    # the car charged 08:35-08:40: at 08:45 it has stopped, but Octopus prices 08:30-09:00 cheap all through
+    h = dispatch_peak(_day(), WIN, T0 + timedelta(hours=8, minutes=45), 0.0, UTC, {T0 + timedelta(hours=8, minutes=30)})
+    assert h[17].price == 0.07
+
+
+def test_see_dispatch_remembers_the_half_hour():
+    from types import SimpleNamespace
+    from energy_pilot.engine import Engine
+
+    e = Engine.__new__(Engine)
+    e.ha = SimpleNamespace(states={"binary_sensor.octopus_intelligent_dispatching": {"state": "on", "attributes": {
+        "planned_dispatches": [{"start": (T0 + timedelta(hours=8, minutes=30)).isoformat(), "end": (T0 + timedelta(hours=9)).isoformat()}]}}})
+    assert e.see_dispatch(T0 + timedelta(hours=8, minutes=36), 7000.0)
+    assert not e.see_dispatch(T0 + timedelta(hours=8, minutes=37), 7000.0)  # already known
+    assert e._iog_charged == {T0 + timedelta(hours=8, minutes=30)}
+    assert not e.see_dispatch(T0 + timedelta(hours=10), 7000.0)  # outside the window: not the supplier's slot

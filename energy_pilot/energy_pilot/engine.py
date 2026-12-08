@@ -820,11 +820,17 @@ IOG_NIGHT = ((23, 30), (5, 30))  # Intelligent Go's own cheap night: cheap whate
 CAR_CHARGING_W = 1000
 
 
+def half_hour(t: datetime) -> datetime:
+    return t.replace(minute=0 if t.minute < 30 else 30, second=0, microsecond=0)
+
+
 def dispatch_peak(hours: list[Hour], windows: list[tuple[datetime, datetime, float | None]], now: datetime,
-                  car_w: float, tz: Any) -> list[Hour]:
+                  car_w: float, tz: Any, charged: set | None = None) -> list[Hour]:
     """Octopus Intelligent: a daytime slot is cheap only because the supplier planned to charge the car in it - and it
     often changes its mind (a slot at 8:30 dropped, the battery charged at the peak price). For the battery such a slot
-    is priced as the day's other slots, except the slot now while the car really takes power."""
+    is priced as the day's other slots, except the slot now while the car really takes power. Octopus prices the whole
+    half hour cheap once the car has charged in it (9:05-9:10 gives cheap power to 9:30): charged keeps those half
+    hours, so the rest of one stays cheap after the car has stopped."""
     def night(t: datetime) -> bool:
         m = t.astimezone(tz).hour * 60 + t.astimezone(tz).minute if tz else t.hour * 60 + t.minute
         a, b = IOG_NIGHT[0][0] * 60 + IOG_NIGHT[0][1], IOG_NIGHT[1][0] * 60 + IOG_NIGHT[1][1]
@@ -843,7 +849,8 @@ def dispatch_peak(hours: list[Hour], windows: list[tuple[datetime, datetime, flo
     out = []
     for h in hours:
         live = h.start <= now < h.start + timedelta(hours=h.length)
-        if inside(h) and not night(h.start) and h.price < peak and not (live and car_w >= CAR_CHARGING_W):
+        if inside(h) and not night(h.start) and h.price < peak and not (live and car_w >= CAR_CHARGING_W) \
+                and half_hour(h.start) not in (charged or ()):
             h = _rp(h, price=peak)
         out.append(h)
     return out
@@ -1164,6 +1171,18 @@ class Engine:
                 g._save()
         except Exception:  # noqa: BLE001
             _LOGGER.debug("Grid company failed", exc_info=True)
+
+    def see_dispatch(self, now: datetime, ev_w: float) -> bool:
+        """Every minute: the car charging inside the supplier's planned window (Octopus Intelligent) - that half hour
+        is cheap all through, also after the car stops (dispatch_peak). True when a half hour is newly seen."""
+        seen = self.__dict__.setdefault("_iog_charged", set())
+        seen -= {t for t in seen if t < now - timedelta(hours=1)}
+        if ev_w < CAR_CHARGING_W or half_hour(now) in seen:
+            return False
+        if not any(a <= now < b for a, b, _k in supplier_windows(self.ha.states)):
+            return False
+        seen.add(half_hour(now))
+        return True
 
     async def refresh_away_calendar(self) -> None:
         """The calendar picked for time away (away.py): its events for the coming 3 days, every 15 minutes."""
@@ -2451,7 +2470,9 @@ class Engine:
             # the supplier often drops the slot. For the battery they count at the day's own price, unless the car is
             # taking power in the slot now.
             if win_all := supplier_windows(self.ha.states):
-                bh = dispatch_peak(bh, win_all, now, float(f.get("ev") or 0.0), self.tz)
+                self.see_dispatch(now, float(f.get("ev") or 0.0))
+                seen = self.__dict__.setdefault("_iog_charged", set())
+                bh = dispatch_peak(bh, win_all, now, float(f.get("ev") or 0.0), self.tz, seen)
             end_value = end_price(bh, b) * end_f
             p = plan_battery(bh, f["soc"], b, end_value=end_value)
             # A daily cap on paid feed-in (15 kWh a day, say): what is sold past it earns nothing - the best-paid

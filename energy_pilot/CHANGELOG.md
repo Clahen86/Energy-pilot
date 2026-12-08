@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.3.3 – 2026-12-08
+
+- Octopus Intelligent Go: once the car has charged in a planned half hour, even for a few minutes, the rest of that half hour stays cheap for the house battery – as Octopus prices it
+
 ## 1.3.2 – 2026-12-08
 
 - Export bonus: a new "Sunrise to sunset" choice – the bonus then follows daylight at your home through the year, instead of fixed hours
