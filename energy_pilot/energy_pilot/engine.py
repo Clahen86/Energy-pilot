@@ -833,17 +833,6 @@ def plan_car(hours: list[Hour], need_kwh: float, charger_kw: float, ready: datet
     return sorted(chosen)
 
 
-def car_sun_off(hours: list[Hour], chosen: set | frozenset, now: datetime) -> bool:
-    """Keep the sun from the car now? For a charger that follows the sun by itself (evcc on "smart"): only when the slot
-    now has a surplus the plan didn't pick for the car, and a later car slot is bought cheaper than the sun sells for
-    now - else the sun is worth more in the car than on the grid. No later car slot (the car is full): nothing held."""
-    cur = next((h for h in hours if h.start <= now < h.start + timedelta(hours=h.length)), None)
-    if cur is None or cur.start in chosen or cur.sun - cur.house <= 0.1 * cur.length:
-        return False
-    later = [h.price for h in hours if h.start in chosen and h.start > cur.start]
-    return bool(later) and cur.sell > min(later)
-
-
 def car_pins(settings: dict[str, Any], part: str) -> dict[str, str]:
     """The user's own hours for one charger's car (settings["car_manual"][part]): "charge" or "skip"."""
     own = ((settings.get("car_manual") or {}).get(part)) or {}
@@ -2068,6 +2057,29 @@ class Engine:
         past = [k for k in prices if k <= when]
         return prices[max(past)] if past else prices[min(prices)]
 
+    def _evcc(self) -> dict[str, Any] | None:
+        """evcc's own settings for following the sun on "smart" (evccsun.py) - None for any other charger."""
+        from . import evccsun
+
+        ctl = getattr(self.ov, "controller", None)
+        if ctl is None:
+            return None
+        return evccsun.settings(self.ha.states, (getattr(ctl, "entities", None) or {}).get("car", []),
+                                (getattr(ctl, "platforms", None) or {}).get("car"))
+
+    @staticmethod
+    def _evcc_now(hours: list[Hour], car_plan: dict[str, Any], evcc: dict[str, Any] | None, soc: float | None,
+                  now: datetime) -> dict[str, bool]:
+        """For the control, about the slot now with evcc on "smart": "sun_off" - sell the sun, keep it from the car;
+        "smart_now" - a planned slot evcc covers on the sun by itself (no "now")."""
+        from . import evccsun
+
+        cur = next((h for h in hours if h.start <= now < h.start + timedelta(hours=h.length)), None)
+        if not evcc or cur is None:
+            return {"sun_off": False, "smart_now": False}
+        chosen = car_plan.get("set") or set()
+        return {"sun_off": evccsun.held(hours, chosen, cur, evcc), "smart_now": evccsun.smart_now(cur, evcc, soc)}
+
     def ev_in_house(self) -> bool:
         """The user's choice wins; otherwise what was found."""
         chosen = self.ov.settings.get("ev_in_house")
@@ -2343,13 +2355,29 @@ class Engine:
                                   "style": st.get("style") or "cheapest"}
         car_plan = self._car(hours, now, f, skip=set()) if (st.get("style") == "car_first") else None
         car_hours = hours
+        evcc = self._evcc()
+        _ctl = getattr(self.ov, "controller", None)
+        evcc_ours = bool(evcc and _ctl and _ctl.mode("car") == "control")
+
+        def _evcc_load(plan: dict[str, Any] | None, need: float) -> dict[datetime, float]:
+            """evcc on "smart" takes its share of the sun by its own settings, "now" the planned grid slots."""
+            from . import evccsun
+
+            b0 = self.settings()
+            return evccsun.load(hours, (plan or {}).get("set") or set(), evcc, need, car_kw(self), f.get("soc"),
+                                b0.capacity_kwh, b0.max_charge_kw)
+
         if car_plan:
             from dataclasses import replace as _rep
 
             charger = car_kw(self)
             # the car gets the sun first: what's left goes to the battery - in the battery's own copy of the hours, so
             # the other chargers and the appliances (which add the car themselves) don't count it twice
-            car_hours = [_rep(h, house=h.house + charger * h.length) if h.start in car_plan["set"] else h for h in hours]
+            if evcc_ours:
+                got = _evcc_load(car_plan, car_plan["need"])
+                car_hours = [_rep(h, house=h.house + got.get(h.start, 0.0)) for h in hours]
+            else:
+                car_hours = [_rep(h, house=h.house + charger * h.length) if h.start in car_plan["set"] else h for h in hours]
         if offgrid:
             result["generator"] = self._generator(now, f, [(t, house[i] + extra.get(t, 0.0), sun[i]) for i, t in enumerate(times)])
         if f["soc"] is not None and not offgrid:
@@ -2367,8 +2395,11 @@ class Engine:
                 # would pick won't happen, so only what it draws now counts - the live guard handles the rest.
                 ctl = getattr(self.ov, "controller", None)
                 ours = bool(ctl and ctl.mode("car") == "control")
-                load = car_load(hours, ((pre or {}).get("set") or set()) if ours else set(), car_kw(self),
-                                float(f.get("ev") or 0.0), need, now)
+                if ours and evcc and pre:
+                    load = _evcc_load(pre, need)  # evcc follows the sun itself: its share of the surplus, by its settings
+                else:
+                    load = car_load(hours, ((pre or {}).get("set") or set()) if ours else set(), car_kw(self),
+                                    float(f.get("ev") or 0.0), need, now)
                 if not ours and (win := supplier_windows(self.ha.states)):
                     # The supplier's own planned charging (Octopus Intelligent): in the plan before it starts, so the
                     # battery isn't planned to cover the house - and then the car - through it.
@@ -2438,7 +2469,7 @@ class Engine:
             car_plan = self._car(hours, now, f, skip)
         if car_plan:
             result["car"] = {"hours": car_plan["hours"], "need_kwh": car_plan["need"], "slot_min": slot_min,
-                             "sun_off": car_sun_off(hours, car_plan.get("set") or set(), now),
+                             **self._evcc_now(hours, car_plan, evcc, f.get("soc"), now),
                              **{k: car_plan[k] for k in ("short_kwh", "ready") if k in car_plan}}
         result["cars"] = self._more_cars(hours, now, f, car_plan, slot_min)
         try:

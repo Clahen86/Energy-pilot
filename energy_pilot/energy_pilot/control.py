@@ -1517,7 +1517,10 @@ class Controller:
             self._short_seen("car", d)
             self._phase_seen("car", st, d.get("phases"))
             intent = "charge" if d["charge"] else "stop"
-            if rests and not d["charge"]:
+            if rests and d["charge"] and not manual and car.get("smart_now"):
+                # A planned slot with sun enough for evcc: it charges on the surplus by itself - "now" would buy the rest
+                intent, self.car_why = "rest", "own_plan_sun"
+            elif rests and not d["charge"]:
                 # Not ours to charge now: back to its own planning - unless the sun sells for more now than a later
                 # car hour costs, then "off" keeps the sun from it (evcc's plans wait until it pays again).
                 intent = "stop" if car.get("sun_off") else "rest"

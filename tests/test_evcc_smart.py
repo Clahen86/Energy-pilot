@@ -4,7 +4,9 @@ hours and "charge now" with "now", and sets "off" only while the sun sells for m
 from datetime import datetime, timedelta, timezone
 
 from energy_pilot import adapters
-from energy_pilot.engine import Hour, car_sun_off
+from energy_pilot import evccsun
+from energy_pilot.engine import Hour
+from energy_pilot.evccsun import held
 from test_import_limit_live import _ctl
 
 MODE = "select.evcc_garage_mode"
@@ -15,22 +17,72 @@ def _h(i, price, sell, sun=0.0, house=0.5):
     return Hour(start=T0 + timedelta(hours=i), price=price, sell=sell, sun=sun, house=house)
 
 
+EV = {"min_kw": 1.38, "max_kw": 3.68, "priority_soc": 15.0}
+
+
 def test_sun_kept_from_the_car_when_selling_beats_a_later_hour():
     hours = [_h(0, 2.0, 1.5, sun=5), _h(1, 2.0, 1.4, sun=5), _h(12, 0.8, 0.2)]
-    assert car_sun_off(hours, {hours[2].start}, T0 + timedelta(minutes=5))
+    assert held(hours, {hours[2].start}, hours[0], EV)
 
 
 def test_sun_to_the_car_when_it_is_worth_more_than_a_later_hour():
     hours = [_h(0, 1.0, 0.3, sun=5), _h(12, 0.8, 0.2)]
-    assert not car_sun_off(hours, {hours[1].start}, T0)
+    assert not held(hours, {hours[1].start}, hours[0], EV)
+
+
+def test_a_later_sun_slot_costs_what_its_sun_sells_for():
+    hours = [_h(0, 2.0, 1.0, sun=5), _h(1, 3.0, 0.5, sun=5)]  # bought at 3.0, but its sun only sells for 0.5
+    assert held(hours, {hours[1].start}, hours[0], EV)
 
 
 def test_nothing_held_without_a_surplus_a_later_hour_or_when_the_plan_picked_now():
     night = _h(12, 0.8, 0.2)
-    assert not car_sun_off([_h(0, 2.0, 1.5, sun=0.5), night], {night.start}, T0)  # no surplus: evcc's plans may run
-    assert not car_sun_off([_h(0, 2.0, 1.5, sun=5), night], set(), T0)  # the car is full: nothing to buy later
+    assert not held([_h(0, 2.0, 1.5, sun=0.5), night], {night.start}, _h(0, 2.0, 1.5, sun=0.5), EV)  # no surplus
     now = _h(0, 2.0, 1.5, sun=5)
-    assert not car_sun_off([now, night], {now.start, night.start}, T0)  # the plan charges now
+    assert not held([now, night], set(), now, EV)  # the car is full: nothing to buy later
+    assert not held([now, night], {now.start, night.start}, now, EV)  # the plan charges now
+
+
+def test_settings_from_evccs_own_entities():
+    states = {"select.evcc_garage_min_current": {"state": "6"}, "select.evcc_garage_max_current": {"state": "16"},
+              "select.evcc_garage_phases_configured": {"state": "1"}, "select.evcc_priority_soc": {"state": "15"},
+              "select.evcc_garage_mode": {"state": "smart"}}
+    ents = ["select.evcc_garage_min_current", "select.evcc_garage_max_current", "select.evcc_garage_phases_configured", MODE]
+    ev = evccsun.settings(states, ents, "evcc_intg")
+    assert (round(ev["min_kw"], 2), round(ev["max_kw"], 2), ev["priority_soc"]) == (1.38, 3.68, 15.0)
+    states["select.evcc_garage_phases_configured"]["state"] = "0"  # automatic: 1 phase low, 3 high
+    ev = evccsun.settings(states, ents, "evcc_intg")
+    assert (round(ev["min_kw"], 2), round(ev["max_kw"], 2)) == (1.38, 11.04)
+    assert evccsun.settings(states, ents, "easee") is None
+
+
+def test_load_counts_evccs_share_of_the_sun():
+    hours = [_h(0, 2.0, 0.5, sun=3.0), _h(1, 2.0, 0.5, sun=5.0), _h(2, 2.0, 0.5, sun=1.0), _h(12, 0.8, 0.2)]
+    got = evccsun.load(hours, {hours[3].start}, EV, 20, 3.68, 50, 48, 10)
+    assert got[hours[0].start] == 2.5  # the whole surplus (over the 1.38 kW it starts at)
+    assert got[hours[1].start] == 3.68  # capped at evcc's top power
+    assert hours[2].start not in got  # 0.5 kW spare: evcc doesn't start
+    assert round(got[hours[3].start], 2) == 3.68  # the planned grid hour: "now" at the charger's power
+
+
+def test_load_stops_when_the_car_is_full_and_skips_held_slots():
+    hours = [_h(0, 2.0, 1.5, sun=5.0), _h(1, 2.0, 0.5, sun=5.0), _h(12, 0.8, 0.2)]
+    got = evccsun.load(hours, {hours[2].start}, EV, 2.0, 3.68, 50, 48, 10)
+    assert hours[0].start not in got  # held: sells for more than the night costs
+    assert got == {hours[1].start: 2.0}  # 2 kWh lacking: in after the next sun slot
+
+
+def test_below_the_priority_soc_the_house_battery_gets_the_sun_first():
+    hours = [_h(0, 2.0, 0.5, sun=5.5), _h(1, 2.0, 0.5, sun=5.5)]
+    got = evccsun.load(hours, set(), EV, 20, 3.68, 10, 48, 5)  # 5 % short of 15 % = 2.4 kWh to the battery first
+    assert round(got[hours[0].start], 2) == 2.6
+    assert got[hours[1].start] == 3.68
+
+
+def test_smart_now_only_with_sun_enough_and_the_battery_past_its_priority():
+    assert evccsun.smart_now(_h(0, 2.0, 0.5, sun=3.0), EV, 50)
+    assert not evccsun.smart_now(_h(0, 2.0, 0.5, sun=1.0), EV, 50)  # too little sun: "now" as planned
+    assert not evccsun.smart_now(_h(0, 2.0, 0.5, sun=3.0), EV, 10)  # the battery takes the sun first
 
 
 def test_evcc_rests_on_smart_and_others_have_no_rest():
@@ -39,13 +91,13 @@ def test_evcc_rests_on_smart_and_others_have_no_rest():
     assert adapters.charger_rest("easee", ["switch.easee_x"]) == []
 
 
-def _car(sun_off=False, hours=(), manual=False, platform="evcc_intg"):
+def _car(sun_off=False, hours=(), manual=False, platform="evcc_intg", smart_now=False):
     c = _ctl(500, limit=None)
     c.ov.flow = lambda: {"soc": 50, "house": 500, "pv": 6000, "ev": 0.0, "plug": True, "grid": -5500.0, "battery": 0.0}
     c.ov.ev = lambda: {"manual": manual, "target": 80}
     c.ov.role = lambda r: "sensor.pv" if r == "pv_power" else None
     c.engine.power_tariff = lambda: None
-    c.engine.result["car"] = {"hours": list(hours), "slot_min": 60, "need_kwh": 20, "sun_off": sun_off}
+    c.engine.result["car"] = {"hours": list(hours), "slot_min": 60, "need_kwh": 20, "sun_off": sun_off, "smart_now": smart_now}
     c.platforms = {"car": platform}
     c.entities = {"car": [MODE]}
     c.onoff = lambda part: True
@@ -73,6 +125,14 @@ def test_evcc_now_in_planned_hours_and_for_charge_now():
     now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
     assert _intent(_car(hours=[now.isoformat()])) == "charge"
     assert _intent(_car(manual=True, sun_off=True)) == "charge"
+
+
+def test_a_planned_sun_hour_stays_on_smart():
+    now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    c = _car(hours=[now.isoformat()], smart_now=True)
+    assert _intent(c) == "rest"
+    assert c.car_why == "own_plan_sun"
+    assert _intent(_car(manual=True, smart_now=True)) == "charge"  # "charge now" is full power still
 
 
 def test_other_chargers_still_follow_the_sun_through_energy_pilot():
