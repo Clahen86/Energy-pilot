@@ -19,3 +19,23 @@ def test_found_from_its_own_level():
         batteries.watch_sign(votes, prev, "sensor.b2_power", 1000, soc)
     assert batteries.sign_found(votes["sensor.b2_power"]) == -1
     assert batteries.sign_found({"same": 1, "opposite": 1}) is None
+
+
+def test_marstek_profile_starts_with_charging_as_minus():
+    """#140: three Marstek homes found the battery power counts charging as minus - new homes start with it."""
+    from types import SimpleNamespace
+
+    from energy_pilot.overview import Overview
+
+    ov = Overview.__new__(Overview)
+    ov.settings, ov.engine = {}, SimpleNamespace(sign_found=lambda: None)
+    ov.battery_pair = lambda: None
+    ov.controller = SimpleNamespace(profile_key=lambda part="battery": "marstek_venus")
+    assert ov.battery_sign() == -1
+    ov.engine = SimpleNamespace(sign_found=lambda: 1)  # the home's own learning wins
+    assert ov.battery_sign() == 1
+    ov.settings = {"battery_sign": 1}  # and the user's choice
+    ov.engine = SimpleNamespace(sign_found=lambda: None)
+    assert ov.battery_sign() == 1
+    ov.settings, ov.controller = {}, SimpleNamespace(profile_key=lambda part="battery": "growatt_server")
+    assert ov.battery_sign() == 1

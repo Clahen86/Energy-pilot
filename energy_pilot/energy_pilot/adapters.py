@@ -569,6 +569,9 @@ PROFILES: dict[str, dict[str, Any]] = {
     # force mode ("None"/"stop", "Charge"/"charge" by version) with a power. Normal gives the battery back to it.
     "marstek_venus": {
         "name": "Marstek Venus",
+        # Its battery power counts charging as minus: found by itself in three homes (#140 on GitHub) - the start
+        # value until the home's own learning or the user's choice says otherwise
+        "battery_sign": -1,
         "match": r"marstek|rs485_control_mode|force_mode",
         "normal": [(r"select\..*force_mode$", "select", "re:^(none|stop)$"), (r"switch\..*rs485_control_mode$", "off", None),
                    (r"switch\..*manual_mode$", "off", None)],

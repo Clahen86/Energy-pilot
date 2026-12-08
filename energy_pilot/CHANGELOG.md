@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.6.1 – 2026-12-08
+
+- Marstek Venus: new homes start with the battery power counted the right way round (charging as minus), as three homes found by themselves - the home's own learning and your choice still come first
+
 ## 1.6.0 – 2026-12-08
 
 - evcc: a new choice "Let evcc follow the sun itself" (off by default). Between Energy Pilot's own charging hours evcc stays on "smart" and gives the car the sun's surplus by its own limits; Energy Pilot charges in the planned hours and on "Charge now", and turns it off when selling the sun pays more. The battery plan counts what evcc gives the car. Thanks to mbuhansen for this contribution

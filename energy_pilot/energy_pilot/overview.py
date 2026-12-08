@@ -469,7 +469,18 @@ class Overview:
         chosen = self.settings.get("battery_sign")
         if chosen in (1, -1):
             return chosen
-        return (self.engine.sign_found() if self.engine else None) or 1
+        return (self.engine.sign_found() if self.engine else None) or self._profile_sign() or 1
+
+    def _profile_sign(self) -> int | None:
+        """The battery's own profile's sign (Marstek counts charging as minus) - before anything is learned."""
+        try:
+            from . import adapters
+
+            key = self.controller.profile_key("battery") if getattr(self, "controller", None) else None
+            v = (adapters.PROFILES.get(key or "") or {}).get("battery_sign")
+            return v if v in (1, -1) else None
+        except Exception:  # noqa: BLE001 - no controller yet
+            return None
 
     def role_all(self, name: str) -> list[str]:
         """Every entity for a part - solar can be several arrays (and forecasts), added up."""
