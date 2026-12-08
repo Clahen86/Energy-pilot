@@ -302,7 +302,7 @@ class Tariffs:
                             self.c.update(sched=deals, sched_country=country, sched_v=SCHED_V)
                         # Australia tells "nothing here" ([]: no postcode, none listed, no network) from a source
                         # that answered but couldn't be read (None, #112): only that is a changed format
-                        if got is None or (not deals and country != "AU"):
+                        if got is None or (not deals and country not in ("AU", "US")):  # (the US: #135)
                             _gone(f"{country} deals")
                         self.c["sched_at"] = now
                 if country == "DK" and area in DK_AREA:

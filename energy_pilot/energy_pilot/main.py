@@ -329,6 +329,12 @@ async def main() -> None:
                     packs = overview.flow().get("batteries")
                     # battery 1's own level - with more batteries the flow's level is all of them together
                     engine.watch_sign(raw, packs[0]["soc"] if packs else overview.flow().get("soc"))
+                packs1 = overview.flow().get("batteries")
+                main_soc = packs1[0]["soc"] if packs1 else overview.flow().get("soc")
+                for x in batteries_mod.extras(st):  # the same battery added twice (#131): its level follows battery 1's
+                    if x.get("soc"):
+                        batteries_mod.watch_twin(engine.learning.state.setdefault("battery_twins", {}), x["soc"], main_soc,
+                                                 batteries_mod._num(ha.states.get(x["soc"])))
                 for x in batteries_mod.extras(st):  # each extra battery's own direction, from its own level
                     if x.get("power") and x.get("sign") not in (1, -1):
                         bs2 = ha.states.get(x["power"])
@@ -373,6 +379,11 @@ async def main() -> None:
                     overview.save(moved)
                     engine.run()  # another car: its level, target and ready time - a new plan now
                 own_w = None if f.get("ev") is None else f["ev"] - sum((c.get("power") or 0.0) for c in extra)
+                try:  # the car charging in Octopus Intelligent's slot: the rest of the half hour is cheap for the battery too
+                    if engine.see_dispatch(datetime.now(engine.tz), float(f.get("ev") or 0.0)):
+                        engine.run()
+                except Exception:  # noqa: BLE001 - seen again next minute
+                    log.debug("Dispatch watch failed", exc_info=True)
                 engine.ghosts.see("car", now, f.get("plug"), own_w, price, 30,
                                   engine.ghosts.sun_to_car(own_w, f.get("pv"), f.get("grid"), f.get("battery")), sell)
                 for i, c in enumerate(extra):
@@ -381,7 +392,7 @@ async def main() -> None:
                 if car1 is None:  # with more cars on one charger the size is each car's own, not learned as one
                     if controller is not None and hasattr(controller, "car_model"):
                         engine.car_size.model = controller.car_model()  # for other homes' size of the same car
-                    engine.car_size.see(f.get("plug"), ev.get("soc"), ev.get("session_kwh"), own_w)
+                    engine.car_size.see(f.get("plug"), ev.get("soc_raw", ev.get("soc")), ev.get("session_kwh"), own_w)
                 from .evsoc import trip_off
 
                 away = engine.__dict__.setdefault("_trip_away", {})

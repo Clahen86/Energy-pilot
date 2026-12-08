@@ -86,7 +86,20 @@ def _bill(overview: Any, g: dict[str, Any], now: Any, country: str | None) -> di
         fixed = sum(x["kr"] for x in subs)
         so_far = paid - earned + fixed * min(1.0, covered / dim)
         whole = (paid - earned) / covered * dim + fixed if covered >= 3 else None
-        return {"from": g["month_from"], "days": dim, "covered": round(covered, 1), "kwh": round(float(g.get("month_kwh") or 0), 1),
+        lo = hi = None
+        # Better: the last 14 days' rate for the days left, with the home's own tie to the season (billfc.py)
+        eng = getattr(overview, "engine", None)
+        try:
+            from . import billfc
+
+            led = (getattr(getattr(eng, "ledger", None), "state", None) or {}).get("days") or {}
+            wx = billfc.daily_weather(getattr(getattr(eng, "weather", None), "hours", None) or {})
+            fc = billfc.month_end(led, now, paid - earned, fixed, dim, wx, getattr(eng, "bill_normals", None))
+            if fc:
+                whole, lo, hi = fc["whole"], fc["lo"], fc["hi"]
+        except Exception:  # noqa: BLE001 - the run-rate stands
+            logging.getLogger(__name__).debug("Bill forecast failed", exc_info=True)
+        return {"lo": lo, "hi": hi, "from": g["month_from"], "days": dim, "covered": round(covered, 1), "kwh": round(float(g.get("month_kwh") or 0), 1),
                 "paid": round(paid, 2), "earned": round(earned, 2), "markup": markup, "subs": subs, "fixed": round(fixed, 2),
                 "so_far": round(so_far, 2), "whole": round(whole, 2) if whole is not None else None, "missing": missing, "ask": ask, "pick": pick}
     except Exception:  # noqa: BLE001 - only shown
@@ -433,6 +446,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "roles_all": {r: overview.role_all(r) for r in ("pv_power", "solar_today", "solar_tomorrow")},
                                   "charger_switches": switches(), "thing_options": thing_options(), "charger_devices": charger_devices(),
                                   "car_plugs": car_plugs(),
+                                  "sl_catalog": getattr(overview.engine, "sl_catalog", None) if overview.engine else None,
+                                  "be_catalog": __import__("energy_pilot.vreg", fromlist=["catalog"]).catalog(getattr(overview.engine, "be_deals", None) or {}) if overview.engine and getattr(overview.engine, "be_deals", None) else None,
                                   "curtail": overview.curtail.status() if getattr(overview, "curtail", None) else None})
 
     def car_plugs() -> list:
@@ -441,7 +456,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         import re as _re
 
         from .chargers import extras
-        from .detect import CAR_PLATFORMS
+        from .detect import CAR_PLATFORMS, CHARGERS
 
         reg = getattr(overview.controller, "_ent_reg", None) or {}
         # The car's own integration is also the one its battery level comes from - any brand, known here or not
@@ -459,10 +474,18 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             plug_class = a.get("device_class") in ("plug", "battery_charging")  # what HA itself calls it, any language
             if not (e.startswith("binary_sensor.") or e.startswith("sensor.")) or e in chargers_own or not (named or plug_class):
                 continue
-            if (reg.get(e) or {}).get("platform") not in car_platforms:
-                continue
-            out.append({"entity_id": e, "name": str((s.get("attributes") or {}).get("friendly_name") or e)})
-        return sorted(out, key=lambda x: (not x["entity_id"].startswith("binary_sensor."), x["name"].lower()))
+            plat = (reg.get(e) or {}).get("platform")
+            if plat in CHARGERS or plat in ("ocpp", "evcc_intg"):
+                continue  # the charger already tells that a car is in it
+            # A car integration not known here (BMW CarData) or a template of the owner's own (#123): offered too,
+            # after the cars' own sensors.
+            out.append({"entity_id": e, "name": str(a.get("friendly_name") or e), "car": plat in car_platforms})
+        chosen = {c.get("plug") for c in overview.settings.get("cars") or [] if isinstance(c, dict)} - {None, ""}
+        for e in chosen - {x["entity_id"] for x in out}:
+            if e in runner.ha.states:
+                out.append({"entity_id": e, "name": str((runner.ha.states[e].get("attributes") or {}).get("friendly_name") or e), "car": True})
+        out.sort(key=lambda x: (not x["car"], not x["entity_id"].startswith("binary_sensor."), x["name"].lower()))
+        return [{"entity_id": x["entity_id"], "name": x["name"]} for x in out]
 
     def charger_devices() -> list:
         """For Settings > Car: the chargers found, each with its power, plug, charged-energy and car-level sensors."""

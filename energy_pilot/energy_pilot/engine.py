@@ -263,9 +263,10 @@ def end_price(hours: list[Hour], b: Battery) -> float:
     return prices[int(len(prices) * 0.1)] / eff + b.wear
 
 
-def sell_bonus(st: dict[str, Any]):
+def sell_bonus(st: dict[str, Any], lat: float | None = None, lon: float | None = None):
     """The supplier's bonus on top of the market price for what is sent out (the Netherlands from 2027): a percentage
-    of the price, only in the hours set (none set: all day), and only when the price is above 0. -> f(hour, price)."""
+    of the price, only in the hours set (none set: all day), and only when the price is above 0. "sell_bonus_sun":
+    from sunrise to sunset instead, at the home (#132 - a "solar bonus" in daylight). -> f(time or hour, price)."""
     try:
         pct = float(st.get("sell_bonus_pct") or 0) / 100
         f, to = int(st.get("sell_bonus_from") or 0), int(st.get("sell_bonus_to") or 0)
@@ -274,19 +275,26 @@ def sell_bonus(st: dict[str, Any]):
     if not pct:
         return lambda _h, _v: 0.0
 
-    def inside(h: int) -> bool:
+    sun = bool(st.get("sell_bonus_sun")) and lat is not None and lon is not None
+
+    def inside(t: Any) -> bool:
+        if sun and isinstance(t, datetime) and t.tzinfo is not None:
+            from .sunshape import sun_pos
+
+            return sun_pos(t + timedelta(minutes=7), float(lat), float(lon))[0] > 0  # the sun up in the slot
+        h = t.hour if isinstance(t, datetime) else int(t)
         if f == to:
             return True  # no window: all day
         return (h >= f or h < to) if f > to else f <= h < to
 
-    return lambda h, v: v * pct if v > 0 and inside(h) else 0.0
+    return lambda t, v: v * pct if v > 0 and inside(t) else 0.0
 
 
 TARGET_PENALTY = 1000.0  # per % short of a target, times the dearest price: a target wins over any saving
 
 
 def target_levels(hours: list[Hour], targets: tuple, at: tuple = (), pct_per_h: float | None = None,
-                  cap: float = 100.0) -> dict[int, float]:
+                  cap: float = 100.0, sun_reach: Any = None) -> dict[int, float]:
     """Slot boundary (index i = before slot i, n = after the last) -> the least % the user wants there.
 
     A target at a given time (a storm, "charge to X % by then") counts at the last boundary before it - reached in
@@ -312,16 +320,37 @@ def target_levels(hours: list[Hour], targets: tuple, at: tuple = (), pct_per_h: 
     # A daily target is a time on the home's clock: matched against each slot's own clock time (the slots carry their
     # own UTC offset), so 07:00 stays 07:00 across a clock change - not 08:00 from the first slot's offset.
     wall = [(b.date(), b.hour * 60 + b.minute) for b in bounds]
-    for hh, mm, soc in targets:
+    for t in targets:
+        hh, mm, soc = t[:3]
+        sun_only = len(t) > 3 and bool(t[3])
         tm = int(hh) * 60 + int(mm)
         for k in range(-1, 4):
             want = (start.date() + timedelta(days=k), tm)
             if not (wall[0] < want <= wall[-1]):
                 continue
             i = next((x for x in range(1, len(bounds)) if wall[x] >= want), None)
-            if i is not None:
-                req[i] = max(req.get(i, 0.0), float(soc))
+            if i is None:
+                continue
+            want_soc = float(soc)
+            if sun_only:
+                # "Sun only" (#130): as far as that day's surplus sun can fill it from empty - never bought for
+                want_soc = min(want_soc, sun_reach(i)) if sun_reach else 0.0
+                if want_soc <= 0:
+                    continue
+            req[i] = max(req.get(i, 0.0), want_soc)
     return req
+
+
+def sun_reach(hours: list[Hour], min_soc: float, capacity_kwh: float, eff: float):
+    """For a "sun only" target at boundary i: the level the surplus sun of that day (from midnight, or from now) can
+    fill the battery to, starting at the minimum."""
+    def reach(i: int) -> float:
+        if not capacity_kwh or i <= 0:
+            return 0.0
+        day = hours[i - 1].start.date()
+        kwh = sum(max(0.0, h.sun - h.house) for h in hours[:i] if h.start.date() == day)
+        return round(min(100.0, min_soc + kwh * eff / capacity_kwh * 100), 2) if kwh > 0 else 0.0
+    return reach
 
 
 def cheap_slots(hours: list[Hour], share: float = 0.25) -> frozenset:
@@ -335,6 +364,9 @@ def cheap_slots(hours: list[Hour], share: float = 0.25) -> frozenset:
 
 
 PEAK_STEPS_KW = (0.0, 1.0, 2.0)  # power tariff: the new peaks tried above the month's so far
+
+
+SUN_FIRST = 0.04  # sun sold while the battery has room must beat storing it by about 4 % of the price (#85)
 
 
 GRID_HURDLE = 0.07  # a grid charge must beat later use by about 7 % after the loss (10 % held back real savings)
@@ -424,7 +456,7 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
     if end_value is None:
         end_value = median(h.price for h in hours) * eff  # what a kWh left over will be worth later
     req = target_levels(hours, b.targets, b.at, b.max_charge_kw * eff / b.capacity_kwh * 100 * 0.8 if b.capacity_kwh else None,
-                        b.grid_max_soc)
+                        b.grid_max_soc, sun_reach(hours, b.min_soc, b.capacity_kwh, eff))
     # A target between two levels (95 % with 2 % steps from 10 %) is a level of its own - else only 94 % is reached
     extra = sorted({round(v, 4) for v in req.values() if b.min_soc < v < b.max_soc} - set(levels))
     if extra:
@@ -436,6 +468,7 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
     # out and in again. Below that it would sell at a loss - also a small rest from rounding to whole steps.
     refill = (min(h.price for h in hours) / b.efficiency if b.grid_charge else 0.0) + 2 * b.wear / eff
     gentle = GENTLE * median(h.price for h in hours)  # in the prices' own money (kr, €, £)
+    sun_first = SUN_FIRST * abs(median(h.price for h in hours))
     # the user's own choice: for this half hour ("…T19:30", a half-hourly tariff), else for the whole hour ("…T19")
     forced = [b.force.get(h.start.strftime("%Y-%m-%dT%H:%M")) or b.force.get(h.start.strftime("%Y-%m-%dT%H")) for h in hours]
     push = 5 * max(1.0, max(abs(h.price) for h in hours))
@@ -520,6 +553,12 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                 soft = grid_pen if action == "hold" else 0.0  # (steering only, like the peak below - not the bill)
                 if cap is not None and b.peak_price and h.start not in b.peak_free and grid / h.length > cap:
                     soft += (grid / h.length - cap) * b.peak_price
+                # Sun sold while the battery still has room (#85): only for a clear gain - else it fills first and
+                # sells after. Selling now to store a cent cheaper later swapped every half hour, and a cloud later
+                # left the battery short. (Steering only, not the bill.)
+                if grid < 0 and action in ("hold", "charge_sun") and nxt < b.max_soc - 1e-9 and not forced[i]:
+                    sold_sun = min(-grid, max(0.0, h.sun - h.house))
+                    soft += sun_first * min(sold_sun, (kwh(b.max_soc) - kwh(nxt)) / eff)
                 # Equal prices (a night tariff): charge in the first slots, not the last - a battery that slows down
                 # near full, or a slot the supplier moves, then still leaves it full. Far too small to change a choice
                 # where prices differ (at most 0.0002 per kWh over two days of quarter hours).
@@ -671,7 +710,8 @@ def shown_action(step: dict[str, Any], sells_sun: bool = False) -> str | None:
 
 
 def battery_targets(s: dict[str, Any]) -> tuple:
-    """The user's "at least X % at HH:MM" from the settings, as (hour, minute, soc); bad rows are left out."""
+    """The user's "at least X % at HH:MM" from the settings, as (hour, minute, soc); bad rows are left out. A "sun
+    only" one (#130) carries True as a fourth: filled from surplus sun alone, as far as it reaches."""
     out = []
     for t in s.get("battery_targets") or []:
         try:
@@ -680,7 +720,7 @@ def battery_targets(s: dict[str, Any]) -> tuple:
         except (TypeError, ValueError, AttributeError):
             continue
         if 0 <= hh < 24 and 0 <= mm < 60 and 0 < soc <= 100:
-            out.append((hh, mm, soc))
+            out.append((hh, mm, soc, True) if t.get("sun") else (hh, mm, soc))
     return tuple(out)
 
 
@@ -773,6 +813,46 @@ def supplier_windows(states: dict[str, Any]) -> list[tuple[datetime, datetime, f
             if b > a:
                 kwh = d.get("charge_in_kwh")
                 out.append((a, b, abs(float(kwh)) if isinstance(kwh, (int, float)) else None))
+    return out
+
+
+IOG_NIGHT = ((23, 30), (5, 30))  # Intelligent Go's own cheap night: cheap whatever the car does
+CAR_CHARGING_W = 1000
+
+
+def half_hour(t: datetime) -> datetime:
+    return t.replace(minute=0 if t.minute < 30 else 30, second=0, microsecond=0)
+
+
+def dispatch_peak(hours: list[Hour], windows: list[tuple[datetime, datetime, float | None]], now: datetime,
+                  car_w: float, tz: Any, charged: set | None = None) -> list[Hour]:
+    """Octopus Intelligent: a daytime slot is cheap only because the supplier planned to charge the car in it - and it
+    often changes its mind (a slot at 8:30 dropped, the battery charged at the peak price). For the battery such a slot
+    is priced as the day's other slots, except the slot now while the car really takes power. Octopus prices the whole
+    half hour cheap once the car has charged in it (9:05-9:10 gives cheap power to 9:30): charged keeps those half
+    hours, so the rest of one stays cheap after the car has stopped."""
+    def night(t: datetime) -> bool:
+        m = t.astimezone(tz).hour * 60 + t.astimezone(tz).minute if tz else t.hour * 60 + t.minute
+        a, b = IOG_NIGHT[0][0] * 60 + IOG_NIGHT[0][1], IOG_NIGHT[1][0] * 60 + IOG_NIGHT[1][1]
+        return m >= a or m < b
+
+    def inside(h: Hour) -> bool:
+        s, e = h.start, h.start + timedelta(hours=h.length)
+        return any(min(e, b) > max(s, a) for a, b, _k in windows)
+
+    from dataclasses import replace as _rp
+
+    day = [h.price for h in hours if not night(h.start) and not inside(h)]
+    if not day:
+        return hours
+    peak = median(day)
+    out = []
+    for h in hours:
+        live = h.start <= now < h.start + timedelta(hours=h.length)
+        if inside(h) and not night(h.start) and h.price < peak and not (live and car_w >= CAR_CHARGING_W) \
+                and half_hour(h.start) not in (charged or ()):
+            h = _rp(h, price=peak)
+        out.append(h)
     return out
 
 
@@ -1096,6 +1176,18 @@ class Engine:
         except Exception:  # noqa: BLE001
             _LOGGER.debug("Grid company failed", exc_info=True)
 
+    def see_dispatch(self, now: datetime, ev_w: float) -> bool:
+        """Every minute: the car charging inside the supplier's planned window (Octopus Intelligent) - that half hour
+        is cheap all through, also after the car stops (dispatch_peak). True when a half hour is newly seen."""
+        seen = self.__dict__.setdefault("_iog_charged", set())
+        seen -= {t for t in seen if t < now - timedelta(hours=1)}
+        if ev_w < CAR_CHARGING_W or half_hour(now) in seen:
+            return False
+        if not any(a <= now < b for a, b, _k in supplier_windows(self.ha.states)):
+            return False
+        seen.add(half_hour(now))
+        return True
+
     async def refresh_away_calendar(self) -> None:
         """The calendar picked for time away (away.py): its events for the coming 3 days, every 15 minutes."""
         e = self.ov.role("away_calendar")
@@ -1208,7 +1300,7 @@ class Engine:
         storm_at = _storm.targets(getattr(self, "storm", None), s) if s.get("storm") else ()
         now_tz = datetime.now(self.tz)
         once = once_targets(s, now_tz)  # "charge to X % by then" (the charge_to action, from an automation)
-        grid_max = max([self.grid_max_soc(kind)] + [t[2] for t in targets] + [x[1] for x in storm_at]  # a target may go past the limit
+        grid_max = max([self.grid_max_soc(kind)] + [t[2] for t in targets if len(t) == 3] + [x[1] for x in storm_at]  # a target may go past the limit
                        + [x[1] for x in once if x[0] <= now_tz + timedelta(hours=36)])  # (one days off: not yet - else it fills up now)
         storm_at = tuple(storm_at) + once
         # The inverter's own SoC limits (a Kostal's minimum and maximum): the battery won't go past them, so neither does the plan.
@@ -1772,8 +1864,37 @@ class Engine:
         from .sources import ZONES, tou_prices
 
         use_tou = st.get("price_source") == "tou" or (st.get("price_source") in (None, "auto") and country not in ZONES and st.get("tou"))
+        if country == "DK" and self.ha.session is not None:
+            await self.refresh_stromligning(st)
+        if self.ha.session is not None and time.time() - getattr(self, "_norm_at", 0.0) > 30 * 86400:
+            # The weather's normals at the home (each calendar day, 2015 to last year) - only for the month's bill
+            # expected (billfc.py). Once a month; a failed fetch is tried again in a day.
+            self._norm_at = time.time() - 29 * 86400
+            try:
+                from . import billfc
+
+                y = datetime.now(self.tz).year - 1
+                params = {"latitude": f"{float(self.ha.config.get('latitude') or 56):.2f}", "longitude": f"{float(self.ha.config.get('longitude') or 10):.2f}",
+                          "start_date": "2015-01-01", "end_date": f"{y}-12-31", "daily": "temperature_2m_mean,shortwave_radiation_sum",
+                          "timezone": str(self.tz)}
+                async with self.ha.session.get("https://archive-api.open-meteo.com/v1/archive", params=params, timeout=60) as resp:
+                    resp.raise_for_status()
+                    self.bill_normals = billfc.parse_normals(await resp.json())
+                self._norm_at = time.time()
+            except Exception:  # noqa: BLE001 - the bill is expected without the season then
+                _LOGGER.debug("No weather normals right now", exc_info=True)
+        if country == "BE" and self.ha.session is not None and time.time() - getattr(self, "_be_at", 0.0) > 86400:
+            from . import vreg
+
+            self._be_at = time.time()  # the Flemish regulator's list of feed-in deals, once a day (vreg.py)
+            try:
+                self.be_deals = await vreg.fetch(self.ha.session)
+            except Exception:  # noqa: BLE001 - the last list stands
+                _LOGGER.info("No deals from the Flemish energy platform right now")
         if not self.ov.role("price") and use_tou and st.get("tou"):
             self.own_prices = tou_prices(st["tou"], self.tz)  # the user's own tariff plan
+        elif st.get("sl_buy") and country == "DK" and getattr(self, "sl_buy_ok", False):
+            pass  # the user's own Danish deal from Strømligning (refresh_stromligning) - with its surcharge and the grid's tariffs
         elif time.time() - self._prices_at > 1800 and self.ha.session is not None and (country in ZONES or st.get("price_area")):
             # Also with a price integration: its missing hours (tomorrow not out there yet) are filled from these.
             area = st.get("price_area") or price_area(float(self.ha.config.get("latitude") or 56), float(self.ha.config.get("longitude") or 10),
@@ -1795,6 +1916,43 @@ class Engine:
             start = datetime.now(self.tz).replace(minute=0, second=0, microsecond=0)
             self.own_solar = solar_forecast(self.solar_factors, self.weather, [start + timedelta(hours=i) for i in range(48)])
         await self.refresh_ha_solar()
+
+    async def refresh_stromligning(self, st: dict[str, Any]) -> None:
+        """Denmark (stromligning.py): the list of deals once a day, and - when the user picked theirs - the buying and
+        selling prices of that deal every half hour. A failed fetch keeps the last prices; buying falls back to Energy
+        Pilot's own sum (spot, tariffs, taxes) when there is nothing from it."""
+        from . import stromligning as sl
+
+        now = time.time()
+        try:
+            if now - getattr(self, "_sl_cat_at", 0.0) > 86400:
+                self._sl_cat_at = now
+                self.sl_catalog = await sl.catalog(self.ha.session)
+            if not (st.get("sl_buy") or st.get("sl_sell")):
+                self.sl_buy_ok, self.sl_sell = False, {}
+                return
+            key = (st.get("sl_buy"), st.get("sl_sell"))
+            if key == getattr(self, "_sl_key", None) and now - getattr(self, "_sl_at", 0.0) < 1800:
+                return
+            self._sl_key, self._sl_at = key, now
+            grid = st.get("sl_grid") or getattr(self, "_sl_grid", None)
+            if not grid:
+                grid = self._sl_grid = await sl.grid_company(self.ha.session, float(self.ha.config.get("latitude") or 56),
+                                                             float(self.ha.config.get("longitude") or 10))
+            if not grid:
+                return
+            if st.get("sl_buy"):
+                rows = await sl.buy_prices(self.ha.session, st["sl_buy"], grid, self.tz)
+                if rows:
+                    self.own_prices, self.sl_buy_ok = rows, True
+            else:
+                self.sl_buy_ok = False
+            self.sl_sell = await sl.sell_prices(self.ha.session, st["sl_sell"], grid, self.tz) if st.get("sl_sell") else {}
+            self.net_ok()
+        except Exception:  # noqa: BLE001 - the last prices stand; buying falls back to the own sum if there are none
+            _LOGGER.info("No prices from Strømligning right now")
+            if not getattr(self, "own_prices", None):
+                self.sl_buy_ok = False
 
     def net_ok(self) -> None:
         self.net_down_since = None
@@ -1962,6 +2120,13 @@ class Engine:
         """A changing feed-in price (a chosen sensor, or the own tariff plan's feed-in times), with its forecast;
         empty when the price is fixed."""
         e = self.ov.role("sell_price")
+        if not e and self.ov.settings.get("sl_sell") and (slp := getattr(self, "sl_sell", None)):
+            return dict(slp)  # the user's Danish sale deal (Strømligning): the fee and the grid's charges taken off
+        if not e and (deal := (getattr(self, "be_deals", None) or {}).get(str(self.ov.settings.get("be_sell") or ""))):
+            from . import vreg
+
+            if (bp := vreg.sell_prices(deal, self.market_spot())):
+                return bp  # the user's Belgian deal: its formula on the market price (vreg.py)
         if not e and self.ov.settings.get("sell") and self.ov.settings.get("sell_market") and (mk := self.market_sell()):
             return mk  # paid the raw market price for each hour or quarter (the Netherlands, dynamic deals)
         if not e and (plan := self.tou_plan()) and plan.get("sell_periods"):
@@ -2040,8 +2205,9 @@ class Engine:
             from .overview import hourly_avg
 
             spot = hourly_avg(spot)  # paid per hour too, at its quarters' average
-        bonus = sell_bonus(self.ov.settings)
-        return {k: round(v + extra + bonus(k.hour, v) - self.sell_fee(), 5) for k, v in spot.items()}
+        cfg = getattr(getattr(self, "ha", None), "config", None) or {}
+        bonus = sell_bonus(self.ov.settings, cfg.get("latitude"), cfg.get("longitude"))
+        return {k: round(v + extra + bonus(k, v) - self.sell_fee(), 5) for k, v in spot.items()}
 
     def sell_fee(self) -> float:
         """What selling one kWh costs (the supplier's fee, the grid's feed-in tariff) - taken off every sell price."""
@@ -2463,6 +2629,13 @@ class Engine:
                 b = replace(b, peak_free=frozenset(h.start for h in hours if not counts(st, h.start)))
                 if st.get("power_tariff_cover"):  # the user's choice: the battery covers the house in the high-tariff hours
                     b = replace(b, cover=frozenset(h.start for h in hours if counts(st, h.start)))
+            # Octopus Intelligent's cheap daytime slots for the car (a UK user, Intelligent Go): only cheap if the car really charges then -
+            # the supplier often drops the slot. For the battery they count at the day's own price, unless the car is
+            # taking power in the slot now.
+            if win_all := supplier_windows(self.ha.states):
+                self.see_dispatch(now, float(f.get("ev") or 0.0))
+                seen = self.__dict__.setdefault("_iog_charged", set())
+                bh = dispatch_peak(bh, win_all, now, float(f.get("ev") or 0.0), self.tz, seen)
             end_value = end_price(bh, b) * end_f
             p = plan_battery(bh, f["soc"], b, end_value=end_value)
             # A daily cap on paid feed-in (15 kWh a day, say): what is sold past it earns nothing - the best-paid

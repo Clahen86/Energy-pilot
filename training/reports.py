@@ -16,7 +16,9 @@ import sys
 DRAFT_HOMES = 2  # an issue to the developer only - two homes are enough to start a profile from
 FAIL_HOMES = 2
 # Built by the user, or firmware for many kinds of devices: no one brand to make a profile for
-HOMEMADE = {"template", "mqtt", "modbus", "rest", "command_line", "esphome"}
+HOMEMADE = {"template", "mqtt", "modbus", "rest", "command_line", "esphome",
+            # Home Assistant's own helpers (a sum of two batteries, an average …) and a mirror of another HA
+            "min_max", "group", "integration", "derivative", "statistics", "utility_meter", "filter", "remote_homeassistant"}
 
 
 def _known() -> tuple[set[str], set[str]]:
@@ -30,16 +32,25 @@ def _known() -> tuple[set[str], set[str]]:
         never = set(detect.CAR_PLATFORMS) | set(detect.NOT_HOME_BATTERY)
     except Exception:  # noqa: BLE001 - the report still comes, only less tidy
         profiles, never = set(), set()
-    never |= {"aarlo", "blink", "skoda", "byd_vehicle", "gwm_ora", "myskoda", "ha_washdata", "netatmo"}
+    never |= {"aarlo", "blink", "skoda", "byd_vehicle", "gwm_ora", "myskoda", "ha_washdata", "netatmo", "cardata"}
     return profiles, never - profiles
 
 
 PROFILED, NOT_BATTERY = _known()
 
 
+def _tail(name: str) -> str:
+    """The part of an entity's name that is the same in every home: its domain and last words ("number.<…>_battery_
+    charge_power"). The device's own name in front differs from home to home, so whole names never matched and the
+    drafts came out empty."""
+    dom, _, obj = name.partition(".")
+    words = [w for w in obj.split("_") if w and not w.startswith("<")]
+    return f"{dom}.…_{'_'.join(words[-3:])}" if words else name
+
+
 def drafts(setups: list[dict]) -> list[dict]:
     homes: dict[str, set] = defaultdict(set)
-    ents: dict[str, Counter] = defaultdict(Counter)
+    ents: dict[str, dict[tuple, set]] = defaultdict(lambda: defaultdict(set))  # entity -> the homes that have it
     makers: dict[str, Counter] = defaultdict(Counter)
     for r in setups:
         for d in r.get("devices") or []:
@@ -51,7 +62,7 @@ def drafts(setups: list[dict]) -> list[dict]:
             homes[plat].add(r["home"])
             for e in d.get("entities") or []:
                 if e.get("platform") == plat:  # its own entities only - not a solar forecast or a price beside it
-                    ents[plat][(str(e.get("name")), str(e.get("use")), str(e.get("unit") or ""))] += 1
+                    ents[plat][(_tail(str(e.get("name"))), str(e.get("use")), str(e.get("unit") or ""))].add(r["home"])
     out = []
     # One overview of every brand without a profile (a single issue, made once) - which ones are worth a profile next
     brands = sorted(((len(hs), p) for p, hs in homes.items() if p not in HOMEMADE and p not in PROFILED), reverse=True)
@@ -70,7 +81,9 @@ def drafts(setups: list[dict]) -> list[dict]:
     for plat, hs in homes.items():
         if len(hs) < DRAFT_HOMES or plat in HOMEMADE or plat in PROFILED:
             continue
-        common = [(n, u, unit, c) for (n, u, unit), c in ents[plat].most_common() if c >= 2][:40]
+        ranked = sorted(((len(h), k) for k, h in ents[plat].items()), key=lambda x: (-x[0], x[1]))
+        common = [(n, u, unit, c) for c, (n, u, unit) in ranked if c >= 2][:40] \
+            or [(n, u, unit, c) for c, (n, u, unit) in ranked][:25]  # (none shared: what one home has)
         lines = "\n".join(f"| `{n}` | {u} | {unit} | {c} |" for n, u, unit, c in common)
         out.append({"title": f"⚡ Profile draft: {plat} ({len(hs)} homes without a profile)",
                     "body": f"{len(hs)} installations use the integration `{plat}` and Energy Pilot has no profile for it.\n\n"
@@ -86,12 +99,28 @@ def _ver(v: str | None) -> tuple:
         return ()
 
 
-def failures(tests: list[dict]) -> list[dict]:
-    seen: dict[tuple, int] = Counter()
+def _current() -> tuple:
+    """The add-on's own version now (energy_pilot/config.yaml) - faults older than the last minor version are left out."""
+    import re
+
+    try:
+        txt = (Path(__file__).resolve().parents[1] / "energy_pilot" / "config.yaml").read_text()
+        m = re.search(r'^version:\s*"?([0-9.]+)', txt, re.M)
+        return _ver(m.group(1)) if m else ()
+    except OSError:
+        return ()
+
+
+def failures(tests: list[dict], current: tuple | None = None) -> list[dict]:
+    """One issue for each profile and reason, all its failing steps together - and only when it is seen in a recent
+    version (this minor version or the one before): an older fault is most likely mended, and one issue per step for
+    every old fault came back as ten new issues each time the closed ones were cleared."""
+    homes: dict[tuple, set] = defaultdict(set)
+    steps: dict[tuple, Counter] = defaultdict(Counter)
     newest: dict[tuple, tuple] = {}
     kinds: dict[tuple, Counter] = defaultdict(Counter)
     total: dict[tuple, int] = Counter()
-    for t in tests:
+    for i, t in enumerate(tests):
         key = (t.get("part"), t.get("profile"))
         total[key] += 1
         for item in str(t.get("failed") or "").split(","):
@@ -99,26 +128,30 @@ def failures(tests: list[dict]) -> list[dict]:
                 continue
             item, _, kind = item.partition("@")
             step, _, why = item.partition(":")
-            k = key + (step, why)
-            seen[k] += 1
+            k = key + (why,)
+            homes[k].add(i)
+            steps[k][step] += 1
             if kind:
                 kinds[k][kind] += 1
             if _ver(t.get("version")) > newest.get(k, ()):
                 newest[k] = _ver(t.get("version"))
+    cur = _current() if current is None else current
+    floor = (cur[0], max(0, cur[1] - 1)) if len(cur) >= 2 else ()
     out = []
-    for (part, prof, step, why), n in seen.items():
-        if n < FAIL_HOMES or not prof:
+    for (part, prof, why), hs in homes.items():
+        k = (part, prof, why)
+        if len(hs) < FAIL_HOMES or not prof or (floor and newest.get(k, ())[:2] < floor):
             continue
-        k = (part, prof, step, why)
         last = ".".join(map(str, newest.get(k, ()))) or "?"
         what = ", ".join(f"`{c}` ({m})" for c, m in kinds[k].most_common(5))
-        out.append({"title": f"⚡ Test fails: {prof} · {part} · {step} ({why or 'failed'})", "version": last,
-                    "body": f"The self-test step **{step}** fails for `{prof}` ({part}) in {n} of {total[(part, prof)]} homes "
-                            f"(last 60 days), reason: `{why or '?'}`.\n\n"
+        st = ", ".join(f"**{s}**" for s, _n in steps[k].most_common())
+        out.append({"title": f"⚡ Test fails: {prof} · {part} ({why or 'failed'})", "version": last,
+                    "body": f"The self-test fails for `{prof}` ({part}) in {len(hs)} of {total[(part, prof)]} homes "
+                            f"(last 60 days), reason: `{why or '?'}`. Steps: {st}.\n\n"
                             + (f"Details: {what}\n\n" if what else "")
                             + f"Last seen in version: {last}\n\n"
-                            "_Made by the nightly training (training/reports.py). Closed, it comes back only if the fault "
-                            "is seen in a newer version._"})
+                            "_Made by the nightly training (training/reports.py). Only faults seen in the last two minor "
+                            "versions. Closed, it comes back only if the fault is seen in a newer version._"})
     return out
 
 

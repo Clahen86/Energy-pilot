@@ -6,6 +6,49 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.5.1 – 2026-12-08
+
+- "Hide small grid flows" has an Off choice: the grid's direction and moving flow then show even at a few watts
+- The dashboard card follows that setting too (it hid everything under 100 W)
+
+## 1.5.0 – 2026-12-08
+
+- My electricity bill: the month's expected total now uses the last 14 days' rate for the days left (bought and sold kWh at their prices) instead of multiplying the month so far - far steadier early in the month - and shows a rough range. Each home's own tie to the cold or the sun is learned and used only when its days show one
+
+## 1.4.1 – 2026-12-08
+
+- The flow diagram (app and card) draws the sun straight into the battery when the battery takes what the sun gives while the grid covers the house – it looked as if the grid charged the battery
+
+## 1.4.0 – 2026-12-08
+
+- Denmark: pick your own electricity deal (buying, e.g. Vindstød Elforbundet 2026) and your sale deal under Price – the plan then uses their real prices with the company's surcharge or fee, grid tariffs, taxes and VAT. The grid company is found by itself. Not listed: the market price and a fee, as before
+- Belgium: pick your feed-in deal from the Flemish regulator's list – the sell price follows its formula on the market price
+- A battery measured at about 80 % round trip is no longer taken for lead-acid – its wear was counted six times over, so the battery was never used
+- Danfoss TLX: the inverter's "Grid Power Total" counts as solar, not as the grid meter
+- The dashboard card shows the battery's power under its state word in the flow
+- US deals: a place with no tariffs listed is no longer reported as an error
+
+## 1.3.3 – 2026-12-08
+
+- Octopus Intelligent Go: once the car has charged in a planned half hour, even for a few minutes, the rest of that half hour stays cheap for the house battery – as Octopus prices it
+
+## 1.3.2 – 2026-12-08
+
+- Export bonus: a new "Sunrise to sunset" choice – the bonus then follows daylight at your home through the year, instead of fixed hours
+
+## 1.3.1 – 2026-12-08
+
+- Octopus Intelligent Go: a cheap daytime slot planned for the car only counts as cheap for the house battery when the car really charges in it – the battery is no longer charged at the peak price when Octopus drops the slot. The overnight cheap period is unchanged
+
+## 1.3.0 – 2026-12-08
+
+- Battery targets can be "sun only" (☀️): filled with surplus sun as far as it reaches – never bought from the grid for
+- The plan fills the battery with sun first and sells afterwards, unless selling first clearly pays – no more swapping between storing and selling every half hour, and safer when clouds come
+- A car whose level stands still while charging (Renault Zoe): the charged kWh are added on, so it stops at its target instead of going to 100 %
+- The same battery added twice through two integrations is spotted, with a button to remove the extra one; a solar string ("Input 1 wattage") can no longer be picked as battery power
+- Growatt (cloud): holds the battery by setting the discharge power to 0 %, as the cloud refused the on-grid discharge limit on one
+- Cars: the "plugged in" list also offers plug sensors from other integrations and templates
+
 ## 1.2.1 – 2026-12-08
 
 - The selling test no longer fails when the battery discharges but the house uses it all (the grid at about zero, no sun) - also when the inverter shows the battery's power with the wrong sign while forced to discharge (Solis)

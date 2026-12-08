@@ -219,7 +219,7 @@ class Overview:
             if key == "roles":
                 self.settings.setdefault("roles", {}).update({k: v for k, v in value.items() if k in ROLES})
             elif key in ("battery_kwh", "import_limit_kw", "fuse_a", "language", "setup_done", "style", "price_area", "tariff", "markup", "price_source", "tou", "vat", "battery_min_soc", "grid_charge",
-                         "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_hourly", "transfer", "sell_bonus_pct", "sell_bonus_from", "sell_bonus_to", "solar_value", "ev_in_house", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
+                         "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_hourly", "transfer", "sell_bonus_pct", "sell_bonus_from", "sell_bonus_to", "sell_bonus_sun", "sl_buy", "sl_sell", "sl_grid", "be_sell", "solar_value", "ev_in_house", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
                          "battery_export", "battery_no_export_cheap", "scene_fx", "battery_wear", "battery_care", "battery_type", "battery_price", "fuse_ok", "fuse_peak_ok", "own_history", "things", "things_dismissed", "power_tariff_price", "power_tariff_kind", "power_tariff_hours", "power_tariff_cover", "power_tariff_area", "power_tariff_tiers", "power_tariff_source", "power_tariff_floor", "power_tariff_lookup", "power_tariff_price_off", "power_tariff_peaks", "power_tariff_ref", "power_tariff_checked", "battery_grid_max", "export_limit_kw", "agile_region", "restore_values", "hand_back_due", "owner_settings", "owner_pending", "battery_control_device",
                          "offgrid", "reserve_soc", "emergency_soc", "gen_stop_soc", "gen_charge_kw", "gen_min_run_h",
                          "quiet_gen_from", "quiet_gen_to", "battery_charge_kw", "battery_discharge_kw", "ev_mode", "charger_kw", "ev_need_kwh", "evcc_url",
@@ -526,6 +526,8 @@ class Overview:
 
     def role(self, name: str) -> str | None:
         src = self.settings.get("price_source")
+        if name == "price" and self.settings.get("sl_buy"):
+            return None  # the user's own Danish deal picked (Strømligning, stromligning.py): its prices win
         if name == "price" and (src == "spot" or (src == "tou" and self.settings.get("tou"))):
             return None  # the user picked Energy Pilot's own prices
         # ("Own tariff" tapped but never filled in: no prices at all - the chosen price sensor still counts. A user in
@@ -1267,8 +1269,13 @@ class Overview:
             size = self.engine.car_size.kwh(self.settings) if self.engine and hasattr(self.engine, "car_size") else (evsoc.DEFAULT_KWH, "guess")
             if size[1] in ("guess", "peers") and (c := evsoc.charger_kwh(self.ha.states)):
                 size = (c, "charger")  # what the charger (evcc) knows of the car, until it is learned or set
-        soc = evsoc.num(self.ha.states.get(e)) if e else None
-        return {"soc": soc, "soc_known": e is not None, "target": evsoc.target(st), "trip": bool(st.get("ev_trip")),
+        soc = raw = evsoc.num(self.ha.states.get(e)) if e else None
+        if e:  # a level that stands still while it charges: the charged kWh added on (#128)
+            r = self.roles()
+            kwh = chargers.session(self.ha.states, r["ev_session"], r["ev_plug"], (self.settings.get("plug_marks") or {}).get(r["ev_plug"] or ""))
+            carry = self.__dict__.setdefault("_soc_carry", evsoc.SocCarry())
+            soc = carry.soc(e, soc, kwh, size[0])
+        return {"soc": soc, "soc_raw": raw, "soc_known": e is not None, "target": evsoc.target(st), "trip": bool(st.get("ev_trip")),
                 "sun_target": evsoc.sun_target(st), "sun_target_set": bool(self.settings.get("ev_sun_target")),
                 "has_sun": bool(self.role("pv_power")),
                 "everyday": evsoc.target({**st, "ev_trip": False}), "car_kwh": size[0], "car_kwh_from": size[1],
