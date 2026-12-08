@@ -99,12 +99,28 @@ def _ver(v: str | None) -> tuple:
         return ()
 
 
-def failures(tests: list[dict]) -> list[dict]:
-    seen: dict[tuple, int] = Counter()
+def _current() -> tuple:
+    """The add-on's own version now (energy_pilot/config.yaml) - faults older than the last minor version are left out."""
+    import re
+
+    try:
+        txt = (Path(__file__).resolve().parents[1] / "energy_pilot" / "config.yaml").read_text()
+        m = re.search(r'^version:\s*"?([0-9.]+)', txt, re.M)
+        return _ver(m.group(1)) if m else ()
+    except OSError:
+        return ()
+
+
+def failures(tests: list[dict], current: tuple | None = None) -> list[dict]:
+    """One issue for each profile and reason, all its failing steps together - and only when it is seen in a recent
+    version (this minor version or the one before): an older fault is most likely mended, and one issue per step for
+    every old fault came back as ten new issues each time the closed ones were cleared."""
+    homes: dict[tuple, set] = defaultdict(set)
+    steps: dict[tuple, Counter] = defaultdict(Counter)
     newest: dict[tuple, tuple] = {}
     kinds: dict[tuple, Counter] = defaultdict(Counter)
     total: dict[tuple, int] = Counter()
-    for t in tests:
+    for i, t in enumerate(tests):
         key = (t.get("part"), t.get("profile"))
         total[key] += 1
         for item in str(t.get("failed") or "").split(","):
@@ -112,26 +128,30 @@ def failures(tests: list[dict]) -> list[dict]:
                 continue
             item, _, kind = item.partition("@")
             step, _, why = item.partition(":")
-            k = key + (step, why)
-            seen[k] += 1
+            k = key + (why,)
+            homes[k].add(i)
+            steps[k][step] += 1
             if kind:
                 kinds[k][kind] += 1
             if _ver(t.get("version")) > newest.get(k, ()):
                 newest[k] = _ver(t.get("version"))
+    cur = _current() if current is None else current
+    floor = (cur[0], max(0, cur[1] - 1)) if len(cur) >= 2 else ()
     out = []
-    for (part, prof, step, why), n in seen.items():
-        if n < FAIL_HOMES or not prof:
+    for (part, prof, why), hs in homes.items():
+        k = (part, prof, why)
+        if len(hs) < FAIL_HOMES or not prof or (floor and newest.get(k, ())[:2] < floor):
             continue
-        k = (part, prof, step, why)
         last = ".".join(map(str, newest.get(k, ()))) or "?"
         what = ", ".join(f"`{c}` ({m})" for c, m in kinds[k].most_common(5))
-        out.append({"title": f"⚡ Test fails: {prof} · {part} · {step} ({why or 'failed'})", "version": last,
-                    "body": f"The self-test step **{step}** fails for `{prof}` ({part}) in {n} of {total[(part, prof)]} homes "
-                            f"(last 60 days), reason: `{why or '?'}`.\n\n"
+        st = ", ".join(f"**{s}**" for s, _n in steps[k].most_common())
+        out.append({"title": f"⚡ Test fails: {prof} · {part} ({why or 'failed'})", "version": last,
+                    "body": f"The self-test fails for `{prof}` ({part}) in {len(hs)} of {total[(part, prof)]} homes "
+                            f"(last 60 days), reason: `{why or '?'}`. Steps: {st}.\n\n"
                             + (f"Details: {what}\n\n" if what else "")
                             + f"Last seen in version: {last}\n\n"
-                            "_Made by the nightly training (training/reports.py). Closed, it comes back only if the fault "
-                            "is seen in a newer version._"})
+                            "_Made by the nightly training (training/reports.py). Only faults seen in the last two minor "
+                            "versions. Closed, it comes back only if the fault is seen in a newer version._"})
     return out
 
 
