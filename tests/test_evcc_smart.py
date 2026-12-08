@@ -289,3 +289,95 @@ def test_charge_now_counts_full_power_before_the_car_draws_and_only_the_main_cha
     auto = _engine(STATES, tmp=tmp_path)
     got = auto._evcc_car_load(hours, {"set": set()}, 20, {"soc": 50, "ev": 7000.0, "cars": [{"power": 7000.0}]}, T0, ev)
     assert hours[0].start not in got  # the 7 kW is the second charger's, not evcc's
+
+
+API = {"prioritySoc": 15, "loadpoints": [
+    {"title": "Carport", "connected": False, "effectiveMinCurrent": 6, "effectiveMaxCurrent": 32, "phasesConfigured": 3},
+    {"title": "Garage", "connected": True, "charging": False, "minCurrent": 6, "maxCurrent": 32,
+     "effectiveMinCurrent": 6, "effectiveMaxCurrent": 16, "phasesConfigured": 1, "phasesActive": 1}]}
+
+
+def test_the_api_gives_the_connected_cars_own_limits():
+    ev = evccsun.settings({}, [MODE], "evcc_intg", 11.0, API)
+    assert ev["source"] == "api"
+    assert (round(ev["min_kw"], 2), round(ev["max_kw"], 2), ev["priority_soc"]) == (1.38, 3.68, 15.0)  # 16 A, not 32
+
+
+def test_the_api_loadpoint_by_its_title_or_the_connected_one():
+    assert evccsun.loadpoint(API, MODE)["title"] == "Garage"
+    assert evccsun.loadpoint(API, "select.evcc_hjemme_mode")["title"] == "Garage"  # the one with a car in
+    assert evccsun.loadpoint({"loadpoints": []}, MODE) is None
+
+
+def test_the_api_phases_automatic_and_a_one_phase_car_on_three():
+    lp = {"title": "Garage", "connected": True, "effectiveMinCurrent": 6, "effectiveMaxCurrent": 16}
+    ev = evccsun.settings({}, [MODE], "evcc_intg", None, {"loadpoints": [{**lp, "phasesConfigured": 0, "phasesActive": 1}]})
+    assert round(ev["max_kw"], 2) == 11.04  # automatic: evcc drops to 1 phase on a small surplus, the top is still 3
+    ev = evccsun.settings({}, [MODE], "evcc_intg", None,
+                          {"loadpoints": [{**lp, "charging": True, "phasesConfigured": 3, "phasesActive": 1}]})
+    assert round(ev["max_kw"], 2) == 3.68  # set to 3 but charging on 1: the car's own limit
+
+
+def test_no_api_falls_back_to_the_integration():
+    ev = evccsun.settings(STATES, ["select.evcc_garage_min_current", "select.evcc_garage_max_current",
+                                   "select.evcc_garage_phases_configured", MODE], "evcc_intg", None, None)
+    assert ev["source"] == "integration" and round(ev["max_kw"], 2) == 3.68
+
+
+def test_the_integration_sees_a_one_phase_car_while_it_charges():
+    st = {**STATES, "select.evcc_garage_phases_configured": {"state": "3"}, "sensor.evcc_garage_phases_active": {"state": "1"},
+          "sensor.evcc_garage_charge_current": {"state": "16"}}
+    ents = ["select.evcc_garage_min_current", "select.evcc_garage_max_current", "select.evcc_garage_phases_configured",
+            "sensor.evcc_garage_phases_active", "sensor.evcc_garage_charge_current", MODE]
+    assert round(evccsun.settings(st, ents, "evcc_intg")["max_kw"], 2) == 3.68
+    st["select.evcc_garage_phases_configured"] = {"state": "0"}  # automatic: 1 phase in use says nothing of the car
+    assert round(evccsun.settings(st, ents, "evcc_intg")["max_kw"], 2) == 11.04
+
+
+class _Resp:
+    def __init__(self, status, data):
+        self.status, self._data = status, data
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    async def json(self, content_type=None):
+        return self._data
+
+
+class _Session:
+    def __init__(self, status=200, data=None, boom=False):
+        self.status, self.data, self.boom, self.urls = status, data, boom, []
+
+    def get(self, url, timeout=None):
+        self.urls.append(url)
+        if self.boom:
+            raise OSError("evcc is down")
+        return _Resp(self.status, self.data)
+
+
+def test_fetch_reads_the_state_also_wrapped_and_survives_errors():
+    import asyncio
+
+    s = _Session(data={"result": API})
+    assert asyncio.run(evccsun.fetch(s, "http://evcc:7070/"))["prioritySoc"] == 15
+    assert s.urls == ["http://evcc:7070/api/state"]
+    assert asyncio.run(evccsun.fetch(_Session(data=API), "http://evcc:7070"))["loadpoints"]
+    assert asyncio.run(evccsun.fetch(_Session(status=401), "http://evcc:7070")) is None
+    assert asyncio.run(evccsun.fetch(_Session(boom=True), "http://evcc:7070")) is None
+
+
+def test_the_engine_reads_the_api_when_the_address_is_set(tmp_path):
+    import asyncio
+
+    e = _engine(STATES, tmp=tmp_path)
+    e.ha.session = _Session(data=API)
+    asyncio.run(e.refresh_evcc())
+    assert e.evcc_state is None  # no address: the integration only
+    e.ov.settings["evcc_url"] = "192.168.1.10:7070"
+    asyncio.run(e.refresh_evcc())
+    assert e.ha.session.urls == ["http://192.168.1.10:7070/api/state"]
+    assert e._evcc_ours()["source"] == "api"

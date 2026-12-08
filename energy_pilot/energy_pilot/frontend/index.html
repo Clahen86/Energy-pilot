@@ -522,7 +522,7 @@ const T_ALL = {
       addPeriod: "Tilføj periode", sellTimes: "Salgspris med tider (valgfrit)", sellTimesH: "Kun hvis du får forskellig pris for at sælge på forskellige tider, fx 15 c kl. 18-21.", sellDefault: "Normal salgspris", sellCap: "Højst betalt salg om dagen", sellCapH: "Tomt = ingen grænse. Planen sælger i de bedst betalte tider først.", days: { all: "Alle dage", weekdays: "Hverdage", weekends: "Weekend" },
       fromTo: "Fra – til", secBattery: "Husbatteri", secBatteryH: "Batteriet i huset", secCar: "Bil og lader", secCarH: "Opladning af elbilen",
       followSun: "Følg solen", followSunH: "Strømmen følger soloverskuddet (6 A og op), og bilen lader også uden for planen, når solen giver nok",
-      fuseGuard: "Pas på hovedsikringen", fuseGuardH: "Skruer ned for bilen, så huset aldrig køber mere end {x} kW",
+      evccUrl: "evcc-adresse", evccUrlH: "Valgfri, fx http://192.168.1.10:7070 – så læses den tilsluttede bils egne grænser (faser og strøm) direkte fra evcc, som Predbat gør", evccUrlOk: "Forbundet – bilens grænser læses fra evcc", fuseGuard: "Pas på hovedsikringen", fuseGuardH: "Skruer ned for bilen, så huset aldrig køber mere end {x} kW",
       sign: "Batteriets effekt", signs: { auto: "Find selv", norm: "+ er lader", rev: "+ er aflader" },
       signNorm: "Fundet: positivt tal = batteriet lader", signRev: "Fundet: positivt tal = batteriet aflader (fx Fox ESS) – vendes",
       signUnknown: "Ser på batteriniveauet for at finde ud af, hvilken vej tallet går",
@@ -658,7 +658,7 @@ const T_ALL = {
       addPeriod: "Add period", sellTimes: "Feed-in price by time (optional)", sellTimesH: "Only if you get paid differently for exporting at different times, e.g. 15c from 6–9pm.", sellDefault: "Normal feed-in price", sellCap: "Most paid feed-in per day", sellCapH: "Empty = no cap. The plan sells in the best-paid times first.", days: { all: "Every day", weekdays: "Weekdays", weekends: "Weekends" },
       fromTo: "From – to", secBattery: "House battery", secBatteryH: "The battery in the house", secCar: "Car and charger", secCarH: "Charging the car",
       followSun: "Follow the sun", followSunH: "The current follows the solar surplus (6 A and up), and the car also charges outside the plan when the sun gives enough",
-      fuseGuard: "Mind the main fuse", fuseGuardH: "Turns the car down so the house never buys more than {x} kW",
+      evccUrl: "evcc address", evccUrlH: "Optional, e.g. http://192.168.1.10:7070 – the connected car's own limits (phases and current) are then read straight from evcc, as Predbat does", evccUrlOk: "Connected – the car's limits are read from evcc", fuseGuard: "Mind the main fuse", fuseGuardH: "Turns the car down so the house never buys more than {x} kW",
       sign: "Battery power", signs: { auto: "Find out", norm: "+ is charging", rev: "+ is discharging" },
       signNorm: "Found: positive means charging", signRev: "Found: positive means discharging (e.g. Fox ESS) – reversed",
       signUnknown: "Watching the battery level to tell which way the number goes",
@@ -789,7 +789,7 @@ const T_ALL = {
       addPeriod: "Aggiungi fascia", sellTimes: "Prezzo di immissione per orario (facoltativo)", sellTimesH: "Solo se vieni pagato diversamente per l'immissione in orari diversi, es. 15c dalle 18 alle 21.", sellDefault: "Prezzo di immissione normale", sellCap: "Massima immissione pagata al giorno", sellCapH: "Vuoto = nessun limite. Il piano vende prima negli orari pagati meglio.", days: { all: "Ogni giorno", weekdays: "Giorni feriali", weekends: "Fine settimana" },
       fromTo: "Da – a", secBattery: "Batteria di casa", secBatteryH: "La batteria in casa", secCar: "Auto e caricatore", secCarH: "Ricarica dell'auto",
       followSun: "Segui il sole", followSunH: "La corrente segue il surplus fotovoltaico (da 6 A in su), e l'auto carica anche fuori dal piano quando il sole basta",
-      fuseGuard: "Rispetta il limite del contatore", fuseGuardH: "Abbassa l'auto così la casa non preleva mai più di {x} kW",
+      evccUrl: "Indirizzo di evcc", evccUrlH: "Facoltativo, ad es. http://192.168.1.10:7070 – i limiti dell'auto collegata (fasi e corrente) vengono letti direttamente da evcc, come fa Predbat", evccUrlOk: "Collegato – i limiti dell'auto vengono letti da evcc", fuseGuard: "Rispetta il limite del contatore", fuseGuardH: "Abbassa l'auto così la casa non preleva mai più di {x} kW",
       sign: "Potenza batteria", signs: { auto: "Rileva", norm: "+ è carica", rev: "+ è scarica" },
       signNorm: "Rilevato: positivo significa carica", signRev: "Rilevato: positivo significa scarica (es. Fox ESS) – invertito",
       signUnknown: "Osservo il livello della batteria per capire il verso del numero",
@@ -4224,6 +4224,8 @@ function styleView() {
       ${adv("car", `${settings.roles.pv_power ? row(y.followSun, y.followSunH, tog("ev_follow_sun", true)) : ""}
       ${settings.phase_ctl?.car && settings.roles.pv_power ? row((T_PH[L] || T_PH.en).t, (T_PH[L] || T_PH.en).h, tog("ev_phase_switch", false)) : ""}
       ${v.import_limit_kw ? row(y.fuseGuard, y.fuseGuardH.replace("{x}", num(v.import_limit_kw, 0)), tog("ev_fuse_guard", true)) : ""}
+      ${settings.charger_switches?.evcc ? row(y.evccUrl, settings.charger_switches.evcc_api ? y.evccUrlOk : y.evccUrlH,
+        `<input type="text" data-text="evcc_url" value="${esc(v.evcc_url || "")}" placeholder="http://192.168.1.10:7070">`) : ""}
       ${quietRow("car")}
       ${row(y.evInHouse, settings.ev_detected == null ? y.evInHouseUnknown : settings.ev_detected ? y.evInHouseYes : y.evInHouseNo,
         `<div class="seg mini">${[["auto", null], ["yes", true], ["no", false]].map(([k, val]) => `<button class="${(v.ev_in_house ?? null) === val ? "on" : ""}" data-evhouse="${k}">${y.evHouse[k]}</button>`).join("")}</div>`)}`)}

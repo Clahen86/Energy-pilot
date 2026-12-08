@@ -2069,7 +2069,28 @@ class Engine:
         if ctl is None:
             return None
         return evccsun.settings(self.ha.states, (getattr(ctl, "entities", None) or {}).get("car", []),
-                                (getattr(ctl, "platforms", None) or {}).get("car"), car_kw(self))
+                                (getattr(ctl, "platforms", None) or {}).get("car"), car_kw(self),
+                                getattr(self, "evcc_state", None))
+
+    async def refresh_evcc(self) -> None:
+        """evcc's own state from its API (Settings → Car → evcc address), at most once a minute: the connected car's
+        limits and phases, as Predbat reads them. Without an address, or when evcc doesn't answer, None - the
+        integration's entities are used then."""
+        import time as _time
+
+        from . import evccsun
+
+        url = str(self.ov.settings.get("evcc_url") or "").strip()
+        ctl = getattr(self.ov, "controller", None)
+        if not url or (getattr(ctl, "platforms", None) or {}).get("car") != "evcc_intg" or getattr(self.ha, "session", None) is None:
+            self.evcc_state = None
+            return
+        if _time.time() - getattr(self, "_evcc_at", 0.0) < 55:
+            return
+        self._evcc_at = _time.time()
+        if "://" not in url:
+            url = "http://" + url
+        self.evcc_state = await evccsun.fetch(self.ha.session, url)
 
     def _evcc_car_load(self, hours: list[Hour], plan: dict[str, Any] | None, need: float, f: dict[str, Any],
                        now: datetime, evcc: dict[str, Any]) -> dict[datetime, float]:
