@@ -122,6 +122,8 @@ Automatisk opdatering er dit valg – den foreslår det kun.
   procenten stille under opladning (Renault Zoe), regnes den frem ud fra de ladede kWh, så bilen stopper ved målet.
 - **"100 % til næste tur"** – slår selv fra, når bilen kører.
 - **Tælles aldrig to gange** – er bilen med i husets sensor, trækker den bilen fra.
+- **evcc kan selv følge solen** (valgfrit) – mellem planens timer står evcc på "smart" og giver selv bilen
+  soloverskuddet efter sine egne grænser.
 - **Husbatteriet og bilen** – bilens opladning er en del af batteriplanen: batteriet hjælper kun bilen med strøm, huset
   ikke får brug for, før solen eller billig strøm fylder det igen – aldrig en dyr aften. Må batteriet ikke lade fra
   nettet, giver en lader, der kan skrues ned, batteriet solen først.
@@ -192,7 +194,8 @@ To slags prognoser side om side, og den bedste bestemmer:
 - Et panel i sidepanelet på 8 sprog, lyst og mørkt – med det rigtige vejr, årstider og højtider i energibilledet.
 - **En rolig forside**: energiflowet, hvad batteriet gør nu og næste skridt, besparelsen og bilen – resten ét tryk væk
   under *Vis mere*.
-- **Min elregning** – betalt indtil nu i måneden og hele måneden forventet: strømmen med elselskabets del og
+- **Min elregning** – betalt indtil nu i måneden og hele måneden forventet (ud fra dine seneste 14 dage, med et groft
+  spænd): strømmen med elselskabets del og
   abonnementerne (elselskab, netselskab, Energinet), med besparelsen foldet ind nedenunder. Netselskabet findes af sig
   selv ud fra din elpris, sammenholdt med alle netselskabers takster i Energinets åbne prisliste – ingen adresse, ingen
   indstillinger.
@@ -248,7 +251,10 @@ To slags prognoser side om side, og den bedste bestemmer:
 - **Enhver solprognose** – Solcast, Open-Meteo, Forecast.Solar … eller sin egen ud fra vejret og anlæggets historik.
 - **Særlige opsætninger** – flere solanlæg lægges sammen, batteriets og nettets fortegn findes selv (for hvert batteri,
   når du har flere), og en skiftende salgspris kan komme fra en sensor, din egen tarifplan (med daglig grænse) eller
-  følge markedsprisen plus dit elselskabs eget tillæg – eller en procentbonus i de timer, du vælger (Holland fra 2027).
+  følge markedsprisen plus dit elselskabs eget tillæg – eller en procentbonus i de timer, du vælger, eller fra
+  solopgang til solnedgang (Holland fra 2027).
+- **Din egen aftale** – i Danmark vælger du din købs- og salgsaftale (fra Strømligning), i Belgien din salgsaftale
+  (fra den flamske myndigheds liste): så bruger planen deres rigtige priser.
 - **Væk-kalender** – vælg en kalender i Home Assistant (Google, CalDAV, lokal). Dens begivenheder tæller som ingen
   hjemme, så planen regner med lavt forbrug, før du tager af sted. Valgfri.
 - **Kvarters- eller timeafregning** – planlægger i kvarterer, hvor markedet sætter dem, eller i hele timer med *Mit

@@ -124,6 +124,8 @@ Auto update is your choice – it only suggests it.
   stands still while charging (Renault Zoe) is carried on from the charged kWh, so it stops at the target.
 - **"100 % for the next trip"** – turns itself off when the car leaves.
 - **Never counted twice** – if your house sensor includes the car, it takes it out.
+- **evcc can follow the sun itself** (optional) – between the planned hours evcc stays on "smart" and gives the car
+  the sun's surplus by its own limits.
 - **The house battery and the car** – the car's charging is part of the battery plan: the battery only helps the car
   with power the house won't need before the sun or cheap power fills it again, and never on a dear evening. If the
   battery may not charge from the grid, a charger that can be turned down gives the battery the sun first.
@@ -196,7 +198,8 @@ Two ways of forecasting side by side, and the better one decides:
 - A sidebar panel in 8 languages, in light and dark – with the real weather, seasons and holidays on the energy picture.
 - **A calm front page**: the energy flow, what the battery does now and what comes next, the savings and the car – the
   rest one tap away under *Show more*.
-- **My electricity bill** – paid so far this month and the whole month expected: the power with the supplier's part,
+- **My electricity bill** – paid so far this month and the whole month expected (from your last 14 days, with a rough
+  range): the power with the supplier's part,
   and the subscriptions (supplier, grid company, Energinet), with the savings folded in below. In Denmark the grid
   company is found by itself from your price, matched against every grid company's tariff in Energinet's open price
   list – no address, no settings.
@@ -253,8 +256,11 @@ Two ways of forecasting side by side, and the better one decides:
 - **Any solar forecast** – Solcast, Open-Meteo, Forecast.Solar … or its own from the weather and your panels' history.
 - **Odd setups** – several solar arrays are added up, the battery's and grid's sign is found by itself (for each battery
   when you have several), and a changing feed-in price can come from a sensor, your own tariff plan (with a daily cap)
-  or follow the market price plus your supplier's own extra – or a percentage bonus in the hours you set (the
+  or follow the market price plus your supplier's own extra – or a percentage bonus in the hours you set or from
+  sunrise to sunset (the
   Netherlands from 2027).
+- **Your own deal** – in Denmark pick your buying and sale deal (from Strømligning), in Belgium your feed-in deal
+  (from the Flemish regulator's list): the plan then uses their real prices.
 - **Away calendar** – pick any calendar in Home Assistant (Google, CalDAV, local). Its events count as nobody
   home, so the plan expects low use before you even leave. Optional.
 - **15-minute or hourly billing** – plans in quarters where the market sets them, or in whole hours with *My supplier
