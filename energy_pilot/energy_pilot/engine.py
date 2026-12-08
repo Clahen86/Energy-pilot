@@ -1862,6 +1862,23 @@ class Engine:
         use_tou = st.get("price_source") == "tou" or (st.get("price_source") in (None, "auto") and country not in ZONES and st.get("tou"))
         if country == "DK" and self.ha.session is not None:
             await self.refresh_stromligning(st)
+        if self.ha.session is not None and time.time() - getattr(self, "_norm_at", 0.0) > 30 * 86400:
+            # The weather's normals at the home (each calendar day, 2015 to last year) - only for the month's bill
+            # expected (billfc.py). Once a month; a failed fetch is tried again in a day.
+            self._norm_at = time.time() - 29 * 86400
+            try:
+                from . import billfc
+
+                y = datetime.now(self.tz).year - 1
+                params = {"latitude": f"{float(self.ha.config.get('latitude') or 56):.2f}", "longitude": f"{float(self.ha.config.get('longitude') or 10):.2f}",
+                          "start_date": "2015-01-01", "end_date": f"{y}-12-31", "daily": "temperature_2m_mean,shortwave_radiation_sum",
+                          "timezone": str(self.tz)}
+                async with self.ha.session.get("https://archive-api.open-meteo.com/v1/archive", params=params, timeout=60) as resp:
+                    resp.raise_for_status()
+                    self.bill_normals = billfc.parse_normals(await resp.json())
+                self._norm_at = time.time()
+            except Exception:  # noqa: BLE001 - the bill is expected without the season then
+                _LOGGER.debug("No weather normals right now", exc_info=True)
         if country == "BE" and self.ha.session is not None and time.time() - getattr(self, "_be_at", 0.0) > 86400:
             from . import vreg
 

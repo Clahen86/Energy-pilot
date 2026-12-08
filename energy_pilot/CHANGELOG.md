@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.5.0 – 2026-12-08
+
+- My electricity bill: the month's expected total now uses the last 14 days' rate for the days left (bought and sold kWh at their prices) instead of multiplying the month so far - far steadier early in the month - and shows a rough range. Each home's own tie to the cold or the sun is learned and used only when its days show one
+
 ## 1.4.1 – 2026-12-08
 
 - The flow diagram (app and card) draws the sun straight into the battery when the battery takes what the sun gives while the grid covers the house – it looked as if the grid charged the battery

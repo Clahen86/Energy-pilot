@@ -86,7 +86,20 @@ def _bill(overview: Any, g: dict[str, Any], now: Any, country: str | None) -> di
         fixed = sum(x["kr"] for x in subs)
         so_far = paid - earned + fixed * min(1.0, covered / dim)
         whole = (paid - earned) / covered * dim + fixed if covered >= 3 else None
-        return {"from": g["month_from"], "days": dim, "covered": round(covered, 1), "kwh": round(float(g.get("month_kwh") or 0), 1),
+        lo = hi = None
+        # Better: the last 14 days' rate for the days left, with the home's own tie to the season (billfc.py)
+        eng = getattr(overview, "engine", None)
+        try:
+            from . import billfc
+
+            led = (getattr(getattr(eng, "ledger", None), "state", None) or {}).get("days") or {}
+            wx = billfc.daily_weather(getattr(getattr(eng, "weather", None), "hours", None) or {})
+            fc = billfc.month_end(led, now, paid - earned, fixed, dim, wx, getattr(eng, "bill_normals", None))
+            if fc:
+                whole, lo, hi = fc["whole"], fc["lo"], fc["hi"]
+        except Exception:  # noqa: BLE001 - the run-rate stands
+            logging.getLogger(__name__).debug("Bill forecast failed", exc_info=True)
+        return {"lo": lo, "hi": hi, "from": g["month_from"], "days": dim, "covered": round(covered, 1), "kwh": round(float(g.get("month_kwh") or 0), 1),
                 "paid": round(paid, 2), "earned": round(earned, 2), "markup": markup, "subs": subs, "fixed": round(fixed, 2),
                 "so_far": round(so_far, 2), "whole": round(whole, 2) if whole is not None else None, "missing": missing, "ask": ask, "pick": pick}
     except Exception:  # noqa: BLE001 - only shown

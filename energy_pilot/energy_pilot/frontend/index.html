@@ -2811,7 +2811,7 @@ function billBlock(b, saved, all) {
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><button class="stgo" style="margin:0;width:auto;padding:9px 22px" data-gridgln="${esc(b.ask.best.gln)}">${k.yes}</button>
       <select data-gridpick><option value="">${k.other}</option>${(b.ask.all || []).map((x) => `<option value="${esc(x.gln)}">${esc(x.name)}</option>`).join("")}</select></div></div>` : "";
   const notes = [b.missing.includes("grid") && !b.ask ? k.noGrid : "", b.missing.includes("supplier") ? k.noSup : "", k.noFees].filter(Boolean);
-  return `<div class="billtop"><div><b class="billbig">${krR(b.so_far)}</b><span>${k.sofar}</span></div>${b.whole != null ? `<div style="text-align:right"><b class="billmid">~${krR(b.whole)}</b><span>${k.whole}</span></div>` : ""}</div>
+  return `<div class="billtop"><div><b class="billbig">${krR(b.so_far)}</b><span>${k.sofar}</span></div>${b.whole != null ? `<div style="text-align:right"><b class="billmid">~${krR(b.whole)}</b><span>${k.whole}${b.lo != null && b.hi != null ? ` · ${krR(b.lo)}–${krR(b.hi)}` : ""}</span></div>` : ""}</div>
     <div class="billbar" title="${esc(k.day.replace("{d}", Math.ceil(b.covered)).replace("{n}", b.days))}"><i style="width:${pct}%"></i></div>
     ${lines.map((r) => `<div class="lrow"><span>${r[0]}</span><b>${r[1]}</b><em>${esc(r[2])}</em></div>`).join("")}
     ${saved > 0 ? `<div class="lrow"><span>${(all ? k.savedAll : k.saved)}</span><b class="good">${kr(saved)}</b><em></em></div>` : ""}
