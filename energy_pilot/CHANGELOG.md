@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.3.1 – 2026-12-08
+
+- Octopus Intelligent Go: a cheap daytime slot planned for the car only counts as cheap for the house battery when the car really charges in it – the battery is no longer charged at the peak price when Octopus drops the slot. The overnight cheap period is unchanged
+
 ## 1.3.0 – 2026-12-08
 
 - Battery targets can be "sun only" (☀️): filled with surplus sun as far as it reaches – never bought from the grid for

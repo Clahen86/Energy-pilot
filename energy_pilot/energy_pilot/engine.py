@@ -808,6 +808,39 @@ def supplier_windows(states: dict[str, Any]) -> list[tuple[datetime, datetime, f
     return out
 
 
+IOG_NIGHT = ((23, 30), (5, 30))  # Intelligent Go's own cheap night: cheap whatever the car does
+CAR_CHARGING_W = 1000
+
+
+def dispatch_peak(hours: list[Hour], windows: list[tuple[datetime, datetime, float | None]], now: datetime,
+                  car_w: float, tz: Any) -> list[Hour]:
+    """Octopus Intelligent: a daytime slot is cheap only because the supplier planned to charge the car in it - and it
+    often changes its mind (a slot at 8:30 dropped, the battery charged at the peak price). For the battery such a slot
+    is priced as the day's other slots, except the slot now while the car really takes power."""
+    def night(t: datetime) -> bool:
+        m = t.astimezone(tz).hour * 60 + t.astimezone(tz).minute if tz else t.hour * 60 + t.minute
+        a, b = IOG_NIGHT[0][0] * 60 + IOG_NIGHT[0][1], IOG_NIGHT[1][0] * 60 + IOG_NIGHT[1][1]
+        return m >= a or m < b
+
+    def inside(h: Hour) -> bool:
+        s, e = h.start, h.start + timedelta(hours=h.length)
+        return any(min(e, b) > max(s, a) for a, b, _k in windows)
+
+    from dataclasses import replace as _rp
+
+    day = [h.price for h in hours if not night(h.start) and not inside(h)]
+    if not day:
+        return hours
+    peak = median(day)
+    out = []
+    for h in hours:
+        live = h.start <= now < h.start + timedelta(hours=h.length)
+        if inside(h) and not night(h.start) and h.price < peak and not (live and car_w >= CAR_CHARGING_W):
+            h = _rp(h, price=peak)
+        out.append(h)
+    return out
+
+
 def window_load(hours: list[Hour], windows: list[tuple[datetime, datetime, float | None]], kw: float) -> dict[datetime, float]:
     """kWh the car takes in each slot from the supplier's windows: their own kWh spread over the window, or the charger's
     power for the part of the slot inside it."""
@@ -2405,6 +2438,11 @@ class Engine:
                 b = replace(b, peak_free=frozenset(h.start for h in hours if not counts(st, h.start)))
                 if st.get("power_tariff_cover"):  # the user's choice: the battery covers the house in the high-tariff hours
                     b = replace(b, cover=frozenset(h.start for h in hours if counts(st, h.start)))
+            # Octopus Intelligent's cheap daytime slots for the car (a UK user, Intelligent Go): only cheap if the car really charges then -
+            # the supplier often drops the slot. For the battery they count at the day's own price, unless the car is
+            # taking power in the slot now.
+            if win_all := supplier_windows(self.ha.states):
+                bh = dispatch_peak(bh, win_all, now, float(f.get("ev") or 0.0), self.tz)
             end_value = end_price(bh, b) * end_f
             p = plan_battery(bh, f["soc"], b, end_value=end_value)
             # A daily cap on paid feed-in (15 kWh a day, say): what is sold past it earns nothing - the best-paid
