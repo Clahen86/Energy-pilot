@@ -70,7 +70,8 @@ Automatisk opdatering er dit valg – den foreslår det kun.
 ### 🔋 Husbatteri
 - Lader, når strømmen er billig eller solen giver for meget, og dækker huset, når strømmen er dyr.
 - **Sælger fra batteriet, når det betaler sig** (valgfrit) – efter tab, slid og eksportgrænse. Kan springe de billige timer over.
-- **Mål for batteriet** – "mindst 80 % kl. 7", hver dag.
+- **Mål for batteriet** – "mindst 80 % kl. 7", hver dag. Tryk ☀️ for kun sol: fyldes med overskudssol, så langt den
+  rækker, og købes aldrig fra nettet.
 - **Regner sliddet med** – finder batteritypen (LFP, NMC, natrium, bly) og bruger aldrig batteriet for få øres gevinst.
   Strøm købt til batteriet skal spare omkring 7 % efter tabet.
 - **Lærer batteriet at kende** – den rigtige brugbare kapacitet, hvordan det lader langsommere tæt på fuldt, og
@@ -117,7 +118,8 @@ Automatisk opdatering er dit valg – den foreslår det kun.
 - **Følger solen** minut for minut (fra 6 A) og **passer på hovedsikringen**.
 - **Klar kl.** – ladet i de billigste perioder inden.
 - **To grænser** – fra nettet op til fx 80 % og gratis soloverskud op til 100 %.
-- **Bilens eget batteri i %** fra bilens integration (Tesla, Kia/Hyundai, VW-gruppen, BMW, Polestar, Volvo …).
+- **Bilens eget batteri i %** fra bilens integration (Tesla, Kia/Hyundai, VW-gruppen, BMW, Polestar, Volvo …). Står
+  procenten stille under opladning (Renault Zoe), regnes den frem ud fra de ladede kWh, så bilen stopper ved målet.
 - **"100 % til næste tur"** – slår selv fra, når bilen kører.
 - **Tælles aldrig to gange** – er bilen med i husets sensor, trækker den bilen fra.
 - **Husbatteriet og bilen** – bilens opladning er en del af batteriplanen: batteriet hjælper kun bilen med strøm, huset

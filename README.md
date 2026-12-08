@@ -70,7 +70,8 @@ Auto update is your choice – it only suggests it.
 ### 🔋 Home battery
 - Charges when power is cheap or the sun gives too much, and covers the house when power is dear.
 - **Sells from the battery when it pays** (optional) – after losses, wear and your export limit. It can skip the cheap hours.
-- **Battery targets** – "at least 80 % at 7:00", every day.
+- **Battery targets** – "at least 80 % at 7:00", every day. Tap ☀️ for sun only: filled with surplus sun as far as it
+  reaches, never bought from the grid.
 - **Counts the wear** – finds the battery type (LFP, NMC, sodium, lead) and never cycles it for a few cents. Buying
   power for the battery has to save about 7 % after the loss. You choose how
   careful: *Spare the battery*, *In between* or *Most saved*.
@@ -119,7 +120,8 @@ Auto update is your choice – it only suggests it.
 - **Follows the sun** minute by minute (6 A and up) and **never trips the main fuse**.
 - **Ready at** a set time, charged in the cheapest slots before it.
 - **Two limits** – from the grid up to, say, 80 %, and free solar surplus up to 100 %.
-- **The car's own battery %** from its integration (Tesla, Kia/Hyundai, VW group, BMW, Polestar, Volvo …).
+- **The car's own battery %** from its integration (Tesla, Kia/Hyundai, VW group, BMW, Polestar, Volvo …). A level that
+  stands still while charging (Renault Zoe) is carried on from the charged kWh, so it stops at the target.
 - **"100 % for the next trip"** – turns itself off when the car leaves.
 - **Never counted twice** – if your house sensor includes the car, it takes it out.
 - **The house battery and the car** – the car's charging is part of the battery plan: the battery only helps the car
