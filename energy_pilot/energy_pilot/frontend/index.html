@@ -3449,7 +3449,7 @@ function controlView() {
     </div>`;
   };
   return `<div class="eyebrow" style="margin-top:18px"><span>${c.title}</span>${control.profile?.name ? `<span>${esc(control.profile.name)}${control.profile.community?.ok ? ` · ${TF.testedBy.replace("{n}", control.profile.community.ok)}` : ""}</span>` : ""}</div>
-    <div class="muted" style="margin-bottom:6px">${c.hint}</div>${part("battery", (control.bat_parts || []).length ? T.bat.n.replace("{n}", 1) : T.y.secBattery, "battery")}${checkView()}${(control.bat_parts || []).map((k, i) => part(k, `${T.bat.n.replace("{n}", i + 2)}${control[k]?.name ? ` · ${esc(control[k].name)}` : ""}`, "battery") + checkView(control[k]?.profile)).join("")}${part("car", T.y.secCar, "car")}${(control.car_parts || []).map((k, i) => part(k, `${T.chg.n.replace("{n}", i + 2)}${control[k]?.name ? ` · ${esc(control[k].name)}` : ""}`, "car")).join("")}${part("generator", T.gen.title, "bolt")}`;
+    <div class="muted" style="margin-bottom:6px">${c.hint}</div>${part("battery", (control.bat_parts || []).length ? T.bat.n.replace("{n}", 1) + (settings?.settings?.battery_name ? ` · ${esc(settings.settings.battery_name)}` : "") : T.y.secBattery, "battery")}${checkView()}${(control.bat_parts || []).map((k, i) => part(k, `${T.bat.n.replace("{n}", i + 2)}${control[k]?.name ? ` · ${esc(control[k].name)}` : ""}`, "battery") + checkView(control[k]?.profile)).join("")}${part("car", T.y.secCar, "car")}${(control.car_parts || []).map((k, i) => part(k, `${T.chg.n.replace("{n}", i + 2)}${control[k]?.name ? ` · ${esc(control[k].name)}` : ""}`, "car")).join("")}${part("generator", T.gen.title, "bolt")}`;
 }
 const T_TEST = {
   da: { auto: "Test selv om natten", autoH: "Nye eller rettede profiler testes automatisk kl. 2–5, når Energipilot ikke styrer batteriet. Højst 1 kW, alt sættes tilbage.", title: "Test dit system", sub: "Ca. 10 min · højst 1 kW · alt sættes tilbage bagefter", battery: "Husbatteri", car: "Ladeboks",
@@ -4224,7 +4224,8 @@ function styleView() {
       ${v.battery_export ? row(y.noExpCheap, y.noExpCheapH, tog("battery_no_export_cheap")) : ""}` : ""}`, "prio")}
     ${section("battery", y.secBattery, y.secBatteryH, hasBatt ? `${(v.batteries || []).length ? `<div class="muted" style="margin:2px 0 6px">${T.bat.hint}</div>` : ""}${row(y.minSoc, y.minSocH, `<div class="range"><input type="range" min="5" max="60" step="5" value="${v.battery_min_soc ?? 10}" data-range="battery_min_soc"><b id="r-battery_min_soc">${v.battery_min_soc ?? 10} %</b></div>`)}
       ${targetsRow()}
-      ${(v.batteries || []).length ? `<h4 class="bathead">${T.bat.n.replace("{n}", 1)}</h4>` : ""}
+      ${(v.batteries || []).length ? `<h4 class="bathead">${T.bat.n.replace("{n}", 1)}${v.battery_name ? ` · ${esc(v.battery_name)}` : ""}</h4>
+        ${row(T.bat.name, "", `<input class="pname" data-text="battery_name" value="${esc(v.battery_name || "")}">`)}` : ""}
       ${row(y.size, (v.batteries || []).length ? "" : capHint(v), `<span class="capbox">${numIn("battery_kwh", settings.capacity_learned ?? settings.capacity_guess ?? 10, "0.1", "kWh")}${
         settings.capacity_learned && v.battery_kwh && Math.abs(v.battery_kwh - settings.capacity_learned) / settings.capacity_learned > 0.05
           ? `<button class="link" data-uselearned="${settings.capacity_learned}">${y.useLearned}</button>` : ""}</span>`)}

@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.6.2 – 2026-12-08
+
+- Battery 1 can have a name too, like the extra batteries - shown in the flow, the battery list and under Control
+
 ## 1.6.1 – 2026-12-08
 
 - Marstek Venus: new homes start with the battery power counted the right way round (charging as minus), as three homes found by themselves - the home's own learning and your choice still come first
