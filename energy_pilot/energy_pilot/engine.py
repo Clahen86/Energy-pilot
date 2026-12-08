@@ -82,7 +82,7 @@ def over_cap(hours: list[Hour], p: Plan, cap: float) -> list[Hour]:
 
 
 def shortfall(hours: list[Hour], chosen: list[datetime], kw: float, need: float, ready: datetime | None,
-              now: datetime | None = None) -> dict[str, Any]:
+              now: datetime | None = None, kw_of: Any = None) -> dict[str, Any]:
     """When the car must be ready: what the planned hours won't get it (kWh) - said, not hidden. Nothing when it
     gets there, or when no time is set (it then simply charges within the day). Only the time of each slot between
     now and leaving counts (a slot half gone, or running past the time it leaves, gives that much less)."""
@@ -93,7 +93,7 @@ def shortfall(hours: list[Hour], chosen: list[datetime], kw: float, need: float,
     for h in hours:
         if h.start in at:
             a, b = max(h.start, now or h.start), min(h.start + timedelta(hours=h.length), ready)
-            got += kw * max(0.0, (b - a).total_seconds() / 3600)
+            got += (kw_of(h) if kw_of else kw) * max(0.0, (b - a).total_seconds() / 3600)
     short = need - got
     return {"short_kwh": round(short, 1), "ready": ready.isoformat()} if short > 0.5 else {"ready": ready.isoformat()}
 
@@ -791,11 +791,14 @@ def window_load(hours: list[Hour], windows: list[tuple[datetime, datetime, float
 
 
 def plan_car(hours: list[Hour], need_kwh: float, charger_kw: float, ready: datetime | None, now: datetime,
-             solar_only: bool = False, skip: set | None = None, pins: dict[str, str] | None = None) -> list[datetime]:
+             solar_only: bool = False, skip: set | None = None, pins: dict[str, str] | None = None,
+             kw_of: Any = None) -> list[datetime]:
     """The hours to charge in: sun surplus first, then the cheapest - all before 'ready' (or within 24 h).
     solar_only: only hours with a real surplus. skip: hours not to use (quiet hours, the battery's sun hours).
     pins: the user's own hours in the plan ("YYYY-MM-DDTHH" -> "charge" / "skip"): a "charge" hour is always used, a
-    "skip" hour never - the rest is filled with the best hours as usual."""
+    "skip" hour never - the rest is filled with the best hours as usual.
+    kw_of: what the car takes in a slot when that isn't the charger's power (evcc on "smart" takes only its share of
+    the sun there - evccsun.slot_kw); counting the full power left the car short."""
     if need_kwh <= 0 or charger_kw <= 0:
         return []
     pins = pins or {}
@@ -808,7 +811,7 @@ def plan_car(hours: list[Hour], need_kwh: float, charger_kw: float, ready: datet
         slot begun at 06:00 gives 10 minutes at 06:50, not a whole hour - the car was left short)."""
         a = max(h.start, now)
         b = min(h.start + timedelta(hours=h.length), by or until)
-        return charger_kw * max(0.0, (b - a).total_seconds() / 3600)
+        return (kw_of(h) if kw_of else charger_kw) * max(0.0, (b - a).total_seconds() / 3600)
 
     chosen = [h.start for h in live if pin(h) == "charge"]
     # (the user's own hours count whole, even after the ready time - their choice: pinning an hour after it says when
@@ -819,7 +822,8 @@ def plan_car(hours: list[Hour], need_kwh: float, charger_kw: float, ready: datet
     # What a kWh in the slot really costs: the share the sun's surplus covers at what it would have sold for, the rest
     # bought at the price (a slot 70 % sun was counted as all sun - and chosen over a cheaper grid slot).
     def cost(h: Hour) -> float:
-        share = min(1.0, max(0.0, (h.sun - h.house) / (charger_kw * h.length))) if h.length else 0.0
+        rate = (kw_of(h) if kw_of else charger_kw) or charger_kw
+        share = min(1.0, max(0.0, (h.sun - h.house) / (rate * h.length))) if h.length else 0.0
         return share * h.sell + (1 - share) * h.price
 
     ranked = sorted(usable, key=cost)
@@ -2065,7 +2069,33 @@ class Engine:
         if ctl is None:
             return None
         return evccsun.settings(self.ha.states, (getattr(ctl, "entities", None) or {}).get("car", []),
-                                (getattr(ctl, "platforms", None) or {}).get("car"))
+                                (getattr(ctl, "platforms", None) or {}).get("car"), car_kw(self))
+
+    def _evcc_car_load(self, hours: list[Hour], plan: dict[str, Any] | None, need: float, f: dict[str, Any],
+                       now: datetime, evcc: dict[str, Any]) -> dict[datetime, float]:
+        """The car's kWh per slot for the battery plan with evcc in control: on "smart" its share of the sun by its
+        own settings, "now" in the planned grid slots (evccsun.load) - and what it draws now on top."""
+        from . import evccsun
+
+        b0 = self.settings()
+        chosen = (plan or {}).get("set") or set()
+        now_w = float(f.get("ev") or 0.0)
+        if (self.ov.ev() or {}).get("manual"):
+            # "Charge now": full power from now until it's in, whatever the sun does (car_load's own way)
+            return car_load(hours, set(), car_kw(self), max(now_w, 1001.0), need, now)
+        got = evccsun.load(hours, chosen, evcc, need, car_kw(self), f.get("soc"), b0.capacity_kwh,
+                           b0.max_charge_kw, (plan or {}).get("until"))
+        if now_w > 1000 and hours:
+            # Charging now beyond what was expected (evcc's own plan, its cheap-hour charging): the slot now counts
+            # what it draws, so the battery isn't planned to empty itself into the car
+            h0 = hours[0]
+            got[h0.start] = max(got.get(h0.start, 0.0), min(need, now_w / 1000 * h0.length))
+        return got
+
+    def _evcc_ours(self) -> dict[str, Any] | None:
+        """evcc's settings when Energy Pilot controls the car - in shadow evcc runs as it will, not as planned here."""
+        ctl = getattr(self.ov, "controller", None)
+        return self._evcc() if ctl is not None and ctl.mode("car") == "control" else None
 
     @staticmethod
     def _evcc_now(hours: list[Hour], car_plan: dict[str, Any], evcc: dict[str, Any] | None, soc: float | None,
@@ -2360,12 +2390,7 @@ class Engine:
         evcc_ours = bool(evcc and _ctl and _ctl.mode("car") == "control")
 
         def _evcc_load(plan: dict[str, Any] | None, need: float) -> dict[datetime, float]:
-            """evcc on "smart" takes its share of the sun by its own settings, "now" the planned grid slots."""
-            from . import evccsun
-
-            b0 = self.settings()
-            return evccsun.load(hours, (plan or {}).get("set") or set(), evcc, need, car_kw(self), f.get("soc"),
-                                b0.capacity_kwh, b0.max_charge_kw)
+            return self._evcc_car_load(hours, plan, need, f, now, evcc)
 
         if car_plan:
             from dataclasses import replace as _rep
@@ -2546,22 +2571,30 @@ class Engine:
             skip = skip | {h.start for h in hours if h.start.hour in quiet}
         kw = car_kw(self)
         pins = car_pins(st, "car")
+        kw_of = None
+        if (evcc := self._evcc_ours()) is not None:
+            from . import evccsun
+
+            kw_of = lambda h: evccsun.slot_kw(h, evcc, kw)  # noqa: E731 - evcc on "smart" takes its share of the sun
         chosen = None
         if pt := self.power_tariff():
             # Power tariff: charge beside the peaks when that still gets the car full - else as usual.
             from .powertariff import counts
 
             over = {h.start for h in hours if h.house / h.length + kw > pt["limit_kw"] and counts(st, h.start)}
-            chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=st.get("ev_mode") == "solar", skip=skip | over, pins=pins)
+            chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=st.get("ev_mode") == "solar", skip=skip | over, pins=pins,
+                              kw_of=kw_of)
             until = ready or now + timedelta(hours=24)
-            fits = sum(kw * max(0.0, (min(h.start + timedelta(hours=h.length), until) - max(h.start, now)).total_seconds() / 3600)
+            fits = sum((kw_of(h) if kw_of else kw) * max(0.0, (min(h.start + timedelta(hours=h.length), until) - max(h.start, now)).total_seconds() / 3600)
                        for h in hours if h.start in set(chosen))  # what really fits (a slot half gone gives half)
             if fits < max(0.0, need) - 0.5:
                 chosen = None
         if chosen is None:
-            chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=st.get("ev_mode") == "solar", skip=skip, pins=pins)
+            chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=st.get("ev_mode") == "solar", skip=skip, pins=pins,
+                              kw_of=kw_of)
         return {"hours": [t.isoformat() for t in chosen], "set": set(chosen), "need": round(max(0.0, need), 1),
-                **shortfall(hours, chosen, kw, need, None if ev.get("manual") else ready, now)}
+                "until": ready or now + timedelta(hours=24),
+                **shortfall(hours, chosen, kw, need, None if ev.get("manual") else ready, now, kw_of=kw_of)}
 
     def _ghost_plans(self, hours: list[Hour], now: datetime, f: dict[str, Any], slot_min: int) -> None:
         """A charger in shadow, just plugged in: the charge Energy Pilot would make, kept for comparison."""

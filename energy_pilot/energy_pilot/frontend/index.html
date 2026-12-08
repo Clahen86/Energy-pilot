@@ -541,7 +541,7 @@ const T_ALL = {
     ctl: { title: "Energipilots motor styrer", hint: "Skygge: viser hvad den ville sende. Styrer: sender det til inverteren og laderen.",
       now: "Nu ville den", calls: "Det den sender", confirm: "Lad Energipilots motor styre? Sørg for at intet andet styrer det samme.",
       batNormal: "Normal drift (batteriet dækker huset, ned til {m} %)", batHold: "Holde på strømmen (ikke under {s} %)", batCharge: "Lade fra nettet til {t} % ({p} kW)", batExport: "Sælge fra batteriet ({p} kW)",
-      carCharge: "Lade bilen ({a} A)", carStop: "Ikke lade bilen nu", genRun: "Køre generatoren", genOff: "Lade generatoren hvile",
+      carCharge: "Lade bilen ({a} A)", carStop: "Ikke lade bilen nu", carRest: "evcc styrer selv (smart)", genRun: "Køre generatoren", genOff: "Lade generatoren hvile",
       blocked: { other_system: "Dit eget system styrer – motoren sender intet", supplier: "Octopus Intelligent Flux styrer batteriet – Energipilot planlægger og viser kun", grid_event: "Axle styrer batteriet under et net-event – Energipilot tager over bagefter", no_profile: "Vælg inverter-styring under Indstillinger → Husbatteri", no_charger: "Fandt ingen lader-kontroller – vælg bilens effekt og stik fra laderens egen integration (f.eks. evcc), så findes dens kontroller", offgrid: "Off-grid: inverteren styrer batteriet", no_generator: "Vælg generatorens kontakt under Indstillinger → Off-grid",
         missing_controls: "Der mangler kontroller - motoren styrer ikke, før de findes", multi_battery: "Flere batterier: kun skygge indtil videre – styringen kommer, når den er testet" },
       checkOk: "Test: alle kontroller fundet", checkMissing: "Test: {n} kontroller mangler", model: "Model", optional: "valgfri",
@@ -677,7 +677,7 @@ const T_ALL = {
     ctl: { title: "Energy Pilot's engine controls", hint: "Shadow: shows what it would send. Control: sends it to the inverter and the charger.",
       now: "Now it would", calls: "What it sends", confirm: "Let Energy Pilot's engine control? Make sure nothing else controls the same.",
       batNormal: "Run normally (battery covers the house, down to {m} %)", batHold: "Keep the power (not below {s} %)", batCharge: "Charge from the grid to {t} % ({p} kW)", batExport: "Sell from the battery ({p} kW)",
-      carCharge: "Charge the car ({a} A)", carStop: "Not charge the car now", genRun: "Run the generator", genOff: "Let the generator rest",
+      carCharge: "Charge the car ({a} A)", carStop: "Not charge the car now", carRest: "evcc runs itself (smart)", genRun: "Run the generator", genOff: "Let the generator rest",
       blocked: { other_system: "Your own system controls it – the engine sends nothing", supplier: "Octopus Intelligent Flux runs the battery – Energy Pilot only plans and shows", grid_event: "Axle runs the battery in a grid event – Energy Pilot takes over after", no_profile: "Pick inverter control under Settings → House battery", no_charger: "No charger controls found – pick the car's power and plug from the charger's own integration (evcc, say), then its controls are found", offgrid: "Off-grid: the inverter runs the battery", no_generator: "Pick the generator's switch under Settings → Off-grid",
         missing_controls: "Controls are missing - the engine won't control until they're found", multi_battery: "More than one battery: shadow only for now – control comes once it's tested" },
       checkOk: "Test: every control found", checkMissing: "Test: {n} controls missing", model: "Model", optional: "optional",
@@ -807,7 +807,7 @@ const T_ALL = {
       area: "Zona di prezzo", areaH: "Ovest (DK1) o est (DK2) del Grande Belt", tariff: "Tariffa di rete (bassa · alta · punta)", tariffH: "Per kWh IVA esclusa - vedi la bolletta", extra: "Imposte e maggiorazione per kWh", extraH: "Accise e maggiorazione del fornitore, IVA esclusa - vedi la bolletta. L'IVA viene aggiunta da sola." }, ctl: { title: "Comandi del motore di Energy Pilot", hint: "Ombra: mostra cosa invierebbe. Controllo: lo invia all'inverter e al caricatore.",
       now: "Ora farebbe", calls: "Cosa invia", confirm: "Lasciare il controllo al motore di Energy Pilot? Assicurati che nient'altro controlli le stesse cose.",
       batNormal: "Funzionamento normale (la batteria copre la casa, fino al {m} %)", batHold: "Conserva l'energia (non sotto il {s} %)", batCharge: "Carica dalla rete fino al {t} % ({p} kW)", batExport: "Vendi dalla batteria ({p} kW)",
-      carCharge: "Carica l'auto ({a} A)", carStop: "Non caricare l'auto ora", genRun: "Avvia il generatore", genOff: "Lascia riposare il generatore",
+      carCharge: "Carica l'auto ({a} A)", carStop: "Non caricare l'auto ora", carRest: "evcc decide da sé (smart)", genRun: "Avvia il generatore", genOff: "Lascia riposare il generatore",
       blocked: { supplier: "Octopus Intelligent Flux gestisce la batteria – Energy Pilot pianifica e mostra soltanto", other_system: "Lo controlla il tuo sistema – il motore non invia nulla", grid_event: "Axle gestisce la batteria in un evento di rete – Energy Pilot riprende dopo", no_profile: "Scegli il controllo inverter in Impostazioni → Batteria di casa", no_charger: "Nessun comando del caricatore trovato – scegli la potenza e la presa dell'auto dall'integrazione del caricatore (ad es. evcc), poi i comandi vengono trovati", offgrid: "Off-grid: l'inverter gestisce la batteria", no_generator: "Scegli l'interruttore del generatore in Impostazioni → Off-grid",
         missing_controls: "Mancano dei comandi - il motore non controlla finché non vengono trovati", multi_battery: "Più di una batteria: per ora solo ombra – il controllo arriva quando sarà testato" },
       checkOk: "Test: tutti i comandi trovati", checkMissing: "Test: mancano {n} comandi", model: "Modello", optional: "facoltativo",
@@ -3352,7 +3352,8 @@ let control = null;
 function describe(part, want) {
   const c = T.ctl;
   if (!want) return "–";
-  if (part.startsWith("car")) return want.intent === "charge" ? c.carCharge.replace("{a}", Math.round(want.ctx.current)) : c.carStop;
+  if (part.startsWith("car")) return want.intent === "charge" ? c.carCharge.replace("{a}", Math.round(want.ctx.current))
+    : want.intent === "rest" ? c.carRest : c.carStop;
   if (part === "battery" && want.intent === "export") return c.batExport.replace("{p}", num(want.ctx.power_w / 1000, 1));
   if (part === "generator") return `${want.intent === "run" ? c.genRun : c.genOff} (${T.gen.why[want.ctx.why] || want.ctx.why})`;
   return want.intent === "charge" ? c.batCharge.replace("{t}", want.ctx.target).replace("{p}", num(want.ctx.power_w / 1000, 1))

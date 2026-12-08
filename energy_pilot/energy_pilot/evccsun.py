@@ -21,21 +21,26 @@ def _num(states: dict[str, Any], entity: str | None) -> float | None:
         return None
 
 
-def settings(states: dict[str, Any], entities: list[str], platform: str | None) -> dict[str, Any] | None:
+def settings(states: dict[str, Any], entities: list[str], platform: str | None,
+             charger_kw: float | None = None) -> dict[str, Any] | None:
     """{"min_kw", "max_kw", "priority_soc"} from evcc's loadpoint and site - None for any other charger.
-    Phases "0" is evcc's automatic switching: 1 phase at the bottom, 3 at the top."""
+    Phases "0" is evcc's automatic switching: 1 phase at the bottom, 3 at the top. No phases control: 1 phase at the
+    bottom, the charger's power as set at the top (11 kW from a guess would be too much for a 1-phase charger)."""
     if platform != "evcc_intg":
         return None
     pick = lambda pat: next((e for e in entities if re.search(pat, e)), None)  # noqa: E731
     lo_a = _num(states, pick(r"^select\..*_min_current$")) or 6.0
     hi_a = _num(states, pick(r"^select\..*_max_current$")) or 16.0
     ph = _num(states, pick(r"^select\..*_phases_configured$"))
-    lo_ph, hi_ph = (1, 3) if not ph else (int(ph), int(ph))
+    lo_ph, hi_ph = (1, 3) if ph == 0 else (1, 1) if ph is None else (int(ph), int(ph))
     # The site's priority SoC sits on evcc's own device, not the loadpoint's: the one nearest the loadpoint's names
     mode = pick(r"^select\..*_mode$") or ""
     site = sorted((e for e in states if re.search(r"^select\..*priority_soc$", e)),
                   key=lambda e: -len(os.path.commonprefix([e, mode])))
-    return {"min_kw": lo_a * VOLT * lo_ph / 1000, "max_kw": hi_a * VOLT * hi_ph / 1000,
+    hi_kw = hi_a * VOLT * hi_ph / 1000
+    if ph is None and charger_kw:
+        hi_kw = float(charger_kw)
+    return {"min_kw": lo_a * VOLT * lo_ph / 1000, "max_kw": hi_kw,
             "priority_soc": _num(states, site[0]) if site else None}
 
 
@@ -59,31 +64,44 @@ def held(hours: list[Any], chosen: set | frozenset, h: Any, ev: dict[str, Any]) 
 
 
 def load(hours: list[Any], chosen: set | frozenset, ev: dict[str, Any], need_kwh: float, kw: float,
-         soc: float | None, battery_kwh: float, battery_charge_kw: float) -> dict[str, float]:
-    """kWh the car takes in each slot with evcc on "smart": its share of the surplus in the sun slots (after the house
-    battery has had its fill up to the priority SoC), the charger's power in the planned grid slots, nothing in the
-    held ones - until what the car lacks is in."""
-    out: dict[str, float] = {}
+         soc: float | None, battery_kwh: float, battery_charge_kw: float, until: Any = None) -> dict[Any, float]:
+    """kWh the car takes in each slot with evcc on "smart", until what it lacks is in or it leaves (until):
+    - a held slot (the sun sells for more): nothing ("off");
+    - a planned slot without sun enough for evcc, or with the house battery still below evcc's priority SoC: the
+      charger's power ("now" - the controller sends it there, see smart_now);
+    - any other sun slot: evcc's share of the surplus, after the house battery has had its fill up to the priority SoC."""
+    out: dict[Any, float] = {}
     left = max(0.0, need_kwh)
     prio = ev.get("priority_soc")
     first = max(0.0, (prio - soc) / 100 * battery_kwh) if prio is not None and soc is not None else 0.0
     for h in hours:
-        if left <= 0.05:
+        if left <= 0.05 or (until is not None and h.start >= until):
             break
+        spare = max(0.0, surplus_kw(h) * h.length)
         take = 0.0
-        if sun_slot(h, ev) and not held(hours, chosen, h, ev):
-            spare = surplus_kw(h) * h.length
+        if held(hours, chosen, h, ev):
+            pass
+        elif h.start in chosen and (not sun_slot(h, ev) or first > 0):
+            take = kw * h.length
+            spare = max(0.0, spare - take)  # the sun the car leaves goes to the battery
+        elif sun_slot(h, ev):
             to_batt = min(first, battery_charge_kw * h.length, spare)
             first -= to_batt
             spare -= to_batt
             if spare >= ev["min_kw"] * h.length:
                 take = min(ev["max_kw"] * h.length, spare)
-        elif h.start in chosen and not sun_slot(h, ev):
-            take = kw * h.length
+                spare -= take
+        first = max(0.0, first - min(spare, battery_charge_kw * h.length))  # the battery fills on what is left
         if take > 0:
             out[h.start] = min(left, take)
             left -= out[h.start]
     return out
+
+
+def slot_kw(h: Any, ev: dict[str, Any], kw: float) -> float:
+    """What the car plan may count on in a slot with evcc: on "smart" in a sun slot only its share of the surplus,
+    else the charger's power ("now")."""
+    return min(ev["max_kw"], surplus_kw(h)) if sun_slot(h, ev) else kw
 
 
 def smart_now(h: Any, ev: dict[str, Any], soc: float | None) -> bool:

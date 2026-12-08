@@ -1520,11 +1520,13 @@ class Controller:
             if rests and d["charge"] and not manual and car.get("smart_now"):
                 # A planned slot with sun enough for evcc: it charges on the surplus by itself - "now" would buy the rest
                 intent, self.car_why = "rest", "own_plan_sun"
-            elif rests and not d["charge"]:
+            elif rests and not d["charge"] and d["why"] != "fuse":
                 # Not ours to charge now: back to its own planning - unless the sun sells for more now than a later
-                # car hour costs, then "off" keeps the sun from it (evcc's plans wait until it pays again).
+                # car hour costs, then "off" keeps the sun from it (evcc's plans wait until it pays again). The main
+                # fuse always stops it: on "smart" evcc could go on charging.
                 intent = "stop" if car.get("sun_off") else "rest"
-                self.car_why = "sun_sold" if intent == "stop" else "own_plan"
+                if intent == "stop":
+                    self.car_why = "sun_sold"
             out["car"] = {"intent": intent, "ctx": {"current": d["current"], **({"phases": d["phases"]} if d.get("phases") else {})}}
         out.update(self._more_intents(f, res, out.get("car"), reserve))
         return out
@@ -1722,6 +1724,8 @@ class Controller:
         taken = watts(first, main_kw, ((first or {}).get("ctx") or {}).get("phases") or st.get("charger_phases"))
         cars_now = sum(max(0.0, x.get("power") or 0.0) for x in (f.get("cars") or []))
         main_now = max(0.0, (f.get("ev") or 0.0) - cars_now)  # flow's ev has all the chargers in it
+        if (first or {}).get("intent") == "rest":
+            taken = main_now  # evcc on "smart" runs by itself: what it draws now is taken
         base_grid = (f.get("grid") - main_now - cars_now) if f.get("grid") is not None else None
         out = {}
         for part, c, now_c, plan in zip(self.car_parts(), more, f.get("cars") or [{}] * len(more), res.get("cars") or [{}] * len(more)):
