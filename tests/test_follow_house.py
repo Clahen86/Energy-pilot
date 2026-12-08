@@ -96,3 +96,26 @@ def test_normal_becomes_the_follow_start_when_on():
     assert any(x["service"] == "set_value" and x["data"]["value"] == 0 for x in calls)  # starting at 0 W
     c._follow = {"battery": 700.0}  # already following: the power it has is left alone
     assert not any(x["service"] == "set_value" for x in c.calls("battery", {"intent": "normal", "ctx": {}}))
+
+
+def test_meterless_is_asked_only_for_a_follow_battery_standing_still():
+    from energy_pilot.selftest import _meterless
+
+    ctl = SimpleNamespace(profile_key=lambda part="battery": "marstek_venus", ov=SimpleNamespace(settings={}))
+    assert _meterless(ctl, {"battery": -5, "grid": 540})
+    assert not _meterless(ctl, {"battery": -800, "grid": 100})  # it covered the house: it has a meter
+    ctl.ov.settings["follow_house"] = True
+    assert not _meterless(ctl, {"battery": -5, "grid": 540})  # already on
+    other = SimpleNamespace(profile_key=lambda part="battery": "growatt_server", ov=SimpleNamespace(settings={}))
+    assert not _meterless(other, {"battery": 0, "grid": 900})  # a hybrid inverter has its own meter
+
+
+def test_the_check_asks_with_the_choice_as_the_fix():
+    from energy_pilot.web import _meterless_ask
+
+    ov = SimpleNamespace(settings={}, controller=SimpleNamespace(profile_key=lambda part="battery": "marstek_venus"))
+    out = _meterless_ask(ov, [{"key": "follow_discharge", "level": "warn"}])
+    assert out[-1] == {"key": "meterless", "level": "info", "vals": {}, "fix": {"follow_house": True}, "goto": "battery"}
+    assert _meterless_ask(ov, []) == []  # nothing stood still: nothing asked
+    ov.settings["follow_house"] = True
+    assert len(_meterless_ask(ov, [{"key": "follow_discharge"}])) == 1

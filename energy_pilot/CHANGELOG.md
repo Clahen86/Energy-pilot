@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.7.1 – 2026-12-08
+
+- A battery that can cover the house itself (Marstek) and stands still while the house buys from the grid: Energy Pilot asks whether it has a meter of its own, with a button to turn on "Energy Pilot covers the house itself" - in the checks and in the self-test's "normal" step. Asked, not claimed
+
 ## 1.7.0 – 2026-12-08
 
 - New choice "Energy Pilot covers the house itself" (off by default), for batteries without a meter of their own (Marstek Venus without CT or P1 reader): in the plan's normal hours Energy Pilot gives the battery what the house buys from the grid as its discharge, at most every 10 seconds and gently - only the power is written, and it goes to 0 W when the grid meter falls quiet

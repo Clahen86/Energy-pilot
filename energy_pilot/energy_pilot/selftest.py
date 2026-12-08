@@ -515,6 +515,8 @@ class SelfTest:
         from .checks import victron_limit
         if intent == "normal" and part == "battery" and why == "no_reaction" and self.ctl.profile_key("battery") != "victron_ha" and victron_limit(self.ctl.ha.states if hasattr(self.ctl, "ha") else {}):
             why = "victron_limit"  # the battery may not discharge: Victron's own persistent limit is 0
+        if intent == "normal" and part == "battery" and why == "no_reaction" and f and _meterless(self.ctl, f):
+            why = "meterless"  # stood still while the house bought: maybe no meter of its own - asked, not claimed
         if part == "battery" and why == "no_reaction" and self.ctl.profile_key("battery") == "foxess_modbus":
             if intent == "charge" and re.search(r"H3-Pro|P3-Pro|H3-.*Smart|P3-[\d.]+-SH", str(getattr(self.ctl, "model", "") or ""), re.I):
                 # FoxESS H3 Pro / H3 Smart: the integration drops a force charge while the sun is up (foxess_modbus
@@ -725,6 +727,16 @@ class SelfTest:
         body = "\n".join(lines)[:6000]
         title = f"Test result: {prof or 'battery'}"
         return f"{REPO}?title={quote(title)}&labels=test-result&body={quote(body)}"
+
+
+def _meterless(ctl: Any, f: dict[str, Any]) -> bool:
+    """A battery that can follow the house itself (follow.py) stood at about 0 W on "normal" while the house bought:
+    perhaps it has no meter of its own. Only a question to the user - a metered one in its app's manual mode does the same."""
+    from . import adapters
+
+    prof = adapters.PROFILES.get(ctl.profile_key("battery") or "") or {}
+    return bool(prof.get("follow_start")) and not ctl.ov.settings.get("follow_house") \
+        and abs(f.get("battery") or 0.0) < 30 and (f.get("grid") or 0.0) > 200
 
 
 def _adapters() -> Any:

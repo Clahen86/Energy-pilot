@@ -31,6 +31,23 @@ FRONTEND = Path(__file__).parent / "frontend"
 REPORT_URL = os.environ.get("EP_REPORT_URL", "https://ep-reports.clahen86.workers.dev")
 
 
+def _meterless_ask(overview: Any, follow: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The battery stood still for 10 minutes while it should cover the house (checks.FollowWatch, only in control):
+    for one that can follow the house itself (a Marstek), the question whether it has a meter of its own - with the
+    choice as the fix. Asked, never claimed: a metered one in its app's manual mode stands still too (#138)."""
+    try:
+        from . import adapters
+
+        c = getattr(overview, "controller", None)
+        prof = adapters.PROFILES.get((c.profile_key("battery") if c else None) or "") or {}
+        if any(x.get("key", "").startswith("follow_discharge") for x in follow) and prof.get("follow_start") \
+                and not overview.settings.get("follow_house"):
+            return follow + [{"key": "meterless", "level": "info", "vals": {}, "fix": {"follow_house": True}, "goto": "battery"}]
+    except Exception:  # noqa: BLE001 - only a question
+        pass
+    return follow
+
+
 def _bill(overview: Any, g: dict[str, Any], now: Any, country: str | None) -> dict[str, Any] | None:
     """This month's electricity bill so far, and the whole month expected: the power (measured, at the real prices),
     the supplier's part of it, the subscriptions (supplier, grid company, Energinet) and what was sold. Each fixed sum
@@ -366,7 +383,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             data["engine"] = {"saving": b.get("saving"), "now": b.get("now"), "capacity": b.get("capacity"),
                               "agree": round(100 * a["same"] / a["checks"]) if a["checks"] else None, "checks": a["checks"],
                               "profile": bool(eng.profile), "car": eng.result.get("car"), "cars": eng.result.get("cars"), "things": eng.things.view(overview.settings, datetime.now(eng.tz)), "generator": eng.result.get("generator"), "sources": eng.sources_used(), "learning": eng.learning.summary(), "blend": eng.blend_info(), "retro": eng.retro_shown(),
-                              "decision": overview.engine_decision(lang(req)), "selfcheck": eng.follow.check() + eng.checks + (overview.controller.watch_checks() if overview.controller else []),
+                              "decision": overview.engine_decision(lang(req)), "selfcheck": _meterless_ask(overview, eng.follow.check()) + eng.checks + (overview.controller.watch_checks() if overview.controller else []),
                               "fixed": _fixed_lines(overview),
                               "can_sell": bool(eng.can_export()), "slot_min": b.get("slot_min"),
                               "tested": _tested(overview)}
