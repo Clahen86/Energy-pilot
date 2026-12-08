@@ -6,6 +6,15 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.3.0 – 2026-12-08
+
+- Battery targets can be "sun only" (☀️): filled with surplus sun as far as it reaches – never bought from the grid for
+- The plan fills the battery with sun first and sells afterwards, unless selling first clearly pays – no more swapping between storing and selling every half hour, and safer when clouds come
+- A car whose level stands still while charging (Renault Zoe): the charged kWh are added on, so it stops at its target instead of going to 100 %
+- The same battery added twice through two integrations is spotted, with a button to remove the extra one; a solar string ("Input 1 wattage") can no longer be picked as battery power
+- Growatt (cloud): holds the battery by setting the discharge power to 0 %, as the cloud refused the on-grid discharge limit on one
+- Cars: the "plugged in" list also offers plug sensors from other integrations and templates
+
 ## 1.2.1 – 2026-12-08
 
 - The selling test no longer fails when the battery discharges but the house uses it all (the grid at about zero, no sun) - also when the inverter shows the battery's power with the wrong sign while forced to discharge (Solis)

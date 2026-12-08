@@ -99,7 +99,7 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
 # One part's meter taken for another's (all found in the shared setups).
 NOT_HOUSE = re.compile(r"grid|import|export|feed_?in|(^|[._])net([._]|$)|solar_to|pv_to|(^|[._])batter|generator", re.I)
 NOT_PV = re.compile(r"grid|(^|[._])batter|(^|[._])load|house|home_(load|consumption|power)|energy_flow|generator|consumption", re.I)
-NOT_BATTERY_POWER = re.compile(r"generator|(^|[._])pv\d|energy_flow|(^|[._])load_power|consumption", re.I)  # (Sonnen's "consumption")
+NOT_BATTERY_POWER = re.compile(r"generator|(^|[._])pv\d|energy_flow|(^|[._])load_power|consumption|(^|[._])input_\d+_(wattage|power)", re.I)  # (Sonnen's "consumption")
 NOT_GRID = re.compile(r"(^|[._])(homekit_)?load(_|$)|(^|[._])batter|generator|(^|[._])pv\d", re.I)
 
 

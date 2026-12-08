@@ -151,3 +151,26 @@ def find(states: dict[str, Any], main_soc: str | None, taken: list[str], dismiss
         out.append({"soc": e, "power": power, "name": a.get("friendly_name") or e})
         seen_devices.add(_device(e))  # one battery per device
     return out
+
+
+TWIN_MIN = 120  # minutes seen together before an extra battery is taken for battery 1 seen twice
+TWIN_SPAN = 8  # and battery 1's level moved this much meanwhile (two full, idle batteries prove nothing)
+
+
+def watch_twin(store: dict[str, Any], key: str, main_soc: float | None, soc: float | None) -> None:
+    """An extra battery whose level follows battery 1's within 2 % all the time is most likely the same battery
+    through a second integration (#131: a Growatt seen by growatt_server and by its Modbus). Counted a minute at a
+    time; the oldest half is let go after a day so a battery that stops matching isn't held to its past."""
+    if main_soc is None or soc is None:
+        return
+    s = store.setdefault(key, {"n": 0, "same": 0, "lo": main_soc, "hi": main_soc})
+    s["n"] += 1
+    s["same"] += abs(main_soc - soc) <= 2
+    s["lo"], s["hi"] = min(s["lo"], main_soc), max(s["hi"], main_soc)
+    if s["n"] >= 1440:
+        s["n"], s["same"] = s["n"] // 2, s["same"] // 2
+
+
+def is_twin(store: dict[str, Any] | None, key: str) -> bool:
+    s = (store or {}).get(key) or {}
+    return s.get("n", 0) >= TWIN_MIN and s.get("same", 0) >= 0.95 * s["n"] and s.get("hi", 0) - s.get("lo", 0) >= TWIN_SPAN

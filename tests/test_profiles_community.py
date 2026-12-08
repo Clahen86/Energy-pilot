@@ -9,7 +9,15 @@ def test_growatt_cloud_profile_found_and_steps():
     assert guess_profile(GROWATT, {"growatt_server"}, "Growatt") == "growatt_server"
     ctx = {"min_soc": 10, "soc": 55, "target": 90, "rate": 80}
     hold = resolve(PROFILES["growatt_server"]["hold"], GROWATT, ctx)
-    assert {"domain": "number", "service": "set_value", "data": {"entity_id": "number.min_battery_discharge_soc_limit_on_grid", "value": 55}} in hold
+    # #129: the discharge power at 0 % - the cloud refused the on-grid stop SOC on one
+    assert {"domain": "number", "service": "set_value", "data": {"entity_id": "number.min_battery_discharge_power_limit", "value": 0}} in hold
+    assert not any(c["data"]["entity_id"].endswith("soc_limit_on_grid") for c in hold)
+    # without the power limit: the SOC floor at the level now, as before
+    bare = [e for e in GROWATT if not e.endswith("discharge_power_limit")]
+    hw = PROFILES["growatt_server"]["hold_without"]
+    assert not any(__import__("re").search(hw[0], e) for e in bare)
+    old = resolve(hw[1], bare, ctx)
+    assert {"domain": "number", "service": "set_value", "data": {"entity_id": "number.min_battery_discharge_soc_limit_on_grid", "value": 55}} in old
     charge = resolve(PROFILES["growatt_server"]["charge"], GROWATT, ctx)
     assert any(c["service"] == "turn_on" and c["data"]["entity_id"] == "switch.min_charge_from_grid" for c in charge)
 

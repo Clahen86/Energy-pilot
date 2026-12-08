@@ -441,7 +441,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         import re as _re
 
         from .chargers import extras
-        from .detect import CAR_PLATFORMS
+        from .detect import CAR_PLATFORMS, CHARGERS
 
         reg = getattr(overview.controller, "_ent_reg", None) or {}
         # The car's own integration is also the one its battery level comes from - any brand, known here or not
@@ -459,10 +459,18 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             plug_class = a.get("device_class") in ("plug", "battery_charging")  # what HA itself calls it, any language
             if not (e.startswith("binary_sensor.") or e.startswith("sensor.")) or e in chargers_own or not (named or plug_class):
                 continue
-            if (reg.get(e) or {}).get("platform") not in car_platforms:
-                continue
-            out.append({"entity_id": e, "name": str((s.get("attributes") or {}).get("friendly_name") or e)})
-        return sorted(out, key=lambda x: (not x["entity_id"].startswith("binary_sensor."), x["name"].lower()))
+            plat = (reg.get(e) or {}).get("platform")
+            if plat in CHARGERS or plat in ("ocpp", "evcc_intg"):
+                continue  # the charger already tells that a car is in it
+            # A car integration not known here (BMW CarData) or a template of the owner's own (#123): offered too,
+            # after the cars' own sensors.
+            out.append({"entity_id": e, "name": str(a.get("friendly_name") or e), "car": plat in car_platforms})
+        chosen = {c.get("plug") for c in overview.settings.get("cars") or [] if isinstance(c, dict)} - {None, ""}
+        for e in chosen - {x["entity_id"] for x in out}:
+            if e in runner.ha.states:
+                out.append({"entity_id": e, "name": str((runner.ha.states[e].get("attributes") or {}).get("friendly_name") or e), "car": True})
+        out.sort(key=lambda x: (not x["car"], not x["entity_id"].startswith("binary_sensor."), x["name"].lower()))
+        return [{"entity_id": x["entity_id"], "name": x["name"]} for x in out]
 
     def charger_devices() -> list:
         """For Settings > Car: the chargers found, each with its power, plug, charged-energy and car-level sensors."""

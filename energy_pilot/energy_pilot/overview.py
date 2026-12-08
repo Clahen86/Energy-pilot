@@ -1267,8 +1267,13 @@ class Overview:
             size = self.engine.car_size.kwh(self.settings) if self.engine and hasattr(self.engine, "car_size") else (evsoc.DEFAULT_KWH, "guess")
             if size[1] in ("guess", "peers") and (c := evsoc.charger_kwh(self.ha.states)):
                 size = (c, "charger")  # what the charger (evcc) knows of the car, until it is learned or set
-        soc = evsoc.num(self.ha.states.get(e)) if e else None
-        return {"soc": soc, "soc_known": e is not None, "target": evsoc.target(st), "trip": bool(st.get("ev_trip")),
+        soc = raw = evsoc.num(self.ha.states.get(e)) if e else None
+        if e:  # a level that stands still while it charges: the charged kWh added on (#128)
+            r = self.roles()
+            kwh = chargers.session(self.ha.states, r["ev_session"], r["ev_plug"], (self.settings.get("plug_marks") or {}).get(r["ev_plug"] or ""))
+            carry = self.__dict__.setdefault("_soc_carry", evsoc.SocCarry())
+            soc = carry.soc(e, soc, kwh, size[0])
+        return {"soc": soc, "soc_raw": raw, "soc_known": e is not None, "target": evsoc.target(st), "trip": bool(st.get("ev_trip")),
                 "sun_target": evsoc.sun_target(st), "sun_target_set": bool(self.settings.get("ev_sun_target")),
                 "has_sun": bool(self.role("pv_power")),
                 "everyday": evsoc.target({**st, "ev_trip": False}), "car_kwh": size[0], "car_kwh_from": size[1],

@@ -286,7 +286,7 @@ TARGET_PENALTY = 1000.0  # per % short of a target, times the dearest price: a t
 
 
 def target_levels(hours: list[Hour], targets: tuple, at: tuple = (), pct_per_h: float | None = None,
-                  cap: float = 100.0) -> dict[int, float]:
+                  cap: float = 100.0, sun_reach: Any = None) -> dict[int, float]:
     """Slot boundary (index i = before slot i, n = after the last) -> the least % the user wants there.
 
     A target at a given time (a storm, "charge to X % by then") counts at the last boundary before it - reached in
@@ -312,16 +312,37 @@ def target_levels(hours: list[Hour], targets: tuple, at: tuple = (), pct_per_h: 
     # A daily target is a time on the home's clock: matched against each slot's own clock time (the slots carry their
     # own UTC offset), so 07:00 stays 07:00 across a clock change - not 08:00 from the first slot's offset.
     wall = [(b.date(), b.hour * 60 + b.minute) for b in bounds]
-    for hh, mm, soc in targets:
+    for t in targets:
+        hh, mm, soc = t[:3]
+        sun_only = len(t) > 3 and bool(t[3])
         tm = int(hh) * 60 + int(mm)
         for k in range(-1, 4):
             want = (start.date() + timedelta(days=k), tm)
             if not (wall[0] < want <= wall[-1]):
                 continue
             i = next((x for x in range(1, len(bounds)) if wall[x] >= want), None)
-            if i is not None:
-                req[i] = max(req.get(i, 0.0), float(soc))
+            if i is None:
+                continue
+            want_soc = float(soc)
+            if sun_only:
+                # "Sun only" (#130): as far as that day's surplus sun can fill it from empty - never bought for
+                want_soc = min(want_soc, sun_reach(i)) if sun_reach else 0.0
+                if want_soc <= 0:
+                    continue
+            req[i] = max(req.get(i, 0.0), want_soc)
     return req
+
+
+def sun_reach(hours: list[Hour], min_soc: float, capacity_kwh: float, eff: float):
+    """For a "sun only" target at boundary i: the level the surplus sun of that day (from midnight, or from now) can
+    fill the battery to, starting at the minimum."""
+    def reach(i: int) -> float:
+        if not capacity_kwh or i <= 0:
+            return 0.0
+        day = hours[i - 1].start.date()
+        kwh = sum(max(0.0, h.sun - h.house) for h in hours[:i] if h.start.date() == day)
+        return round(min(100.0, min_soc + kwh * eff / capacity_kwh * 100), 2) if kwh > 0 else 0.0
+    return reach
 
 
 def cheap_slots(hours: list[Hour], share: float = 0.25) -> frozenset:
@@ -335,6 +356,9 @@ def cheap_slots(hours: list[Hour], share: float = 0.25) -> frozenset:
 
 
 PEAK_STEPS_KW = (0.0, 1.0, 2.0)  # power tariff: the new peaks tried above the month's so far
+
+
+SUN_FIRST = 0.04  # sun sold while the battery has room must beat storing it by about 4 % of the price (#85)
 
 
 GRID_HURDLE = 0.07  # a grid charge must beat later use by about 7 % after the loss (10 % held back real savings)
@@ -424,7 +448,7 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
     if end_value is None:
         end_value = median(h.price for h in hours) * eff  # what a kWh left over will be worth later
     req = target_levels(hours, b.targets, b.at, b.max_charge_kw * eff / b.capacity_kwh * 100 * 0.8 if b.capacity_kwh else None,
-                        b.grid_max_soc)
+                        b.grid_max_soc, sun_reach(hours, b.min_soc, b.capacity_kwh, eff))
     # A target between two levels (95 % with 2 % steps from 10 %) is a level of its own - else only 94 % is reached
     extra = sorted({round(v, 4) for v in req.values() if b.min_soc < v < b.max_soc} - set(levels))
     if extra:
@@ -436,6 +460,7 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
     # out and in again. Below that it would sell at a loss - also a small rest from rounding to whole steps.
     refill = (min(h.price for h in hours) / b.efficiency if b.grid_charge else 0.0) + 2 * b.wear / eff
     gentle = GENTLE * median(h.price for h in hours)  # in the prices' own money (kr, €, £)
+    sun_first = SUN_FIRST * abs(median(h.price for h in hours))
     # the user's own choice: for this half hour ("…T19:30", a half-hourly tariff), else for the whole hour ("…T19")
     forced = [b.force.get(h.start.strftime("%Y-%m-%dT%H:%M")) or b.force.get(h.start.strftime("%Y-%m-%dT%H")) for h in hours]
     push = 5 * max(1.0, max(abs(h.price) for h in hours))
@@ -520,6 +545,12 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                 soft = grid_pen if action == "hold" else 0.0  # (steering only, like the peak below - not the bill)
                 if cap is not None and b.peak_price and h.start not in b.peak_free and grid / h.length > cap:
                     soft += (grid / h.length - cap) * b.peak_price
+                # Sun sold while the battery still has room (#85): only for a clear gain - else it fills first and
+                # sells after. Selling now to store a cent cheaper later swapped every half hour, and a cloud later
+                # left the battery short. (Steering only, not the bill.)
+                if grid < 0 and action in ("hold", "charge_sun") and nxt < b.max_soc - 1e-9 and not forced[i]:
+                    sold_sun = min(-grid, max(0.0, h.sun - h.house))
+                    soft += sun_first * min(sold_sun, (kwh(b.max_soc) - kwh(nxt)) / eff)
                 # Equal prices (a night tariff): charge in the first slots, not the last - a battery that slows down
                 # near full, or a slot the supplier moves, then still leaves it full. Far too small to change a choice
                 # where prices differ (at most 0.0002 per kWh over two days of quarter hours).
@@ -671,7 +702,8 @@ def shown_action(step: dict[str, Any], sells_sun: bool = False) -> str | None:
 
 
 def battery_targets(s: dict[str, Any]) -> tuple:
-    """The user's "at least X % at HH:MM" from the settings, as (hour, minute, soc); bad rows are left out."""
+    """The user's "at least X % at HH:MM" from the settings, as (hour, minute, soc); bad rows are left out. A "sun
+    only" one (#130) carries True as a fourth: filled from surplus sun alone, as far as it reaches."""
     out = []
     for t in s.get("battery_targets") or []:
         try:
@@ -680,7 +712,7 @@ def battery_targets(s: dict[str, Any]) -> tuple:
         except (TypeError, ValueError, AttributeError):
             continue
         if 0 <= hh < 24 and 0 <= mm < 60 and 0 < soc <= 100:
-            out.append((hh, mm, soc))
+            out.append((hh, mm, soc, True) if t.get("sun") else (hh, mm, soc))
     return tuple(out)
 
 
@@ -1204,7 +1236,7 @@ class Engine:
         storm_at = _storm.targets(getattr(self, "storm", None), s) if s.get("storm") else ()
         now_tz = datetime.now(self.tz)
         once = once_targets(s, now_tz)  # "charge to X % by then" (the charge_to action, from an automation)
-        grid_max = max([self.grid_max_soc(kind)] + [t[2] for t in targets] + [x[1] for x in storm_at]  # a target may go past the limit
+        grid_max = max([self.grid_max_soc(kind)] + [t[2] for t in targets if len(t) == 3] + [x[1] for x in storm_at]  # a target may go past the limit
                        + [x[1] for x in once if x[0] <= now_tz + timedelta(hours=36)])  # (one days off: not yet - else it fills up now)
         storm_at = tuple(storm_at) + once
         # The inverter's own SoC limits (a Kostal's minimum and maximum): the battery won't go past them, so neither does the plan.

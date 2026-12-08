@@ -161,6 +161,15 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     #      its level, a myenergi "lock when plugged in" as the plug) - passed over, and the user is told which.
     for role, e in (engine.ov.unfit_picks() if hasattr(engine.ov, "unfit_picks") else []):
         out.append({"key": "role_unfit", "level": "warn", "vals": {"e": name(e), "role": role}, "goto": "roles"})
+    # The same battery added twice (#131): an extra battery whose level has followed battery 1's all along.
+    from . import batteries as _bats
+
+    twins = (getattr(getattr(engine, "learning", None), "state", None) or {}).get("battery_twins")
+    more = _bats.extras(engine.ov.settings)
+    for x in more:
+        if x.get("soc") and _bats.is_twin(twins, x["soc"]):
+            out.append({"key": "battery_twin", "level": "warn", "vals": {"e": x.get("name") or name(x["soc"])},
+                        "fix": {"batteries": [y for y in (engine.ov.settings.get("batteries") or []) if y.get("soc") != x["soc"]]}})
     if (ee := engine.ov.role("ev_power")) and NOT_EV_POWER.search(f"{ee} {name(ee)}"):
         out.append({"key": "ev_power_other", "level": "warn", "vals": {"e": name(ee)}, "goto": "roles"})
     reg = {r.get("entity_id"): r for r in getattr(getattr(engine.ov, "controller", None), "registry", None) or []}

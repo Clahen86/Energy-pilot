@@ -206,3 +206,23 @@ async def end_charge_now(ov: Any, ha: Any, was: bool, was_extra: dict[int, bool]
             changed = True
     if changed:
         ov.save({"chargers": conf})
+
+
+class SocCarry:
+    """A car whose level stands still while it charges (Renault's cloud updates the Zoe now and then, #128): the
+    kWh the charger gave since the level last changed are added on, by the car's size and the loss - so it stops at
+    its target, not at 100 %. A new level from the car starts it again from there; unplugged, it is forgotten."""
+
+    def __init__(self) -> None:
+        self.base: dict[str, tuple[float, float]] = {}  # entity -> (level the car gave, session kWh then)
+
+    def soc(self, entity: str, soc: float | None, session_kwh: float | None, car_kwh: float | None) -> float | None:
+        if soc is None or session_kwh is None or not car_kwh:
+            self.base.pop(entity, None)
+            return soc
+        b = self.base.get(entity)
+        if b is None or abs(b[0] - soc) >= 0.5 or session_kwh < b[1] - 0.5:  # a new level, or a new session
+            self.base[entity] = (soc, session_kwh)
+            return soc
+        est = b[0] + (session_kwh - b[1]) * LOSS / car_kwh * 100
+        return round(min(100.0, max(soc, est)), 1)
