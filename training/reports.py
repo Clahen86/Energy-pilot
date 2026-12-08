@@ -16,7 +16,9 @@ import sys
 DRAFT_HOMES = 2  # an issue to the developer only - two homes are enough to start a profile from
 FAIL_HOMES = 2
 # Built by the user, or firmware for many kinds of devices: no one brand to make a profile for
-HOMEMADE = {"template", "mqtt", "modbus", "rest", "command_line", "esphome"}
+HOMEMADE = {"template", "mqtt", "modbus", "rest", "command_line", "esphome",
+            # Home Assistant's own helpers (a sum of two batteries, an average …) and a mirror of another HA
+            "min_max", "group", "integration", "derivative", "statistics", "utility_meter", "filter", "remote_homeassistant"}
 
 
 def _known() -> tuple[set[str], set[str]]:
@@ -30,16 +32,25 @@ def _known() -> tuple[set[str], set[str]]:
         never = set(detect.CAR_PLATFORMS) | set(detect.NOT_HOME_BATTERY)
     except Exception:  # noqa: BLE001 - the report still comes, only less tidy
         profiles, never = set(), set()
-    never |= {"aarlo", "blink", "skoda", "byd_vehicle", "gwm_ora", "myskoda", "ha_washdata", "netatmo"}
+    never |= {"aarlo", "blink", "skoda", "byd_vehicle", "gwm_ora", "myskoda", "ha_washdata", "netatmo", "cardata"}
     return profiles, never - profiles
 
 
 PROFILED, NOT_BATTERY = _known()
 
 
+def _tail(name: str) -> str:
+    """The part of an entity's name that is the same in every home: its domain and last words ("number.<…>_battery_
+    charge_power"). The device's own name in front differs from home to home, so whole names never matched and the
+    drafts came out empty."""
+    dom, _, obj = name.partition(".")
+    words = [w for w in obj.split("_") if w and not w.startswith("<")]
+    return f"{dom}.…_{'_'.join(words[-3:])}" if words else name
+
+
 def drafts(setups: list[dict]) -> list[dict]:
     homes: dict[str, set] = defaultdict(set)
-    ents: dict[str, Counter] = defaultdict(Counter)
+    ents: dict[str, dict[tuple, set]] = defaultdict(lambda: defaultdict(set))  # entity -> the homes that have it
     makers: dict[str, Counter] = defaultdict(Counter)
     for r in setups:
         for d in r.get("devices") or []:
@@ -51,7 +62,7 @@ def drafts(setups: list[dict]) -> list[dict]:
             homes[plat].add(r["home"])
             for e in d.get("entities") or []:
                 if e.get("platform") == plat:  # its own entities only - not a solar forecast or a price beside it
-                    ents[plat][(str(e.get("name")), str(e.get("use")), str(e.get("unit") or ""))] += 1
+                    ents[plat][(_tail(str(e.get("name"))), str(e.get("use")), str(e.get("unit") or ""))].add(r["home"])
     out = []
     # One overview of every brand without a profile (a single issue, made once) - which ones are worth a profile next
     brands = sorted(((len(hs), p) for p, hs in homes.items() if p not in HOMEMADE and p not in PROFILED), reverse=True)
@@ -70,7 +81,9 @@ def drafts(setups: list[dict]) -> list[dict]:
     for plat, hs in homes.items():
         if len(hs) < DRAFT_HOMES or plat in HOMEMADE or plat in PROFILED:
             continue
-        common = [(n, u, unit, c) for (n, u, unit), c in ents[plat].most_common() if c >= 2][:40]
+        ranked = sorted(((len(h), k) for k, h in ents[plat].items()), key=lambda x: (-x[0], x[1]))
+        common = [(n, u, unit, c) for c, (n, u, unit) in ranked if c >= 2][:40] \
+            or [(n, u, unit, c) for c, (n, u, unit) in ranked][:25]  # (none shared: what one home has)
         lines = "\n".join(f"| `{n}` | {u} | {unit} | {c} |" for n, u, unit, c in common)
         out.append({"title": f"⚡ Profile draft: {plat} ({len(hs)} homes without a profile)",
                     "body": f"{len(hs)} installations use the integration `{plat}` and Energy Pilot has no profile for it.\n\n"
