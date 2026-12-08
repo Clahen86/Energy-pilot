@@ -262,3 +262,30 @@ def test_engine_tells_the_control_about_the_slot_now():
     got = Engine._evcc_now(hours, {"set": {hours[1].start}}, EV, 50, T0 + timedelta(minutes=10))
     assert got == {"sun_off": True, "smart_now": True}
     assert Engine._evcc_now(hours, {"set": set()}, None, 50, T0) == {"sun_off": False, "smart_now": False}
+
+
+def test_evccs_share_never_beats_what_the_car_takes():
+    ev3 = {"min_kw": 1.38, "max_kw": 11.04, "priority_soc": None}  # 16 A on 3 phases, a car seen at 7.4 kW
+    big = _h(0, 2.0, 0.5, sun=9.5)
+    assert evccsun.slot_kw(big, ev3, 7.4) == 7.4
+    assert evccsun.load([big], set(), ev3, 20, 7.4, 50, 48, 10)[big.start] == 7.4
+
+
+def test_the_house_battery_fills_at_its_own_pace_below_the_priority_soc():
+    # 30 % short of 50 % = 14.4 kWh, the battery takes 3 kW: a 2.5 kW surplus all goes to it, slot after slot
+    ev = {"min_kw": 1.38, "max_kw": 3.68, "priority_soc": 50.0}
+    hours = [_h(i, 2.0, 0.5, sun=3.0) for i in range(4)] + [_h(4, 2.0, 0.5, sun=8.0)]
+    got = evccsun.load(hours, set(), ev, 20, 3.68, 20, 48, 3)
+    assert not any(h.start in got for h in hours[:4])  # 4 x 2.5 = 10 kWh in, still 4.4 short of the priority
+    assert round(got[hours[4].start], 2) == 3.68  # 7.5 spare: 3 to the battery, the car its 3.68
+
+
+def test_charge_now_counts_full_power_before_the_car_draws_and_only_the_main_charger(tmp_path):
+    e = _engine(STATES, manual=True, tmp=tmp_path)
+    ev = e._evcc_ours()
+    hours = [_h(i, 2.0, 0.5) for i in range(3)]
+    got = e._evcc_car_load(hours, {"set": set()}, 20, {"soc": 50, "ev": 0.0}, T0, ev)
+    assert round(got[hours[0].start], 2) == 3.68  # the charger's power, not 1 kW
+    auto = _engine(STATES, tmp=tmp_path)
+    got = auto._evcc_car_load(hours, {"set": set()}, 20, {"soc": 50, "ev": 7000.0, "cars": [{"power": 7000.0}]}, T0, ev)
+    assert hours[0].start not in got  # the 7 kW is the second charger's, not evcc's

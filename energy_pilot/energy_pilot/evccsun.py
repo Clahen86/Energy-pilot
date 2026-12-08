@@ -74,10 +74,12 @@ def load(hours: list[Any], chosen: set | frozenset, ev: dict[str, Any], need_kwh
     left = max(0.0, need_kwh)
     prio = ev.get("priority_soc")
     first = max(0.0, (prio - soc) / 100 * battery_kwh) if prio is not None and soc is not None else 0.0
+    top = min(kw, ev["max_kw"])  # never more than the car was seen to take
     for h in hours:
         if left <= 0.05 or (until is not None and h.start >= until):
             break
         spare = max(0.0, surplus_kw(h) * h.length)
+        room = battery_charge_kw * h.length  # what the house battery can take in the slot
         take = 0.0
         if held(hours, chosen, h, ev):
             pass
@@ -85,13 +87,14 @@ def load(hours: list[Any], chosen: set | frozenset, ev: dict[str, Any], need_kwh
             take = kw * h.length
             spare = max(0.0, spare - take)  # the sun the car leaves goes to the battery
         elif sun_slot(h, ev):
-            to_batt = min(first, battery_charge_kw * h.length, spare)
+            to_batt = min(first, room, spare)
             first -= to_batt
+            room -= to_batt
             spare -= to_batt
             if spare >= ev["min_kw"] * h.length:
-                take = min(ev["max_kw"] * h.length, spare)
+                take = min(top * h.length, spare)
                 spare -= take
-        first = max(0.0, first - min(spare, battery_charge_kw * h.length))  # the battery fills on what is left
+        first = max(0.0, first - min(spare, room))  # the battery fills on what is left, at its own pace
         if take > 0:
             out[h.start] = min(left, take)
             left -= out[h.start]
@@ -101,7 +104,7 @@ def load(hours: list[Any], chosen: set | frozenset, ev: dict[str, Any], need_kwh
 def slot_kw(h: Any, ev: dict[str, Any], kw: float) -> float:
     """What the car plan may count on in a slot with evcc: on "smart" in a sun slot only its share of the surplus,
     else the charger's power ("now")."""
-    return min(ev["max_kw"], surplus_kw(h)) if sun_slot(h, ev) else kw
+    return min(kw, ev["max_kw"], surplus_kw(h)) if sun_slot(h, ev) else kw
 
 
 def smart_now(h: Any, ev: dict[str, Any], soc: float | None) -> bool:

@@ -2079,10 +2079,12 @@ class Engine:
 
         b0 = self.settings()
         chosen = (plan or {}).get("set") or set()
-        now_w = float(f.get("ev") or 0.0)
+        # the main charger's own draw: flow's ev has all the chargers in it
+        now_w = max(0.0, float(f.get("ev") or 0.0) - sum(max(0.0, x.get("power") or 0.0) for x in (f.get("cars") or [])))
         if (self.ov.ev() or {}).get("manual"):
-            # "Charge now": full power from now until it's in, whatever the sun does (car_load's own way)
-            return car_load(hours, set(), car_kw(self), max(now_w, 1001.0), need, now)
+            # "Charge now": full power from now until it's in, whatever the sun does - at least the charger's power,
+            # also before the car has started drawing (car_load's own way)
+            return car_load(hours, set(), car_kw(self), max(now_w, car_kw(self) * 1000), need, now)
         got = evccsun.load(hours, chosen, evcc, need, car_kw(self), f.get("soc"), b0.capacity_kwh,
                            b0.max_charge_kw, (plan or {}).get("until"))
         if now_w > 1000 and hours:
