@@ -1860,8 +1860,20 @@ class Engine:
         from .sources import ZONES, tou_prices
 
         use_tou = st.get("price_source") == "tou" or (st.get("price_source") in (None, "auto") and country not in ZONES and st.get("tou"))
+        if country == "DK" and self.ha.session is not None:
+            await self.refresh_stromligning(st)
+        if country == "BE" and self.ha.session is not None and time.time() - getattr(self, "_be_at", 0.0) > 86400:
+            from . import vreg
+
+            self._be_at = time.time()  # the Flemish regulator's list of feed-in deals, once a day (vreg.py)
+            try:
+                self.be_deals = await vreg.fetch(self.ha.session)
+            except Exception:  # noqa: BLE001 - the last list stands
+                _LOGGER.info("No deals from the Flemish energy platform right now")
         if not self.ov.role("price") and use_tou and st.get("tou"):
             self.own_prices = tou_prices(st["tou"], self.tz)  # the user's own tariff plan
+        elif st.get("sl_buy") and country == "DK" and getattr(self, "sl_buy_ok", False):
+            pass  # the user's own Danish deal from Strømligning (refresh_stromligning) - with its surcharge and the grid's tariffs
         elif time.time() - self._prices_at > 1800 and self.ha.session is not None and (country in ZONES or st.get("price_area")):
             # Also with a price integration: its missing hours (tomorrow not out there yet) are filled from these.
             area = st.get("price_area") or price_area(float(self.ha.config.get("latitude") or 56), float(self.ha.config.get("longitude") or 10),
@@ -1883,6 +1895,43 @@ class Engine:
             start = datetime.now(self.tz).replace(minute=0, second=0, microsecond=0)
             self.own_solar = solar_forecast(self.solar_factors, self.weather, [start + timedelta(hours=i) for i in range(48)])
         await self.refresh_ha_solar()
+
+    async def refresh_stromligning(self, st: dict[str, Any]) -> None:
+        """Denmark (stromligning.py): the list of deals once a day, and - when the user picked theirs - the buying and
+        selling prices of that deal every half hour. A failed fetch keeps the last prices; buying falls back to Energy
+        Pilot's own sum (spot, tariffs, taxes) when there is nothing from it."""
+        from . import stromligning as sl
+
+        now = time.time()
+        try:
+            if now - getattr(self, "_sl_cat_at", 0.0) > 86400:
+                self._sl_cat_at = now
+                self.sl_catalog = await sl.catalog(self.ha.session)
+            if not (st.get("sl_buy") or st.get("sl_sell")):
+                self.sl_buy_ok, self.sl_sell = False, {}
+                return
+            key = (st.get("sl_buy"), st.get("sl_sell"))
+            if key == getattr(self, "_sl_key", None) and now - getattr(self, "_sl_at", 0.0) < 1800:
+                return
+            self._sl_key, self._sl_at = key, now
+            grid = st.get("sl_grid") or getattr(self, "_sl_grid", None)
+            if not grid:
+                grid = self._sl_grid = await sl.grid_company(self.ha.session, float(self.ha.config.get("latitude") or 56),
+                                                             float(self.ha.config.get("longitude") or 10))
+            if not grid:
+                return
+            if st.get("sl_buy"):
+                rows = await sl.buy_prices(self.ha.session, st["sl_buy"], grid, self.tz)
+                if rows:
+                    self.own_prices, self.sl_buy_ok = rows, True
+            else:
+                self.sl_buy_ok = False
+            self.sl_sell = await sl.sell_prices(self.ha.session, st["sl_sell"], grid, self.tz) if st.get("sl_sell") else {}
+            self.net_ok()
+        except Exception:  # noqa: BLE001 - the last prices stand; buying falls back to the own sum if there are none
+            _LOGGER.info("No prices from Strømligning right now")
+            if not getattr(self, "own_prices", None):
+                self.sl_buy_ok = False
 
     def net_ok(self) -> None:
         self.net_down_since = None
@@ -2050,6 +2099,13 @@ class Engine:
         """A changing feed-in price (a chosen sensor, or the own tariff plan's feed-in times), with its forecast;
         empty when the price is fixed."""
         e = self.ov.role("sell_price")
+        if not e and self.ov.settings.get("sl_sell") and (slp := getattr(self, "sl_sell", None)):
+            return dict(slp)  # the user's Danish sale deal (Strømligning): the fee and the grid's charges taken off
+        if not e and (deal := (getattr(self, "be_deals", None) or {}).get(str(self.ov.settings.get("be_sell") or ""))):
+            from . import vreg
+
+            if (bp := vreg.sell_prices(deal, self.market_spot())):
+                return bp  # the user's Belgian deal: its formula on the market price (vreg.py)
         if not e and self.ov.settings.get("sell") and self.ov.settings.get("sell_market") and (mk := self.market_sell()):
             return mk  # paid the raw market price for each hour or quarter (the Netherlands, dynamic deals)
         if not e and (plan := self.tou_plan()) and plan.get("sell_periods"):

@@ -433,6 +433,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "roles_all": {r: overview.role_all(r) for r in ("pv_power", "solar_today", "solar_tomorrow")},
                                   "charger_switches": switches(), "thing_options": thing_options(), "charger_devices": charger_devices(),
                                   "car_plugs": car_plugs(),
+                                  "sl_catalog": getattr(overview.engine, "sl_catalog", None) if overview.engine else None,
+                                  "be_catalog": __import__("energy_pilot.vreg", fromlist=["catalog"]).catalog(getattr(overview.engine, "be_deals", None) or {}) if overview.engine and getattr(overview.engine, "be_deals", None) else None,
                                   "curtail": overview.curtail.status() if getattr(overview, "curtail", None) else None})
 
     def car_plugs() -> list:

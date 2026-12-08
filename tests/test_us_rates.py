@@ -76,3 +76,32 @@ def test_fetch_never_raises():
             raise RuntimeError("no network")
 
     assert asyncio.run(us_rates.fetch(Boom(), 37.7749, -122.4194)) == []
+
+
+def test_fetch_tells_nothing_here_from_a_changed_format():
+    """#135: a place without listed tariffs (or the demo key's limit) is [] - not reported; an unreadable answer is None."""
+    import asyncio
+
+    class Resp:
+        def __init__(self, status, data):
+            self.status, self.data = status, data
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def json(self, content_type=None):
+            return self.data
+
+    class S:
+        def __init__(self, status, data):
+            self.r = Resp(status, data)
+
+        def get(self, *a, **k):
+            return self.r
+
+    assert asyncio.run(us_rates.fetch(S(200, {"items": []}), 40.7, -74.0)) == []
+    assert asyncio.run(us_rates.fetch(S(429, {}), 40.7, -74.0)) == []
+    assert asyncio.run(us_rates.fetch(S(200, {"rates": "moved"}), 40.7, -74.0)) is None

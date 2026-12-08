@@ -287,6 +287,8 @@ class EnergipilotCard extends HTMLElement {
     setv("sun", this._split(f.pv)); setv("house", this._split(f.house)); setv("grid", this._split(f.grid)); setv("battery", [this._n(f.soc, 0), "%"]);
     if (f.ev > 30) setv("car", this._split(f.ev));
     const cs = root.getElementById("c-sun"); if (cs && f.other != null) cs.textContent = this._sunCap(f);
+    const cb = root.getElementById("c-battery"); if (cb) cb.textContent = (f.batt > BATT_NOISE_W ? this.t.charging : f.batt < -BATT_NOISE_W ? this.t.discharging : this.t.idle).toUpperCase();
+    const cb2 = root.getElementById("c2-battery"); if (cb2) cb2.textContent = this._battW(f);
     const ring = root.getElementById("soc"); if (ring) ring.setAttribute("stroke-dashoffset", 2 * Math.PI * 38 * (1 - (f.soc || 0) / 100));
     const so = this._soc(f), bs = root.getElementById("bsoc"); if (bs?.firstChild) bs.firstChild.nodeValue = so.v;
     const bss = root.getElementById("bsocs"); if (bss && so.s) bss.textContent = so.s;
@@ -334,11 +336,14 @@ class EnergipilotCard extends HTMLElement {
       <div class="stiles">${tile("yesterday")}${tile("month")}${tile("year")}${tile("total")}</div></div>`;
   }
 
-  _node(id, x, y, color, value, unit, cap, extra = "", above = false, active = false, iconId = null) {
+  _node(id, x, y, color, value, unit, cap, extra = "", above = false, active = false, iconId = null, cap2 = null) {
     return `<g transform="translate(${x} ${y})" class="node ${active ? "on" : ""}" style="--nc:${color}"><circle r="40" class="halo"/><circle r="33" class="nbg"/><circle r="33" fill="none" stroke="${color}" stroke-opacity=".6" stroke-width="1.4"/>${extra}
       <g transform="translate(-10 -21) scale(.84)" style="color:${color}"><svg width="24" height="24" viewBox="0 0 24 24" class="ic ${id === "sun" && active && !iconId ? "spin" : ""}" style="width:24px;height:24px">${iconId ? C_SCENE_ICONS[iconId] : P[id]}</svg></g>
       <text class="val" y="17" id="v-${id}">${value}<tspan class="unit" id="u-${id}">${unit ? " " + unit : ""}</tspan></text>
-      ${cap != null ? `<text class="cap" y="${above ? -42 : 50}" id="c-${id}">${esc(cap)}</text>` : ""}</g>`;
+      ${cap != null ? `<text class="cap" y="${above ? -42 : 50}" id="c-${id}">${esc(cap)}</text>` : ""}${cap2 != null ? `<text class="cap" y="${above ? -55 : 63}" id="c2-${id}">${esc(cap2)}</text>` : ""}</g>`;
+  }
+  _battW(f) {  // the battery's power on a second line under its state word (#133 on GitHub) - "" when idle
+    return Math.abs(f.batt || 0) > BATT_NOISE_W ? this._split(Math.abs(f.batt)).join(" ").trim() : "";
   }
   _sunCap(f) {  // with other power (wind …) the top node's caption tells the sun and the rest apart
     const k = (w) => this._split(w).join(" ").trim();
@@ -356,7 +361,7 @@ class EnergipilotCard extends HTMLElement {
       ${h.pv ? this._node("sun", 180, 40, "#f5b544", pv, pvu, this._sunCap(f), "", true, (f.pv || 0) > 30, cardSunIcon(sc)) : ""}
       ${h.grid ? this._node("grid", 320, 150, gc, gr, gru, (f.grid < -NOISE_W ? t.sell : f.grid > NOISE_W ? t.buy : t.grid).toUpperCase(), "", false, Math.abs(f.grid || 0) > NOISE_W) : ""}
       ${this._node("house", 180, 150, "var(--ep-house)", ho, hou, null, cardHouseRing(sc), false, true)}
-      ${h.battery ? this._node("battery", 40, 150, "#a78bfa", this._n(f.soc, 0), "%", (f.batt > BATT_NOISE_W ? t.charging : f.batt < -BATT_NOISE_W ? t.discharging : t.idle).toUpperCase(), ring, false, Math.abs(f.batt || 0) > BATT_NOISE_W) : ""}
+      ${h.battery ? this._node("battery", 40, 150, "#a78bfa", this._n(f.soc, 0), "%", (f.batt > BATT_NOISE_W ? t.charging : f.batt < -BATT_NOISE_W ? t.discharging : t.idle).toUpperCase(), ring, false, Math.abs(f.batt || 0) > BATT_NOISE_W, null, this._battW(f)) : ""}
       ${h.ev ? this._node("car", 180, 260, "#f472b6", f.ev > 30 ? ev : "–", f.ev > 30 ? evu : "", (f.ev > 30 ? t.charging : f.plug ? t.plugged : t.notPlugged).toUpperCase(), "", false, (f.ev || 0) > 30) : ""}
     </svg></div>`;
   }

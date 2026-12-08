@@ -6,6 +6,15 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.4.0 – 2026-12-08
+
+- Denmark: pick your own electricity deal (buying, e.g. Vindstød Elforbundet 2026) and your sale deal under Price – the plan then uses their real prices with the company's surcharge or fee, grid tariffs, taxes and VAT. The grid company is found by itself. Not listed: the market price and a fee, as before
+- Belgium: pick your feed-in deal from the Flemish regulator's list – the sell price follows its formula on the market price
+- A battery measured at about 80 % round trip is no longer taken for lead-acid – its wear was counted six times over, so the battery was never used
+- Danfoss TLX: the inverter's "Grid Power Total" counts as solar, not as the grid meter
+- The dashboard card shows the battery's power under its state word in the flow
+- US deals: a place with no tariffs listed is no longer reported as an error
+
 ## 1.3.3 – 2026-12-08
 
 - Octopus Intelligent Go: once the car has charged in a planned half hour, even for a few minutes, the rest of that half hour stays cheap for the house battery – as Octopus prices it

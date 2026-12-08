@@ -13,7 +13,9 @@ def test_found_from_inverter_setting_model_and_efficiency():
     assert bt.detect({}, "BYD Battery-Box Premium HVS", None, None) == {"type": "lfp", "why": "model", "cycles": None}
     assert bt.detect({}, "Tesla Powerwall 2", None, None)["type"] == "nmc"
     assert bt.detect({}, "Tesla Powerwall 3", None, None)["type"] == "lfp"
-    assert bt.detect({}, None, None, 0.79, 5)["type"] == "lead"
+    assert bt.detect({}, None, None, 0.68, 5)["type"] == "lead"
+    # #133: lithium measured through the inverter gives about 80 % - not lead
+    assert bt.detect({}, None, None, 0.796, 5)["type"] == "lfp"
     soc = {"sensor.deye_battery": {"state": "40", "attributes": {"Life Cycle Rating": 6000}}}
     assert bt.detect(soc, None, "sensor.deye_battery", None)["cycles"] == 6000
     assert bt.detect({}, "Growatt SPH", None, None) == {"type": "lfp", "why": "default", "cycles": None}

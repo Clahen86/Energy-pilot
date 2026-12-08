@@ -1318,6 +1318,15 @@ const DECCOL = { discharge: "var(--batt)", charge: "var(--sun)", grid: "var(--gr
 const DECICON = { discharge: "arrowDown", charge: "arrowUp", grid: "bolt", hold: "pause", export: "arrowDown" };
 // Feed-in without a sensor: a fixed price - or, where Energy Pilot has the market prices itself, that market price for
 // each hour or quarter (the Netherlands and other dynamic deals) plus the supplier's own extra (#96).
+const T_SL = {
+  da: { buy: "Din elaftale", buyH: "Vælg din aftale, så bruger planen dens rigtige pris med tillæg, nettarif, afgifter og moms (fra Strømligning). Ikke på listen: lad den stå tom.", sell: "Din salgsaftale", sellH: "Det du får for solstrøm, du sender ud – med selskabets gebyr trukket fra (fra Strømligning). Ikke på listen: brug gebyret nedenfor.", none: "Ingen valgt" },
+  en: { buy: "Your electricity deal", buyH: "Pick your deal and the plan uses its real price with surcharge, grid tariff, taxes and VAT (from Strømligning). Not listed: leave it empty.", sell: "Your sale deal", sellH: "What you're paid for solar power sent out, with the company's fee taken off (from Strømligning). Not listed: use the fee below.", none: "None picked" },
+};
+const T_BE = {
+  nl: { sell: "Je terugleveringscontract", sellH: "Wat je krijgt voor zonnestroom die je teruglevert, volgens de formule van je contract (VREG energieplatform). Niet in de lijst: gebruik de marktprijs en de kosten hieronder.", none: "Geen gekozen" },
+  fr: { sell: "Ton contrat d'injection", sellH: "Ce que tu reçois pour l'énergie solaire injectée, selon la formule de ton contrat (plateforme VREG). Pas dans la liste : utilise le prix du marché et les frais ci-dessous.", none: "Aucun choisi" },
+  en: { sell: "Your feed-in deal", sellH: "What you're paid for solar power sent out, by your deal's formula (VREG energy platform). Not listed: use the market price and the fee below.", none: "None picked" },
+};
 const T_MKT = {
   da: { sun: "Fra solopgang til solnedgang", sunh: "Følger solen hen over året – timerne ovenfor bruges ikke", b: "Bonus oveni markedsprisen", bh: "Procent af markedsprisen, som dit selskab lægger til – kun når prisen er over 0", w: "Bonus-timer", wh: "Fra–til (samme tal: hele døgnet)", t: "Salgsprisen følger markedsprisen", h: "Du får timeprisen (eller kvartersprisen) for det, du sender ud – som med mange dynamiske aftaler", x: "Tillæg pr. kWh", xh: "Det dit selskab lægger oveni – under 0, hvis det trækker noget fra", chk: { sell_market_suggest: "Der er ingen salgspris, så salg tæller som 0. Betaler dit selskab markedsprisen for det, du sender ud? Så kan Energipilot følge den." } },
   en: { sun: "Sunrise to sunset", sunh: "Follows the sun through the year – the hours above aren't used", b: "Bonus on top of the market price", bh: "A percentage of the market price your supplier adds – only when the price is above 0", w: "Bonus hours", wh: "From–to (the same number: all day)", t: "Feed-in follows the market price", h: "You're paid the hourly (or 15-minute) market price for what you send out – as with many dynamic deals", x: "Extra per kWh", xh: "What your supplier adds on top – below 0 if it takes something off", chk: { sell_market_suggest: "No feed-in price is set, so selling counts as 0. Does your supplier pay the market price for what you send out? Then Energy Pilot can follow it." } },
@@ -4235,6 +4244,11 @@ function styleView() {
       ${v.price_source === "tou" ? touEditor(v) : ""}
       ${!settings.roles.price && v.price_source !== "tou" && (settings.zones || []).length ? `${row(y.area, settings.country === "DK" ? y.areaH : "", `<div class="seg mini">${(settings.zones || ["DK1", "DK2"]).map((a) => `<button class="${(v.price_area || settings.area_guess) === a ? "on" : ""}" data-area="${a}">${a}</button>`).join("")}</div>`)}
         ${settings.country === "DK" || legacyTariff(v) ? `${row(y.tariff, y.tariffH, `<span class="times2">${["low", "high", "peak"].map((k) => `<input class="numin sm" type="number" step="0.01" data-tariff="${k}" value="${(v.tariff || {})[k] ?? ""}" placeholder="${settings.country === "DK" ? { low: 0.115, high: 0.346, peak: 1.038 }[k] : 0}">`).join("")}</span>`)}` : extraIn()}${settings.country !== "DK" ? transferRows(v, row) : ""}` : ""}
+      ${settings.country === "DK" && settings.sl_catalog ? (() => { const k = T_SL[L] || T_SL.en, cat = settings.sl_catalog;
+        const sel = (kind, key) => `<select data-sldeal="${key}"><option value="">${k.none}</option>${(cat[kind] || []).map((p) => `<option value="${esc(p.id)}" ${v[key] === p.id ? "selected" : ""}>${esc(p.company)} – ${esc(p.name)}</option>`).join("")}</select>`;
+        return row(k.buy, k.buyH, sel("buy", "sl_buy")) + row(k.sell, k.sellH, sel("sell", "sl_sell")); })() : ""}
+      ${settings.country === "BE" && settings.be_catalog ? (() => { const k = T_BE[L] || T_BE.en;
+        return row(k.sell, k.sellH, `<select data-sldeal="be_sell"><option value="">${k.none}</option>${settings.be_catalog.map((p) => `<option value="${esc(p.id)}" ${String(v.be_sell || "") === p.id ? "selected" : ""}>${esc(p.company)} – ${esc(p.name)}</option>`).join("")}</select>`); })() : ""}
       ${settings.roles.price && settings.bare_spot && v.price_source !== "tou" ? extraIn() : ""}`)}
     ${section("bolt", T.gen.secOff, T.gen.secOffH, `${row(T.gen.offgrid, T.gen.offgridH, tog("offgrid"))}
       ${v.offgrid ? `${row(T.gen.reserve, T.gen.reserveH, numIn("reserve_soc", 30, "5", "%"))}
@@ -4774,6 +4788,7 @@ function wire() {
   document.querySelectorAll("[data-btt]").forEach((i) => i.onchange = () => { const a = bts(); if (a[+i.dataset.btt]) a[+i.dataset.btt].time = i.value; saveSet({ battery_targets: a }); });
   document.querySelectorAll("[data-bts]").forEach((i) => i.onchange = () => { const a = bts(); if (a[+i.dataset.bts]) a[+i.dataset.bts].soc = Math.min(100, Math.max(5, Number(i.value) || 80)); saveSet({ battery_targets: a }); });
   document.querySelectorAll("[data-text]").forEach((i) => i.onchange = () => saveSet({ [i.dataset.text]: i.value || null }));
+  document.querySelectorAll("[data-sldeal]").forEach((i) => i.onchange = () => saveSet({ [i.dataset.sldeal]: i.value || null, ...((i.dataset.sldeal === "sl_sell" || i.dataset.sldeal === "be_sell") && i.value ? { sell: true } : {}) }));
   document.querySelectorAll("[data-range]").forEach((i) => { i.oninput = () => ($("#r-" + i.dataset.range).textContent = `${i.value} %`); i.onchange = () => {
     if (i._scroll) { i.value = i.defaultValue; $("#r-" + i.dataset.range).textContent = `${i.value} %`; return; }  // a scroll, not a choice
     saveSet({ [i.dataset.range]: Number(i.value) }); };

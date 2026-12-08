@@ -87,6 +87,8 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
         return False  # Kostal's solar power ("scb") was taken for the car charger's
     if role == "house_power" and NOT_HOUSE.search(entity_id):
         return False  # Fox ESS's "grid consumption power" is what comes from the grid, not what the house uses
+    if role in ("pv_power", "grid_power") and PV_INVERTER_GRID.search(entity_id):
+        return role == "pv_power"  # a solar-only inverter's "grid power" is what it sends out: the sun (Danfoss TLX, #134)
     if role == "pv_power" and NOT_PV.search(entity_id):
         return False  # libbi's "power grid", Luxpower's "energy flow"
     if role == "battery_power" and NOT_BATTERY_POWER.search(entity_id):
@@ -98,6 +100,8 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
 
 # One part's meter taken for another's (all found in the shared setups).
 NOT_HOUSE = re.compile(r"grid|import|export|feed_?in|(^|[._])net([._]|$)|solar_to|pv_to|(^|[._])batter|generator", re.I)
+# A solar-only inverter's own "grid power" is its output to the grid - the sun, not the home's grid meter (#134).
+PV_INVERTER_GRID = re.compile(r"danfoss_tlx.*grid_power", re.I)
 NOT_PV = re.compile(r"grid|(^|[._])batter|(^|[._])load|house|home_(load|consumption|power)|energy_flow|generator|consumption", re.I)
 NOT_BATTERY_POWER = re.compile(r"generator|(^|[._])pv\d|energy_flow|(^|[._])load_power|consumption|(^|[._])input_\d+_(wattage|power)", re.I)  # (Sonnen's "consumption")
 NOT_GRID = re.compile(r"(^|[._])(homekit_)?load(_|$)|(^|[._])batter|generator|(^|[._])pv\d", re.I)

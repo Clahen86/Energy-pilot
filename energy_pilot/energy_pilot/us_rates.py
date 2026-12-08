@@ -122,8 +122,10 @@ def parse(items: list[dict[str, Any]], now: float | None = None) -> list[dict[st
     return out
 
 
-async def fetch(session: aiohttp.ClientSession, lat: float, lon: float, api_key: str = "DEMO_KEY") -> list[dict[str, Any]]:
-    """Residential tariffs for a place. Never raises: a missing US price list must not stop the rest of the add-on."""
+async def fetch(session: aiohttp.ClientSession, lat: float, lon: float, api_key: str = "DEMO_KEY") -> list[dict[str, Any]] | None:
+    """Residential tariffs for a place. Never raises: a missing US price list must not stop the rest of the add-on.
+    [] - nothing for this place, or no answer this time (the shared demo key's limit, the network); None - an answer
+    that can't be read (its format changed): only that is reported (#135)."""
     params = {"version": "latest", "format": "json", "detail": "full", "sector": "Residential", "approved": "true",
               # Two decimals (~1 km) is enough to find the utility and does not pinpoint the house.
               "lat": f"{round(float(lat), 2):.2f}", "lon": f"{round(float(lon), 2):.2f}", "api_key": api_key}
@@ -136,7 +138,9 @@ async def fetch(session: aiohttp.ClientSession, lat: float, lon: float, api_key:
         if not isinstance(data, dict) or "error" in data:
             _LOG.info("URDB error: %s", (data or {}).get("error") if isinstance(data, dict) else data)
             return []
-        return parse(data.get("items") or [])
+        if not isinstance(data.get("items"), list):
+            return None
+        return parse(data["items"])
     except Exception as e:  # noqa: BLE001 - network, JSON or shape errors all mean "no US deals this time"
         _LOG.info("URDB fetch failed: %s", e)
         return []

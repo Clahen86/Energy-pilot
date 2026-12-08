@@ -33,6 +33,9 @@ MODELS = [  # the battery's or inverter's model name -> type (first match wins)
 ]
 
 
+LEAD_EFF = 0.72  # a round trip measured below this: lead-acid
+
+
 def detect(states: dict[str, Any], model: str | None, soc_entity: str | None, learned_eff: float | None,
            eff_seen: int = 0) -> dict[str, Any]:
     """{"type": "lfp" …, "why": "inverter"/"model"/"efficiency"/"default", "cycles": n or None}."""
@@ -56,7 +59,9 @@ def detect(states: dict[str, Any], model: str | None, soc_entity: str | None, le
     for pat, t in MODELS:
         if text and re.search(pat, text):
             return {"type": t, "why": "model", "cycles": cycles}
-    if learned_eff is not None and eff_seen >= 3 and learned_eff < 0.85:
+    # Measured through the inverter a lithium battery gives 78-90 % (the inverter's own losses are in it): only well
+    # below that is it lead (#133: a Solis at 79.6 % taken for lead - its wear counted six times over, never used).
+    if learned_eff is not None and eff_seen >= 3 and learned_eff < LEAD_EFF:
         return {"type": "lead", "why": "efficiency", "cycles": cycles}
     return {"type": "lfp", "why": "default" if cycles is None else "model", "cycles": cycles}
 
