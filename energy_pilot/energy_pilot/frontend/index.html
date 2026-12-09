@@ -1409,7 +1409,7 @@ function checksCard() {
   return `<div class="card fade chkcard"><div class="eyebrow"><span>${c.title}</span></div>${list.map((x) => `<div class="chkrow ${x.level}">
     <p>${esc(text(x))}</p><div class="chkbtns">${x.fix ? `<button class="link" data-fix='${esc(JSON.stringify(x.fix))}'>${c.fix}</button>` : ""}
     ${x.link ? `<a class="link" style="text-decoration:none" href="${esc(x.link)}" target="_blank" rel="noopener">${esc((c.getUse || "Get {use}").replace("{use}", x.vals?.use || ""))} ↗</a>` : ""}
-    ${x.dismiss ? `<button class="link" data-fix='${esc(JSON.stringify(x.dismiss))}'>${x.link ? (c.notNow || c.no) : c.no}</button>` : ""}
+    ${x.dismiss ? `<button class="link" data-fix='${esc(JSON.stringify(x.dismiss))}'>${x.key === "battery_twin" ? esc(TWOB[L] || TWOB.en) : x.link ? (c.notNow || c.no) : c.no}</button>` : ""}
     ${x.goto && !x.dismiss ? `<button class="link" data-goto="${x.goto}">${c.show}</button>` : ""}</div></div>`).join("")}${fixed}</div>`;
 }
 /* ---------- Things that run cheaply: small batteries and machines, below the battery and the car ---------- */
@@ -2895,6 +2895,9 @@ const CAR_IC = `<path d="M5 19.5c0-2.6 1.4-3.6 4.2-4.1l7.6-1.4c3.4-4.6 8-6.6 15.
   <circle cx="16.5" cy="21.5" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.5" cy="21.5" r="1.4" fill="currentColor"/>
   <circle cx="47.5" cy="21.5" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="47.5" cy="21.5" r="1.4" fill="currentColor"/>
   <path d="M57.5 16.2h2.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>`;
+// "It's the same battery twice" is wrong: two equal batteries side by side (#153) - hidden for that battery for good
+const TWOB = { da: "Det er to batterier", en: "These are two batteries", nl: "Dit zijn twee batterijen", de: "Das sind zwei Batterien",
+  sv: "Det är två batterier", nb: "Det er to batterier", it: "Sono due batterie", fr: "Ce sont deux batteries" };
 // Octopus Intelligent Flux is the tariff, but the battery isn't linked in the Octopus app (#149): the owner says so
 const SUPOK = { da: "Octopus styrer ikke mit batteri", en: "Octopus doesn't run my battery", nl: "Octopus stuurt mijn batterij niet",
   de: "Octopus steuert meine Batterie nicht", sv: "Octopus styr inte mitt batteri", nb: "Octopus styrer ikke batteriet mitt",

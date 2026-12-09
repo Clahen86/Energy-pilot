@@ -167,9 +167,13 @@ def watch_twin(store: dict[str, Any], key: str, main_soc: float | None, soc: flo
     time; the oldest half is let go after a day so a battery that stops matching isn't held to its past."""
     if main_soc is None or soc is None:
         return
-    s = store.setdefault(key, {"n": 0, "same": 0, "lo": main_soc, "hi": main_soc})
+    s = store.get(key)
+    if not s or s.get("v") != 2:  # counted under the old 2 % rule: begun again
+        s = store[key] = {"n": 0, "same": 0, "lo": main_soc, "hi": main_soc, "v": 2}
     s["n"] += 1
-    s["same"] += abs(main_soc - soc) <= 2
+    # within 1 %: one battery through two integrations shows the same level (a rounding apart) - two equal batteries
+    # side by side, steered alike, stayed within 2 % of each other and were taken for one (#153)
+    s["same"] += abs(main_soc - soc) <= 1
     s["lo"], s["hi"] = min(s["lo"], main_soc), max(s["hi"], main_soc)
     if s["n"] >= 1440:
         s["n"], s["same"] = s["n"] // 2, s["same"] // 2
@@ -199,4 +203,4 @@ def is_sum(store: dict[str, Any] | None) -> bool:
 
 def is_twin(store: dict[str, Any] | None, key: str) -> bool:
     s = (store or {}).get(key) or {}
-    return s.get("n", 0) >= TWIN_MIN and s.get("same", 0) >= 0.95 * s["n"] and s.get("hi", 0) - s.get("lo", 0) >= TWIN_SPAN
+    return s.get("n", 0) >= TWIN_MIN and s.get("same", 0) >= 0.98 * s["n"] and s.get("hi", 0) - s.get("lo", 0) >= TWIN_SPAN

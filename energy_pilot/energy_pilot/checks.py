@@ -166,10 +166,12 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
 
     twins = (getattr(getattr(engine, "learning", None), "state", None) or {}).get("battery_twins")
     more = _bats.extras(engine.ov.settings)
+    not_twins = list(engine.ov.settings.get("not_twins") or [])  # the owner said: two batteries, not one twice (#153)
     for x in more:
-        if x.get("soc") and _bats.is_twin(twins, x["soc"]):
+        if x.get("soc") and x["soc"] not in not_twins and _bats.is_twin(twins, x["soc"]):
             out.append({"key": "battery_twin", "level": "warn", "vals": {"e": x.get("name") or name(x["soc"])},
-                        "fix": {"batteries": [y for y in (engine.ov.settings.get("batteries") or []) if y.get("soc") != x["soc"]]}})
+                        "fix": {"batteries": [y for y in (engine.ov.settings.get("batteries") or []) if y.get("soc") != x["soc"]]},
+                        "dismiss": {"not_twins": not_twins + [x["soc"]]}})
     from .detect import SOH
 
     for x in more:

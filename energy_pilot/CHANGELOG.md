@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.8.6 – 2026-12-09
+
+- Two equal batteries side by side are no longer taken for one battery seen twice – the check is stricter, and the warning has a button "These are two batteries"
+- Luxpower gets up to 5 minutes a step in the self-test – it reads its settings back slowly, and normal was failed while it still worked
+
 ## 1.8.5 – 2026-12-09
 
 - New: Alpha ESS through Modbus TCP (the hillviewlodge package) – found by its helpers and steered through Force Charging and Force Discharging

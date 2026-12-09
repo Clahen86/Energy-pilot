@@ -29,10 +29,11 @@ TEST_W = 1000  # at most this much power during a test
 SAMPLE_S = 10  # how often the battery is looked at
 STEADY_S = 30  # right this long in a row …
 MIN_S = 60  # … and never sooner than this after a command
-WAIT_S = {"local": 120, "cloud": 600, "car": 180}  # a cloud (AlphaESS, Tesla, EcoFlow) can take several minutes
+WAIT_S = {"local": 120, "slow": 300, "cloud": 600, "car": 180}  # a cloud (AlphaESS, Tesla, EcoFlow) can take several minutes
 # Through a cloud a change can take minutes to show (Anker: about 5) - judged after 2 they failed though they worked.
 # Predbat gives every mode 5 minutes for the same reason ("cloud integrations can take minutes to report it").
 CLOUD = {"alphaess", "tesla", "ecoflow", "foxess", "growatt_server", "anker_solix", "ep_cube"}
+SLOW = {"luxpower", "luxpython"}  # local, but slow to read back its settings: up to 2 minutes a step (#158)
 READY_WAIT_S = 900  # an inverter waking up (a profile's "ready" sensor) gets this long before the clock starts
 MAX_TRIES = 5  # other options tried for one step
 # Options never tried: they could take the house off the grid, wipe settings or stop the inverter.
@@ -607,7 +608,7 @@ class SelfTest:
         ctx = _limit(ctx, soc)
         steps = self.ctl.profile_steps("battery") or {}
         key = self.ctl.profile_key("battery") or ""
-        wait_s = react.wait(WAIT_S["cloud" if key in CLOUD else "local"], self.ov.settings, react.key("battery", key))
+        wait_s = react.wait(WAIT_S["cloud" if key in CLOUD else "slow" if key in SLOW else "local"], self.ov.settings, react.key("battery", key))
         plan = ["hold", "charge"]
         if steps.get("export") and self.ov.settings.get("battery_export"):
             plan.append("export")
