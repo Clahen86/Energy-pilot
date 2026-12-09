@@ -1805,6 +1805,10 @@ class Controller:
             taken = main_now  # evcc on "smart" runs by itself: what it draws now is taken
         base_grid = (f.get("grid") - main_now - cars_now) if f.get("grid") is not None else None
         out = {}
+        # One charger at a time (#150): a charger waits while one before it draws - or wants to and may yet start
+        # (5 minutes; then it is taken for full and the next may go). The cars before it come first.
+        one, draw_before, want_before = bool(st.get("chargers_one")), main_now, taken > 0
+        waited = self.__dict__.setdefault("_one_wait", {})
         for part, c, now_c, plan in zip(self.car_parts(), more, f.get("cars") or [{}] * len(more), res.get("cars") or [{}] * len(more)):
             kw = float(c.get("charger_kw") or 7.4)
             slot = int((plan or {}).get("slot_min") or 60)
@@ -1829,10 +1833,26 @@ class Controller:
             self._short_seen(part, d)
             self._phase_seen(part, cs, d.get("phases"))
             want = {"intent": "charge" if d["charge"] else "stop", "ctx": {"current": d["current"], **({"phases": d["phases"]} if d.get("phases") else {})}}
+            if one:
+                if draw_before > self.ONE_DRAW_W:
+                    blocked = True
+                    waited.pop(part, None)
+                elif want_before:
+                    blocked = time.time() - waited.setdefault(part, time.time()) < self.ONE_WAIT_S
+                else:
+                    blocked = False
+                    waited.pop(part, None)
+                if blocked and want["intent"] == "charge":
+                    want = {"intent": "stop", "ctx": want["ctx"]}
+                    self.more_why[part] = "one_at_a_time"
+                draw_before += own
+                want_before = want_before or want["intent"] == "charge"
             out[part] = want
             taken += watts(want, kw, d.get("phases") or c.get("phases"))
         return out
 
+    ONE_DRAW_W = 300  # one charger at a time: a charger drawing more than this keeps the next from starting
+    ONE_WAIT_S = 300  # a charger before it that wants to but draws nothing for this long is full: the next may go
     PHASE_HOLD_S = 600  # at most one change between 1 and 3 phases per 10 minutes (the car pauses at each)
 
     def _phase_settings(self, part: str, st: dict[str, Any]) -> dict[str, Any]:

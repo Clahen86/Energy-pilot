@@ -30,6 +30,20 @@ import aiohttp
 _LOGGER = logging.getLogger(__name__)
 
 
+CAR_WAIT_MIN = 20  # % - a car below this never waits for a later day's prices
+
+
+def ready_day(value: Any, now: datetime) -> Any:
+    """The later day the car is to be ready on (#152), as a date - None when unset, unreadable, or not after today."""
+    from datetime import date
+
+    try:
+        d = date.fromisoformat(str(value or "")[:10])
+    except ValueError:
+        return None
+    return d if d > now.date() else None
+
+
 def ready_time(value: Any, now: datetime | None = None) -> tuple[int, int] | None:
     """The car's "ready at" as (hour, minute), whatever the helper gives: "07:00", "07:00:00", "7:00 AM", a date and
     time ("2026-11-16T07:00:00+01:00", shown in local time) - None when unset ("00:00:00" is a helper left empty) or
@@ -489,6 +503,7 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                 delta = kwh(nxt) - kwh(lv)  # + stored, - taken out (energy in the battery)
                 if forced[i] == "hold" and k != j or forced[i] == "charge" and delta < 0 or forced[i] == "sell" and delta > 0:
                     continue  # the user's own hour: only what they chose
+                topup = False
                 if delta > 0:
                     share = next((sh for lvl, sh in sorted(b.taper, reverse=True) if lv >= lvl), 1.0)
                     if delta / eff > b.max_charge_kw * share * h.length + 1e-9:
@@ -507,6 +522,11 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                         continue  # nor bought for it in the user's high-tariff hours
                     if action == "charge_grid" and nxt > b.grid_max_soc + 1e-9:
                         continue  # not above the grid limit with power bought - only the sun fills it beyond
+                    if action == "charge_grid" and from_sun > 1e-6 and into - from_sun < pct_step / eff - 1e-9 and not forced[i]:
+                        # Only the rest of one level step bought (#156): the sun's surplus is a little smaller than a
+                        # step, so the plan "buys" the remainder - 0.1 kWh at noon showed as a grid charge. It is the sun
+                        # charging: shown so, and run as normal (nothing bought; the battery ends a hair lower).
+                        action, topup = "charge_sun", True
                 elif delta < 0:
                     if h.start in b.no_discharge:
                         continue  # the car charges on cheap power now: it takes it from the grid, not the battery
@@ -566,7 +586,7 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                 # Gentle charging: hard charging from the grid costs a little extra (growing with the power), so slots
                 # at nearly the same price share the charge at a calm power instead of all at once at full power -
                 # less heat and wear. Where one slot is clearly cheaper it still wins (about 2 % of the price at 6 kW).
-                if delta > 0 and action == "charge_grid":
+                if delta > 0 and (action == "charge_grid" or topup):
                     kw_grid = (into - from_sun) / h.length
                     early += gentle * kw_grid * kw_grid * h.length
                     # Power bought for the battery must save a real share, not a few øre: 6.01 kr at noon kept for
@@ -2505,6 +2525,8 @@ class Engine:
         plan_prices = known_first(rows)
         hours = [Hour(t, plan_prices[i], self.sell_at(sells, t, sell), house[i] + (margin if dear is not None and r["price"] >= dear else 0.0), sun[i])
                  for i, (t, r) in enumerate(zip(times, rows))]
+        # how far the real prices go (not the guessed ones): a car to be ready on a later day waits for them (#152)
+        self.known_until = max((h.start + timedelta(hours=h.length) for h, r in zip(hours, rows) if not r.get("est")), default=None)
         L.expect([{"t": times[0].isoformat(), "house": house[0], "sun": hours[0].sun, "price": rows[0]["price"], "sell": hours[0].sell, "cloud": clouds[0],
                    "house_s": simple[0], "house_m": ml[0], "house_c": common[0], "house_l": own[0],
                    "house_cb": Mixer.toward(own[0], common[0], _sm.ALPHA) if common[0] is not None else None,
@@ -2693,7 +2715,7 @@ class Engine:
         if car_plan:
             result["car"] = {"hours": car_plan["hours"], "need_kwh": car_plan["need"], "slot_min": slot_min,
                              **self._evcc_now(hours, car_plan, evcc, f.get("soc"), now),
-                             **{k: car_plan[k] for k in ("short_kwh", "ready") if k in car_plan}}
+                             **{k: car_plan[k] for k in ("short_kwh", "ready", "waits") if k in car_plan}}
         result["cars"] = self._more_cars(hours, now, f, car_plan, slot_min)
         try:
             result["things"] = self._things(hours, now, result, car_plan)
@@ -2765,6 +2787,17 @@ class Engine:
                     if cand > now:
                         ready = cand
                         break
+        wait = False
+        if day := ready_day(ev.get("ready_day"), now):
+            # Ready on a later day (#152 - the car isn't used every day): at its time that day (07:00 when none is
+            # set). Until that day's prices are out, only the sun charges it - then the cheapest hours up to it. No
+            # guessed prices: a guess four days ahead could be worse than charging tonight.
+            hm = ready_time(ev.get("ready"), now) or (7, 0)
+            ready = datetime.combine(day, datetime.min.time(), now.tzinfo).replace(hour=hm[0], minute=hm[1])
+            known = getattr(self, "known_until", None) or max((h.start + timedelta(hours=h.length) for h in hours), default=None)
+            wait = known is None or known < ready
+            if ev.get("soc") is not None and float(ev["soc"]) < CAR_WAIT_MIN:
+                wait = False  # nearly empty: it doesn't wait - charged in the cheapest known hours as on any day
         if quiet := self.quiet_hours("car"):
             skip = skip | {h.start for h in hours if h.start.hour in quiet}
         kw = car_kw(self)
@@ -2788,8 +2821,11 @@ class Engine:
             if fits < max(0.0, need) - 0.5:
                 chosen = None
         if chosen is None:
-            chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=st.get("ev_mode") == "solar", skip=skip, pins=pins,
-                              kw_of=kw_of)
+            chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=wait or st.get("ev_mode") == "solar", skip=skip,
+                              pins=pins, kw_of=kw_of)
+        if wait:
+            return {"hours": [t.isoformat() for t in chosen], "set": set(chosen), "need": round(max(0.0, need), 1),
+                    "until": ready, "ready": ready.isoformat(), "waits": True}
         return {"hours": [t.isoformat() for t in chosen], "set": set(chosen), "need": round(max(0.0, need), 1),
                 "until": ready or now + timedelta(hours=24),
                 **shortfall(hours, chosen, kw, need, None if ev.get("manual") else ready, now, kw_of=kw_of)}
@@ -2879,6 +2915,8 @@ class Engine:
             if now_c.get("plug"):
                 kw, need, ready = wants(c, now_c)
                 skip = {h.start for h in hours if h.start.hour in quiet}
+                if st.get("chargers_one"):  # one charger at a time (#150): never a slot a charger before it has
+                    skip |= {t for t, kw_ in load.items() if kw_ > 0}
                 if limit is not None:  # never more than the main fuse: house + the other cars + this one
                     skip |= {h.start for h in hours if h.house / h.length + load.get(h.start, 0.0) + kw > limit + 1e-9}
                 chosen = plan_car(hours, need, kw, ready, now, solar_only=c.get("mode") == "solar", skip=skip,

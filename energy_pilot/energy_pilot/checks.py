@@ -175,6 +175,13 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     for x in more:
         if x.get("soc") and SOH.search(x["soc"]):  # an extra battery's level set to its health (#152)
             out.append({"key": "battery_soh", "level": "warn", "vals": {"e": x.get("name") or name(x["soc"]), "m": name(x["soc"])}, "goto": "roles"})
+    # A sensor picked where something must be switched (#154): Energy Pilot can't turn it on or off.
+    from .ha import READ_ONLY
+
+    sw = [engine.ov.role("generator_switch"), engine.ov.role("ev_manual"), st.get("ev_switch")]
+    sw += [c.get("switch") for c in (st.get("chargers") or []) if isinstance(c, dict)]
+    for e in dict.fromkeys(x for x in sw if isinstance(x, str) and x.split(".")[0] in READ_ONLY):
+        out.append({"key": "read_only", "level": "warn", "vals": {"e": name(e)}, "goto": "roles"})
     meters = {engine.ov.role(k) for k in ("grid_power", "house_power", "pv_power")} - {None}
     for x in more:
         if x.get("power") in meters:  # an extra battery's power is the grid's (or house's, sun's) meter (#145)

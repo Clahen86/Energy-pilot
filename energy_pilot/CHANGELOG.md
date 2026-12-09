@@ -6,6 +6,15 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.8.4 – 2026-12-09
+
+- Marstek Venus: hold and normal now also stop a battery whose stop mode is called "standby" – before, the stop was skipped and the battery kept discharging (and two batteries could send power to the grid)
+- New: "Only one charger at a time" under the chargers – planned without overlap, charger 1 gets the cheapest hours first, and on the sun charger 2 waits while charger 1 charges
+- New: the car can be ready on a later day – pick the day next to "Ready at"; it waits for that day's prices and only the sun charges it until then
+- Every battery shows the same way under "What you have → Battery": its name, level and power
+- A tiny grid top-up next to the sun (less than one plan step) now shows as charging from the sun, and nothing is bought
+- A sensor picked where a switch belongs is never switched any more, and the check tells you which one
+
 ## 1.8.3 – 2026-12-09
 
 - "What you have → Battery" now lists every battery: battery 2, 3 … each get a line with a link to their own settings further down

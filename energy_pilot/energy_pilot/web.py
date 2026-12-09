@@ -10,7 +10,7 @@ import os
 import secrets
 import time
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -670,6 +670,14 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                 overview.save({"ev_ready_own": ready})  # a sensor that can't be set (evcc): the time chosen here wins
             else:
                 overview.save({"ev_ready": ready})
+        if "ready_day" in body:
+            # Ready on a later day (#152): the car isn't needed tomorrow - kept until it is unplugged or the day passes
+            day = str(body["ready_day"] or "")[:10]
+            try:
+                ok = day and 0 < (date.fromisoformat(day) - date.today()).days <= 6
+            except ValueError:
+                ok = False
+            overview.save({"ev_ready_day": day if ok else None})
         if "cap" in body:
             try:
                 cap = max(0.0, min(200.0, float(str(body["cap"]).replace(",", "."))))

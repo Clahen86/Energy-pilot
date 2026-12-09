@@ -242,7 +242,7 @@ class Overview:
                          "quiet_gen_from", "quiet_gen_to", "battery_charge_kw", "battery_discharge_kw", "ev_mode", "charger_kw", "ev_need_kwh", "evcc_url", "evcc_smart", "battery_name", "follow_house",
                          "quiet_from", "quiet_to", "quiet_battery", "quiet_car",
                          "quiet_battery_from", "quiet_battery_to", "quiet_car_from", "quiet_car_to",
-                         "control", "inverter_profile", "custom_profile", "battery_takeover", "ev_now", "ev_target", "ev_sun_target", "ev_trip", "ev_battery_kwh", "charger_phases", "ev_ready", "ev_switch", "ev_phase_switch",
+                         "control", "inverter_profile", "custom_profile", "battery_takeover", "ev_now", "ev_target", "ev_sun_target", "ev_trip", "ev_battery_kwh", "charger_phases", "ev_ready", "ev_ready_day", "chargers_one", "ev_switch", "ev_phase_switch",
                          "batteries", "battery_dismissed", "chargers", "charger_dismissed", "battery_targets", "manual", "car_manual", "tariff_current", "tariff_show",
                          # more cars than chargers (carlist.py)
                          "cars", "car_in", "car_in_manual", "car_in_sure",
@@ -1237,6 +1237,7 @@ class Overview:
                 "cap": (car.get("need_kwh") or 20) if car else _num(st.get(r["ev_cap"])) if r["ev_cap"] and str(r["ev_cap"]).startswith("input_number.")
                 else (self.settings.get("ev_need_kwh") if r["ev_cap"] is None or self.settings.get("ev_need_kwh") is not None else _num(st.get(r["ev_cap"]))),
                 "car": carlist.view(self.settings, "car"),
+                "ready_day": self.settings.get("ev_ready_day") or "",  # a later day (#152): "2026-12-11"
                 "cap_max": ((st.get(r["ev_cap"]) or {}).get("attributes") or {}).get("max") if r["ev_cap"] else None,
                 "session_kwh": chargers.session(st, r["ev_session"], r["ev_plug"],
                                                 (self.settings.get("plug_marks") or {}).get(r["ev_plug"] or "")),

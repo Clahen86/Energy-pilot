@@ -577,10 +577,13 @@ PROFILES: dict[str, dict[str, Any]] = {
         # value until the home's own learning or the user's choice says otherwise
         "battery_sign": -1,
         "match": r"marstek|rs485_control_mode|force_mode",
-        "normal": [(r"select\..*force_mode$", "select", "re:^(none|stop)$"), (r"switch\..*rs485_control_mode$", "off", None),
+        # Its stop is "none", "stop" or "standby" by version (#153: only "standby" there - the stop was dropped and the
+        # battery went on discharging at the power follow mode had left it at)
+        "normal": [(r"select\..*force_mode$", "select", "re:^(none|stop|standby)$"), (r"switch\..*rs485_control_mode$", "off", None),
                    (r"switch\..*manual_mode$", "off", None)],
         "hold": [(r"switch\..*manual_mode$", "on", None), (r"switch\..*rs485_control_mode$", "on", None),
-                 (r"select\..*force_mode$", "select", "re:^(none|stop)$")],
+                 (r"number\..*set_discharge_power$", "number", "0"),
+                 (r"select\..*force_mode$", "select", "re:^(none|stop|standby)$")],
         "charge": [(r"switch\..*manual_mode$", "on", None), (r"switch\..*rs485_control_mode$", "on", None),
                    (r"number\..*set_charge_power$", "number", "{power_w}"), (r"select\..*force_mode$", "select", "re:^charge$")],
         "export": [(r"switch\..*manual_mode$", "on", None), (r"switch\..*rs485_control_mode$", "on", None),

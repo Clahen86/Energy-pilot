@@ -14,6 +14,7 @@ from typing import Any, Callable
 import aiohttp
 
 _LOGGER = logging.getLogger(__name__)
+READ_ONLY = ("binary_sensor", "sensor")  # domains that can only be read: never switched (#154)
 
 
 def endpoints() -> tuple[str, str, str]:
@@ -148,6 +149,11 @@ class HomeAssistant:
     async def call_service(self, domain: str, service: str, data: dict[str, Any], response: bool = False) -> Any:
         # device_id stays in the data: integration actions (Easee, Huawei, GivEnergy) take it as one text - as a target
         # Home Assistant turns it into a list, which they refuse ("value should be a string at 'device_id'").
+        if domain in READ_ONLY and service in ("turn_on", "turn_off", "toggle"):
+            # A sensor picked where a switch belongs (#154): it can only be read - Home Assistant refuses the call
+            # ("binary_sensor.turn_off not found") and the error came back every round. The check tells the user.
+            _LOGGER.warning("%s.%s skipped: %s can only be read, not switched", domain, service, data.get("entity_id"))
+            return None
         target = {k: data.pop(k) for k in ("entity_id", "area_id") if k in data}
         msg: dict[str, Any] = {"type": "call_service", "domain": domain, "service": service, "service_data": data}
         if target:

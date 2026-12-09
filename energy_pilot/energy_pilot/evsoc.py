@@ -193,6 +193,8 @@ async def end_charge_now(ov: Any, ha: Any, was: bool, was_extra: dict[int, bool]
     st, states = ov.settings, ha.states
     pe = ov.role("ev_plug")
     if was and pe and unplugged((states.get(pe) or {}).get("state")):
+        if st.get("ev_ready_day"):
+            ov.save({"ev_ready_day": None})  # a later ready day is for one charge, like "charge now"
         me = ov.role("ev_manual")
         if me:
             if (states.get(me) or {}).get("state") == "on":
