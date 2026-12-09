@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.7.3 – 2026-12-09
+
+- Battery 1 that is the other batteries added up (a helper summing them, left as battery 1 after they were added one by one): a warning in the checks, as every battery is then counted twice
+
 ## 1.7.2 – 2026-12-09
 
 - A power sensor that says "kW" but sends watts (SmartEVSE): Energy Pilot sees it by itself - the car's charged kWh and cost were 1000× too high

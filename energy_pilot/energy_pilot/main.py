@@ -348,6 +348,9 @@ async def main() -> None:
                     if x.get("soc"):
                         batteries_mod.watch_twin(engine.learning.state.setdefault("battery_twins", {}), x["soc"], main_soc,
                                                  batteries_mod._num(ha.states.get(x["soc"])))
+                if packs1 and len(packs1) >= 3:  # battery 1 the others added up (#119): all counted twice
+                    batteries_mod.watch_sum(engine.learning.state.setdefault("battery_sum", {}), packs1[0].get("power"),
+                                            [x.get("power") for x in packs1[1:]])
                 for x in batteries_mod.extras(st):  # each extra battery's own direction, from its own level
                     if x.get("power") and x.get("sign") not in (1, -1):
                         bs2 = ha.states.get(x["power"])

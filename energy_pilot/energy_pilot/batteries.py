@@ -171,6 +171,28 @@ def watch_twin(store: dict[str, Any], key: str, main_soc: float | None, soc: flo
         s["n"], s["same"] = s["n"] // 2, s["same"] // 2
 
 
+SUM_MIN = 120  # minutes with the batteries working before battery 1 is taken for the others added up
+
+
+def watch_sum(store: dict[str, Any], main_w: float | None, others_w: list[float | None]) -> None:
+    """Battery 1 whose power is the other batteries' together all the time: a helper that adds them up, left as battery 1
+    after they were added one by one (#119) - every battery then counted twice. Only minutes where they work count."""
+    if main_w is None or len(others_w) < 2 or any(w is None for w in others_w):
+        return
+    tot = sum(others_w)  # type: ignore[arg-type]
+    if abs(tot) < 300:
+        return  # resting: proves nothing
+    store["n"] = store.get("n", 0) + 1
+    store["same"] = store.get("same", 0) + (abs(main_w - tot) <= max(150.0, 0.1 * abs(tot)))
+    if store["n"] >= 1440:
+        store["n"], store["same"] = store["n"] // 2, store["same"] // 2
+
+
+def is_sum(store: dict[str, Any] | None) -> bool:
+    s = store or {}
+    return s.get("n", 0) >= SUM_MIN and s.get("same", 0) >= 0.9 * s["n"]
+
+
 def is_twin(store: dict[str, Any] | None, key: str) -> bool:
     s = (store or {}).get(key) or {}
     return s.get("n", 0) >= TWIN_MIN and s.get("same", 0) >= 0.95 * s["n"] and s.get("hi", 0) - s.get("lo", 0) >= TWIN_SPAN
