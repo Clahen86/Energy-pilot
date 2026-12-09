@@ -13,6 +13,8 @@ from statistics import median
 from typing import Any
 
 
+PLUG_W = 1000  # without a plug sensor: charging over this is "the car is in"
+PLUG_GAP_H = 3  # and it stays in through a pause this long (smart charging waits for cheap hours)
 MAX_W = 60_000  # more than any home charger (22 kW AC, a home DC charger well under this)
 
 
@@ -61,6 +63,15 @@ class Ghosts:
                 own["cost"] = round(own["cost"] + (kwh - sun) * price + sun * (sell or 0.0), 6)
             own["first"] = own["first"] or now.isoformat()
             own["last"] = now.isoformat()
+
+    def plug_from_power(self, part: str, now: datetime, power_w: float | None) -> bool:
+        """No plug sensor, only the charger's power (a Clever charger with a meter - #147): charging over 1 kW is "the
+        car is in", and it stays in through the pauses of smart charging until nothing was drawn for PLUG_GAP_H."""
+        g = self.part(part)
+        t = now.timestamp()
+        if power_w is not None and power_w > PLUG_W:
+            g["pw_seen"] = t
+        return bool(g.get("pw_seen")) and t - float(g["pw_seen"]) < PLUG_GAP_H * 3600
 
     def today(self, part: str, now: datetime) -> dict[str, Any] | None:
         """What the car charged today: kWh, cost and the sun's share - None before it charged at all today."""

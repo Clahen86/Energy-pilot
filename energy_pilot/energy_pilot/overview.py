@@ -456,7 +456,7 @@ class Overview:
         """(charge, discharge) when the battery's power is two sensors that each show one way only - Fox ESS Modbus
         has "Battery Charge" and "Battery Discharge", both 0 or more. Then the power is charge less discharge."""
         e = self.role("battery_power") or ""
-        m = re.match(r"^(sensor\..*battery_)(dis)?charge(_power)?$", e)
+        m = re.match(r"^(sensor\..*(?:battery|bat)_)(dis)?charge(_power)?$", e)  # Fox ESS cloud: "bat_charge_power" (#151)
         if not m:
             return None
         other = m.group(1) + ("" if m.group(2) else "dis") + "charge" + (m.group(3) or "")
@@ -764,7 +764,12 @@ class Overview:
             # More than one battery: the plan sees one - the level weighted by size, the powers added up.
             main = {"name": str(self.settings.get("battery_name") or ""), "soc": soc, "power": batt, "kwh": self.main_battery_kwh()}
             votes = ((self.engine.learning.state.get("battery_signs") if self.engine else None) or {})
-            others = [batteries.read(st, b, batteries.sign_found(votes.get(b.get("power") or ""))) for b in more]
+            meters = {r.get(k) for k in ("grid_power", "house_power")} | set(self.role_all("pv_power"))
+            meters.discard(None)
+            # an extra battery's power set to the grid's, the house's or the sun's meter (#145): not read - the grid
+            # was added to the battery (checks.py says so)
+            others = [batteries.read(st, {**b, "power": None} if b.get("power") in meters else b,
+                                     batteries.sign_found(votes.get(b.get("power") or ""))) for b in more]
             soc, batt = batteries.combine(main, others)
             packs = [main] + others
         grid = self.scaled("grid_power", _watts(st.get(r["grid_power"])) if r["grid_power"] else None)

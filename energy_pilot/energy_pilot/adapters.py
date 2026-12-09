@@ -44,6 +44,7 @@ _SIG_CH = r"number\..*ess_(max_charging_limit|maximum_charging_power_limit)$"
 _SIG_DIS = r"number\..*ess_(max_discharging_limit|maximum_discharging_power_limit)$"
 
 # Deye via ESPHome: the global "Grid Charge" switch - not a time point's own (Lewa-Reka: "time_of_use_1_grid_charge")
+PEAK_SHAVING = r"switch\..*grid_peak_shaving$"  # Deye's "Grid Peak Shaving": off while selling, put back after (#156)
 _DEYE_GRID = r"switch\..*(?<![0-9]_)(grid_charge|battery_grid_charging)$"
 
 PROFILES: dict[str, dict[str, Any]] = {
@@ -132,12 +133,13 @@ PROFILES: dict[str, dict[str, Any]] = {
         + [(rf"number\..*program_{n}_soc$", "number", "{target}") for n in range(1, 7)]
         + [(rf"select\..*program_{n}_charging$", "select", "Disabled") for n in range(1, 7)]
         + [(r"number\..*export_surplus_power$", "number", "{power_w}"),
-           (r"select\..*(?<!energy_pattern_)work_mode$", "select", "Export First")],
-        # The owner's own work mode (Zero Export To CT …) and export power are put back after selling.
-        "restore": [r"select\..*(?<!energy_pattern_)work_mode$", r"number\..*export_surplus_power$"],
+           (r"select\..*(?<!energy_pattern_)work_mode$", "select", "Export First"),
+           (PEAK_SHAVING, "off", None)],  # peak shaving on stops the selling (#156)
+        # The owner's own work mode (Zero Export To CT …), export power and peak shaving are put back after selling.
+        "restore": [r"select\..*(?<!energy_pattern_)work_mode$", r"number\..*export_surplus_power$", PEAK_SHAVING],
         # The grid charge current is limited to the planned power while charging; the owner's own is put back after.
         "restore_charge": [r"number\..*battery_grid_charging_current$"],
-        "optional": [r"number\..*battery_grid_charging_current$"],
+        "optional": [r"number\..*battery_grid_charging_current$", PEAK_SHAVING],
     },
     # Deye / Sunsynk through the Sunsynk add-on (kellerza/sunsynk, MQTT): the same six programmes as Solarman, named
     # "Prog1 capacity" / "Prog1 charge" (most set the prefix "ss_") - or, as Predbat's template names them,
@@ -179,10 +181,11 @@ PROFILES: dict[str, dict[str, Any]] = {
         + [(rf"switch\..*(time_point_{n}_charge_enable|time_of_use_{n}_grid_charge)$", "off", None) for n in range(1, 7)]
         + [(r"switch\..*solar_sell$", "on", None),
            (r"number\..*max_(solar_)?sell_power$", "number", "{power_w}"),
-           (r"select\..*(limit_control_mode|system_work_mode)$", "select", "re:^selling first$")],
-        "restore": [r"select\..*(limit_control_mode|system_work_mode)$", r"number\..*max_(solar_)?sell_power$", r"switch\..*solar_sell$"],
+           (r"select\..*(limit_control_mode|system_work_mode)$", "select", "re:^selling first$"),
+           (PEAK_SHAVING, "off", None)],  # "Grid Peak Shaving" on stops the selling (#156)
+        "restore": [r"select\..*(limit_control_mode|system_work_mode)$", r"number\..*max_(solar_)?sell_power$", r"switch\..*solar_sell$", PEAK_SHAVING],
         "restore_charge": [r"number\..*maximum_battery_grid_charge_current$"],
-        "optional": [r"switch\..*solar_sell$", r"number\..*maximum_battery_grid_charge_current$"],
+        "optional": [r"switch\..*solar_sell$", r"number\..*maximum_battery_grid_charge_current$", PEAK_SHAVING],
     },
     # EcoFlow STREAM through EcoFlow's own local Modbus integration (ha_ecoflow_official): a "control point" picks what
     # its target power steers - "none" hands back to EcoFlow's own EMS, "battery_point" makes the battery's target
@@ -332,6 +335,7 @@ PROFILES: dict[str, dict[str, Any]] = {
     "tesla": {
         "name": "Tesla Powerwall (Teslemetry / Fleet)",
         "match": r"powerwall|backup_reserve",
+        "steered_by": ("teslemetry", "tesla_fleet", "tessie"),  # read through the local Powerwall integration, steered here (#149)
         "source": "integration",
         "normal": [(r"switch\..*(allow_charging_from_grid|grid_charging)$", "off", None), (r"number\..*backup_reserve(_percent)?$", "number", "{min_soc}"),
                    (r"select\..*(operation_mode|default_real_mode)$", "select", "self_consumption")],

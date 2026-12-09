@@ -400,7 +400,10 @@ async def main() -> None:
                         engine.run()
                 except Exception:  # noqa: BLE001 - seen again next minute
                     log.debug("Dispatch watch failed", exc_info=True)
-                engine.ghosts.see("car", now, f.get("plug"), own_w, price, 30,
+                plug1 = f.get("plug")
+                if plug1 is None and overview.role("ev_power") and not overview.role("ev_plug"):
+                    plug1 = engine.ghosts.plug_from_power("car", now, own_w)  # only a power meter (#147): learned from its charges
+                engine.ghosts.see("car", now, plug1, own_w, price, 30,
                                   engine.ghosts.sun_to_car(own_w, f.get("pv"), f.get("grid"), f.get("battery")), sell)
                 for i, c in enumerate(extra):
                     engine.ghosts.see(f"car{i + 2}", now, c.get("plug"), c.get("power"), price, 30)

@@ -170,6 +170,10 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
         if x.get("soc") and _bats.is_twin(twins, x["soc"]):
             out.append({"key": "battery_twin", "level": "warn", "vals": {"e": x.get("name") or name(x["soc"])},
                         "fix": {"batteries": [y for y in (engine.ov.settings.get("batteries") or []) if y.get("soc") != x["soc"]]}})
+    meters = {engine.ov.role(k) for k in ("grid_power", "house_power", "pv_power")} - {None}
+    for x in more:
+        if x.get("power") in meters:  # an extra battery's power is the grid's (or house's, sun's) meter (#145)
+            out.append({"key": "battery_meter", "level": "warn", "vals": {"e": x.get("name") or name(x["power"]), "m": name(x["power"])}, "goto": "roles"})
     if len(more) >= 2 and _bats.is_sum((getattr(getattr(engine, "learning", None), "state", None) or {}).get("battery_sum")):
         out.append({"key": "battery_sum", "level": "warn", "vals": {}, "goto": "roles"})  # battery 1 = the others added up (#119)
     if (ee := engine.ov.role("ev_power")) and NOT_EV_POWER.search(f"{ee} {name(ee)}"):

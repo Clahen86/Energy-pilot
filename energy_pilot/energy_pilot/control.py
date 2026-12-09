@@ -674,17 +674,21 @@ class Controller:
                 # and numbers without a device - picked up by their fixed names.
                 found += [e["entity_id"] for e in entities if not e.get("disabled_by") and e["entity_id"] not in found
                           and YAML_CONTROLS.match(e["entity_id"])]
-            if part == "battery" and not found:
-                # The battery read from one integration (SolaX's own, local) and steered through another (SolaX
-                # Modbus) on a device of its own: the controls of the chosen profile's integration - or of the one
-                # inverter integration here that has controls.
+            if part == "battery" and (not found or not _profile_hits(found)):
+                # The battery read from one integration (SolaX's own, local; a Powerwall's local one - #149) and steered
+                # through another (SolaX Modbus; Teslemetry) on a device of its own: the controls of the chosen
+                # profile's integration - or of the one inverter integration here that has controls.
                 p = adapters.PROFILES.get(self.ov.settings.get("inverter_profile") or "") or {}
                 chosen = p.get("platform") or self.ov.settings.get("inverter_profile")
-                known = {k for k in adapters.PROFILES} | {q.get("platform") for q in adapters.PROFILES.values() if q.get("platform")}
+                alt = {pl: k for k, q in adapters.PROFILES.items() for pl in q.get("steered_by", ())}  # Teslemetry -> tesla
+                known = {k for k in adapters.PROFILES} | {q.get("platform") for q in adapters.PROFILES.values() if q.get("platform")} | set(alt)
                 ctl = [e for e in entities if not e.get("disabled_by") and e["entity_id"].split(".")[0] in ("select", "number", "switch", "button", "time")
                        and e.get("platform") in known and e.get("platform") not in GENERIC_PLATFORMS]
                 have = {e.get("platform") for e in ctl}
-                pick = chosen if chosen in have else (next(iter(have)) if len(have) == 1 else None)
+                mine = sorted(pl for pl in have if alt.get(pl) and alt[pl] == (self.ov.settings.get("inverter_profile") or alt[pl]))
+                pick = chosen if chosen in have else mine[0] if mine else (next(iter(have)) if len(have) == 1 else None)
+                if pick and found and not _profile_hits([e["entity_id"] for e in ctl if e.get("platform") == pick]):
+                    pick = None  # nothing better there: the anchor's own device as it was
                 if pick:
                     found = [e["entity_id"] for e in ctl if e.get("platform") == pick]
                     plat = pick

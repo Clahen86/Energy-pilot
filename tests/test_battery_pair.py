@@ -32,3 +32,10 @@ def test_one_signed_sensor_is_left_alone():
     assert ov("sensor.growatt_battery_power", {"sensor.growatt_battery_power": kw(1)}).battery_pair() is None
     st = {"sensor.x_battery_discharge_power": kw(0), "sensor.x_battery_charge_power": kw(1)}
     assert ov("sensor.x_battery_discharge_power", st).battery_pair() == ("sensor.x_battery_charge_power", "sensor.x_battery_discharge_power")
+
+
+def test_fox_cloud_bat_pair():
+    """#151: Fox ESS cloud names them "bat_charge_power" and "bat_discharge_power" - charging looked like 0 W."""
+    st = {"sensor.foxess_bat_discharge_power": kw(0), "sensor.foxess_bat_charge_power": kw(1.0)}
+    assert ov("sensor.foxess_bat_discharge_power", st).battery_pair() == ("sensor.foxess_bat_charge_power", "sensor.foxess_bat_discharge_power")
+    assert ov("sensor.combat_power", {"sensor.combat_power": kw(1)}).battery_pair() is None

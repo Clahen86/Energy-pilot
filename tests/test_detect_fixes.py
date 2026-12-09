@@ -77,3 +77,20 @@ def test_one_parts_meter_is_not_anothers():
                     ("grid_power", "sensor.pvhub_grid_meter_power_net_power"), ("battery_power", "sensor.foxess_battery_charge"),
                     ("grid_power", "sensor.growatt_grid_power"), ("pv_power", "sensor.deye_pv_power")):
         assert fits_role(role, e, w, None), e
+
+
+def test_a_p1_meter_is_never_the_sun():
+    """#146: a HomeWizard P1 meter was taken for the solar power as well as the grid."""
+    w = {"unit_of_measurement": "W"}
+    assert not fits_role("pv_power", "sensor.p1_meter_vermogen", w, "homewizard")
+    assert fits_role("grid_power", "sensor.p1_meter_vermogen", w, "homewizard")
+    assert fits_role("pv_power", "sensor.solar_p1x_power", w, None)  # only a whole "p1"
+
+
+def test_deye_selling_turns_peak_shaving_off_and_back():
+    """#156: Deye's "Grid Peak Shaving" on stops the selling."""
+    for key in ("deye_esphome", "solarman"):
+        p = adapters.PROFILES[key]
+        assert any(st[0] == adapters.PEAK_SHAVING and st[1] == "off" for st in p["export"])
+        assert adapters.PEAK_SHAVING in p["restore"] and adapters.PEAK_SHAVING in p["optional"]
+    assert adapters.hit(adapters.PEAK_SHAVING, "switch.deye12k_grid_peak_shaving")

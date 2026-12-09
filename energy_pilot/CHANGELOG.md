@@ -6,6 +6,18 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.8.0 – 2026-12-09
+
+- New icon and logo for the add-on
+- Tesla Powerwall read through the local Powerwall integration and steered through Teslemetry (or Tesla Fleet, Tessie): its controls are found by themselves
+- Deye (ESPHome and Solarman): "Grid Peak Shaving" is turned off while selling - it stopped the selling - and the owner's own setting put back after
+- Fox ESS cloud: its "bat_charge_power" and "bat_discharge_power" are read together - charging looked like 0 W
+- A P1 meter is never taken for the sun, and one sensor is never both the sun and the grid
+- Extra chargers: a search over every sensor under power, plug, charged and car battery, like charger 1
+- A charger with only a power meter (no plug sensor): charging over 1 kW counts as "the car is in", so its charges are learned
+- An extra battery whose power is the grid's, the house's or the sun's meter: not read as the battery, and a warning in the checks
+- No house battery ("don't have"): its card is no longer shown on the Control tab
+
 ## 1.7.3 – 2026-12-09
 
 - Battery 1 that is the other batteries added up (a helper summing them, left as battery 1 after they were added one by one): a warning in the checks, as every battery is then counted twice

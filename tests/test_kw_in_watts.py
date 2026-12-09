@@ -21,3 +21,15 @@ def test_the_car_count_skips_an_impossible_power():
     assert not (g.part("car").get("today") or {}).get("kwh")
     g.see("car", now, True, 9633, 0.2, 3600)
     assert round(g.part("car")["today"]["kwh"], 2) == 9.63
+
+
+def test_no_plug_sensor_the_power_tells():
+    """#147: a Clever charger with only a meter - its charges are learned, pauses of smart charging included."""
+    from datetime import timedelta
+
+    g, t0 = Ghosts.__new__(Ghosts), datetime(2026, 12, 9, 22, tzinfo=timezone.utc)
+    g.s = {}
+    assert not g.plug_from_power("car", t0, 0)
+    assert g.plug_from_power("car", t0, 3700)
+    assert g.plug_from_power("car", t0 + timedelta(hours=2), 0)  # a pause: still in
+    assert not g.plug_from_power("car", t0 + timedelta(hours=4), 0)  # done
