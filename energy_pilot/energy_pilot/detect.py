@@ -278,6 +278,10 @@ async def detect(ha: Any, shared: dict[str, Any] | None = None) -> dict[str, dic
             if any(isinstance(a.get(k), list) for k in ("prices", "raw_today", "forecast", "today")):
                 score = 3 if re.search(r"current|aktuel", eid) else 2 if re.search(r"total", eid) else 1
                 prices.append((score, -len(eid), eid, platform))
+            elif platform in ("tibber", "nordpool", "energyzero", "easyenergy") and not re.search(r"(^|_)(min|max|avg|average|mean|lowest|highest)(_|$)", eid):
+                # Prices only through the integration's action (refresh_service_prices) - nothing on the sensor itself.
+                # By the unit, not the name: Tibber's sensor is named in the home's language ("elektriciteitsprijs", #145)
+                prices.append((2, -len(eid), eid, platform))
             elif platform in ("octopus_energy", "octopus_germany") and re.search(r"electricity_.*_current_rate$", eid) \
                     and "export" not in eid:
                 # Octopus keeps the coming rates on its "current day / next day rates" events beside this sensor

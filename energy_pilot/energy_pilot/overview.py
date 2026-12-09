@@ -36,7 +36,7 @@ ROLES: dict[str, dict[str, Any]] = {
     "ev_plug": {"known": ["binary_sensor.keba_p30_plug"], "class": "plug", "words": ["plug", "stik", "plugged"]},
     "ev_session": {"known": ["sensor.keba_p30_session_energy"], "class": "energy", "words": ["session_energy"]},
     "price": {"known": ["sensor.stromligning_current_price_vat"], "class": None,
-              "words": ["price", "pris", "nordpool", "spot", "current_rate", "day_rates", "tariff", "tarif_actuel"]},
+              "words": ["price", "pris", "prijs", "preis", "prix", "nordpool", "spot", "current_rate", "day_rates", "tariff", "tarif_actuel"]},
     "solar_today": {"known": ["sensor.solcast_pv_forecast_forecast_today"], "class": None, "words": ["forecast_today"]},
     "solar_tomorrow": {"known": ["sensor.solcast_pv_forecast_forecast_tomorrow"], "class": None, "words": ["forecast_tomorrow"]},
     "house_forecast": {"known": ["sensor.ml_forecast_appdaemon"], "class": None, "words": []},
@@ -242,7 +242,7 @@ class Overview:
                          "quiet_gen_from", "quiet_gen_to", "battery_charge_kw", "battery_discharge_kw", "ev_mode", "charger_kw", "ev_need_kwh", "evcc_url", "evcc_smart", "battery_name", "follow_house",
                          "quiet_from", "quiet_to", "quiet_battery", "quiet_car",
                          "quiet_battery_from", "quiet_battery_to", "quiet_car_from", "quiet_car_to",
-                         "control", "inverter_profile", "custom_profile", "battery_takeover", "ev_now", "ev_target", "ev_sun_target", "ev_trip", "ev_battery_kwh", "charger_phases", "ev_ready", "ev_ready_day", "chargers_one", "ev_switch", "ev_phase_switch",
+                         "control", "inverter_profile", "custom_profile", "battery_takeover", "ev_now", "ev_target", "ev_sun_target", "ev_trip", "ev_battery_kwh", "charger_phases", "ev_ready", "ev_ready_day", "chargers_one", "supplier_ok", "ev_switch", "ev_phase_switch",
                          "batteries", "battery_dismissed", "chargers", "charger_dismissed", "battery_targets", "manual", "car_manual", "tariff_current", "tariff_show",
                          # more cars than chargers (carlist.py)
                          "cars", "car_in", "car_in_manual", "car_in_sure",

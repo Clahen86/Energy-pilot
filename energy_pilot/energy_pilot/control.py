@@ -82,7 +82,9 @@ def steady(prev: dict | None, want: dict, eeprom_floor: bool = False) -> dict:
 
 
 YAML_CONTROLS = re.compile(r"^(select\.(ems_mode|battery_forced_charge_discharge)|number\.battery_(forced_charge_discharge_power|"
-                           r"max_charge_power|max_discharge_power|min_soc|max_soc))$")
+                           r"max_charge_power|max_discharge_power|min_soc|max_soc)"
+                           # Alpha ESS through Modbus TCP (the hillviewlodge package): its own helpers start a dispatch (#164)
+                           r"|input_(boolean|number)\.alphaess_helper_force_(charging|discharging)(_power|_duration|_cutoff_soc)?)$")
 
 
 
@@ -579,7 +581,7 @@ class Controller:
             return "no_profile"
         if self.is_battery(part) and adapters.missing(self.check(part)):
             return "missing_controls"
-        if self.is_battery(part) and supplier_runs_battery(self.ha.states):
+        if self.is_battery(part) and supplier_runs_battery(self.ha.states) and not self.ov.settings.get("supplier_ok"):
             return "supplier"  # Octopus Intelligent Flux runs the battery itself: two at once would fight
         if self.is_battery(part) and self.ov.settings.get("offgrid"):
             return "offgrid"  # no grid to charge from: the inverter runs the battery, the engine runs the generator
@@ -674,6 +676,8 @@ class Controller:
                 # and numbers without a device - picked up by their fixed names.
                 found += [e["entity_id"] for e in entities if not e.get("disabled_by") and e["entity_id"] not in found
                           and YAML_CONTROLS.match(e["entity_id"])]
+                # (YAML helpers have no registry entry: from the states)
+                found += sorted(e for e in self.ha.states if e not in found and e.startswith("input_") and YAML_CONTROLS.match(e))
             if part == "battery" and (not found or not _profile_hits(found)):
                 # The battery read from one integration (SolaX's own, local; a Powerwall's local one - #149) and steered
                 # through another (SolaX Modbus; Teslemetry) on a device of its own: the controls of the chosen

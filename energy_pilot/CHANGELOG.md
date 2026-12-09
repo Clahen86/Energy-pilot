@@ -6,6 +6,15 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.8.5 – 2026-12-09
+
+- New: Alpha ESS through Modbus TCP (the hillviewlodge package) – found by its helpers and steered through Force Charging and Force Discharging
+- Luxpower: selling now lowers the on-grid cut-off first – hold had left it at the level then, and it stopped the forced discharge
+- Tibber's own integration is found by itself, whatever language its price sensor is named in
+- New: "Octopus doesn't run my battery" – on Intelligent Flux with the battery not linked in the Octopus app, Energy Pilot can test and control it
+- The self-test no longer reports the discharge power that "Energy Pilot covers the house" sets as a setting left behind
+- The log names the right spot price source outside Denmark (energy-charts.info)
+
 ## 1.8.4 – 2026-12-09
 
 - Marstek Venus: hold and normal now also stop a battery whose stop mode is called "standby" – before, the stop was skipped and the battery kept discharging (and two batteries could send power to the grid)

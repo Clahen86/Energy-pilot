@@ -171,7 +171,7 @@ class SelfTest:
 
         if self.ctl.profile_steps("battery") and (f.get("has") or {}).get("battery"):
             out["battery"] = None if f.get("battery") is not None else "no_power"
-            if supplier_runs_battery(self.ctl.ha.states):
+            if supplier_runs_battery(self.ctl.ha.states) and not self.ov.settings.get("supplier_ok"):  # (#149: not linked)
                 out["battery"] = "supplier"  # Octopus Intelligent Flux runs it: no test that would fight it
         else:
             out["battery"] = "no_battery"
@@ -365,6 +365,22 @@ class SelfTest:
                 calls.append({"domain": "time", "service": "set_value", "data": {"entity_id": e, "time": v}})
         return calls
 
+    def _followed(self) -> set[str]:
+        """The power controls "Energy Pilot covers the house" writes all the time (#153): back to the owner's value
+        they can't stay - follow mode sets them again at once. Not a setting left behind, so not reported."""
+        out: set[str] = set()
+        try:
+            from . import adapters
+
+            for part in ("battery", *self.ctl.bat_parts()):
+                if not self.ctl.follow_on(part):
+                    continue
+                pat = (adapters.PROFILES.get(self.ctl.profile_key(part) or "") or {}).get("follow_power")
+                out |= {e for e in self.ctl._pool(part) if pat and adapters.hit(pat, e)}
+        except Exception:  # noqa: BLE001 - only a note left out; never stops the restore
+            pass
+        return out
+
     def _offline(self, e: str | None) -> bool:
         return (self.ctl.ha.states.get(e or "") or {}).get("state") in (None, "unavailable", "unknown")
 
@@ -373,6 +389,7 @@ class SelfTest:
         calls = self._restore_calls(saved)
         result = await self.ctl._send(calls) if calls else "ok"
         left = [c["data"]["entity_id"] for c in calls if self.ctl._matches(c) is False]
+        left = [e for e in left if e not in self._followed()]
         # What is offline now (the charger's integration gone) goes back by itself once it returns (retry_pending).
         pending = {e: saved[e] for e in left if self._offline(e)}
         regs_left = [{"entity": f"register 0x{int(k.split(':')[3]):04X}", "value": v} for k, v in saved.items()

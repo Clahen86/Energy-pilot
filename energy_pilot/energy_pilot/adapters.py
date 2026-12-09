@@ -544,6 +544,29 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"select\..*battery_forced_charge_discharge.*$", "select", "Forced discharge")],
         "optional": [r"number\..*battery_max_discharge_power$", r"number\..*battery_max_charge_power$"],
     },
+    # Alpha ESS through Modbus TCP - Axel Koegler's package (projects.hillviewlodge.ie/alphaess, #164): its helpers
+    # start a dispatch (its own automations write the registers). Force charging is SoC control to a cut-off level -
+    # at 0 W it holds; force discharging sells down to the floor. The duration is long: Energy Pilot ends it itself
+    # (turning the helper off runs the package's dispatch reset - so does a restart or a lost connection).
+    "alphaess_modbus": {
+        "name": "Alpha ESS (Modbus TCP, hillviewlodge package)",
+        "match": r"alphaess_helper_force_charging",
+        "normal": [(r"input_boolean\.alphaess_helper_force_charging$", "off", None),
+                   (r"input_boolean\.alphaess_helper_force_discharging$", "off", None)],
+        "hold": [(r"input_number\.alphaess_helper_force_charging_power$", "number", "0"),
+                 (r"input_number\.alphaess_helper_force_charging_cutoff_soc$", "number", "100"),
+                 (r"input_number\.alphaess_helper_force_charging_duration$", "number", "720"),
+                 (r"input_boolean\.alphaess_helper_force_charging$", "on", None)],
+        "charge": [(r"input_number\.alphaess_helper_force_charging_power$", "number", "{power_kw}"),
+                   (r"input_number\.alphaess_helper_force_charging_cutoff_soc$", "number", "{target}"),
+                   (r"input_number\.alphaess_helper_force_charging_duration$", "number", "720"),
+                   (r"input_boolean\.alphaess_helper_force_charging$", "on", None)],
+        "export": [(r"input_number\.alphaess_helper_force_discharging_power$", "number", "{power_kw}"),
+                   (r"input_number\.alphaess_helper_force_discharging_cutoff_soc$", "number", "{min_soc}"),
+                   (r"input_number\.alphaess_helper_force_discharging_duration$", "number", "720"),
+                   (r"input_boolean\.alphaess_helper_force_discharging$", "on", None)],
+        "optional": [r"input_number\.alphaess_helper_force_charging_duration$", r"input_number\.alphaess_helper_force_discharging_duration$"],
+    },
     # KRoperUK/sungrow-hass (domain "sungrow", iSolarCloud or local): the battery mode select only shows once the
     # integration has seen a battery. Its "Stop" is self-consumption - no real hold, so hold is a forced charge at 0 W.
     "sungrow_hass": {
@@ -694,7 +717,9 @@ PROFILES: dict[str, dict[str, Any]] = {
                  (r"number\..*on_grid_cut_off_soc$", "number", "{soc}")],
         "charge": [(r"switch\..*forced_discharge$", "off", None), (r"number\..*ac_charge_power$", "number", "{rate}"),
                    (r"number\..*ac_charge_end_soc$", "number", "{target}"), (r"switch\..*ac_charging$", "on", None)],
-        "export": [(r"switch\..*ac_charging$", "off", None), (r"number\..*forced_discharge_power$", "number", "{rate}"),
+        # the on-grid cut-off down first: hold left it at the level then, and it stopped the forced discharge (#157)
+        "export": [(r"switch\..*ac_charging$", "off", None), (r"number\..*on_grid_cut_off_soc$", "number", "{min_soc}"),
+                   (r"number\..*forced_discharge_power$", "number", "{rate}"),
                    (r"number\..*forced_discharge_soc_limit$", "number", "{min_soc}"), (r"switch\..*forced_discharge$", "on", None)],
     },
     # E3DC (torbennehmer/hacs-e3dc): one action with the mode - 0 normal, 1 idle, 4 charge from the grid, 2 discharge.

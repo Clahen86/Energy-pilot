@@ -2895,6 +2895,11 @@ const CAR_IC = `<path d="M5 19.5c0-2.6 1.4-3.6 4.2-4.1l7.6-1.4c3.4-4.6 8-6.6 15.
   <circle cx="16.5" cy="21.5" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.5" cy="21.5" r="1.4" fill="currentColor"/>
   <circle cx="47.5" cy="21.5" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="47.5" cy="21.5" r="1.4" fill="currentColor"/>
   <path d="M57.5 16.2h2.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>`;
+// Octopus Intelligent Flux is the tariff, but the battery isn't linked in the Octopus app (#149): the owner says so
+const SUPOK = { da: "Octopus styrer ikke mit batteri", en: "Octopus doesn't run my battery", nl: "Octopus stuurt mijn batterij niet",
+  de: "Octopus steuert meine Batterie nicht", sv: "Octopus styr inte mitt batteri", nb: "Octopus styrer ikke batteriet mitt",
+  it: "Octopus non gestisce la mia batteria", fr: "Octopus ne pilote pas ma batterie" };
+function supplierOk() { return `<button class="link" data-supplierok style="display:block;margin-top:6px">${esc(SUPOK[L] || SUPOK.en)}</button>`; }
 // Only one charger at a time (#150: a shared feed with a lock between them): charger 1 first, then the least time to spare
 const ONECHG = {
   da: { t: "Kun én lader ad gangen", h: "Laderne planlægges uden overlap – lader 1 får de billigste timer først. Også på solen: lader 2 venter, mens lader 1 lader." },
@@ -3488,7 +3493,7 @@ function controlView() {
     // No house battery ("don't have" under What you have): its card isn't shown - "pick inverter control" asked for nothing (#148)
     if (key === "battery" && !st.entities.length && !st.now && data?.flow?.has?.battery === false) return "";
     return `<div class="cpart"><div class="cp-head"><span class="sec-ic" style="--sc:${key.startsWith("car") ? "var(--car)" : "var(--batt)"}">${icon(ic)}</span><div><b>${title}</b>
-        <span>${st.now ? `${c.now}: ${describe(key, st.now)}` : ""}${st.blocked ? `${st.now ? "<br>" : ""}<em class="blk">${c.blocked[st.blocked]}</em>` : ""}</span></div></div>
+        <span>${st.now ? `${c.now}: ${describe(key, st.now)}` : ""}${st.blocked ? `${st.now ? "<br>" : ""}<em class="blk">${c.blocked[st.blocked]}</em>${st.blocked === "supplier" ? supplierOk() : ""}` : ""}</span></div></div>
       ${st.mode === "shadow" && key !== "generator" ? readyList(st) : ""}
       ${st.mode === "control" && st.guardable ? `<div class="muted" style="margin:8px 0 2px">🛡️ ${control.guard ? c.guardOn : c.guardOff}</div>` : ""}
       ${st.mode === "control" ? confirmLine(st) : ""}
@@ -3915,7 +3920,7 @@ function testCard() {
   if (!running && !res.length) {
     const btn = (p) => `<button class="${stParts.has(p) && can[p] == null ? "on" : ""}" data-st-part="${p}" ${can[p] != null ? "disabled" : ""}>${t[p]}${can[p] != null ? `<small>${t.cant[can[p]] || ""}</small>` : ""}</button>`;
     const any = [...stParts].some((p) => can[p] == null);
-    return `<div class="card fade stcard">${head}<div class="stparts">${btn("battery")}${btn("car")}</div>
+    return `<div class="card fade stcard">${head}<div class="stparts">${btn("battery")}${btn("car")}</div>${can.battery === "supplier" ? supplierOk() : ""}
       <button class="stgo" data-st-start ${any ? "" : "disabled"}>${t.start}</button>${autoTestRow(t)}</div>`;
   }
   const parts = s.parts || [];
@@ -4872,6 +4877,7 @@ function wire() {
   document.querySelector("[data-movecopy]")?.addEventListener("click", (e) => { const b = e.currentTarget; navigator.clipboard?.writeText(b.dataset.movecopy).then(() => { b.textContent = (T_MV[L] || T_MV.en).done; }).catch(() => {}); });
   document.querySelector("[data-movelater]")?.addEventListener("click", async () => { await api("/api/settings", { companion_snooze: Math.floor(Date.now() / 1000) }); await load(); render(); });
   document.querySelectorAll("[data-sharehours]").forEach((b) => b.onclick = async () => { await api("/api/settings", { share_hours: b.dataset.sharehours === "1" }); await load(); render(); });
+  document.querySelectorAll("[data-supplierok]").forEach((b) => b.onclick = () => saveSet({ supplier_ok: true }));
   document.querySelectorAll("[data-bool]").forEach((b) => b.onclick = () => { const cur = settings.settings[b.dataset.bool] ?? (b.dataset.def === "true"); saveSet({ [b.dataset.bool]: !cur }); });
   document.querySelectorAll("[data-num]").forEach((i) => i.onchange = () => saveSet({ [i.dataset.num]: i.value === "" ? null : Number(i.value.replace(",", ".")) }));
   document.querySelectorAll("[data-oncedel]").forEach((b) => b.onclick = async () => {

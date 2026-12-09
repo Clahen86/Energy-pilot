@@ -1931,7 +1931,7 @@ class Engine:
                 self._prices_at = time.time()
                 self.net_ok()
             except Exception:  # noqa: BLE001
-                _LOGGER.info("No prices from Energi Data Service right now")
+                _LOGGER.info("No spot prices from %s right now", "Energi Data Service" if str(area).startswith("DK") else "energy-charts.info")
                 self.net_failed()
         # Its own (learned) forecast is always made: it's used when no forecast in the home gives the sun hour by hour.
         if self.solar_factors and self.weather:
