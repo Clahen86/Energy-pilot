@@ -41,3 +41,27 @@ def test_an_extra_battery_with_the_grid_meter_as_power_is_not_read():
     other = batteries.read(st, {**more[0], "power": None} if more[0]["power"] in meters else more[0], None)
     assert not other.get("power")
     assert rows
+
+
+def test_health_is_never_a_level():
+    """#152: a Marstek's "batterijconditie" (health, 99.86 %) was taken for battery 2's level."""
+    from energy_pilot.detect import SOH, fits_role
+
+    pct = {"unit_of_measurement": "%"}
+    assert not fits_role("battery_soc", "sensor.garage_marstekve2_batterijconditie", pct, "marstek_modbus")
+    assert fits_role("battery_soc", "sensor.garage_marstekve2_batterij_soc", pct, "marstek_modbus")
+    assert SOH.search("sensor.x_battery_state_of_health") and not SOH.search("sensor.x_state_of_charge")
+    st = {"sensor.mv2_batterijconditie": {"state": "99.8", "attributes": {"unit_of_measurement": "%", "device_class": "battery"}}}
+    assert batteries.find(st, None, [], []) == []
+
+
+def test_self_test_reads_battery_1_alone():
+    """#152: the second Marstek kept discharging while battery 1 held - "hold" read the two together and failed."""
+    from types import SimpleNamespace
+
+    from energy_pilot.selftest import SelfTest
+
+    t = SelfTest.__new__(SelfTest)
+    f = {"battery": -273, "soc": 64, "batteries": [{"power": 0, "soc": 28}, {"power": -273, "soc": 99}]}
+    assert t._own(f)["battery"] == 0 and t._own(f)["soc"] == 28
+    assert t._own({"battery": -50, "batteries": None})["battery"] == -50

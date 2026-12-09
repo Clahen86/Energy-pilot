@@ -79,7 +79,7 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
         return False  # "grid_power_export" in W is no feed-in price
     if role in ("battery_soc", "battery_power") and (platform in NOT_HOME_BATTERY or GADGET_NAMES.search(text) or VIN.search(entity_id)):
         return False
-    if role in ("battery_soc", "ev_soc") and re.search(r"state_of_health|(^|[._])soh([._]|$)", entity_id, re.I):
+    if role in ("battery_soc", "ev_soc") and SOH.search(entity_id):
         return False  # Solis' "battery state of health" was saved as the level
     if role == "ev_plug" and CHARGER_NOT_PLUG.search(entity_id):
         return False  # myenergi's "lock when plugged in" is a setting
@@ -102,6 +102,8 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
 NOT_HOUSE = re.compile(r"grid|import|export|feed_?in|(^|[._])net([._]|$)|solar_to|pv_to|(^|[._])batter|generator", re.I)
 # A solar-only inverter's own "grid power" is its output to the grid - the sun, not the home's grid meter (#134).
 PV_INVERTER_GRID = re.compile(r"danfoss_tlx.*grid_power", re.I)
+# The battery's health, never its level: Solis' "state of health", a Marstek's Dutch "batterijconditie" (#152)
+SOH = re.compile(r"state_of_health|(^|[._])soh([._]|$)|health|conditie|condition|gezondheid", re.I)
 NOT_PV = re.compile(r"grid|(^|[._])p1([._]|$)|(^|[._])batter|(^|[._])load|house|home_(load|consumption|power)|energy_flow|generator|consumption", re.I)
 NOT_BATTERY_POWER = re.compile(r"generator|(^|[._])pv\d|energy_flow|(^|[._])load_power|consumption|(^|[._])input_\d+_(wattage|power)", re.I)  # (Sonnen's "consumption")
 NOT_GRID = re.compile(r"(^|[._])(homekit_)?load(_|$)|(^|[._])batter|generator|(^|[._])pv\d", re.I)

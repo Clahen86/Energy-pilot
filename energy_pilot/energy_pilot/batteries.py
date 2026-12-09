@@ -129,6 +129,10 @@ def find(states: dict[str, Any], main_soc: str | None, taken: list[str], dismiss
         obj = e.split(".", 1)[1]
         if not any(w in obj for w in SOC_WORDS) or any(w in obj for w in NOT_A_HOME_BATTERY):
             continue
+        from .detect import SOH
+
+        if SOH.search(e):
+            continue  # its health, not its level (#152)
         if str(a.get("unit_of_measurement") or "") != "%" or a.get("device_class") not in ("battery", None):
             continue
         if _num(s) is None or _device(e) in seen_devices:

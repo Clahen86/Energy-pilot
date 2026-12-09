@@ -170,6 +170,11 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
         if x.get("soc") and _bats.is_twin(twins, x["soc"]):
             out.append({"key": "battery_twin", "level": "warn", "vals": {"e": x.get("name") or name(x["soc"])},
                         "fix": {"batteries": [y for y in (engine.ov.settings.get("batteries") or []) if y.get("soc") != x["soc"]]}})
+    from .detect import SOH
+
+    for x in more:
+        if x.get("soc") and SOH.search(x["soc"]):  # an extra battery's level set to its health (#152)
+            out.append({"key": "battery_soh", "level": "warn", "vals": {"e": x.get("name") or name(x["soc"]), "m": name(x["soc"])}, "goto": "roles"})
     meters = {engine.ov.role(k) for k in ("grid_power", "house_power", "pv_power")} - {None}
     for x in more:
         if x.get("power") in meters:  # an extra battery's power is the grid's (or house's, sun's) meter (#145)

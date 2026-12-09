@@ -407,7 +407,7 @@ class SelfTest:
         t0, good_since, seen, last = time.time(), None, False, {}
         while time.time() - t0 < wait_s and not self._stop:
             await asyncio.sleep(SAMPLE_S)
-            last = self.ov.flow()
+            last = self._own(self.ov.flow())
             ok = check(last, base)
             if ok is None:
                 good_since = None
@@ -418,6 +418,14 @@ class SelfTest:
                 self._react_s = good_since - (getattr(self, "_sent_t", None) or t0)  # from the command to the power right (react.py)
                 return True, last
         return (False if seen else None), last
+
+    def _own(self, f: dict[str, Any]) -> dict[str, Any]:
+        """With more batteries, battery 1's own power and level: only it is tested - the others go on as they were and
+        must not be read as its reaction (#152: a second Marstek kept discharging, "hold" read as failed)."""
+        packs = (f or {}).get("batteries") or []
+        if len(packs) < 2 or packs[0].get("power") is None:
+            return f
+        return {**f, "battery": packs[0]["power"], "soc": packs[0].get("soc", f.get("soc"))}
 
     def _seen_react(self, part: str, secs: float) -> None:
         eng = getattr(self.ctl, "engine", None)

@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.8.2 – 2026-12-09
+
+- Self-test with more than one battery: only battery 1 is tested, so it now reads battery 1's own power - a second battery that kept discharging made "hold" fail
+- A battery's health ("batterijconditie", "condition", "health") is never taken as its level, and an extra battery set to one gets a warning in the checks
+
 ## 1.8.1 – 2026-12-09
 
 - "My electricity bill": a small "+ Fixed costs" link for your own fixed costs per day (standing charges, grid fees, a tax rebate - may be negative), added to the bill. Not shown in Denmark, where they are fetched by themselves

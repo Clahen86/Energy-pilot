@@ -159,6 +159,9 @@ def _num(state: dict | None) -> float | None:
     return v if math.isfinite(v) else None  # "nan"/"inf" (a template or MQTT sensor) isn't a reading
 
 
+from .detect import SOH as SOH_RE  # noqa: E402 - the battery's health, never its level
+
+
 def _watts(state: dict | None) -> float | None:
     from . import energyrate
 
@@ -676,6 +679,8 @@ class Overview:
                     continue
                 if name == "battery_soc" and e in self._phones():
                     continue  # a phone is not the house battery
+                if name in ("battery_soc", "ev_soc") and SOH_RE.search(e):
+                    continue  # a battery's health is not its level (#152)
                 # A binary plug sensor, or a charger's status list (VEVOR, OCPP …) that says when the car is in.
                 if cls == "plug" and not ((domain == "binary_sensor" and dc in ("plug", "power", None))
                                           or (domain == "sensor" and dc == "enum")):
