@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.8.3 – 2026-12-09
+
+- "What you have → Battery" now lists every battery: battery 2, 3 … each get a line with a link to their own settings further down
+
 ## 1.8.2 – 2026-12-09
 
 - Self-test with more than one battery: only battery 1 is tested, so it now reads battery 1's own power - a second battery that kept discharging made "hold" fail

@@ -4167,7 +4167,7 @@ function batteryList(v, row, numIn) {
   const pick = (i, key, role) => `<select data-bat="${i}:${key}"><option value="">${b.pick}</option>${(settings.candidates[role] || []).map((c) =>
     `<option value="${esc(c.entity_id)}" ${list[i][key] === c.entity_id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`;
   const field = (i, key, ph, unit) => `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="0.1" data-batn="${i}:${key}" value="${list[i][key] ?? ""}" placeholder="${ph}"><i>${unit}</i></span>`;
-  return `${list.map((x, i) => `<div class="batbox"><h4 class="bathead">${b.n.replace("{n}", i + 2)}${x.name ? ` · ${esc(x.name)}` : ""}</h4>
+  return `${list.map((x, i) => `<div class="batbox" id="bat-${i}"><h4 class="bathead">${b.n.replace("{n}", i + 2)}${x.name ? ` · ${esc(x.name)}` : ""}</h4>
       ${row(b.name, "", `<input class="pname" data-batt="${i}:name" value="${esc(x.name || "")}">`)}
       ${row(b.soc, "", pick(i, "soc", "battery_soc"))}
       ${row(b.power, "", pick(i, "power", "battery_power"))}
@@ -4586,10 +4586,17 @@ function tarOpts(list, cur) {
   if (groups.length < 2) return (list || []).map((c) => one(c, `${c.supplier} – ${c.name}`)).join("");
   return groups.map((g) => `<optgroup label="${esc(g)}">${by[g].map((c) => one(c, c.name)).join("")}</optgroup>`).join("");
 }
+// The extra batteries under "What you have" too - one line each, its fields further down (#152: "battery 2 isn't there")
+function moreBatRows() {
+  const list = (settings.settings || {}).batteries || [];
+  const nm = (id) => (settings.all_sensors || []).find((c) => c.entity_id === id)?.name || id;
+  return list.map((x, i) => `<div class="set compact"><span><b class="rl">${T.bat.n.replace("{n}", i + 2)}</b></span>
+    <span class="cval">${esc(x.name || (x.soc ? nm(x.soc) : "") || "–")}</span><button class="link" data-batgo="${i}">${T.change}</button></div>`).join("");
+}
 function settingsView() {
   if (!settings) return `<div class="card">…</div>`;
   return `${checksCard()}${styleView()}<div class="card fade" id="sec-roles"><div class="eyebrow"><span>${T.setTitle}</span><button class="link" data-redetect>${T.findAgain}</button></div><div class="muted">${T.setHint}</div>
-    ${Object.entries(GROUPS).map(([g, roles]) => `<div class="group"><h4>${icon(GROUPICON[g])}${T.groups[g]}</h4>${roleRows(roles)}</div>`).join("")}
+    ${Object.entries(GROUPS).map(([g, roles]) => `<div class="group"><h4>${icon(GROUPICON[g])}${T.groups[g]}</h4>${roleRows(roles)}${g === "battery" ? moreBatRows() : ""}</div>`).join("")}
     <button class="ghostbtn" data-setup>${T.runGuide}</button></div>${curtailCard()}${stormCard()}${appCard()}
     ${settings.night_update_ok ? `<div class="card fade"><div class="ctl"><div class="t"><b>${NU.t}</b><span>${NU.h}</span></div><button class="toggle ${(settings.settings.night_update ?? true) ? "on" : ""}" data-bool="night_update" data-def="true"></button></div></div>` : ""}
     <div class="card fade"><div class="ctl" style="margin-bottom:10px"><div class="t"><b>${TF.share}</b><span>${(T_SH[L] || T_SH.en).base}</span></div><button class="toggle ${(settings.settings.share_anonymous ?? true) ? "on" : ""}" data-bool="share_anonymous" data-def="true"></button></div>${(settings.settings.share_anonymous ?? true) ? `<div class="ctl" style="margin-bottom:10px"><div class="t"><b>${(T_SH[L] || T_SH.en).t}</b><span>${(T_SH[L] || T_SH.en).b} ${(T_SH[L] || T_SH.en).g.join(". ")}.</span></div><button class="toggle ${settings.settings.share_hours ? "on" : ""}" data-bool="share_hours" data-def="false"></button></div>${commonLines()}<div class="ctl" style="margin-bottom:10px"><div class="t"><b>${TF.full}</b><span>${TF.fullH}</span></div><button class="toggle ${settings.settings.share_full ? "on" : ""}" data-bool="share_full" data-def="false"></button></div>` : ""}</div><div id="ep-suggest"></div>`;
@@ -4852,6 +4859,7 @@ function wire() {
   document.querySelectorAll("[data-sval]").forEach((b) => b.onclick = () => saveSet({ solar_value: b.dataset.sval }));
   const bats = () => JSON.parse(JSON.stringify(settings.settings.batteries || []));
   const saveBats = (l) => saveSet({ batteries: l });
+  document.querySelectorAll("[data-batgo]").forEach((b) => b.onclick = () => document.getElementById(`bat-${b.dataset.batgo}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
   $("[data-batadd]")?.addEventListener("click", () => saveBats([...bats(), { name: "", soc: "", power: "" }]));
   document.querySelectorAll("[data-batdel]").forEach((x) => x.onclick = () => { const l = bats(); l.splice(Number(x.dataset.batdel), 1); saveBats(l); });
   // Each extra battery's own direction (#117: a GoodWe and a Solinteg, both "+ is discharging" - only the first could be turned)
