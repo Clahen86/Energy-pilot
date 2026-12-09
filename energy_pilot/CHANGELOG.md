@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.8.1 – 2026-12-09
+
+- "My electricity bill": a small "+ Fixed costs" link for your own fixed costs per day (standing charges, grid fees, a tax rebate - may be negative), added to the bill. Not shown in Denmark, where they are fetched by themselves
+
 ## 1.8.0 – 2026-12-09
 
 - New icon and logo for the add-on

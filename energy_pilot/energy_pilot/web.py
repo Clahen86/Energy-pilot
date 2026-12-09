@@ -98,7 +98,13 @@ def _bill(overview: Any, g: dict[str, Any], now: Any, country: str | None) -> di
             from .gridco import tso_month
 
             subs.append({"kind": "tso", "name": "Energinet", "kr": tso_month(now.year, gc.energinet(now) if gc else None)})
-        if not any(x["kind"] == "supplier" for x in subs):
+        # The owner's own fixed costs a day, read off their bill (#145: Dutch transport costs, a fixed supplier fee and
+        # the tax rebate - which may make it negative). Only where Energy Pilot doesn't fetch them itself.
+        own_ok = country != "DK"
+        own_day = overview.settings.get("bill_fixed_day") if own_ok else None
+        if isinstance(own_day, (int, float)):
+            subs.append({"kind": "own", "name": "", "kr": round(float(own_day) * dim, 2)})
+        if not any(x["kind"] in ("supplier", "own") for x in subs):
             missing.append("supplier")
         fixed = sum(x["kr"] for x in subs)
         so_far = paid - earned + fixed * min(1.0, covered / dim)
@@ -118,7 +124,8 @@ def _bill(overview: Any, g: dict[str, Any], now: Any, country: str | None) -> di
             logging.getLogger(__name__).debug("Bill forecast failed", exc_info=True)
         return {"lo": lo, "hi": hi, "from": g["month_from"], "days": dim, "covered": round(covered, 1), "kwh": round(float(g.get("month_kwh") or 0), 1),
                 "paid": round(paid, 2), "earned": round(earned, 2), "markup": markup, "subs": subs, "fixed": round(fixed, 2),
-                "so_far": round(so_far, 2), "whole": round(whole, 2) if whole is not None else None, "missing": missing, "ask": ask, "pick": pick}
+                "so_far": round(so_far, 2), "whole": round(whole, 2) if whole is not None else None, "missing": missing, "ask": ask, "pick": pick,
+                "own_ok": own_ok, "own_day": own_day if isinstance(own_day, (int, float)) else None}
     except Exception:  # noqa: BLE001 - only shown
         logging.getLogger(__name__).debug("Bill failed", exc_info=True)
         return None

@@ -88,3 +88,18 @@ def test_ledger_keeps_bought_and_sold_apart(tmp_path):
     s = led.summary(T)
     assert s["month_split"] and round(s["month_paid"], 2) == -0.5 and round(s["month_earned"], 2) == 0.8
     assert round(s["month_paid"] - s["month_earned"], 2) == round(s["month_cost"], 2)
+
+
+def test_own_fixed_costs_a_day_outside_denmark():
+    """#145: Dutch transport costs are a fixed sum a day - the owner's own figure, which may be negative (tax rebate)."""
+    led = {"month_from": "2026-12-01", "month_cost": 50.0, "month_kwh": 100.0}
+    ov = SimpleNamespace(settings={"bill_fixed_day": -0.4}, role=lambda r: None)
+    now = datetime(2026, 12, 11, tzinfo=TZ)
+    b = _bill(ov, led, now, "NL")
+    assert b["own_ok"] and b["own_day"] == -0.4
+    assert b["fixed"] == round(-0.4 * 31, 2) and "supplier" not in b["missing"]
+    ov.settings = {}
+    b = _bill(ov, led, now, "NL")
+    assert b["own_ok"] and b["own_day"] is None and b["fixed"] == 0
+    ov.settings = {"bill_fixed_day": 2.0}
+    assert not _bill(ov, led, now, "DK")["own_ok"]  # Denmark: fetched by itself
