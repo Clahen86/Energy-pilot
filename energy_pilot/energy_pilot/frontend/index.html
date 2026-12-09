@@ -2916,14 +2916,14 @@ const ONECHG = {
 };
 // Ready on a later day (#152): the car isn't used every day - it waits for that day's prices, the sun charges it meanwhile
 const RDAY = {
-  da: { next: "Næste gang", wait: "Venter på priserne for dagen (kommer ca. kl. 13 dagen før) – indtil da lader kun solen." },
-  en: { next: "Next time", wait: "Waits for that day's prices (out around 13:00 the day before) – until then only the sun charges it." },
-  nl: { next: "Eerstvolgende", wait: "Wacht op de prijzen voor die dag (rond 13:00 de dag ervoor) – tot dan laadt alleen de zon." },
-  de: { next: "Nächstes Mal", wait: "Wartet auf die Preise für den Tag (gegen 13:00 am Vortag) – bis dahin lädt nur die Sonne." },
-  sv: { next: "Nästa gång", wait: "Väntar på priserna för dagen (kommer runt 13:00 dagen före) – tills dess laddar bara solen." },
-  nb: { next: "Neste gang", wait: "Venter på prisene for dagen (kommer rundt 13:00 dagen før) – til da lader bare solen." },
-  it: { next: "Prossima volta", wait: "Aspetta i prezzi di quel giorno (verso le 13:00 del giorno prima) – fino ad allora carica solo il sole." },
-  fr: { next: "Prochaine fois", wait: "Attend les prix de ce jour (vers 13h00 la veille) – d'ici là, seul le soleil la charge." },
+  da: { day: "Dag", next: "Næste gang", wait: "Venter på priserne for dagen (kommer ca. kl. 13 dagen før) – indtil da lader kun solen." },
+  en: { day: "Day", next: "Next time", wait: "Waits for that day's prices (out around 13:00 the day before) – until then only the sun charges it." },
+  nl: { day: "Dag", next: "Eerstvolgende", wait: "Wacht op de prijzen voor die dag (rond 13:00 de dag ervoor) – tot dan laadt alleen de zon." },
+  de: { day: "Tag", next: "Nächstes Mal", wait: "Wartet auf die Preise für den Tag (gegen 13:00 am Vortag) – bis dahin lädt nur die Sonne." },
+  sv: { day: "Dag", next: "Nästa gång", wait: "Väntar på priserna för dagen (kommer runt 13:00 dagen före) – tills dess laddar bara solen." },
+  nb: { day: "Dag", next: "Neste gang", wait: "Venter på prisene for dagen (kommer rundt 13:00 dagen før) – til da lader bare solen." },
+  it: { day: "Giorno", next: "Prossima volta", wait: "Aspetta i prezzi di quel giorno (verso le 13:00 del giorno prima) – fino ad allora carica solo il sole." },
+  fr: { day: "Jour", next: "Prochaine fois", wait: "Attend les prix de ce jour (vers 13h00 la veille) – d'ici là, seul le soleil la charge." },
 };
 function readyDays(sel) {
   const out = [`<option value="">${esc((RDAY[L] || RDAY.en).next)}</option>`];
@@ -3026,7 +3026,8 @@ function carCard(ev, f) {
   const rows = [
     carPick("car", ev.car, "evrow"),
     `<div class="evrow"><div class="t"><b>${esc(T.y?.carMode || "")}</b></div><div class="seg mini evseg">${["cheapest", "solar"].map((m) => `<button class="${mode === m ? "on" : ""}" data-evmode="${m}">${esc(modes[m])}</button>`).join("")}</div></div>`,
-    ev.ready != null ? `<div class="evrow"><div class="t"><b>${T.readyAt}</b><span>${T.xChargedBy}</span></div><span><select class="evtime" data-ev="readyday">${readyDays(ev.ready_day)}</select> <input type="time" class="evtime rtn" data-ev="ready" value="${esc(String(ev.ready).slice(0, 5))}"></span></div>
+    ev.ready != null ? `<div class="evrow"><div class="t"><b>${T.readyAt}</b><span>${T.xChargedBy}</span></div><input type="time" class="evtime rtn" data-ev="ready" value="${esc(String(ev.ready).slice(0, 5))}"></div>
+      <div class="evrow"><div class="t"><b>${esc((RDAY[L] || RDAY.en).day)}</b></div><select class="evtime" data-ev="readyday">${readyDays(ev.ready_day)}</select></div>
       ${data.engine?.car?.waits ? `<div class="muted" style="margin:-4px 0 8px">${esc((RDAY[L] || RDAY.en).wait)}</div>` : ""}` : "",
     ev.soc_known ? evSocHtml(ev, true) : "",
     ev.cap != null && !ev.soc_known ? `<div class="evrow"><div class="t"><b>${T.atMost}</b><span>${T.xPerCharge}</span></div><div class="range"><input type="range" min="0" max="${ev.cap_max || 100}" step="1" value="${ev.cap}" data-ev="cap"><b id="capv" class="rtn">${num(ev.cap, 0)} kWh</b></div></div>` : ""].join("");

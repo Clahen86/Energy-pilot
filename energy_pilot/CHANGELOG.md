@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.8.7 – 2026-12-09
+
+- The car card on a phone: the day for "Ready at" has its own line, so the text no longer runs into the time
+
 ## 1.8.6 – 2026-12-09
 
 - Two equal batteries side by side are no longer taken for one battery seen twice – the check is stricter, and the warning has a button "These are two batteries"
