@@ -168,7 +168,21 @@ def _watts(state: dict | None) -> float | None:
     if v is None:
         return None
     unit = str((state.get("attributes") or {}).get("unit_of_measurement") or "W")
-    return v * 1000 if unit.lower() == "kw" else v
+    return v * 1000 if unit.lower() == "kw" and not watts_as_kw(state.get("entity_id"), v) else v
+
+
+# Sensors that say "kW" but send watts (a SmartEVSE charging at 9633 "kW" - #144): seen once, remembered for the history too
+W_AS_KW: set[str] = set()
+KW_MAX = 1000  # no power in a home reaches 1000 kW: a "kW" value this big is in watts
+
+
+def watts_as_kw(entity_id: Any, v: float | None) -> bool:
+    """A "kW" sensor that is in watts: a value of 1000 or more, or one that was before."""
+    if v is not None and abs(v) >= KW_MAX:
+        if isinstance(entity_id, str):
+            W_AS_KW.add(entity_id)
+        return True
+    return isinstance(entity_id, str) and entity_id in W_AS_KW
 
 
 def hourly_avg(prices: dict[datetime, float]) -> dict[datetime, float]:

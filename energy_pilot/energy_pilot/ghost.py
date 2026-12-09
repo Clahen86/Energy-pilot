@@ -13,6 +13,9 @@ from statistics import median
 from typing import Any
 
 
+MAX_W = 60_000  # more than any home charger (22 kW AC, a home DC charger well under this)
+
+
 class Ghosts:
     def __init__(self, state: dict[str, Any]) -> None:
         self.s = state.setdefault("ghosts", {})
@@ -37,6 +40,8 @@ class Ghosts:
             g["plan"], g["own"] = None, None
         g["plug"] = bool(plugged)
         own = g.get("own")
+        if power_w is not None and power_w > MAX_W:
+            power_w = None  # no home charger draws this much: a wrong reading (a "kW" sensor in watts, #144), not counted
         if plugged and power_w is not None and power_w > 200:
             kwh = power_w / 1000 * dt_s / 3600
             sun = min(kwh, max(0.0, sun_w or 0.0) / 1000 * dt_s / 3600)

@@ -95,7 +95,9 @@ def read(states: dict[str, Any], c: dict[str, Any], marks: dict[str, float] | No
     if w is not None and energyrate.is_energy(states.get(c["power"])):
         w = energyrate.watts(c["power"], states.get(c["power"]))  # a kWh counter (Monta): power from how fast it rises
     elif w is not None and str(((states.get(c["power"]) or {}).get("attributes") or {}).get("unit_of_measurement") or "").lower() == "kw":
-        w *= 1000
+        from .overview import watts_as_kw
+
+        w = w if watts_as_kw(c["power"], w) else w * 1000  # "kW" but in watts (#144)
     # No plug sensor: power tells - but a plain switch (a smart plug) draws nothing while off, so it is taken as plugged in.
     plug = is_plugged((states.get(c["plug"]) or {}).get("state")) if c.get("plug") else bool(c.get("switch")) or (w or 0) > 100
     from .evsoc import num

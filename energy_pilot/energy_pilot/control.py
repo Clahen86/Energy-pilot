@@ -1109,10 +1109,20 @@ class Controller:
         fol = self.__dict__.setdefault("_follow", {})
         at = self.__dict__.setdefault("_follow_at", {})
         sel = getattr(self.ov, "selftest", None)
-        if not self.ov.settings.get("follow_house") or (sel is not None and sel.status().get("running")):
+        st_ = sel.status() if sel is not None else {}
+        # The self-test's own "normal" step: the battery under test follows the house, as it will after the test (else it
+        # stood at 0 W on its forced discharge and "normal" failed - #143). Every other step of the test: no following.
+        step = (st_.get("step") or {}) if st_.get("running") else {}
+        test_part = step.get("part") if step.get("step") == "normal" else None
+        if test_part and not (adapters.PROFILES.get(self.profile_key(test_part) or "") or {}).get("follow_start"):
+            test_part = None
+        if not self.ov.settings.get("follow_house") or (st_.get("running") and not test_part):
             fol.clear()
             return
-        parts = [p for p in ("battery", *self.bat_parts()) if self.follow_on(p) and (self.last.get(p) or {}).get("intent") == "normal"]
+        if test_part:
+            parts = [test_part]
+        else:
+            parts = [p for p in ("battery", *self.bat_parts()) if self.follow_on(p) and (self.last.get(p) or {}).get("intent") == "normal"]
         for p in [p for p in list(fol) if p not in parts]:
             fol.pop(p, None)  # left normal (the plan holds or charges now): its own steps took over
         if not parts:
@@ -1153,7 +1163,7 @@ class Controller:
                 continue
             prof = adapters.PROFILES.get(self.profile_key(p) or "") or {}
             calls = self._clamp(adapters.resolve([(prof["follow_power"], "number", "{power_w}")], self._pool(p), {"power_w": new}))
-            if calls and await self._send(calls, part=p) == "ok":
+            if calls and await self._send(calls, part=None if test_part else p) == "ok":  # the test writes in shadow too
                 fol[p], at[p] = new, now
 
     def profile_key(self, part: str = "battery") -> str | None:

@@ -1598,6 +1598,8 @@ class Engine:
         except Exception:  # noqa: BLE001
             _LOGGER.debug("No statistics for %s", entity_id, exc_info=True)
             return []
+        from .overview import W_AS_KW as w_as_kw  # "kW" sensors seen sending watts (#144)
+
         rows = []
         for r in ((res or {}).get("response") or {}).get("statistics", {}).get(entity_id, []):
             start, mean = r.get("start"), r.get("change" if energy else "mean")
@@ -1606,7 +1608,7 @@ class Engine:
             if mean is None:
                 continue
             when = datetime.fromtimestamp(start / 1000, tz) if isinstance(start, (int, float)) else datetime.fromisoformat(str(start)).astimezone(tz)
-            rows.append((when, float(mean) / (1 if unit == "kw" else 1000)))
+            rows.append((when, float(mean) / (1 if unit == "kw" and entity_id not in w_as_kw else 1000)))
         return rows
 
     async def _hourly_sum(self, entities: list[str], days: int) -> dict[datetime, float]:

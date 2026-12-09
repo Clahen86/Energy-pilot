@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.7.2 – 2026-12-09
+
+- A power sensor that says "kW" but sends watts (SmartEVSE): Energy Pilot sees it by itself - the car's charged kWh and cost were 1000× too high
+- "Energy Pilot covers the house itself": the self-test's "normal" step now lets the battery follow the house, as it does after the test - it stood at 0 W and the step failed
+
 ## 1.7.1 – 2026-12-08
 
 - A battery that can cover the house itself (Marstek) and stands still while the house buys from the grid: Energy Pilot asks whether it has a meter of its own, with a button to turn on "Energy Pilot covers the house itself" - in the checks and in the self-test's "normal" step. Asked, not claimed

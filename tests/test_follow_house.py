@@ -119,3 +119,16 @@ def test_the_check_asks_with_the_choice_as_the_fix():
     assert _meterless_ask(ov, []) == []  # nothing stood still: nothing asked
     ov.settings["follow_house"] = True
     assert len(_meterless_ask(ov, [{"key": "follow_discharge"}])) == 1
+
+
+def test_the_self_test_normal_step_follows_but_no_other_step():
+    """#143: during the self-test's "normal" the battery under test follows the house (it stood at 0 W and failed)."""
+    on = {"follow_house": True, "control": {"battery": "shadow"}, "battery_discharge_kw": 2.5}
+    c = _ctl(on, last_intent="hold")
+    c.ov.selftest = SimpleNamespace(status=lambda: {"running": True, "step": {"part": "battery", "step": "normal"}})
+    asyncio.run(c.follow_tick())
+    assert c.sent and c.sent[0][0]["data"]["value"] == 300
+    c = _ctl(on)
+    c.ov.selftest = SimpleNamespace(status=lambda: {"running": True, "step": {"part": "battery", "step": "hold"}})
+    asyncio.run(c.follow_tick())
+    assert not c.sent
