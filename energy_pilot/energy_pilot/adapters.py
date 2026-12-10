@@ -150,11 +150,11 @@ PROFILES: dict[str, dict[str, Any]] = {
         "match": r"prog\d_(capacity|charge)(_option)?$|set_soc_timezone\d$",
         "normal": [(r"switch\..*(use_timer|prog_time_of_use_enabled)$", "on", None), (r"switch\..*grid_charge_enabled$", "grid", None)]
         + [(rf"number\..*(prog{n}_capacity|set_soc_timezone{n})$", "number", "{min_soc}") for n in range(1, 7)]
-        + [(rf"select\..*prog{n}_charge(_option)?$", "select", "re:^no grid") for n in range(1, 7)],
+        + [(rf"select\..*prog{n}_charge(_option)?$", "select", "re:^allow gen$||^no grid$||^no grid") for n in range(1, 7)],
         # 1 % above the level now, as Solarman: a single-phase Deye discharges until it is below the programme's level
         "hold": [(r"switch\..*(use_timer|prog_time_of_use_enabled)$", "on", None), (r"switch\..*grid_charge_enabled$", "grid", None)]
         + [(rf"number\..*(prog{n}_capacity|set_soc_timezone{n})$", "number", "{hold_soc}") for n in range(1, 7)]
-        + [(rf"select\..*prog{n}_charge(_option)?$", "select", "re:^no grid") for n in range(1, 7)],
+        + [(rf"select\..*prog{n}_charge(_option)?$", "select", "re:^allow gen$||^no grid$||^no grid") for n in range(1, 7)],
         "charge": [(r"switch\..*(use_timer|prog_time_of_use_enabled)$", "on", None), (r"switch\..*grid_charge_enabled$", "grid", None)]
         + [(rf"number\..*(prog{n}_capacity|set_soc_timezone{n})$", "number", "{target}") for n in range(1, 7)]
         + [(rf"select\..*prog{n}_charge(_option)?$", "select", "re:^allow grid") for n in range(1, 7)],
@@ -275,7 +275,10 @@ PROFILES: dict[str, dict[str, Any]] = {
         "name": "Sigenergy (sigenergy2mqtt)",
         "match": r"sigen|plant_remote_ems",
         "source": "integration",
+        # the limits back to full: hold left discharging at 0, and normal kept it (seen in evcc's comparison)
         "normal": [(r"switch\..*_plant_remote_ems$", "on", None),
+                   (r"number\..*_plant_max_discharging_limit$", "number", "{max_power_kw}"),
+                   (r"number\..*_plant_max_charging_limit$", "number", "{max_charge_kw}"),
                    (r"select\..*_plant_remote_ems_control_mode$", "select", "Maximum Self-consumption (Default)")],
         "hold": [(r"switch\..*_plant_remote_ems$", "on", None),
                  (r"select\..*_plant_remote_ems_control_mode$", "select", "Command Discharging (Output power from PV first)"),
@@ -341,9 +344,11 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"select\..*(operation_mode|default_real_mode)$", "select", "self_consumption")],
         # Hold: the reserve at the level rounded down, and grid charging off - a Powerwall charges from the grid up to a
         # reserve above its level (Predbat, "How Predbat holds a Powerwall").
-        "hold": [(r"switch\..*(allow_charging_from_grid|grid_charging)$", "off", None), (r"number\..*backup_reserve(_percent)?$", "number", "{soc_floor}"),
+        # (Firmware 25.18.4 on takes a reserve of 0-80 % or 100 % only - held at most at 80, never 100: a reserve
+        # above the level is filled from the grid. A charge target above 80 is 100, the plan stops it at its level.)
+        "hold": [(r"switch\..*(allow_charging_from_grid|grid_charging)$", "off", None), (r"number\..*backup_reserve(_percent)?$", "number", "{pw_hold}"),
                  (r"select\..*(operation_mode|default_real_mode)$", "select", "self_consumption")],
-        "charge": [(r"switch\..*(allow_charging_from_grid|grid_charging)$", "on", None), (r"number\..*backup_reserve(_percent)?$", "number", "{target}"),
+        "charge": [(r"switch\..*(allow_charging_from_grid|grid_charging)$", "on", None), (r"number\..*backup_reserve(_percent)?$", "number", "{pw_target}"),
                    (r"select\..*(operation_mode|default_real_mode)$", "select", "self_consumption")],
         "optional": [r"select\..*(operation_mode|default_real_mode)$"],
         # A Powerwall keeps its reserve and grid charging until told otherwise: the integration in Home Assistant puts
@@ -637,7 +642,8 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"switch\..*timed_charge_slot_1_enable$", "off", None), (r"switch\..*timed_discharge_slot_1_enable$", "off", None),
                    (r"number\..*backup_mode_soc$", "number", "{min_soc}"),
                    (r"button\..*update_charge_times$", "press", None), (r"button\..*update_discharge_times$", "press", None)],
-        "hold": [(r"select\..*energy_storage_control_switch$", "select", "re:backup"),
+        # "Backup/Reserve - No Grid Charging": the plain Backup/Reserve raises a reserve the grid fills (Predbat's docs)
+        "hold": [(r"select\..*energy_storage_control_switch$", "select", "re:backup.*no grid||backup"),
                  (r"switch\..*timed_charge_slot_1_enable$", "off", None), (r"switch\..*timed_discharge_slot_1_enable$", "off", None),
                  (r"number\..*backup_mode_soc$", "number", "{soc}"),
                  (r"button\..*update_charge_times$", "press", None), (r"button\..*update_discharge_times$", "press", None)],
@@ -764,6 +770,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "hold": [(r"switch\..*advanced_power_control$", "on", None), (r"select\..*storage_control_mode$", "select", "Remote Control"),
                  (r"select\..*storage_default_mode$", "select", "Maximize Self Consumption"),
                  (r"number\..*storage_command_timeout$", "number", "3600"), (r"number\..*storage_discharge_limit$", "number", "0"),
+                 (r"number\..*storage_charge_limit$", "number", "{max_charge_w}"),  # (normal-no-charge left it at 0: the sun couldn't fill it)
                  (r"select\..*storage_command_mode$", "select", "Maximize Self Consumption")],
         "charge": [(r"switch\..*advanced_power_control$", "on", None), (r"select\..*ac_charge_policy$", "select", "Always Allowed"), (r"select\..*storage_control_mode$", "select", "Remote Control"),
                    (r"select\..*storage_default_mode$", "select", "Maximize Self Consumption"),
@@ -1229,7 +1236,8 @@ CHARGER_SERVICES = {
     # Easee (nordicopen/easee_hass): actions with the charger's device
     # Easee charges at the lower of the charger's and the circuit's dynamic limit: both are set (the circuit's on
     # all three phases - a car on one phase takes only its own). Last, so charging has started if it's refused.
-    "easee": {"charge": [("easee.set_charger_dynamic_limit", "service", {"device_id": "{device_id}", "current": "{current}"}),
+    # Easee starts late at 6 A (its firmware waits) - 7 A at the least, as evcc does
+    "easee": {"min_a": 7, "charge": [("easee.set_charger_dynamic_limit", "service", {"device_id": "{device_id}", "current": "{current}"}),
                          ("easee.action_command", "service", {"device_id": "{device_id}", "action_command": "resume"}),
                          ("easee.set_circuit_dynamic_limit", "service", {"device_id": "{device_id}", "current_p1": "{current}",
                                                                           "current_p2": "{current}", "current_p3": "{current}"})],
@@ -1261,7 +1269,7 @@ CHARGER_SERVICES = {
     "tuya_ev_charger": {"charge": [(r"^number\..*(?:current_setpoint|charge_current)$", "number", "{current}"),
                                    (r"^switch\..*(?:charging_session|charge_session)$", "on", None)],
                         "stop": [(r"^switch\..*(?:charging_session|charge_session)$", "off", None)]},
-    "goecharger_mqtt": {"charge": [(r"number\..*_amp$", "number", "{current}"), (r"select\..*_frc$", "select", "charge")],
+    "goecharger_mqtt": {"charge": [(r"number\.(?!.*lot_amp).*_amp$", "number", "{current}"), (r"select\..*_frc$", "select", "charge")],
                         "stop": [(r"select\..*_frc$", "select", "dont_charge")]},
     # Wallbox (built in): "Maximum charging current" and "Pause/resume" (on = charging)
     "wallbox": {"charge": [(r"number\..*maximum_charging_current$", "number", "{current}"), (r"switch\..*pause_resume$", "on", None)],
@@ -1381,6 +1389,12 @@ def fill(value: Any, ctx: dict[str, Any]) -> Any:
     if isinstance(value, str) and "{" in value:
         if "{hold_soc}" in value and isinstance(ctx.get("soc"), (int, float)):
             ctx = {**ctx, "hold_soc": min(100, round(ctx["soc"]) + 1)}  # holding: just above the level now (Deye LP1)
+        if "{pw_" in value:  # a Powerwall's reserve: 0-80 % or 100 % (newer firmware ignores 81-99)
+            # holding: at most 80 (a reserve above the level makes it buy from the grid to reach it); a charge
+            # target above 80 is 100 - the plan holds it again at its own level
+            h, t = ctx.get("soc_floor"), ctx.get("target")
+            ctx = {**ctx, "pw_hold": min(h, 80) if isinstance(h, (int, float)) else h,
+                   "pw_target": (t if t <= 80 else 100) if isinstance(t, (int, float)) else t}
         out = value.format(**{k: (round(v, 2) if isinstance(v, float) else v) for k, v in ctx.items()})
         if re.fullmatch(r"\{(serial|\w*_?id)\}", value):
             return str(out)  # an identifier stays text, even "45" (Easee refuses a number as device_id)

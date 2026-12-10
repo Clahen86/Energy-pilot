@@ -2943,7 +2943,8 @@ class Controller:
         found (a car that stops at 6 A, and the charger then won't start again until it is plugged in anew - #89)."""
         own = adapters.lowest_amps(getattr(self, "entities", {}).get(part, []), getattr(getattr(self, "ha", None), "states", {}))
         learned = (self.ov.settings.get("car_min_a") or {}).get(part) if isinstance(self.ov.settings.get("car_min_a"), dict) else None
-        vals = [int(v) for v in (own, learned) if isinstance(v, (int, float))]
+        plat = (adapters.CHARGER_SERVICES.get((getattr(self, "platforms", {}) or {}).get(part) or "") or {}).get("min_a")
+        vals = [int(v) for v in (own, learned, plat) if isinstance(v, (int, float))]
         return max(vals) if vals else None
 
     def guardable(self, part: str) -> bool:

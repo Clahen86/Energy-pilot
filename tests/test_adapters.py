@@ -193,7 +193,7 @@ def test_profiles_from_the_integrations_own_names():
                          "button.sofar_passive_mode_battery_charge_discharge"],
                         "charge", "select.sofar_energy_storage_mode", "Passive Mode"),
         "tesla": (["number.my_home_backup_reserve", "switch.my_home_allow_charging_from_grid", "select.my_home_operation_mode"],
-                  "charge", "number.my_home_backup_reserve", 90),
+                  "charge", "number.my_home_backup_reserve", 100),  # (90 is 100: a Powerwall takes 0-80 or 100)
         "enphase_envoy": (["select.enpower_482_storage_mode", "number.enpower_482_reserve_battery_level", "switch.enpower_482_charge_from_grid"],
                           "hold", "number.enpower_482_reserve_battery_level", 62),
     }

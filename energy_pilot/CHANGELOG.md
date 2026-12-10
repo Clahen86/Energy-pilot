@@ -6,6 +6,16 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.9.6 – 2026-12-10
+
+- Sigenergy (MQTT): normal puts the charge and discharge limits back to full, so the battery covers the house again after a hold
+- SolarEdge: hold puts the charge limit back, so the sun can fill the battery
+- Solis (FB00): hold uses "Backup/Reserve - No Grid Charging", so the battery isn't charged from the grid
+- Tesla Powerwall: the backup reserve stays within 0-80 % or 100 %, which newer firmware needs
+- Sunsynk: normal and hold keep the generator allowed
+- go-e over MQTT: the load balancer's current is never written by mistake
+- Easee: at least 7 A, so the charger doesn't wait before starting
+
 ## 1.9.5 – 2026-12-10
 
 - Tibber: with more than one home on the account, the prices of the home your Tibber sensor belongs to are used
