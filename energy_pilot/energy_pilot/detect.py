@@ -81,6 +81,8 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
         return False
     if role in ("battery_soc", "ev_soc") and SOH.search(entity_id):
         return False  # Solis' "battery state of health" was saved as the level
+    if role == "ev_soc" and EV_SOC_THRESHOLD.search(entity_id):
+        return False  # a threshold or a target is not the car's level (#168)
     if role == "ev_plug" and CHARGER_NOT_PLUG.search(entity_id):
         return False  # myenergi's "lock when plugged in" is a setting
     if role == "ev_power" and platform not in CHARGERS and re.search(r"solar|photovolt|inverter|(^|_)pv(_|$|\d)|_scb_", text, re.I):
@@ -134,7 +136,13 @@ EV_SOC_WORDS = re.compile(r"state_of_charge|battery_level|\bsoc\b|_soc$|charge_l
                           r"battery_charge|ladestand|ladezustand|niveau_de_charge|batteriniveau|laddniva", re.I)
 EV_SOC_NOT = re.compile(r"12v|12_v|car_battery|aux|auxiliary|lv_battery|low_voltage|starter|key|fob|phone|watch|tyre|tire|fuel|range|"
                         r"target|limit|min|max|setpoint|health|soh|temperature|temp|signal|rssi|wifi|sentry|charge_rate|"
-                        r"remote|tag|tracker|predicted|forecast|estimate|at_departure|departure", re.I)
+                        r"remote|tag|tracker|predicted|forecast|estimate|at_departure|departure|"
+                        # a threshold, not the level - Renault's "seuil du SoC pour le CVC" (the climate's limit, #168)
+                        r"seuil|threshold|schwelle|drempel|soglia|umbral|graense|grænse|grense|tröskel|troskel|"
+                        r"(^|_)cvc(_|$)|hvac|climat|klima", re.I)
+# (for a sensor already chosen only these - the list above also has short words a car's name can hold: "mini")
+EV_SOC_THRESHOLD = re.compile(r"seuil|threshold|schwelle|drempel|soglia|umbral|graense|grænse|grense|tröskel|troskel|"
+                              r"(^|_)cvc(_|$)|hvac|climat|klima", re.I)
 
 
 def car_socs(entities: list[dict[str, Any]], devices: list[dict[str, Any]], states: dict[str, Any]) -> list[dict[str, Any]]:

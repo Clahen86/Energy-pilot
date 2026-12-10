@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.9.7 – 2026-12-10
+
+- The car's level is never taken from a threshold sensor (Renault's "seuil du SoC pour le CVC" is the climate control's limit) – the car looked almost empty and charging kept starting and stopping
+
 ## 1.9.6 – 2026-12-10
 
 - Sigenergy (MQTT): normal puts the charge and discharge limits back to full, so the battery covers the house again after a hold
