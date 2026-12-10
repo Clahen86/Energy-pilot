@@ -1018,6 +1018,8 @@ class Overview:
         if self.settings.get("price_hourly"):
             prices = hourly_avg(prices)  # the supplier bills each hour at its quarters' average (#118: Budget Energie)
         self.fine_prices = prices  # quarter/half-hour prices as they come - the engine plans in those slots
+        if self.engine and getattr(self.engine, "service_failed", None):
+            self.price_info["service_failed"] = self.engine.service_failed  # (#119) own spot prices in its place
         if not prices and not self.settings.get("offgrid"):
             self.price_info["none"] = True  # no prices at all (the market's data is late): the battery runs as normal
         if prices:

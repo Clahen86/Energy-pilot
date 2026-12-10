@@ -3090,6 +3090,10 @@ function priceNote() {
     de: "Gerade keine Preise – die Batterie läuft normal, bis sie wieder da sind.", fr: "Pas de prix pour l'instant – la batterie fonctionne normalement jusqu'à leur retour.",
     nl: "Nu geen prijzen – de batterij draait normaal tot ze terug zijn.", sv: "Inga priser just nu – batteriet går som vanligt tills de är tillbaka.",
     nb: "Ingen priser akkurat nå – batteriet går som vanlig til de er tilbake." })[L] || "No prices right now – the battery runs as normal until they're back."}</p>`;
+  if (i.service_failed) return `<p class="pnote warn">${(({ da: "{x} gav ingen priser – Energy Pilots egne spotpriser bruges imens.", en: "{x} gave no prices – Energy Pilot's own spot prices are used meanwhile.",
+    de: "{x} lieferte keine Preise – solange werden Energy Pilots eigene Spotpreise genutzt.", fr: "{x} n'a donné aucun prix – les prix spot d'Energy Pilot sont utilisés en attendant.",
+    nl: "{x} gaf geen prijzen – intussen worden de eigen spotprijzen van Energy Pilot gebruikt.", sv: "{x} gav inga priser – Energy Pilots egna spotpriser används så länge.",
+    nb: "{x} ga ingen priser – Energy Pilots egne spotpriser brukes imens.", it: "{x} non ha dato prezzi – nel frattempo si usano i prezzi spot di Energy Pilot." })[L] || "{x} gave no prices – Energy Pilot's own spot prices are used meanwhile.").replace("{x}", esc(i.service_failed.charAt(0).toUpperCase() + i.service_failed.slice(1)))}</p>`;
   if (i.tomorrow_missing) return `<p class="pnote warn">${T.priceMissing}</p>`;
   if (i.filled) return `<p class="pnote">${T.priceFilled}</p>`;
   return "";

@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.9.5 – 2026-12-10
+
+- Tibber: with more than one home on the account, the prices of the home your Tibber sensor belongs to are used
+- When Tibber, Nord Pool or another integration gives no prices, a note under the price chart says Energy Pilot's own spot prices are used meanwhile
+
 ## 1.9.4 – 2026-12-10
 
 - Luxpower: the on-grid cut-off is never set below the off-grid cut-off, as Luxpower asks – a lower value didn't take, so selling never started

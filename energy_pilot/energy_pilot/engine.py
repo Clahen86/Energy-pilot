@@ -175,6 +175,21 @@ def house_forecast(profile: dict[tuple[bool, int], float], hours: list[datetime]
 
 CARE = {"spare": 1.0, "balanced": 0.5, "most": 0.2}  # share of the battery's wear a move must pay for
 
+
+def tibber_home(homes: dict[str, Any], entity: str, name: str | None) -> list[dict[str, Any]]:
+    """The price list of the Tibber home the chosen sensor belongs to (#119): tibber.get_prices gives every home on
+    the account, keyed by its name - the one whose name is in the sensor's, else the only or first one."""
+    if not homes:
+        return []
+    if len(homes) > 1:
+        hay = " ".join([re.sub(r"[^a-z0-9]", "", str(name or "").lower()), re.sub(r"[^a-z0-9]", "", entity.lower())])
+        for k, v in sorted(homes.items(), key=lambda kv: -len(str(kv[0]))):
+            key = re.sub(r"[^a-z0-9]", "", str(k).lower())
+            if key and key in hay:
+                return v or []
+    return next(iter(homes.values()), []) or []
+
+
 @dataclass
 class Battery:
     capacity_kwh: float = 10.0
@@ -1829,7 +1844,7 @@ class Engine:
             return
         platform, entry = reg.get("platform"), reg.get("config_entry_id")
         if platform not in ("nordpool", "tibber", "energyzero", "easyenergy", "ecosmart"):
-            self.service_prices = []
+            self.service_prices, self.service_failed = [], None
             return
         self._svc_at = time.time()
         now = datetime.now(self.tz)
@@ -1860,7 +1875,7 @@ class Engine:
         elif platform == "tibber":
             r = await ask("tibber", "get_prices", {"start": day0.isoformat(), "end": (day0 + timedelta(days=2)).isoformat()}) or {}
             homes = (r.get("prices") or {}) if isinstance(r, dict) else {}
-            home = next(iter(homes.values()), []) if homes else []
+            home = tibber_home(homes, e, (self.ha.states.get(e) or {}).get("attributes", {}).get("friendly_name"))
             rows = [{"start": x.get("start_time"), "price": x.get("price")} for x in home]
         else:
             service = "get_energy_prices" if platform == "energyzero" else "get_energy_usage_prices"
@@ -1868,6 +1883,12 @@ class Engine:
                                                "end": (day0 + timedelta(days=2)).isoformat()}) or {}
             rows = [{"start": x.get("start") or x.get("timestamp"), "price": x.get("price")} for x in (r.get("prices") or [])]
         self.service_prices = [x for x in rows if x.get("start") and isinstance(x.get("price"), (int, float))]
+        # The integration gave nothing: Energy Pilot's own spot prices (with the user's own surcharge) fill in - said so,
+        # in the log and in the app, not only at debug level (#119: a constant offset nobody could explain)
+        was = getattr(self, "service_failed", None)
+        self.service_failed = platform if not self.service_prices else None
+        if self.service_failed and not was:
+            _LOGGER.warning("%s gave no prices through its action - Energy Pilot's own spot prices are used meanwhile", platform)
 
     async def refresh_sources(self) -> None:
         """Every few minutes: weather (hourly), and own prices/solar forecast where the home has none."""
