@@ -40,6 +40,7 @@ def _profile_hits(ents: list[str]) -> int:
     return sum(1 for e in ents if any(adapters.hit(pt, e) for pt in pats))
 
 _LOGGER = logging.getLogger(__name__)
+CUR_REFUSED_S = 15 * 60  # a charger current refused: tried again after this long (#162)
 REASSERT_S = 1800
 RATE_BAND = 5  # % of the charge power: a smaller change while charging isn't written (fewer writes to the inverter)
 TARGET_BAND = 3  # % on the stop level, likewise - as long as the battery isn't close to the old one
@@ -895,8 +896,21 @@ class Controller:
         if getattr(self, "platforms", {}).get(part) in adapters.CHARGER_SERVICES:
             return bool(adapters.CHARGER_SERVICES[self.platforms[part]].get("onoff"))
         ents = getattr(self, "entities", {}).get(part) or []
-        refused = set((getattr(getattr(self, "ov", None), "settings", None) or {}).get("current_refused") or [])  # (#162)
-        return bool(ents) and not any(e not in refused and (adapters.hit(adapters.CHARGER_CURRENT, e) or adapters.hit(adapters.CHARGER_CURRENT_SELECT, e)) for e in ents)
+        return bool(ents) and not any(adapters.hit(adapters.CHARGER_CURRENT, e) or adapters.hit(adapters.CHARGER_CURRENT_SELECT, e) for e in ents)
+
+    def _cur_every(self, c: dict[str, Any]) -> int:
+        """The least time between two changes of this charger's current (its platform's "current_every_s"), else 0."""
+        if not self._car_current(c):
+            return 0
+        e = c["data"]["entity_id"]
+        for part, ents in (getattr(self, "entities", {}) or {}).items():
+            if part.startswith("car") and e in (ents or []):
+                return int((adapters.CHARGER_SERVICES.get((getattr(self, "platforms", {}) or {}).get(part) or "") or {}).get("current_every_s") or 0)
+        return 0
+
+    def _cur_waits(self, c: dict[str, Any]) -> bool:
+        """This charger current may not be changed yet."""
+        return self._car_current(c) and (self.__dict__.get("_cur_wait") or {}).get(c["data"]["entity_id"], 0) > time.time()
 
     def _car_current(self, c: dict[str, Any]) -> bool:
         """Is this call a charger's current limit?"""
@@ -2075,7 +2089,7 @@ class Controller:
             # A value that held and then changed by itself is set again at once (at most once a minute) - the
             # inverter put back its default, or something else changed it.
             if not (changed or due) and mode == "control" and prev.get("result") == "ok" and not prev.get("backoff") and time.time() - prev["t"] > 60:
-                moved = [c["data"]["entity_id"] for c in calls if self._matches(c) is False]
+                moved = [c["data"]["entity_id"] for c in calls if self._matches(c) is False and not self._cur_waits(c)]
                 if moved:
                     now_t = time.time()
                     _LOGGER.info("%s changed back by itself - set again: %s", part, ", ".join(moved))
@@ -2371,10 +2385,11 @@ class Controller:
         todo = [c for c in calls if not (c.get("service") in ("turn_on", "turn_off") and self._matches(c) is True
                                          and not (c["service"] == "turn_on" and str(c["data"].get("entity_id")).endswith("_pause_resume")))] if force \
             else [c for c in calls if not self._matches(c)]
-        refused = set(self.ov.settings.get("current_refused") or []) if hasattr(self, "ov") else set()
-        if refused and len(todo) > 1:
-            todo = [c for c in todo if not (self._car_current(c) and c["data"]["entity_id"] in refused)]
-            calls = [c for c in calls if not (self._car_current(c) and c["data"]["entity_id"] in refused)]
+        # A charger's current that may not be changed yet (refused a moment ago, or a cloud that takes few changes -
+        # Zaptec, #162): left as it is, the rest (start, stop) still sent
+        if len(todo) > 1 and any(self._cur_waits(c) for c in todo):
+            todo = [c for c in todo if not self._cur_waits(c)]
+            calls = [c for c in calls if not self._cur_waits(c)]
         orig = list(todo)
         todo = await self._fresh_bits(orig)
         dropped = len(orig) - len(todo)  # a shared register that couldn't be read first: not written, and not "ok"
@@ -2396,6 +2411,8 @@ class Controller:
                         raise _OneByOne  # this inverter is known to refuse the block: straight to single writes
                     await self.ha.call_service(c["domain"], c["service"], dict(c["data"]))
                     sent.append(c)
+                    if (every := self._cur_every(c)):
+                        self.__dict__.setdefault("_cur_wait", {})[c["data"]["entity_id"]] = time.time() + every
                     await asyncio.sleep(1.5)  # inverters take one change at a time
                 except Exception as err:  # noqa: BLE001
                     if singles:
@@ -2413,11 +2430,11 @@ class Controller:
                     self.last_send_error = f"{c['domain']}.{c['service']}: {err}"[:300]
                     raised.append(c)
                     if attempt and self._car_current(c) and c is not todo[-1]:
-                        # A charger refusing its current limit (a Zaptec account that isn't the installation's owner,
-                        # #162): started and stopped anyway, at its own limit - and the limit isn't tried again
+                        # A charger refusing its current limit (Zaptec's cloud takes only so many changes, #162):
+                        # started and stopped anyway, at the current it has - the current is tried again in 15 minutes
                         e = c["data"]["entity_id"]
-                        _LOGGER.warning("%s refused the charging current - the charger is only started and stopped", e)
-                        self.ov.save({"current_refused": sorted(set(self.ov.settings.get("current_refused") or []) | {e})})
+                        _LOGGER.warning("%s refused the charging current - tried again in 15 minutes, started and stopped meanwhile", e)
+                        self.__dict__.setdefault("_cur_wait", {})[e] = time.time() + CUR_REFUSED_S
                         todo.remove(c)
                         calls = [x for x in calls if x is not c]
                         continue

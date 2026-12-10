@@ -1217,7 +1217,8 @@ CHARGER_SERVICES = {
                                                                           "current_p2": "{current}", "current_p3": "{current}"})],
               "stop": [("easee.action_command", "service", {"device_id": "{device_id}", "action_command": "pause"})]},
     # Zaptec (custom-components/zaptec): "Available current" and the Resume/Stop charging buttons
-    "zaptec": {"charge": [(r"number\..*available_current$", "number", "{current}"), (r"button\..*resume_charging$", "press", None)],
+    # Zaptec's cloud takes only so many changes of the installation's current: at most one every 5 minutes (#162)
+    "zaptec": {"current_every_s": 300, "charge": [(r"number\..*available_current$", "number", "{current}"), (r"button\..*resume_charging$", "press", None)],
                "stop": [(r"button\..*stop_charging$", "press", None)]},
     # go-e (marq24/ha-goecharger-api2): "Requested current" and "Force state" (2 = charge, 1 = don't charge)
     # (never the load balancer's "lot_amp")

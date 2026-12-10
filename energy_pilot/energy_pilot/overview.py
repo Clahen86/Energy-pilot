@@ -327,6 +327,9 @@ class Overview:
     def _watch_grid(self, raw: float | None, house: float | None, pv: float | None, batt: float | None, ev: float | None) -> None:
         if raw is None or house is None or pv is None or (batt is not None and abs(batt) > 150) or abs(raw) < 150:
             return
+        if house < 50:
+            return  # a house never uses that little: a sensor that always says 0 (Luxpower's "Load Power" is the backup
+            # output, #159) taught the grid's direction the wrong way round
         if batt is None and self._battery_unmeasured():
             return  # a battery whose power isn't read: it may be giving the house what the grid seems to (#121, a Powerwall)
         expected = house - pv + (0.0 if (self.engine and self.engine.ev_in_house()) else (ev or 0.0))

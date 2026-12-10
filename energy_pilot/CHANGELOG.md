@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.9.1 – 2026-12-10
+
+- Zaptec: the charging current is changed at most every 5 minutes, and a refused current is tried again after 15 minutes instead of being given up – starting and stopping always work
+- A house sensor that always shows 0 (Luxpower's "Load Power" is the backup output) no longer teaches the grid's direction the wrong way round
+
 ## 1.9.0 – 2026-12-10
 
 - New switch under Settings → Car: "The car doesn't charge from the home battery" – the battery holds while the car charges, and the plan counts on it

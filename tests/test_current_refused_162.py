@@ -42,7 +42,28 @@ def test_refused_current_still_starts(monkeypatch):
     c = _ctl()
     asyncio.run(c._send([dict(x) for x in CALLS], force=True))
     assert "button.zap_resume_charging" in c.ha.sent
-    assert c.ov.settings["current_refused"] == ["number.zap_available_current"]
     c.ha.sent.clear()
-    asyncio.run(c._send([dict(x) for x in CALLS], force=True))  # not tried again
+    asyncio.run(c._send([dict(x) for x in CALLS], force=True))  # not tried again for 15 minutes
+    assert c.ha.sent == ["button.zap_resume_charging"]
+    c._cur_wait["number.zap_available_current"] = 0  # 15 minutes later: tried again
+    c.ha.sent.clear()
+    asyncio.run(c._send([dict(x) for x in CALLS], force=True))
+    assert c.ha.sent == ["button.zap_resume_charging"]  # (refused again here)
+
+
+class OkHA(HA):
+    async def call_service(self, domain, service, data):
+        self.sent.append(data["entity_id"])
+
+
+def test_zaptec_current_at_most_every_5_minutes(monkeypatch):
+    async def fast(_):
+        return None
+    monkeypatch.setattr(C.asyncio, "sleep", fast)
+    c = _ctl()
+    c.ha, c.platforms = OkHA(), {"car": "zaptec"}
+    asyncio.run(c._send([dict(x) for x in CALLS], force=True))
+    assert c.ha.sent == ["number.zap_available_current", "button.zap_resume_charging"]
+    c.ha.sent.clear()
+    asyncio.run(c._send([dict(x) for x in CALLS], force=True))
     assert c.ha.sent == ["button.zap_resume_charging"]
