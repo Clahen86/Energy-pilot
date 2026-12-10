@@ -2645,6 +2645,9 @@ class Engine:
                         load[k] = max(load.get(k, 0.0), v)
                 if load:
                     bh = [replace(h, house=h.house + load.get(h.start, 0.0)) for h in hours]
+            if st.get("car_not_battery") and bh is not hours:
+                # The owner's choice (#145): the battery doesn't discharge while the car charges - it takes the grid
+                b = replace(b, no_discharge=frozenset(h.start for h, c in zip(hours, bh) if c.house > h.house + 0.05))
             if st.get("battery_no_export_cheap"):
                 b = replace(b, no_export=cheap_slots(hours))  # no selling while power is cheap - only charging
             if (b.peak_price or b.peak_tiers) and st.get("power_tariff_hours"):

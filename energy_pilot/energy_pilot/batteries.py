@@ -19,8 +19,13 @@ NOT_A_HOME_BATTERY = ("phone", "iphone", "pixel", "ipad", "tablet", "watch", "la
 
 
 def extras(settings: dict[str, Any]) -> list[dict[str, Any]]:
-    """The extra batteries that are set up (with at least a level sensor)."""
-    return [b for b in (settings.get("batteries") or []) if isinstance(b, dict) and b.get("soc")]
+    """The extra batteries that are set up (with at least a level sensor) - not one only watched."""
+    return [b for b in (settings.get("batteries") or []) if isinstance(b, dict) and b.get("soc") and not b.get("watch")]
+
+
+def watched(settings: dict[str, Any]) -> list[dict[str, Any]]:
+    """Batteries another system steers (a Homevolt run by Tibber, #119): shown, never planned nor controlled."""
+    return [b for b in (settings.get("batteries") or []) if isinstance(b, dict) and b.get("watch") and (b.get("soc") or b.get("power"))]
 
 
 def main_kw(settings: dict[str, Any], top: float | None = None) -> tuple[float, float]:

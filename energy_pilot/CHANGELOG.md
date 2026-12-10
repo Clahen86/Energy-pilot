@@ -6,6 +6,18 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.9.0 – 2026-12-10
+
+- New switch under Settings → Car: "The car doesn't charge from the home battery" – the battery holds while the car charges, and the plan counts on it
+- Extra batteries can be set to "Watch only" for a battery another system controls: never controlled or planned, counted in the house balance, and your other batteries don't charge from it
+- Battery minimum in 1 % steps
+- Luxpower: charging and selling set the inverter's own time window, so forced discharge really starts
+- Chargers that refuse the current limit (seen on Zaptec) are started and stopped anyway
+- A self-test fix the inverter keeps undoing is dropped, "External EMS" is never used as one, and a setting set back over and over is no longer rewritten every minute (Sungrow)
+- No more "something else changes the battery settings" warning when a cloud reading briefly shows an older value Energy Pilot wrote itself (Tesla)
+- Car card: day and time for "Ready at" in one box, and the day list is readable on a PC
+- Overview: the battery circle shows its power like the others, with the level underneath
+
 ## 1.8.9 – 2026-12-10
 
 - Car self-test: when the charger's session energy goes up, the start counts as working, even if a cloud power sensor still shows 0 W

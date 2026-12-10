@@ -716,12 +716,19 @@ PROFILES: dict[str, dict[str, Any]] = {
         # 1 % above the level: Luxpower stops only below the cut-off, at the level it went on (#159)
         "hold": [(r"switch\..*ac_charging$", "off", None), (r"switch\..*forced_discharge$", "off", None),
                  (r"number\..*on_grid_cut_off_soc$", "number", "{hold_soc}")],
+        # Luxpower charges from the grid and discharges by force only inside its own time window: window 1 from now
+        # to the plan's end, or the switch did nothing (#163)
         "charge": [(r"switch\..*forced_discharge$", "off", None), (r"number\..*ac_charge_power$", "number", "{rate}"),
-                   (r"number\..*ac_charge_end_soc$", "number", "{target}"), (r"switch\..*ac_charging$", "on", None)],
+                   (r"number\..*ac_charge_end_soc$", "number", "{target}"),
+                   (r"time\..*_ac_charging_start_time$", "time", "{lease_from}"), (r"time\..*_ac_charging_end_time$", "time", "{lease_to}"),
+                   (r"switch\..*ac_charging$", "on", None)],
         # the on-grid cut-off down first: hold left it at the level then, and it stopped the forced discharge (#157)
         "export": [(r"switch\..*ac_charging$", "off", None), (r"number\..*on_grid_cut_off_soc$", "number", "{min_soc}"),
                    (r"number\..*forced_discharge_power$", "number", "{rate}"),
-                   (r"number\..*forced_discharge_soc_limit$", "number", "{min_soc}"), (r"switch\..*forced_discharge$", "on", None)],
+                   (r"number\..*forced_discharge_soc_limit$", "number", "{min_soc}"),
+                   (r"time\..*_forced_discharge_start_time$", "time", "{lease_from}"), (r"time\..*_forced_discharge_end_time$", "time", "{lease_to}"),
+                   (r"switch\..*forced_discharge$", "on", None)],
+        "optional": [r"time\..*_ac_charging_(start|end)_time$", r"time\..*_forced_discharge_(start|end)_time$"],
     },
     # E3DC (torbennehmer/hacs-e3dc): one action with the mode - 0 normal, 1 idle, 4 charge from the grid, 2 discharge.
     # The integration repeats it every 10 s until normal is set again.

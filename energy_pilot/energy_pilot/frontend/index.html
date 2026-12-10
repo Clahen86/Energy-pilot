@@ -76,6 +76,8 @@
   .evcard .rtsec > * + * { border-top:1px solid var(--line); }
   .evrow .t { flex:1; min-width:0; } .evrow b { display:block; font-weight:600; font-size:14px; } .evrow span { color:var(--muted); font-size:12px; }
   .evcard .seg button.on, .evcard .seg.mini button.on { background:color-mix(in srgb,var(--car) 18%,transparent); color:var(--text); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--car) 55%,transparent); }
+  .evpair { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; flex:0 1 auto; }
+  .evtime option { background:var(--surface); color:var(--text); }
   .evtime { padding:7px 10px; border-radius:10px; font:600 15px inherit; color:var(--text); background:color-mix(in srgb,var(--text) 5%,transparent); border:1px solid var(--line2); }
   .evnow { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; margin-top:12px; padding:13px; border:0; border-radius:14px; font:600 14px inherit; color:#fff; cursor:pointer;
     background:linear-gradient(135deg, var(--car), color-mix(in srgb, var(--car) 70%, #5a0f3a)); box-shadow:0 8px 24px -10px color-mix(in srgb,var(--car) 70%,transparent), inset 0 1px 0 rgba(255,255,255,.25); }
@@ -1291,12 +1293,14 @@ function sceneSvg() {
 
 // The top node is all the power made here: with other power (wind …) its caption tells the sun and the rest apart.
 const sunCap = (f) => (f.other == null ? T.sun : `${T.sun} ${kw(f.sun || 0)} · ${T.otherGen} ${kw(f.other)}`).toUpperCase();
+// The battery as the others: its power in the circle, the level under it (the ring shows the level too, #152)
+const battV = (f) => f.battery == null ? split(null) : split(Math.abs(f.battery || 0) > BATT_NOISE_W ? Math.abs(f.battery) : 0);
+const battCapOf = (f) => `${f.battery > BATT_NOISE_W ? T.charging : f.battery < -BATT_NOISE_W ? T.discharging : T.idle}${f.soc != null ? ` · ${num(f.soc, 0)} %` : ""}`.toUpperCase();
 function flowSvg(f) {
   const h = f.has, gridCol = gridW(f) < 0 ? "var(--sell)" : "var(--grid)";
   const soc = f.soc ?? 0, r = 38, circ = 2 * Math.PI * r;
   const socRing = `<circle r="${r}" fill="none" stroke="var(--batt)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - soc / 100)}" transform="rotate(-90)" id="socring"/>`;
   const [pv, pvu] = split(f.pv), [ho, hou] = split(f.house), [gr, gru] = split(f.grid), [ev, evu] = split(f.ev);
-  const battCap = f.battery > BATT_NOISE_W ? `${T.charging}` : f.battery < -BATT_NOISE_W ? `${T.discharging}` : T.idle;
   const sc = sceneInfo();
   return `<svg viewBox="-20 -20 400 352"><defs><filter id="sc-blur2" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="2"/></filter><filter id="sc-blur4" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter><filter id="glow" filterUnits="userSpaceOnUse" x="-40" y="-40" width="480" height="430"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
     ${h.pv ? '<path class="base" d="M180 74 L180 116"/>' : ""}${h.grid ? '<path class="base" d="M286 150 L214 150"/>' : ""}
@@ -1305,7 +1309,7 @@ function flowSvg(f) {
     ${h.pv ? node("sun", 180, 40, "var(--sun)", pv, pvu, sunCap(f), "", "above", (f.pv || 0) > 30, sunIcon(sc)) : ""}
     ${h.grid ? node("grid", 320, 150, gridCol, gr, gru, (gridW(f) < 0 ? T.sell : gridW(f) > 0 ? T.buy : T.grid).toUpperCase(), "", "below", !gq(f)) : ""}
     ${node("house", 180, 150, "var(--house)", ho, hou, null, houseRing(sc), "below", true)}
-    ${h.battery ? node("battery", 40, 150, "var(--batt)", `${num(f.soc, 0)}`, "%", `${battCap} ${f.battery && Math.abs(f.battery) > BATT_NOISE_W ? kw(f.battery) : ""}`.trim().toUpperCase(), socRing, "below", Math.abs(f.battery || 0) > BATT_NOISE_W) : ""}
+    ${h.battery ? node("battery", 40, 150, "var(--batt)", ...battV(f), battCapOf(f), socRing, "below", Math.abs(f.battery || 0) > BATT_NOISE_W) : ""}
     ${h.ev ? node("car", 180, 260, "var(--car)", f.ev > NOISE_W ? ev : "–", f.ev > NOISE_W ? evu : "", (f.ev > NOISE_W ? T.charging : f.plug ? T.plugged : T.notPlugged).toUpperCase(), "", "below", (f.ev || 0) > 30) : ""}
   </svg>`;
 }
@@ -2904,6 +2908,28 @@ const SUPOK = { da: "Octopus styrer ikke mit batteri", en: "Octopus doesn't run 
   it: "Octopus non gestisce la mia batteria", fr: "Octopus ne pilote pas ma batterie" };
 function supplierOk() { return `<button class="link" data-supplierok style="display:block;margin-top:6px">${esc(SUPOK[L] || SUPOK.en)}</button>`; }
 // Only one charger at a time (#150: a shared feed with a lock between them): charger 1 first, then the least time to spare
+// The home battery never charges the car (#145): it holds while the car takes more than the sun gives
+// A battery another system steers (a Homevolt run by Tibber, #119): shown, never planned nor controlled
+const BWATCH = {
+  da: { t: "Kun overvåg", h: "Et andet system styrer dette batteri. Det vises, men Energy Pilot styrer det aldrig og regner det ikke med i planen – og dine andre batterier lader ikke fra det." },
+  en: { t: "Watch only", h: "Another system controls this battery. It is shown, but Energy Pilot never controls it or counts it in the plan – and your other batteries don't charge from it." },
+  nl: { t: "Alleen volgen", h: "Een ander systeem stuurt deze batterij. Hij wordt getoond, maar Energy Pilot stuurt hem nooit en telt hem niet mee in het plan – en je andere batterijen laden er niet uit." },
+  de: { t: "Nur beobachten", h: "Ein anderes System steuert diesen Speicher. Er wird gezeigt, aber Energy Pilot steuert ihn nie und rechnet ihn nicht im Plan – und deine anderen Speicher laden nicht aus ihm." },
+  sv: { t: "Bara bevaka", h: "Ett annat system styr detta batteri. Det visas, men Energy Pilot styr det aldrig eller räknar med det i planen – och dina andra batterier laddar inte från det." },
+  nb: { t: "Bare overvåk", h: "Et annet system styrer dette batteriet. Det vises, men Energy Pilot styrer det aldri eller regner det med i planen – og de andre batteriene dine lader ikke fra det." },
+  it: { t: "Solo osserva", h: "Un altro sistema controlla questa batteria. Viene mostrata, ma Energy Pilot non la controlla mai né la conta nel piano – e le altre batterie non si caricano da essa." },
+  fr: { t: "Observer seulement", h: "Un autre système pilote cette batterie. Elle est affichée, mais Energy Pilot ne la pilote jamais ni ne la compte dans le plan – et tes autres batteries ne se chargent pas depuis elle." },
+};
+const CARNOB = {
+  da: { t: "Bilen lader ikke fra husbatteriet", h: "Mens bilen lader, holder batteriet – bilen tager strøm fra nettet og solen. Batteriet gemmes til huset." },
+  en: { t: "The car doesn't charge from the home battery", h: "While the car charges, the battery holds – the car takes the grid and the sun. The battery is kept for the house." },
+  nl: { t: "De auto laadt niet uit de thuisbatterij", h: "Terwijl de auto laadt, houdt de batterij vast – de auto neemt het net en de zon. De batterij blijft voor het huis." },
+  de: { t: "Das Auto lädt nicht aus dem Hausspeicher", h: "Während das Auto lädt, hält der Speicher – das Auto nimmt Netz und Sonne. Der Speicher bleibt fürs Haus." },
+  sv: { t: "Bilen laddar inte från husbatteriet", h: "Medan bilen laddar håller batteriet – bilen tar nätet och solen. Batteriet sparas till huset." },
+  nb: { t: "Bilen lader ikke fra husbatteriet", h: "Mens bilen lader, holder batteriet – bilen tar strøm fra nettet og solen. Batteriet spares til huset." },
+  it: { t: "L'auto non si carica dalla batteria di casa", h: "Mentre l'auto carica, la batteria resta ferma – l'auto prende rete e sole. La batteria resta per la casa." },
+  fr: { t: "La voiture ne charge pas depuis la batterie", h: "Pendant la charge de la voiture, la batterie reste en attente – la voiture prend le réseau et le soleil. La batterie est gardée pour la maison." },
+};
 const ONECHG = {
   da: { t: "Kun én lader ad gangen", h: "Laderne planlægges uden overlap – lader 1 får de billigste timer først. Også på solen: lader 2 venter, mens lader 1 lader." },
   en: { t: "Only one charger at a time", h: "The chargers are planned without overlap – charger 1 gets the cheapest hours first. On the sun too: charger 2 waits while charger 1 charges." },
@@ -3026,8 +3052,7 @@ function carCard(ev, f) {
   const rows = [
     carPick("car", ev.car, "evrow"),
     `<div class="evrow"><div class="t"><b>${esc(T.y?.carMode || "")}</b></div><div class="seg mini evseg">${["cheapest", "solar"].map((m) => `<button class="${mode === m ? "on" : ""}" data-evmode="${m}">${esc(modes[m])}</button>`).join("")}</div></div>`,
-    ev.ready != null ? `<div class="evrow"><div class="t"><b>${T.readyAt}</b><span>${T.xChargedBy}</span></div><input type="time" class="evtime rtn" data-ev="ready" value="${esc(String(ev.ready).slice(0, 5))}"></div>
-      <div class="evrow"><div class="t"><b>${esc((RDAY[L] || RDAY.en).day)}</b></div><select class="evtime" data-ev="readyday">${readyDays(ev.ready_day)}</select></div>
+    ev.ready != null ? `<div class="evrow"><div class="t"><b>${T.readyAt}</b><span>${T.xChargedBy}</span></div><div class="evpair"><select class="evtime" data-ev="readyday" aria-label="${esc((RDAY[L] || RDAY.en).day)}">${readyDays(ev.ready_day)}</select><input type="time" class="evtime rtn" data-ev="ready" value="${esc(String(ev.ready).slice(0, 5))}"></div></div>
       ${data.engine?.car?.waits ? `<div class="muted" style="margin:-4px 0 8px">${esc((RDAY[L] || RDAY.en).wait)}</div>` : ""}` : "",
     ev.soc_known ? evSocHtml(ev, true) : "",
     ev.cap != null && !ev.soc_known ? `<div class="evrow"><div class="t"><b>${T.atMost}</b><span>${T.xPerCharge}</span></div><div class="range"><input type="range" min="0" max="${ev.cap_max || 100}" step="1" value="${ev.cap}" data-ev="cap"><b id="capv" class="rtn">${num(ev.cap, 0)} kWh</b></div></div>` : ""].join("");
@@ -4219,7 +4244,8 @@ function batteryList(v, row, numIn) {
       ${row(T.y.size, "", field(i, "kwh", 10, "kWh"))}
       ${row(T.y.power, T.y.powerH, field(i, "charge_kw", 3, "kW"))}
       ${row(T.y.powerOut, T.y.powerOutH, field(i, "discharge_kw", x.charge_kw ?? 3, "kW"))}
-      ${batControl(x, i)}
+      ${row((BWATCH[L] || BWATCH.en).t, (BWATCH[L] || BWATCH.en).h, `<button class="toggle ${x.watch ? "on" : ""}" data-batwatch="${i}"></button>`)}
+      ${x.watch ? "" : batControl(x, i)}
       <button class="link" data-batdel="${i}">${b.remove}</button></div>`).join("")}
     <button class="ghostbtn" data-batadd>${b.add}</button>`;
 }
@@ -4290,7 +4316,7 @@ function styleView() {
       ${row(y.export, y.exportH, tog("battery_export"))}
       ${v.battery_export ? row(y.exportLimit, y.exportLimitH, numIn("export_limit_kw", "", "0.1", "kW")) : ""}
       ${v.battery_export ? row(y.noExpCheap, y.noExpCheapH, tog("battery_no_export_cheap")) : ""}` : ""}`, "prio")}
-    ${section("battery", y.secBattery, y.secBatteryH, hasBatt ? `${(v.batteries || []).length ? `<div class="muted" style="margin:2px 0 6px">${T.bat.hint}</div>` : ""}${row(y.minSoc, y.minSocH, `<div class="range"><input type="range" min="5" max="60" step="5" value="${v.battery_min_soc ?? 10}" data-range="battery_min_soc"><b id="r-battery_min_soc">${v.battery_min_soc ?? 10} %</b></div>`)}
+    ${section("battery", y.secBattery, y.secBatteryH, hasBatt ? `${(v.batteries || []).length ? `<div class="muted" style="margin:2px 0 6px">${T.bat.hint}</div>` : ""}${row(y.minSoc, y.minSocH, `<div class="range"><input type="range" min="5" max="60" step="1" value="${v.battery_min_soc ?? 10}" data-range="battery_min_soc"><b id="r-battery_min_soc">${v.battery_min_soc ?? 10} %</b></div>`)}
       ${targetsRow()}
       ${(v.batteries || []).length ? `<h4 class="bathead">${T.bat.n.replace("{n}", 1)}${v.battery_name ? ` · ${esc(v.battery_name)}` : ""}</h4>
         ${row(T.bat.name, "", `<input class="pname" data-text="battery_name" value="${esc(v.battery_name || "")}">`)}` : ""}
@@ -4318,6 +4344,7 @@ function styleView() {
       ${row(y.charger, data?.ev?.charge_kw_seen ? (y.chargerSeen || "The car was seen taking {x} kW").replace("{x}", num(data.ev.charge_kw_seen, 1)) : y.chargerH, numIn("charger_kw", 7.4, "0.1", "kW"))}
       ${row(y.evSize || "Car battery", y.evSizeH || "", numIn("ev_battery_kwh", data?.ev?.car_kwh ?? 60, "0.1", "kWh"))}
       ${row(T.sw.t, T.sw.h, swPick("car", v.ev_switch || "", `data-text="ev_switch"`))}
+      ${settings.roles.battery_soc ? row((CARNOB[L] || CARNOB.en).t, (CARNOB[L] || CARNOB.en).h, tog("car_not_battery", false)) : ""}
       ${adv("car", `${settings.roles.pv_power ? row(y.followSun, y.followSunH, tog("ev_follow_sun", true)) : ""}
       ${settings.phase_ctl?.car && settings.roles.pv_power ? row((T_PH[L] || T_PH.en).t, (T_PH[L] || T_PH.en).h, tog("ev_phase_switch", false)) : ""}
       ${v.import_limit_kw ? row(y.fuseGuard, y.fuseGuardH.replace("{x}", num(v.import_limit_kw, 0)), tog("ev_fuse_guard", true)) : ""}
@@ -4771,11 +4798,11 @@ function patch() {
   const f = data.flow;
   if (flowSig(f) !== flowKey) { const el = $("#flow"); if (el) { el.innerHTML = flowSvg(f); flowKey = flowSig(f); } return; }
   const setv = (id, pair) => { const v = document.getElementById("v-" + id); if (v && v.firstChild) { v.firstChild.nodeValue = pair[0]; const u = document.getElementById("u-" + id); if (u) u.textContent = pair[1] ? " " + pair[1] : ""; } };
-  setv("sun", split(f.pv)); setv("house", split(f.house)); setv("grid", split(f.grid)); setv("battery", [num(f.soc, 0), "%"]);
+  setv("sun", split(f.pv)); setv("house", split(f.house)); setv("grid", split(f.grid)); setv("battery", battV(f));
   if (f.ev > 30) setv("car", split(f.ev));
   const cs = document.getElementById("c-sun"); if (cs && f.other != null) cs.textContent = sunCap(f);
   const c = document.getElementById("c-battery");
-  if (c) c.textContent = `${f.battery > BATT_NOISE_W ? T.charging : f.battery < -BATT_NOISE_W ? T.discharging : T.idle} ${f.battery && Math.abs(f.battery) > BATT_NOISE_W ? kw(f.battery) : ""}`.trim().toUpperCase();
+  if (c) c.textContent = battCapOf(f);
   const tp = document.getElementById("t-price"); if (tp && tp.firstChild) tp.firstChild.nodeValue = num(data.price.now, 2);
   const st = socTile(data, f), ts = document.getElementById("t-soc"); if (ts && ts.firstChild) ts.firstChild.nodeValue = st.v;
   const tss = document.getElementById("t-socs"); if (tss) tss.textContent = st.s;
@@ -4914,6 +4941,7 @@ function wire() {
   document.querySelectorAll("[data-batgo]").forEach((b) => b.onclick = () => document.getElementById(`bat-${b.dataset.batgo}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
   $("[data-batadd]")?.addEventListener("click", () => saveBats([...bats(), { name: "", soc: "", power: "" }]));
   document.querySelectorAll("[data-batdel]").forEach((x) => x.onclick = () => { const l = bats(); l.splice(Number(x.dataset.batdel), 1); saveBats(l); });
+  document.querySelectorAll("[data-batwatch]").forEach((x) => x.onclick = () => { const l = bats(), i = Number(x.dataset.batwatch); l[i].watch = !l[i].watch || null; saveBats(l); });
   // Each extra battery's own direction (#117: a GoodWe and a Solinteg, both "+ is discharging" - only the first could be turned)
   document.querySelectorAll("[data-batsign]").forEach((x) => x.onclick = () => { const [i, v] = x.dataset.batsign.split(":"), l = bats(); l[Number(i)].sign = Number(v) || null; saveBats(l); });
   document.querySelectorAll("[data-bat],[data-batn],[data-batt]").forEach((el) => el.onchange = () => {

@@ -895,7 +895,14 @@ class Controller:
         if getattr(self, "platforms", {}).get(part) in adapters.CHARGER_SERVICES:
             return bool(adapters.CHARGER_SERVICES[self.platforms[part]].get("onoff"))
         ents = getattr(self, "entities", {}).get(part) or []
-        return bool(ents) and not any(adapters.hit(adapters.CHARGER_CURRENT, e) or adapters.hit(adapters.CHARGER_CURRENT_SELECT, e) for e in ents)
+        refused = set((getattr(getattr(self, "ov", None), "settings", None) or {}).get("current_refused") or [])  # (#162)
+        return bool(ents) and not any(e not in refused and (adapters.hit(adapters.CHARGER_CURRENT, e) or adapters.hit(adapters.CHARGER_CURRENT_SELECT, e)) for e in ents)
+
+    def _car_current(self, c: dict[str, Any]) -> bool:
+        """Is this call a charger's current limit?"""
+        e = (c.get("data") or {}).get("entity_id")
+        return c.get("domain") == "number" and isinstance(e, str) and any(
+            e in (v or []) for k, v in (getattr(self, "entities", {}) or {}).items() if k.startswith("car"))
 
     def auto_switch(self, part: str) -> str | None:
         """The switch this charger is started and stopped with now - chosen, or found by itself."""
@@ -1422,10 +1429,25 @@ class Controller:
         extra = sum(float(c.get("power") or 0.0) for c in cars)
         foreign = 0.0 if controlled("car") else max(0.0, float(f.get("ev") or 0.0) - extra)
         foreign += sum(float(c.get("power") or 0.0) for i, c in enumerate(cars) if not controlled(f"car{i + 2}"))
+        if (getattr(self.ov, "settings", None) or {}).get("car_not_battery"):
+            # The owner's choice: the home battery never charges a car - Energy Pilot's own car neither (#145)
+            foreign = max(0.0, float(f.get("ev") or 0.0) - extra) + extra
         was = bool(getattr(self, "car_hold", False))
         if foreign < (500.0 if was else 1000.0):
             return False
         return float(f.get("pv") or 0.0) < float(f.get("house") or 0.0) + foreign + (500.0 if was else 0.0)
+
+    def _watched_gives(self, f: dict[str, Any], bat_w: float | None, intent: str) -> bool:
+        """A watched battery discharging (from 300 W; once held, until under 150 W) while ours would charge: from the
+        grid on purpose, or on "normal" because the grid shows the power it sends out (or ours already takes it)."""
+        w = [x for x in (f.get("watched") or []) if x.get("power") is not None]
+        was = bool(getattr(self, "_watch_hold", False))
+        gives = sum(-float(x["power"]) for x in w if x["power"] < 0)
+        self._watch_hold = gives >= (150.0 if was else 300.0) and (
+            was or (f.get("grid") is not None and f["grid"] < -100) or (bat_w or 0) > 300 or intent == "charge")
+        if self._watch_hold and not was:
+            _LOGGER.info("A watched battery gives %.0f W - our batteries hold, not filling up from it", gives)
+        return self._watch_hold
 
     def intents(self, letting_go: bool = False) -> dict[str, dict[str, Any]]:
         """letting_go: a hand-back with no plan yet (just after a start) still gets the battery's way back to normal."""
@@ -1472,6 +1494,10 @@ class Controller:
             # It holds while the car takes more than the sun gives; the plan's own car charging is planned with it.
             self.car_hold = intent == "normal" and self._foreign_car(f)
             if self.car_hold:
+                intent = "hold"
+            # A battery another system steers (#119) giving power: ours never fill up from it - no charging from the
+            # grid then, and on "normal" a hold while ours would take what it sends out (power going round in a circle)
+            if intent in ("charge", "normal") and self._watched_gives(f, f.get("battery"), intent):
                 intent = "hold"
             slot_h = (b.get("slot_min") or 60) / 60  # the step is one price slot (a quarter of an hour in Europe)
             # The time left of the slot: the battery is to reach the step's level by its end, so the power follows
@@ -2048,15 +2074,27 @@ class Controller:
             due = prev is None or time.time() - prev["t"] > again  # Solis' remote control times out after 30 min
             # A value that held and then changed by itself is set again at once (at most once a minute) - the
             # inverter put back its default, or something else changed it.
-            if not (changed or due) and mode == "control" and prev.get("result") == "ok" and time.time() - prev["t"] > 60:
+            if not (changed or due) and mode == "control" and prev.get("result") == "ok" and not prev.get("backoff") and time.time() - prev["t"] > 60:
                 moved = [c["data"]["entity_id"] for c in calls if self._matches(c) is False]
                 if moved:
                     now_t = time.time()
                     _LOGGER.info("%s changed back by itself - set again: %s", part, ", ".join(moved))
-                    if not ((adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("resets_itself") and self.is_battery(part)):
+                    # Back at a value Energy Pilot wrote itself not long ago: a cloud reading lagging behind (Teslemetry's
+                    # backup reserve following the level, #164) - not another system steering
+                    moved = [e for e in moved if not self._own_old(part, e, now_t)]
+                    self._undo_fix(part, want.get("intent"), moved)
+                    if moved and not ((adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("resets_itself") and self.is_battery(part)):
                         # (Victron puts its own defaults back - that isn't another system steering)
                         self.drift[part] = [d for d in self.drift.get(part, []) if now_t - d[0] < 3600] + [(now_t, e) for e in moved]
-                    due = True
+                    # Set back over and over (an inverter that won't keep it): not written again every minute any more -
+                    # only with the next change or the usual reassert (#161, a Modbus write a minute for hours)
+                    many = [e for e in moved if sum(1 for _t, x in self.drift.get(part, []) if x == e) >= self.BACKOFF]
+                    if many and len(many) == len(moved):
+                        if not prev.get("backoff"):
+                            _LOGGER.warning("%s: %s keeps being set back - not written again every minute", part, ", ".join(many))
+                        prev["backoff"] = True
+                    else:
+                        due = True
             if not (changed or due):
                 if prev is not None and mode == "control" and not self.axle_hold(part):
                     prev["planned"] = time.time()  # the round still wants this order: keep() may keep it alive
@@ -2333,6 +2371,10 @@ class Controller:
         todo = [c for c in calls if not (c.get("service") in ("turn_on", "turn_off") and self._matches(c) is True
                                          and not (c["service"] == "turn_on" and str(c["data"].get("entity_id")).endswith("_pause_resume")))] if force \
             else [c for c in calls if not self._matches(c)]
+        refused = set(self.ov.settings.get("current_refused") or []) if hasattr(self, "ov") else set()
+        if refused and len(todo) > 1:
+            todo = [c for c in todo if not (self._car_current(c) and c["data"]["entity_id"] in refused)]
+            calls = [c for c in calls if not (self._car_current(c) and c["data"]["entity_id"] in refused)]
         orig = list(todo)
         todo = await self._fresh_bits(orig)
         dropped = len(orig) - len(todo)  # a shared register that couldn't be read first: not written, and not "ok"
@@ -2370,6 +2412,15 @@ class Controller:
                     _LOGGER.warning("Control call %s.%s failed: %s", c["domain"], c["service"], err)
                     self.last_send_error = f"{c['domain']}.{c['service']}: {err}"[:300]
                     raised.append(c)
+                    if attempt and self._car_current(c) and c is not todo[-1]:
+                        # A charger refusing its current limit (a Zaptec account that isn't the installation's owner,
+                        # #162): started and stopped anyway, at its own limit - and the limit isn't tried again
+                        e = c["data"]["entity_id"]
+                        _LOGGER.warning("%s refused the charging current - the charger is only started and stopped", e)
+                        self.ov.save({"current_refused": sorted(set(self.ov.settings.get("current_refused") or []) | {e})})
+                        todo.remove(c)
+                        calls = [x for x in calls if x is not c]
+                        continue
                     if attempt:
                         return f"failed: {c['domain']}.{c['service']}"
                     # The rest of this round waits: a mode switched on after a limit that didn't take would run with
@@ -2462,7 +2513,33 @@ class Controller:
         except (TypeError, ValueError):
             return str(state) == str(want)
 
+    def _undo_fix(self, part: str, intent: str | None, moved: list[str]) -> None:
+        """A fix the self-test found, set back by the inverter to the profile's own option: the inverter won't keep it
+        (Sungrow's "External EMS" for normal, #161) - dropped, the profile's option is used again."""
+        fx = dict(self.ov.settings.get("profile_fixes") or {})
+        mine = dict((fx.get(part) or {}).get(intent or "") or {})
+        gone = [e for e in moved if e in mine and str((self.ha.states.get(e) or {}).get("state")) == str(mine[e].get("from"))]
+        if not gone:
+            return
+        for e in gone:
+            mine.pop(e)
+        fx[part] = {**(fx.get(part) or {}), intent: mine}
+        self.ov.save({"profile_fixes": fx})
+        _LOGGER.warning("%s: the fix for %s was set back by the inverter - the profile's option is used again", part, ", ".join(gone))
+
+    def _own_old(self, part: str, e: str, now_t: float) -> bool:
+        """Does this control show a value Energy Pilot itself wrote to it within the last hour?"""
+        for entry in self.log.get(part) or []:
+            if now_t - entry.get("t", 0) > 3600:
+                break
+            for c in entry.get("calls") or []:
+                d = c.get("data") or {}
+                if d.get("entity_id") == e and d.get("option", d.get("value")) is not None and self._matches(c) is True:
+                    return True
+        return False
+
     OTHER = 3  # changed back this many times in an hour: something else is steering too
+    BACKOFF = 6  # set back this many times in an hour: not set again at once any more
     WRONG_S = 15 * 60  # the battery doing the opposite this long: back to normal …
     SAFE_S = 3600  # … for an hour, with a warning
     CAR_IDLE_S = 10 * 60  # told to charge, plugged in, nothing flows this long: stop and start once

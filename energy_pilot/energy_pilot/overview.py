@@ -242,7 +242,7 @@ class Overview:
                          "quiet_gen_from", "quiet_gen_to", "battery_charge_kw", "battery_discharge_kw", "ev_mode", "charger_kw", "ev_need_kwh", "evcc_url", "evcc_smart", "battery_name", "follow_house",
                          "quiet_from", "quiet_to", "quiet_battery", "quiet_car",
                          "quiet_battery_from", "quiet_battery_to", "quiet_car_from", "quiet_car_to",
-                         "control", "inverter_profile", "custom_profile", "battery_takeover", "ev_now", "ev_target", "ev_sun_target", "ev_trip", "ev_battery_kwh", "charger_phases", "ev_ready", "ev_ready_day", "chargers_one", "supplier_ok", "not_twins", "ev_switch", "ev_phase_switch",
+                         "control", "inverter_profile", "custom_profile", "battery_takeover", "ev_now", "ev_target", "ev_sun_target", "ev_trip", "ev_battery_kwh", "charger_phases", "ev_ready", "ev_ready_day", "chargers_one", "car_not_battery", "supplier_ok", "not_twins", "ev_switch", "ev_phase_switch",
                          "batteries", "battery_dismissed", "chargers", "charger_dismissed", "battery_targets", "manual", "car_manual", "tariff_current", "tariff_show",
                          # more cars than chargers (carlist.py)
                          "cars", "car_in", "car_in_manual", "car_in_sure",
@@ -777,6 +777,9 @@ class Overview:
                                      batteries.sign_found(votes.get(b.get("power") or ""))) for b in more]
             soc, batt = batteries.combine(main, others)
             packs = [main] + others
+        # Batteries another system steers (#119): their power is part of the house's balance, never of the plan's battery
+        seen = [batteries.read(st, b) for b in batteries.watched(self.settings)]
+        wpow = sum(float(x["power"] or 0.0) for x in seen)
         grid = self.scaled("grid_power", _watts(st.get(r["grid_power"])) if r["grid_power"] else None)
         if (gpair := self.grid_pair()) is not None:
             b, s_ = (self.scaled("grid_power", _watts(st.get(x))) for x in gpair)
@@ -807,12 +810,12 @@ class Overview:
             house = max(0.0, house - ev)  # the car is in the house's sensor: it is shown (and planned) on its own
         measured_grid = grid is not None  # from a meter, not worked out from the others below
         if grid is None and None not in (pv, house):
-            grid = (house or 0) + (ev or 0) + (batt or 0) - (pv or 0)
+            grid = (house or 0) + (ev or 0) + (batt or 0) + wpow - (pv or 0)
         if house is None and None not in (pv, grid):
-            house = max(0.0, (pv or 0) + (grid or 0) - (batt or 0) - (ev or 0))  # what's left is the house
+            house = max(0.0, (pv or 0) + (grid or 0) - (batt or 0) - (ev or 0) - wpow)  # what's left is the house
         return {
             "pv": pv, "sun": sun, "other": other, "house": house, "battery": batt, "soc": soc, "grid": grid, "ev": ev, "plug": plug,
-            "batteries": packs, "cars": cars, "grid_measured": measured_grid, "ev_est": ev_est,
+            "batteries": packs, "cars": cars, "grid_measured": measured_grid, "ev_est": ev_est, "watched": seen or None,
             "has": {"pv": pv is not None, "battery": soc is not None or batt is not None, "grid": grid is not None,
                     "ev": r["ev_power"] is not None or r["ev_plug"] is not None},
         }

@@ -38,7 +38,7 @@ READY_WAIT_S = 900  # an inverter waking up (a profile's "ready" sensor) gets th
 MAX_TRIES = 5  # other options tried for one step
 # Options never tried: they could take the house off the grid, wipe settings or stop the inverter.
 UNSAFE = re.compile(r"off.?grid|island|\beps\b|backup|calibrat|factory|reset|emergenc|maint|\btest|update|firmware|"
-                    r"shut.?down|power.?off|standby|forbid|disable|\boff\b|sleep|debug|service", re.I)
+                    r"shut.?down|power.?off|standby|forbid|disable|\boff\b|sleep|debug|service|external", re.I)  # (External EMS: dropped without a heartbeat, #161)
 
 
 def _norm(x: Any) -> str:
