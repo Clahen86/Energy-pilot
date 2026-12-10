@@ -569,6 +569,12 @@ class SelfTest:
                 # of the shared "start: no reaction")
                 self._result(part, intent, "skipped", why="car_full", seen={"soc": soc})
                 return
+            s0, s1 = base.get("sess0"), self._session_kwh()
+            if intent == "start" and s0 is not None and s1 is not None and s1 - s0 >= 0.05:
+                # The session's energy went up: the car did charge, briefly (a nearly full car that stops again), and a
+                # cloud's power reading missed it (#160) - the charger did what it was told
+                self._result(part, intent, "ok", seen={"session_kwh": round(s1 - s0, 2)})
+                return
             why = "car_no_reaction"  # (said about the charger and the car, not "the battery")
         if why == "rejected" and err and not offline_kind:
             offline_kind = error_kind(err)  # for the developer: what kind of refusal (no names)
@@ -652,8 +658,21 @@ class SelfTest:
         except Exception:  # noqa: BLE001 - no car level: tested as before
             return None
 
+    def _session_kwh(self) -> float | None:
+        """The charger's energy this session (kWh), when it has a sensor for it."""
+        try:
+            e = self.ov.role("ev_session")
+            st = (self.ctl.ha.states or {}).get(e) if e else None
+            if not st:
+                return None
+            v = float(st.get("state"))
+            return v / 1000 if str((st.get("attributes") or {}).get("unit_of_measurement", "")).lower() == "wh" else v
+        except Exception:  # noqa: BLE001 - unknown or unavailable: not used
+            return None
+
     async def _car(self) -> None:
         base: dict[str, Any] = {}
+        base["sess0"] = self._session_kwh()
         top = 16
         # Not plugged in: there is nothing to start - it counted as "no reaction" (or "offline": Zaptec's switch is only
         # there while a car waits), and made the chargers look broken in the shared results.

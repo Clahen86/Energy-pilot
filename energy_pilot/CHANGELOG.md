@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.8.9 – 2026-12-10
+
+- Car self-test: when the charger's session energy goes up, the start counts as working, even if a cloud power sensor still shows 0 W
+
 ## 1.8.8 – 2026-12-10
 
 - Luxpower holding the battery: the on-grid cut-off goes 1 % above the level, so the battery stops at once instead of discharging on
