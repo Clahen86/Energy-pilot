@@ -2387,9 +2387,11 @@ class Controller:
             else [c for c in calls if not self._matches(c)]
         # A charger's current that may not be changed yet (refused a moment ago, or a cloud that takes few changes -
         # Zaptec, #162): left as it is, the rest (start, stop) still sent
-        if len(todo) > 1 and any(self._cur_waits(c) for c in todo):
+        if any(self._cur_waits(c) for c in todo):
             todo = [c for c in todo if not self._cur_waits(c)]
             calls = [c for c in calls if not self._cur_waits(c)]
+            if not todo:
+                return "ok"  # only a current that may not change yet: nothing to send now
         orig = list(todo)
         todo = await self._fresh_bits(orig)
         dropped = len(orig) - len(todo)  # a shared register that couldn't be read first: not written, and not "ok"
@@ -2406,6 +2408,9 @@ class Controller:
                     return "stopped"  # shadow chosen meanwhile: nothing more of this round is written (the hand-back has the last word)
                 singles = self._split(c) if not attempt else []
                 one_by_one = bool(singles) and (c["data"].get("device") in (self.ov.settings.get("reg_single") or {}))
+                if self._cur_waits(c):
+                    todo.remove(c)  # (the second round: a current that went through or was refused meanwhile)
+                    continue
                 try:
                     if one_by_one:
                         raise _OneByOne  # this inverter is known to refuse the block: straight to single writes
@@ -2429,14 +2434,18 @@ class Controller:
                     _LOGGER.warning("Control call %s.%s failed: %s", c["domain"], c["service"], err)
                     self.last_send_error = f"{c['domain']}.{c['service']}: {err}"[:300]
                     raised.append(c)
-                    if attempt and self._car_current(c) and c is not todo[-1]:
-                        # A charger refusing its current limit (Zaptec's cloud takes only so many changes, #162):
-                        # started and stopped anyway, at the current it has - the current is tried again in 15 minutes
+                    if self._car_current(c):
+                        # A charger refusing its current limit (Zaptec, #162): tried again in 15 minutes - started and
+                        # stopped meanwhile, at the current it has (the calls after it still go)
                         e = c["data"]["entity_id"]
-                        _LOGGER.warning("%s refused the charging current - tried again in 15 minutes, started and stopped meanwhile", e)
+                        _LOGGER.warning("%s refused the charging current - tried again in 15 minutes", e)
                         self.__dict__.setdefault("_cur_wait", {})[e] = time.time() + CUR_REFUSED_S
+                        self.last_cur_refused = e
+                        last = c is todo[-1]
                         todo.remove(c)
                         calls = [x for x in calls if x is not c]
+                        if last and not sent:
+                            return f"failed: {c['domain']}.{c['service']}"
                         continue
                     if attempt:
                         return f"failed: {c['domain']}.{c['service']}"

@@ -20,7 +20,7 @@ import time
 from typing import Any
 from urllib.parse import quote
 
-from . import react
+from . import adapters, react
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -708,13 +708,19 @@ class SelfTest:
                 return
             if step == "low" and onoff:
                 continue
+            if step == "low" and int((adapters.CHARGER_SERVICES.get(car_plat or "") or {}).get("current_every_s") or 0) >= 600:
+                # Zaptec: the current may change only once every 15 minutes - start and stop are tested, not a lower
+                # current a minute after the start (#165)
+                self._result("car", "low", "skipped", why="slow_current")
+                continue
             if step == "low" and base.get("est"):
                 self._result("car", "low", "skipped", why="cloud_car")  # slower charging can't be seen on the meters for sure
                 continue
             calls = self.ctl.calls("car", {"intent": intent, "ctx": {"current": amps}})
             await self._step("car", step, calls, lambda fl, b, s=step: _expect_car(s, fl, b), car_wait, base)
             if step == "low" and (self.state.get("results") or [{}])[-1].get("result") == "failed" \
-                    and (self.ov.flow().get("ev") or 0) < 200 and amps < 10:
+                    and (self.ov.flow().get("ev") or 0) < 200 and amps < 10 \
+                    and not any(getattr(self.ctl, "_cur_waits", lambda _c: False)(c) for c in calls):
                 # The charging stopped at this current (some cars stop at 6 A, and the charger then won't start again
                 # until plugged in anew): it is never asked for less again, and tried once one amp higher
                 self.ov.save({"car_min_a": {**(self.ov.settings.get("car_min_a") or {}), "car": amps + 1}})

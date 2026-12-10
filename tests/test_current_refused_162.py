@@ -67,3 +67,19 @@ def test_zaptec_current_at_most_every_5_minutes(monkeypatch):
     c.ha.sent.clear()
     asyncio.run(c._send([dict(x) for x in CALLS], force=True))
     assert c.ha.sent == ["button.zap_resume_charging"]
+
+
+def test_a_lone_current_waits_too(monkeypatch):
+    async def fast(_):
+        return None
+    monkeypatch.setattr(C.asyncio, "sleep", fast)
+    c = _ctl()
+    c.ha, c.platforms = OkHA(), {"car": "zaptec"}
+    asyncio.run(c._send([dict(CALLS[0])], force=True))
+    c.ha.sent.clear()
+    assert asyncio.run(c._send([dict(CALLS[0])], force=True)) == "ok" and c.ha.sent == []
+
+
+def test_zaptec_low_step_skipped():
+    from energy_pilot import adapters
+    assert adapters.CHARGER_SERVICES["zaptec"]["current_every_s"] == 900

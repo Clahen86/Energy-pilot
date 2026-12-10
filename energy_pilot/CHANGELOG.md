@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.9.3 – 2026-12-10
+
+- Zaptec: the current changes at most once every 15 minutes, as Zaptec asks – start and stop still go at once, and the self-test skips the low step with a note
+- A charger current waiting or refused is never sent again too early, and the self-test no longer raises the car's minimum because of it
+- DSMR's P1 meter: its two grid sensors (consumption and production) are found as one grid power
+
 ## 1.9.2 – 2026-12-10
 
 - Marstek Venus through jaapp's local API integration (marstek_local_api): its own profile, found by itself – hold, charge and sell through its passive mode, normal through its Auto mode button

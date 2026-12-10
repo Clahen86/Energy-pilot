@@ -477,7 +477,10 @@ class Overview:
         e = self.role("grid_power") or ""
         if not e.startswith("sensor.") or re.search(r"(^|[._])net([._]|$)|import_export|export_import", e):
             return None
-        for buy, sell in (("grid_consumption", "feed_in"), ("consumption", "feed_in"), ("import", "export")):
+        # (DSMR's P1 meter, #164 Energy-pilot: "Power consumption" and "Power production" - "energieverbruik" and
+        # "energieproductie" in Dutch, "Bezug" and "Einspeisung" in German)
+        for buy, sell in (("grid_consumption", "feed_in"), ("consumption", "feed_in"), ("import", "export"),
+                          ("consumption", "production"), ("verbruik", "productie"), ("bezug", "einspeisung")):
             if buy in e and (other := e.replace(buy, sell, 1)) in self.ha.states:
                 return e, other
         return None
