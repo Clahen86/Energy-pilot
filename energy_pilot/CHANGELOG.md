@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.9.2 – 2026-12-10
+
+- Marstek Venus through jaapp's local API integration (marstek_local_api): its own profile, found by itself – hold, charge and sell through its passive mode, normal through its Auto mode button
+
 ## 1.9.1 – 2026-12-10
 
 - Zaptec: the charging current is changed at most every 5 minutes, and a refused current is tried again after 15 minutes instead of being given up – starting and stopping always work

@@ -998,6 +998,21 @@ PROFILES: dict[str, dict[str, Any]] = {
         "charge": [("marstek.set_passive_mode", "service", {"device_id": "{device_id}", "power": "-{power_w}", "duration": 900})],
         "export": [("marstek.set_passive_mode", "service", {"device_id": "{device_id}", "power": "{power_w}", "duration": 900})],
     },
+    # Marstek Venus through jaapp's local API integration (jaapp/ha-marstek-local-api, domain marstek_local_api, #119):
+    # the same passive mode as a service of its own (power in W, negative = charging; a duration), checked in its
+    # source - and its "Auto mode" button for normal.
+    "marstek_local_api": {
+        "name": "Marstek Venus (local API, jaapp)",
+        "platform": "marstek_local_api",
+        "match": r"marstek",
+        "source": "integration",
+        "reassert_s": 300,
+        "keepalive": True,
+        "normal": [(r"button\..*_auto_mode$", "press", None)],
+        "hold": [("marstek_local_api.set_passive_mode", "service", {"device_id": "{device_id}", "power": 0, "duration": 900})],
+        "charge": [("marstek_local_api.set_passive_mode", "service", {"device_id": "{device_id}", "power": "-{power_w}", "duration": 900})],
+        "export": [("marstek_local_api.set_passive_mode", "service", {"device_id": "{device_id}", "power": "{power_w}", "duration": 900})],
+    },
     # Anker SOLIX Solarbank 4 E5000 Pro / Max / Max AC (anker-charging/ha-anker-solix-official, Anker's own, local
     # Modbus TCP) - checked in its source (1.5.1). "third_party_control" + Grid Flow + Power Control; the option values
     # are its translation keys. Power Control isn't read back, so it is written again every 5 minutes.
