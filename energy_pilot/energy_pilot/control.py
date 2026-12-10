@@ -1948,7 +1948,7 @@ class Controller:
                 start = [s for s in prof["follow_start"] if not ((getattr(self, "_follow", None) or {}).get(part) and s[1] == "number")]
                 return self._clamp(adapters.resolve(start, self._pool(part), want["ctx"], self.regs_for(part)))
             calls = self._clamp(adapters.resolve(steps.get(key) or steps.get("normal", []), self._pool(part), want["ctx"], self.regs_for(part)))
-            return self._fixed(part, want["intent"], calls)
+            return self._floor_from(part, self._fixed(part, want["intent"], calls))
         if part.startswith("car") and part != "car":
             return self._phase_call(part, want) + self._clamp(adapters.charger_calls(
                 want["intent"], self.entities.get(part, []), self.platforms.get(part), want["ctx"]["current"],
@@ -1963,6 +1963,27 @@ class Controller:
         # The charger test's steps are "start"/"stop" (selftest.py): an option it - or 3 other installations with the
         # same charger - found works is used instead.
         return self._phase_call("car", want) + self._fixed("car", "start" if want["intent"] == "charge" else "stop", calls)
+
+    def _floor_from(self, part: str, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """A value never below another of the inverter's own settings (the profile's "floor_from"): Luxpower's on-grid
+        cut-off not under its off-grid one - Luxpower asks for that, and a 10 % under a 20 % didn't take (#166)."""
+        rules = (adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("floor_from") or {}
+        if not rules:
+            return calls
+        pool = self._pool(part)
+        for c in calls:
+            e, v = (c.get("data") or {}).get("entity_id"), (c.get("data") or {}).get("value")
+            if c.get("service") != "set_value" or not isinstance(e, str) or not isinstance(v, (int, float)):
+                continue
+            for target, source in rules.items():
+                if re.search(target, e) and (src := next((x for x in pool if re.search(source, x)), None)):
+                    try:
+                        floor = float((self.ha.states.get(src) or {}).get("state"))
+                    except (TypeError, ValueError):
+                        continue
+                    if 0 < floor <= 100 and v < floor:
+                        c["data"]["value"] = int(floor) if floor.is_integer() else floor
+        return calls
 
     def _clamp(self, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Numbers within the control's own min/max - Home Assistant refuses a value outside them. A select value

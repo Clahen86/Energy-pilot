@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.9.4 – 2026-12-10
+
+- Luxpower: the on-grid cut-off is never set below the off-grid cut-off, as Luxpower asks – a lower value didn't take, so selling never started
+
 ## 1.9.3 – 2026-12-10
 
 - Zaptec: the current changes at most once every 15 minutes, as Zaptec asks – start and stop still go at once, and the self-test skips the low step with a note

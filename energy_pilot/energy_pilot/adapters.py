@@ -695,6 +695,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "name": "Luxpower (LuxPython)",
         "match": r"lux_(?:\w+_)?(ac_charge_enable|force_discharge_enable)",
         "source": "integration",
+        "floor_from": {r"number\..*on_grid_discharge_cut_off_soc$": r"number\..*off_grid_discharge_cut_off_soc$"},  # (#166)
         "normal": [(r"switch\..*lux_(?:\w+_)?ac_charge_enable$", "off", None), (r"switch\..*lux_(?:\w+_)?force_discharge_enable$", "off", None),
                    (r"number\..*lux_(?:\w+_)?on_grid_discharge_cut_off_soc$", "number", "{min_soc}")],
         "hold": [(r"switch\..*lux_(?:\w+_)?ac_charge_enable$", "off", None), (r"switch\..*lux_(?:\w+_)?force_discharge_enable$", "off", None),
@@ -729,6 +730,8 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"time\..*_forced_discharge_start_time$", "time", "{lease_from}"), (r"time\..*_forced_discharge_end_time$", "time", "{lease_to}"),
                    (r"switch\..*forced_discharge$", "on", None)],
         "optional": [r"time\..*_ac_charging_(start|end)_time$", r"time\..*_forced_discharge_(start|end)_time$"],
+        # never under the off-grid (EPS) cut-off: Luxpower asks for the off-grid one to be the lower (#166)
+        "floor_from": {r"number\..*on_grid_cut_off_soc$": r"number\..*off_grid_cut_off_soc$"},
     },
     # E3DC (torbennehmer/hacs-e3dc): one action with the mode - 0 normal, 1 idle, 4 charge from the grid, 2 discharge.
     # The integration repeats it every 10 s until normal is set again.
