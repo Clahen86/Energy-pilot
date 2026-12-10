@@ -39,7 +39,7 @@ def test_libbi_marstek_luxpower_e3dc():
     mv = ["switch.venus_manual_mode", "switch.venus_rs485_control_mode", "select.venus_force_mode", "number.venus_set_charge_power"]
     assert ("set_value", mv[3], 3000) in _calls("marstek_venus", "charge", mv)
     lx = ["switch.ac_charging", "switch.forced_discharge", "number.on_grid_cut_off_soc", "number.ac_charge_power", "number.ac_charge_end_soc"]
-    assert ("set_value", "number.on_grid_cut_off_soc", 46) in _calls("luxpower", "hold", lx)
+    assert ("set_value", "number.on_grid_cut_off_soc", 47) in _calls("luxpower", "hold", lx)
     e3 = resolve(PROFILES["e3dc_rscp"]["charge"], [], CTX)[0]
     assert e3["domain"] == "e3dc_rscp" and e3["data"]["power_value"] == 3000 and e3["data"]["device_id"] == "dev1"
     assert guess_profile(["select.myenergi_libbi_123_operating_mode"], {"myenergi"}) in (None, "myenergi_libbi")

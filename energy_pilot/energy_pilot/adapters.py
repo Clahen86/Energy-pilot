@@ -698,7 +698,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "normal": [(r"switch\..*lux_(?:\w+_)?ac_charge_enable$", "off", None), (r"switch\..*lux_(?:\w+_)?force_discharge_enable$", "off", None),
                    (r"number\..*lux_(?:\w+_)?on_grid_discharge_cut_off_soc$", "number", "{min_soc}")],
         "hold": [(r"switch\..*lux_(?:\w+_)?ac_charge_enable$", "off", None), (r"switch\..*lux_(?:\w+_)?force_discharge_enable$", "off", None),
-                 (r"number\..*lux_(?:\w+_)?on_grid_discharge_cut_off_soc$", "number", "{soc}")],
+                 (r"number\..*lux_(?:\w+_)?on_grid_discharge_cut_off_soc$", "number", "{hold_soc}")],
         "charge": [(r"switch\..*lux_(?:\w+_)?force_discharge_enable$", "off", None),
                    (r"time\..*lux_(?:\w+_)?ac_charge_start1$", "time", "{lease_from}"), (r"time\..*lux_(?:\w+_)?ac_charge_end1$", "time", "{lease_to}"),
                    (r"number\..*lux_(?:\w+_)?ac_battery_charge_level$", "number", "{target}"), (r"switch\..*lux_(?:\w+_)?ac_charge_enable$", "on", None)],
@@ -713,8 +713,9 @@ PROFILES: dict[str, dict[str, Any]] = {
         "match": r"lxp|luxpower|ac_charge_end_soc|forced_discharge",
         "normal": [(r"switch\..*ac_charging$", "off", None), (r"switch\..*forced_discharge$", "off", None),
                    (r"number\..*on_grid_cut_off_soc$", "number", "{min_soc}")],
+        # 1 % above the level: Luxpower stops only below the cut-off, at the level it went on (#159)
         "hold": [(r"switch\..*ac_charging$", "off", None), (r"switch\..*forced_discharge$", "off", None),
-                 (r"number\..*on_grid_cut_off_soc$", "number", "{soc}")],
+                 (r"number\..*on_grid_cut_off_soc$", "number", "{hold_soc}")],
         "charge": [(r"switch\..*forced_discharge$", "off", None), (r"number\..*ac_charge_power$", "number", "{rate}"),
                    (r"number\..*ac_charge_end_soc$", "number", "{target}"), (r"switch\..*ac_charging$", "on", None)],
         # the on-grid cut-off down first: hold left it at the level then, and it stopped the forced discharge (#157)
