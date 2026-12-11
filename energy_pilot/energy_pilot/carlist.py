@@ -136,16 +136,19 @@ def assign(settings: dict[str, Any], states: dict[str, Any], plugged: dict[str, 
         return None
     was, manual = dict(settings.get("car_in") or {}), dict(settings.get("car_in_manual") or {})
     was_sure = dict(settings.get("car_in_sure") or {})
-    now, man, sure_of = dict(was), dict(manual), dict(was_sure)
+    was_unsure = dict(settings.get("car_in_unsure") or {})
+    now, man, sure_of, unsure = dict(was), dict(manual), dict(was_sure), dict(was_unsure)
     say = {c["id"]: _plugged(states.get(c["plug"]), c["plug"]) if c.get("plug") else None for c in lst}
     taken: set[str] = set()
     for part in sorted(plugged, key=lambda p: (not man.get(p), p)):  # hand-picked first: their car is taken
         if not plugged[part]:
             man.pop(part, None)  # unplugged: the next car is found again
             sure_of.pop(part, None)
+            unsure.pop(part, None)
             continue
         if man.get(part) and now.get(part):
             taken.add(now[part])
+            unsure.pop(part, None)
             continue
         sure = [c["id"] for c in lst if say[c["id"]] is True and c["id"] not in taken]
         maybe = [c["id"] for c in lst if say[c["id"]] is not False and c["id"] not in taken]
@@ -157,14 +160,21 @@ def assign(settings: dict[str, Any], states: dict[str, Any], plugged: dict[str, 
             pick = by_power(lst, sure or maybe, (kw_now or {}).get(part))
             if pick is None:
                 pick = now.get(part) if now.get(part) in (sure or maybe) else (sure or maybe or [None])[0]
+                cand = sure or maybe
+                if len(cand) > 1 and any(c.get("plug") for c in lst if c["id"] in cand):
+                    unsure[part] = True  # the cars' own sensors can't tell (asleep, #119): the card asks which one
+            else:
+                unsure.pop(part, None)
+        if len(sure) == 1:
+            unsure.pop(part, None)
         if pick:
             now[part] = pick
             taken.add(pick)
     ids = {c["id"] for c in lst}
     now = {p: c for p, c in now.items() if c in ids}
-    if now == was and man == manual and sure_of == was_sure:
+    if now == was and man == manual and sure_of == was_sure and unsure == was_unsure:
         return None
-    return {"car_in": now, "car_in_manual": man, "car_in_sure": sure_of}
+    return {"car_in": now, "car_in_manual": man, "car_in_sure": sure_of, "car_in_unsure": unsure}
 
 
 def pick(settings: dict[str, Any], part: str, car_id: str) -> dict[str, Any]:
@@ -184,4 +194,5 @@ def view(settings: dict[str, Any], part: str) -> dict[str, Any] | None:
     if car is None:
         return None
     return {"id": car["id"], "name": car.get("name") or "", "manual": bool((settings.get("car_in_manual") or {}).get(part)),
+            "unsure": bool((settings.get("car_in_unsure") or {}).get(part)) and not (settings.get("car_in_manual") or {}).get(part),
             "choices": [{"id": c["id"], "name": c.get("name") or ""} for c in cars(settings)]}

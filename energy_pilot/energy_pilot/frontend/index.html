@@ -4347,10 +4347,13 @@ function carSeen(x, k) {
   return k.seen.replace("{x}", num(m, 1)).replace("{n}", v.length);
 }
 /** Which car is in a charger ("car", "car2" …): found by itself or picked - one tap to change it. */
+// No car's own sensor says it's the one (#119): the picker asks instead of quietly taking the last car
+const T_CARU = {"da": ["Hvilken bil er sat i?", "Ingen af bilernes egne sensorer siger, at de er sat i – vælg bilen, så planen bruger den rigtige."], "en": ["Which car is plugged in?", "None of the cars' own sensors says it is plugged in – pick the car, so the plan uses the right one."], "de": ["Welches Auto ist eingesteckt?", "Kein eigener Sensor der Autos meldet eingesteckt – wähle das Auto, damit der Plan das richtige nimmt."], "fr": ["Quelle voiture est branchée ?", "Aucun capteur des voitures ne dit qu'elle est branchée – choisissez la voiture pour que le plan utilise la bonne."], "nl": ["Welke auto is aangesloten?", "Geen van de eigen sensoren van de auto's zegt dat hij aangesloten is – kies de auto, zodat het plan de juiste gebruikt."], "sv": ["Vilken bil är inkopplad?", "Ingen av bilarnas egna sensorer säger att den är inkopplad – välj bilen så att planen använder rätt."], "nb": ["Hvilken bil er koblet til?", "Ingen av bilenes egne sensorer sier at den er koblet til – velg bilen, så planen bruker riktig."], "it": ["Quale auto è collegata?", "Nessun sensore delle auto dice che è collegata – scegli l'auto, così il piano usa quella giusta."]};
 function carPick(part, cv, cls = "ctl") {
   if (!cv?.choices?.length) return "";
   const k = T_CARS[L] || T_CARS.en;
-  return `<div class="${cls}"><div class="t"><b>${esc(k.which)}</b><span>${esc(cv.manual ? k.hand : k.auto)}</span></div>
+  const u = cv.unsure ? (T_CARU[L] || T_CARU.en) : null;
+  return `<div class="${cls}"><div class="t"><b${u ? ' style="color:var(--warn)"' : ""}>${esc(u ? u[0] : k.which)}</b><span>${esc(u ? u[1] : cv.manual ? k.hand : k.auto)}</span></div>
     <select data-carin="${part}">${cv.choices.map((c, i) => `<option value="${esc(c.id)}" ${c.id === cv.id ? "selected" : ""}>${esc(c.name || k.n.replace("{n}", i + 1))}</option>`).join("")}</select></div>`;
 }
 function moreCars() {

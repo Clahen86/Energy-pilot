@@ -34,7 +34,8 @@ def test_car_saying_unplugged_is_not_it():
 
 def test_same_as_last_when_it_cant_tell():
     states = {"binary_sensor.id3_plug": {"state": "unavailable"}, "binary_sensor.gte_plug": {"state": "unavailable"}}
-    assert carlist.assign(st(car_in={"car": "b"}), states, {"car": True}) is None
+    out = carlist.assign(st(car_in={"car": "b"}), states, {"car": True})  # the same car as last - and the card asks
+    assert out["car_in"] == {"car": "b"} and out["car_in_unsure"] == {"car": True}
 
 
 def test_picked_by_hand_stays_until_unplugged():
@@ -135,3 +136,18 @@ def test_sensor_makes_it_sure():
     assert got["car_in_sure"] == {"car": True}
     s = st(**got)
     assert carlist.assign(s, on("binary_sensor.gte_plug"), {"car": False})["car_in_sure"] == {}
+
+
+def test_a_guess_between_cars_asks_which_one_119():
+    # two cars, neither's own sensor says plugged in (one asleep: unknown): the card asks instead of quietly guessing
+    cars = [{"id": "a", "name": "Atto 3", "plug": "binary_sensor.atto"}, {"id": "b", "name": "Box", "plug": "binary_sensor.box"}]
+    s = {"cars": cars}
+    out = carlist.assign(s, {"binary_sensor.atto": {"state": "unknown"}, "binary_sensor.box": {"state": "unknown"}}, {"car": True})
+    assert out["car_in_unsure"] == {"car": True}
+    assert carlist.view({**s, **out}, "car")["unsure"] is True
+    # the Box wakes and says it: sure, no question
+    out2 = carlist.assign({**s, **out}, {"binary_sensor.atto": {"state": "off"}, "binary_sensor.box": {"state": "on"}}, {"car": True})
+    assert out2["car_in"] == {"car": "b"} and out2["car_in_unsure"] == {}
+    # one sensor off, the other asleep: only one car can be in it - no question either
+    out3 = carlist.assign(s, {"binary_sensor.atto": {"state": "off"}, "binary_sensor.box": {"state": "unknown"}}, {"car": True})
+    assert out3["car_in"] == {"car": "b"} and not out3.get("car_in_unsure")

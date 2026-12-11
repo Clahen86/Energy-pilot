@@ -245,7 +245,7 @@ class Overview:
                          "control", "inverter_profile", "custom_profile", "battery_takeover", "ev_now", "ev_target", "ev_sun_target", "ev_trip", "ev_battery_kwh", "charger_phases", "ev_ready", "ev_ready_day", "chargers_one", "car_not_battery", "supplier_ok", "not_twins", "ev_switch", "ev_phase_switch",
                          "batteries", "battery_dismissed", "chargers", "charger_dismissed", "battery_targets", "manual", "car_manual", "tariff_current", "tariff_show",
                          # more cars than chargers (carlist.py)
-                         "cars", "car_in", "car_in_manual", "car_in_sure",
+                         "cars", "car_in", "car_in_manual", "car_in_sure", "car_in_unsure",
                          # the self-test and what was mended by itself (selftest.py, autofix.py)
                          "pd_joined", "selftest", "observed", "auto_test", "auto_tested", "self_tune", "profile_fixes", "test_skipped", "autofix_log", "autofix_ignore", "role_scale", "role_scale_for", "price_scale", "price_scale_for", "grid_sign_kept", "ev_ready_own", "alerts_to", "car_min_a", "last_report",
                          # learning together (telemetry.py)

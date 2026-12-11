@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.10.2 – 2026-12-11
+
+- Two cars on one charger: when neither car's own sensor can tell which one is plugged in (one asleep), the car card asks "Which car is plugged in?" instead of quietly taking the last one
+
 ## 1.10.1 – 2026-12-11
 
 - An ⓘ next to the most important settings: what each one does, its default, and what it changes in the plan (8 languages)
