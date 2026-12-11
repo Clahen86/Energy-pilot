@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.10.3 – 2026-12-11
+
+- Companion 1.9.1: the once-a-minute Repairs check runs where Home Assistant expects it – 1.9.0 could warn about it in the log, and in rare cases make Home Assistant unstable. Please update the companion
+
 ## 1.10.2 – 2026-12-11
 
 - Two cars on one charger: when neither car's own sensor can tell which one is plugged in (one asleep), the car card asks "Which car is plugged in?" instead of quietly taking the last one

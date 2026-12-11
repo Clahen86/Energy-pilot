@@ -14,7 +14,7 @@ from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -301,7 +301,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # also on its own clock: the coordinator tells its listeners only once when the app stops answering
     from homeassistant.helpers.event import async_track_time_interval
 
-    entry.async_on_unload(async_track_time_interval(hass, lambda _now: _repairs(hass, pilot), timedelta(minutes=1)))
+    @callback
+    def _tick(_now: Any) -> None:  # in the event loop: the issue registry may only be changed there
+        _repairs(hass, pilot)
+
+    entry.async_on_unload(async_track_time_interval(hass, _tick, timedelta(minutes=1)))
     _repairs(hass, pilot)
     return True
 
