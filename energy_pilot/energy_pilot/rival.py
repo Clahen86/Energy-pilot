@@ -1,0 +1,146 @@
+"""Your own plan against Energy Pilot's - while the battery is in shadow and something else steers it (the owner's
+automations, the inverter's own schedule, another program).
+
+Energy Pilot never needs to see that plan: it sees what it did. Every quarter hour of the day it keeps what the house
+used, what the sun gave, the prices, and what the real battery cost at the grid. After midnight the day is run again
+through Energy Pilot's planner - the same house, sun and prices, starting at the same level - and the two bills are
+set side by side. Power one battery holds more than the other at the end counts at the day's middle price. The plan
+knew the whole day in advance, more than it ever will: its advantage is taken down by a fifth (retro.py does the
+same). Only whole days, all of them in shadow.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+import json
+import logging
+import math
+from pathlib import Path
+from statistics import median
+from typing import Any
+
+_LOGGER = logging.getLogger(__name__)
+SLOT_MIN = 15
+MIN_SLOTS = 92  # of 96: a day with more missing is left out rather than guessed (a restart may lose a few)
+KEEP_DAYS = 30
+FORESIGHT = 0.8
+MAX_GAP_H = 0.1  # ticks further apart: not counted (a restart, a stall)
+
+
+def _slot(now: datetime) -> str:
+    return now.replace(minute=now.minute - now.minute % SLOT_MIN, second=0, microsecond=0).isoformat()
+
+
+class Rival:
+    def __init__(self, data_dir: Path) -> None:
+        self.file = data_dir / "energy_pilot_rival.json"
+        try:
+            self.state: dict[str, Any] = json.loads(self.file.read_text())
+        except (OSError, ValueError):
+            self.state = {}
+        self.state.setdefault("days", {})
+        self._at: datetime | None = None
+        self._saved_at = 0.0
+
+    def save(self) -> None:
+        try:
+            tmp = self.file.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.state))
+            tmp.replace(self.file)
+        except OSError:
+            _LOGGER.debug("Rival not saved", exc_info=True)
+
+    def tick(self, now: datetime, flow: dict[str, Any], price: float | None, sell: float, shadow: bool, b: Any) -> None:
+        """One step of the real day. shadow: the battery is in shadow (else the day isn't compared)."""
+        prev, self._at = self._at, now
+        day = now.date().isoformat()
+        cur = self.state.get("cur")
+        if cur and cur.get("day") != day:
+            self._close(cur, b)
+            cur = None
+        soc = flow.get("soc")
+        if cur is None:
+            cur = self.state["cur"] = {"day": day, "slots": {}, "shadow": True, "soc0": soc}
+        if not shadow:
+            cur["shadow"] = False  # controlled for a while: the day is Energy Pilot's own, not the owner's plan
+        if prev is None or price is None or soc is None:
+            return
+        hours = (now - prev).total_seconds() / 3600
+        if not 0 < hours <= MAX_GAP_H:
+            return
+        grid, house, pv = flow.get("grid"), flow.get("house"), flow.get("pv") or 0.0
+        if grid is None or house is None:
+            return
+        use = (house + (flow.get("ev") or 0.0)) / 1000 * hours
+        g = grid / 1000 * hours
+        s = cur["slots"].setdefault(_slot(now), {"h": 0.0, "use": 0.0, "sun": 0.0, "pw": 0.0, "sw": 0.0, "cost": 0.0})
+        s["h"] += hours
+        s["use"] += use
+        s["sun"] += pv / 1000 * hours
+        s["pw"] += price * hours
+        s["sw"] += (sell or 0.0) * hours
+        s["cost"] += g * price if g > 0 else g * (sell or 0.0)
+        if cur.get("soc0") is None:
+            cur["soc0"] = soc
+        cur["soc1"] = soc
+        if now.timestamp() - self._saved_at > 600:
+            self._saved_at = now.timestamp()
+            self.save()
+
+    def _close(self, cur: dict[str, Any], b: Any) -> None:
+        """The day just over: run through the plan and kept, when it was whole and in shadow."""
+        self.state["cur"] = None
+        try:
+            res = compare(cur, b)
+        except Exception:  # noqa: BLE001 - only a comparison
+            _LOGGER.debug("Rival day failed", exc_info=True)
+            res = None
+        if res:
+            self.state["days"][cur["day"]] = res
+            for d in sorted(self.state["days"])[:-KEEP_DAYS]:
+                self.state["days"].pop(d, None)
+        self.save()
+
+    def summary(self) -> dict[str, Any] | None:
+        """{"own", "ep", "diff", "days", "last": [...]} - the days compared so far (diff > 0: Energy Pilot cheaper)."""
+        days = self.state.get("days") or {}
+        if not days:
+            return None
+        rows = [{"day": d, **v} for d, v in sorted(days.items())]
+        own, ep = sum(r["own"] for r in rows), sum(r["ep"] for r in rows)
+        return {"own": round(own, 2), "ep": round(ep, 2), "diff": round(sum(r["diff"] for r in rows), 2),
+                "days": len(rows), "last": rows[-7:]}
+
+
+def compare(cur: dict[str, Any], b: Any) -> dict[str, float] | None:
+    """{"own", "ep", "diff"} for one day, or None (not whole, not in shadow, no battery)."""
+    from .engine import Hour, plan_battery
+
+    slots = cur.get("slots") or {}
+    if not cur.get("shadow") or len(slots) < MIN_SLOTS or cur.get("soc0") is None or cur.get("soc1") is None:
+        return None
+    if not b or not getattr(b, "capacity_kwh", 0):
+        return None
+    hours, own = [], 0.0
+    for k, s in sorted(slots.items()):
+        if s["h"] <= 0:
+            continue
+        # each quarter as a whole quarter: what was measured in it, scaled up when a tick or two was missed
+        f = (SLOT_MIN / 60) / s["h"]
+        hours.append(Hour(datetime.fromisoformat(k), s["pw"] / s["h"], s["sw"] / s["h"], max(0.0, s["use"] * f),
+                          max(0.0, s["sun"] * f), SLOT_MIN / 60))
+        own += s["cost"] * f
+    if not hours:
+        return None
+    worth = median(h.price for h in hours) * math.sqrt(max(0.5, b.efficiency))  # a kWh left at the end, used later
+    start = max(float(cur["soc0"]), float(b.min_soc))
+    plan = plan_battery(hours, start, b, end_value=worth)
+    if not plan.steps:
+        return None
+    left_own = (float(cur["soc1"]) - start) / 100 * b.capacity_kwh
+    left_ep = (plan.steps[-1].soc_end - start) / 100 * b.capacity_kwh
+    own_net, ep_net = own - left_own * worth, plan.cost - left_ep * worth
+    diff = own_net - ep_net
+    if diff > 0:
+        diff *= FORESIGHT  # the plan saw the whole day: its edge counted a fifth lower
+    return {"own": round(own_net, 2), "ep": round(own_net - diff, 2), "diff": round(diff, 2)}

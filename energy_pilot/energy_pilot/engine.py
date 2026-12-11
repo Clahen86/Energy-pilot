@@ -1017,6 +1017,9 @@ class Engine:
         from .ledger import Ledger
 
         self.ledger = Ledger(overview.file.parent)
+        from .rival import Rival
+
+        self.rival = Rival(overview.file.parent)  # the owner's own plan against Energy Pilot's, in shadow (rival.py)
         from .battstats import BattStats
 
         self.battstats = BattStats(overview.file.parent)
@@ -2169,7 +2172,8 @@ class Engine:
             from . import vreg
 
             if (bp := vreg.sell_prices(deal, self.market_spot())):
-                return bp  # the user's Belgian deal: its formula on the market price (vreg.py)
+                vat = self.sell_vat()
+                return {k: round(v * (1 + vat), 5) for k, v in bp.items()} if vat else bp  # its formula on the market price (vreg.py)
         if not e and self.ov.settings.get("sell") and self.ov.settings.get("sell_market") and (mk := self.market_sell()):
             return mk  # paid the raw market price for each hour or quarter (the Netherlands, dynamic deals)
         if not e and (plan := self.tou_plan()) and plan.get("sell_periods"):
@@ -2250,7 +2254,19 @@ class Engine:
             spot = hourly_avg(spot)  # paid per hour too, at its quarters' average
         cfg = getattr(getattr(self, "ha", None), "config", None) or {}
         bonus = sell_bonus(self.ov.settings, cfg.get("latitude"), cfg.get("longitude"))
-        return {k: round(v + extra + bonus(k, v) - self.sell_fee(), 5) for k, v in spot.items()}
+        # Belgium: a factor on the market price and VAT on what is sold ("(EPEX x 0.8 - 0.05) x 1.06", #172 on GitHub)
+        from .sources import _factor
+
+        f, vat = _factor(self.ov.settings.get("sell_mult")), self.sell_vat()
+        return {k: round(((v * f + extra) * (1 + vat)) + bonus(k, v) - self.sell_fee(), 5) for k, v in spot.items()}
+
+    def sell_vat(self) -> float:
+        """VAT added to what is sold (Belgium's dynamic deals), set in %; 0 when not set."""
+        try:
+            v = float(self.ov.settings.get("sell_vat") or 0) / 100
+        except (TypeError, ValueError):
+            return 0.0
+        return v if 0 <= v <= 0.5 else 0.0
 
     def sell_fee(self) -> float:
         """What selling one kWh costs (the supplier's fee, the grid's feed-in tariff) - taken off every sell price."""

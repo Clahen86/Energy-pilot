@@ -1295,7 +1295,11 @@ function sceneSvg() {
 const sunCap = (f) => (f.other == null ? T.sun : `${T.sun} ${kw(f.sun || 0)} · ${T.otherGen} ${kw(f.other)}`).toUpperCase();
 // The battery as the others: its power in the circle, the level under it (the ring shows the level too, #152)
 const battV = (f) => f.battery == null ? split(null) : split(Math.abs(f.battery || 0) > BATT_NOISE_W ? Math.abs(f.battery) : 0);
-const battCapOf = (f) => `${f.battery > BATT_NOISE_W ? T.charging : f.battery < -BATT_NOISE_W ? T.discharging : T.idle}${f.soc != null ? ` · ${num(f.soc, 0)} %` : ""}`.toUpperCase();
+// A battery another system steers ("Watch only", a Homevolt run by Tibber): its power and level after the caption, so
+// the picture adds up (#119) - it is in the house's balance, not in the circle's own power
+const watchCap = (f) => (f.watched || []).filter((w) => w && (w.power != null || w.soc != null)).map((w) =>
+  ` · ${(BWATCH[L] || BWATCH.en).t} ${w.power != null ? `${w.power > BATT_NOISE_W ? "+" : w.power < -BATT_NOISE_W ? "−" : ""}${kw(Math.abs(w.power) > BATT_NOISE_W ? Math.abs(w.power) : 0)}` : ""}${w.soc != null ? ` ${num(w.soc, 0)} %` : ""}`).join("");
+const battCapOf = (f) => `${f.battery > BATT_NOISE_W ? T.charging : f.battery < -BATT_NOISE_W ? T.discharging : T.idle}${f.soc != null ? ` · ${num(f.soc, 0)} %` : ""}${watchCap(f)}`.toUpperCase();
 function flowSvg(f) {
   const h = f.has, gridCol = gridW(f) < 0 ? "var(--sell)" : "var(--grid)";
   const soc = f.soc ?? 0, r = 38, circ = 2 * Math.PI * r;
@@ -1398,12 +1402,24 @@ function transferRows(v, row) {
   return row(k.t, k.h, `<span class="times2">${["day", "night"].map((key) => `<input class="numin sm" type="number" step="0.001" data-transfer="${key}" value="${t[key] ?? ""}" placeholder="0">`).join("")}</span>`)
     + ((t.day || t.night) ? row(k.n, k.nh, `<span class="times2">${hrs("from", def[0])} – ${hrs("to", def[1])}</span>`) : "");
 }
+const T_BEF = {
+  da: { b: "Markedspris × faktor (køb)", bh: "Din aftales faktor på EPEX-prisen, fx 1,12 – tom er 1", s: "Markedspris × faktor (salg)", sh: "Din aftales faktor på EPEX-prisen ved salg, fx 0,8 – tom er 1", v: "Moms på salg", vh: "Hvis din aftale lægger moms på det, du sælger (fx 6 %) – tom er ingen" },
+  en: { b: "Market price × factor (buying)", bh: "Your deal's factor on the EPEX price, e.g. 1.12 – empty is 1", s: "Market price × factor (selling)", sh: "Your deal's factor on the EPEX price when selling, e.g. 0.8 – empty is 1", v: "VAT on selling", vh: "If your deal adds VAT to what you sell (e.g. 6 %) – empty is none" },
+  nl: { b: "Marktprijs × factor (afname)", bh: "De factor van je contract op de EPEX-prijs, bijv. 1,12 – leeg is 1", s: "Marktprijs × factor (injectie)", sh: "De factor van je contract op de EPEX-prijs bij injectie, bijv. 0,8 – leeg is 1", v: "Btw op injectie", vh: "Als je contract btw rekent op wat je injecteert (bijv. 6 %) – leeg is geen" },
+  fr: { b: "Prix du marché × facteur (achat)", bh: "Le facteur de ton contrat sur le prix EPEX, p. ex. 1,12 – vide vaut 1", s: "Prix du marché × facteur (injection)", sh: "Le facteur de ton contrat sur le prix EPEX à l'injection, p. ex. 0,8 – vide vaut 1", v: "TVA sur l'injection", vh: "Si ton contrat ajoute la TVA à ce que tu injectes (p. ex. 6 %) – vide : aucune" },
+  de: { b: "Marktpreis × Faktor (Bezug)", bh: "Der Faktor deines Vertrags auf den EPEX-Preis, z. B. 1,12 – leer ist 1", s: "Marktpreis × Faktor (Einspeisung)", sh: "Der Faktor deines Vertrags auf den EPEX-Preis bei Einspeisung, z. B. 0,8 – leer ist 1", v: "MwSt. auf Einspeisung", vh: "Wenn dein Vertrag MwSt. auf die Einspeisung rechnet (z. B. 6 %) – leer ist keine" },
+  sv: { b: "Marknadspris × faktor (köp)", bh: "Avtalets faktor på EPEX-priset, t.ex. 1,12 – tomt är 1", s: "Marknadspris × faktor (försäljning)", sh: "Avtalets faktor på EPEX-priset vid försäljning, t.ex. 0,8 – tomt är 1", v: "Moms på försäljning", vh: "Om avtalet lägger moms på det du säljer (t.ex. 6 %) – tomt är ingen" },
+  nb: { b: "Markedspris × faktor (kjøp)", bh: "Avtalens faktor på EPEX-prisen, f.eks. 1,12 – tomt er 1", s: "Markedspris × faktor (salg)", sh: "Avtalens faktor på EPEX-prisen ved salg, f.eks. 0,8 – tomt er 1", v: "Mva på salg", vh: "Hvis avtalen legger mva på det du selger (f.eks. 6 %) – tomt er ingen" },
+  it: { b: "Prezzo di mercato × fattore (acquisto)", bh: "Il fattore del tuo contratto sul prezzo EPEX, es. 1,12 – vuoto è 1", s: "Prezzo di mercato × fattore (vendita)", sh: "Il fattore del tuo contratto sul prezzo EPEX in vendita, es. 0,8 – vuoto è 1", v: "IVA sulla vendita", vh: "Se il contratto aggiunge l'IVA a ciò che vendi (es. 6 %) – vuoto è nessuna" },
+};
 function sellOwn(v, row, tog, numIn, y) {
   const k = T_MKT[L] || T_MKT.en, mk = !!(settings.market_sell_ok || v.sell_market);
   const bonus = mk && v.sell_market ? row(k.b, k.bh, numIn("sell_bonus_pct", "0", "1", "%")) + (Number(v.sell_bonus_pct) ? (v.sell_bonus_sun ? "" : row(k.w, k.wh,
     `<span class="times2">${numIn("sell_bonus_from", "0", "1", "h")} – ${numIn("sell_bonus_to", "0", "1", "h")}</span>`)) + row(k.sun || "Sunrise to sunset", k.sunh || "", tog("sell_bonus_sun")) : "") : "";
-  return `${mk ? row(k.t, k.h, tog("sell_market")) : ""}${bonus}${mk && v.sell_market ? row(k.x, k.xh, numIn("sell_extra", "0", "0.01", SYM()))
-    : row(y.sellPrice, "", numIn("sell_price", "0.5", "0.05", SYM()))}`;
+  // Belgium: a factor on the market price and VAT on what is sold, as the dynamic deals write it (#172 on GitHub)
+  const bf = T_BEF[L] || T_BEF.en, be = settings.country === "BE" && mk && v.sell_market;
+  return `${mk ? row(k.t, k.h, tog("sell_market")) : ""}${bonus}${be ? row(bf.s, bf.sh, numIn("sell_mult", "1", "0.01", "×")) : ""}${mk && v.sell_market ? row(k.x, k.xh, numIn("sell_extra", "0", "0.01", SYM()))
+    : row(y.sellPrice, "", numIn("sell_price", "0.5", "0.05", SYM()))}${settings.country === "BE" && (be || v.be_sell) ? row(bf.v, bf.vh, numIn("sell_vat", "0", "1", "%")) : ""}`;
 }
 function checksCard() {
   const list = data?.engine?.selfcheck || [], c = { ...TF.chk, ...T.chk, ...(T_MKT[L] || T_MKT.en).chk }, fixed = fixedLines();
@@ -2259,7 +2275,7 @@ function home() {
     cheapest: `${d.plan && d.plan.cheapest && d.plan.cheapest.length ? `<div class="card fade"><div class="eyebrow"><span>${T.cheapest}</span><button class="link" data-tab="plan">${(T_SEEPLAN[L] || T_SEEPLAN.en)} →</button></div>
       <div class="chips">${d.plan.cheapest.map((t) => cheapChip(t, d.plan)).join("")}</div></div>` : ""}`,
   };
-  return `${whatsNewCard()}${updateCard()}${autoUpdCard()}${testNudge()}${trialCard()}${arranged(parts)}`;
+  return `${whatsNewCard()}${updateCard()}${autoUpdCard()}${testNudge()}${trialCard()}${rivalCard()}${arranged(parts)}`;
 }
 // Your own order of the cards on the front page (and the ones you'd rather not see): "Arrange cards" at the bottom
 // gives each card ↑/↓ and an eye. Kept in Energy Pilot (settings.home_cards), so it is the same on every phone. A
@@ -2647,6 +2663,27 @@ const T_TRIAL = {  // "Ready to take over?" and "Try control for 24 hours" (tria
   nb: { ask: "Klar til å styre?", askH: "Skyggen har kjørt i 3 dager, og testen er bestått.", saved: "Den ville spart deg {x} så langt.", perMonth: "Ca. {x} i måneden på husets egen historikk.", try: "Prøv styring i 24 timer", no: "Ikke nå", run: "Prøver styring – {h} t igjen", runH: "Går selv tilbake til skygge etterpå.", stop: "Stopp", done: "Prøvedøgnet er over", doneSaved: "Energy Pilot sparte {x} sammenlignet med vekselretterens egen styring.", doneNone: "Den er tilbake i skygge.", keep: "Fortsett å styre", ok: "OK" },
   it: { ask: "Pronto a prendere il controllo?", askH: "L'ombra è attiva da 3 giorni e il test è superato.", saved: "Finora ti avrebbe fatto risparmiare {x}.", perMonth: "Circa {x} al mese sullo storico della tua casa.", try: "Prova il controllo per 24 ore", no: "Non ora", run: "Prova del controllo – mancano {h} h", runH: "Dopo torna in ombra da solo.", stop: "Ferma", done: "Il giorno di prova è finito", doneSaved: "Energy Pilot ha risparmiato {x} rispetto al controllo proprio dell'inverter.", doneNone: "È tornato in ombra.", keep: "Continua il controllo", ok: "OK" },
 };
+// Your own plan against Energy Pilot's (rival.py): in shadow, each whole day's real bill beside what Energy Pilot's
+// plan would have paid on the same day - the same house, sun and prices.
+const T_RIVAL = {
+  da: { t: "Din plan mod Energy Pilot", h: "Samme dage, samme forbrug, sol og priser – din egen styring mod Energy Pilots plan", own: "Din plan", ep: "Energy Pilot", better: "Energy Pilot ville have sparet {x}", worse: "Din egen plan var {x} billigere", same: "Lige gode", days: "{n} hele dage i skygge" },
+  en: { t: "Your plan vs Energy Pilot", h: "The same days, house, sun and prices – your own control against Energy Pilot's plan", own: "Your plan", ep: "Energy Pilot", better: "Energy Pilot would have saved {x}", worse: "Your own plan was {x} cheaper", same: "Just as good", days: "{n} whole days in shadow" },
+  nl: { t: "Jouw plan vs Energy Pilot", h: "Dezelfde dagen, hetzelfde verbruik, dezelfde zon en prijzen – je eigen sturing tegen het plan van Energy Pilot", own: "Jouw plan", ep: "Energy Pilot", better: "Energy Pilot had {x} bespaard", worse: "Je eigen plan was {x} goedkoper", same: "Even goed", days: "{n} hele dagen in schaduw" },
+  de: { t: "Dein Plan vs. Energy Pilot", h: "Dieselben Tage, derselbe Verbrauch, dieselbe Sonne und Preise – deine eigene Steuerung gegen den Plan von Energy Pilot", own: "Dein Plan", ep: "Energy Pilot", better: "Energy Pilot hätte {x} gespart", worse: "Dein eigener Plan war {x} günstiger", same: "Gleich gut", days: "{n} ganze Tage im Schattenmodus" },
+  fr: { t: "Ton plan vs Energy Pilot", h: "Les mêmes jours, la même consommation, le même soleil et les mêmes prix – ton pilotage contre le plan d'Energy Pilot", own: "Ton plan", ep: "Energy Pilot", better: "Energy Pilot aurait économisé {x}", worse: "Ton propre plan était {x} moins cher", same: "Aussi bon", days: "{n} jours entiers en mode ombre" },
+  sv: { t: "Din plan mot Energy Pilot", h: "Samma dagar, förbrukning, sol och priser – din egen styrning mot Energy Pilots plan", own: "Din plan", ep: "Energy Pilot", better: "Energy Pilot hade sparat {x}", worse: "Din egen plan var {x} billigare", same: "Lika bra", days: "{n} hela dagar i skugga" },
+  nb: { t: "Din plan mot Energy Pilot", h: "Samme dager, forbruk, sol og priser – din egen styring mot Energy Pilots plan", own: "Din plan", ep: "Energy Pilot", better: "Energy Pilot ville ha spart {x}", worse: "Din egen plan var {x} billigere", same: "Like bra", days: "{n} hele dager i skygge" },
+  it: { t: "Il tuo piano vs Energy Pilot", h: "Gli stessi giorni, consumi, sole e prezzi – il tuo controllo contro il piano di Energy Pilot", own: "Il tuo piano", ep: "Energy Pilot", better: "Energy Pilot avrebbe risparmiato {x}", worse: "Il tuo piano era più economico di {x}", same: "Altrettanto buono", days: "{n} giorni interi in ombra" },
+};
+function rivalCard() {
+  const x = data.rival, k = T_RIVAL[L] || T_RIVAL.en;
+  if (!x || !x.days) return "";
+  const d = x.diff || 0, verdict = Math.abs(d) < 0.05 ? k.same : (d > 0 ? k.better : k.worse).replace("{x}", kr(Math.abs(d)));
+  const rows = (x.last || []).map((r) => `<tr><td>${new Date(r.day + "T12:00").toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" })}</td><td>${kr(r.own)}</td><td>${kr(r.ep)}</td></tr>`).join("");
+  return `<div class="card fade"><div class="eyebrow"><span>${esc(k.t)}</span></div>
+    <p><b style="color:${d > 0.05 ? "var(--ok)" : "inherit"}">${esc(verdict)}</b><br><small class="muted">${esc(k.days.replace("{n}", x.days))} · ${esc(k.h)}</small></p>
+    <table class="ptable"><tr><th></th><th>${esc(k.own)}</th><th>${esc(k.ep)}</th></tr>${rows}</table></div>`;
+}
 function trialCard() {
   const x = data.trial, k = T_TRIAL[L] || T_TRIAL.en;
   if (!x) return "";
@@ -3421,7 +3458,10 @@ function planTable(plan) {
     if (act === "hold" && Math.abs(grid) <= 0.01 && sunK > 0) act = "sun";
     // An hour planned as holding at the minimum: there is nothing left to hold - the battery is empty.
     if (act === "hold" && minSoc != null && start != null && start <= minSoc + 0.5 && h.soc <= minSoc + 0.5) act = "empty";
-    return `${ended}<tr${newDay ? ' style="border-top:2px solid var(--line2)"' : ""}><td>${clock(h.t)}</td><td>${num(price, 2)} / ${num(sell, 2)}</td>
+    // A new day gets its name on a row of its own: 00:00 after today's last hour looked like the same day again (#179).
+    const head = newDay ? `<tr style="border-top:2px solid var(--line2)"><td colspan="11"><b>${new Date(h.t).toLocaleDateString(LOCALE, { weekday: "long" })}</b></td></tr>` : "";
+    // The hour under way stands out, so you see where you are without reading the clock.
+    return `${ended}${head}<tr${isNow ? ' style="background:color-mix(in srgb, var(--batt) 16%, transparent)"' : ""}><td>${clock(h.t)}</td><td>${num(price, 2)} / ${num(sell, 2)}</td>
       <td><span style="color:${h.mixed ? "inherit" : color[act] || "inherit"};font-weight:650">${h.mixed ? t.mixed : t.a[act] || act}</span>${isNow && h.p_house != null ? `<br><small class="muted">${t.rest}</small>` : ""}</td>
       <td>${start != null ? `${num(start, 0)} → ` : ""}${num(h.soc, 0)} %</td><td>${battK != null ? `${battK > 0.05 ? "+" : ""}${num(Math.abs(battK) < 0.05 ? 0 : battK, 1)}` : ""}</td><td>${num(houseK, 1)}</td><td>${num(sunK, 1)}</td><td>${car}</td>
       <td style="color:${grid > 0.05 ? "var(--bad)" : grid < -0.05 ? "var(--sell)" : "inherit"}">${grid > 0 ? "+" : ""}${num(grid, 1)}</td><td>${kr(cost)}</td><td style="color:var(--muted)">${kr(run)}</td></tr>`;
@@ -4365,7 +4405,7 @@ function styleView() {
       `<select class="tarsel" data-tarset="1" style="max-width:260px"><option value="">${(T_TAR[L] || T_TAR.en).none}</option>${tarOpts(tarChoices, v.tariff_current)}</select>`) : ""}${(v.price_hourly || (data?.plan?.hours || []).some((h) => (h.q || []).length > 2)) ? row((T_HOURLY[L] || T_HOURLY.en).t, (T_HOURLY[L] || T_HOURLY.en).h, tog("price_hourly")) : ""}${row(y.source, y.sourceH, `<div class="seg mini wide">${["auto", "spot", "tou"].map((m) => `<button class="${(v.price_source || "auto") === m ? "on" : ""}" data-psrc="${m}">${y.sources[m]}</button>`).join("")}</div>`)}
       ${v.price_source === "tou" ? touEditor(v) : ""}
       ${!settings.roles.price && v.price_source !== "tou" && (settings.zones || []).length ? `${row(y.area, settings.country === "DK" ? y.areaH : "", `<div class="seg mini">${(settings.zones || ["DK1", "DK2"]).map((a) => `<button class="${(v.price_area || settings.area_guess) === a ? "on" : ""}" data-area="${a}">${a}</button>`).join("")}</div>`)}
-        ${settings.country === "DK" || legacyTariff(v) ? `${row(y.tariff, y.tariffH, `<span class="times2">${["low", "high", "peak"].map((k) => `<input class="numin sm" type="number" step="0.01" data-tariff="${k}" value="${(v.tariff || {})[k] ?? ""}" placeholder="${settings.country === "DK" ? { low: 0.115, high: 0.346, peak: 1.038 }[k] : 0}">`).join("")}</span>`)}` : extraIn()}${settings.country !== "DK" ? transferRows(v, row) : ""}` : ""}
+        ${settings.country === "DK" || legacyTariff(v) ? `${row(y.tariff, y.tariffH, `<span class="times2">${["low", "high", "peak"].map((k) => `<input class="numin sm" type="number" step="0.01" data-tariff="${k}" value="${(v.tariff || {})[k] ?? ""}" placeholder="${settings.country === "DK" ? { low: 0.115, high: 0.346, peak: 1.038 }[k] : 0}">`).join("")}</span>`)}` : extraIn()}${settings.country !== "DK" ? transferRows(v, row) : ""}${settings.country === "BE" ? row((T_BEF[L] || T_BEF.en).b, (T_BEF[L] || T_BEF.en).bh, numIn("price_mult", "1", "0.01", "×")) : ""}` : ""}
       ${settings.country === "DK" && settings.sl_catalog ? (() => { const k = T_SL[L] || T_SL.en, cat = settings.sl_catalog;
         const sel = (kind, key) => `<select data-sldeal="${key}"><option value="">${k.none}</option>${(cat[kind] || []).map((p) => `<option value="${esc(p.id)}" ${v[key] === p.id ? "selected" : ""}>${esc(p.company)} – ${esc(p.name)}</option>`).join("")}</select>`;
         return row(k.buy, k.buyH, sel("buy", "sl_buy")) + row(k.sell, k.sellH, sel("sell", "sl_sell")); })() : ""}

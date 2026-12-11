@@ -39,6 +39,27 @@ def _profile_hits(ents: list[str]) -> int:
     pats = {st[0] for p in adapters.PROFILES.values() for k in ("normal", "hold", "charge") for st in p.get(k, []) if st[1] != "service"}
     return sum(1 for e in ents if any(adapters.hit(pt, e) for pt in pats))
 
+def _chosen_device(p: dict, entities: list[dict]) -> tuple[str, str, list[str]] | None:
+    """The device with the chosen profile's controls: (device, platform, its controls) - the one with the most of its
+    normal/hold/charge controls, and only when it has at least half of them."""
+    pats = list({st[0] for k in ("normal", "hold", "charge") for st in p.get(k, []) if st[1] != "service"})
+    if not pats:
+        return None
+    by_dev: dict[str, list[dict]] = {}
+    for e in entities:
+        if e.get("device_id") and not e.get("disabled_by") and e["entity_id"].split(".")[0] in ("select", "number", "switch", "button", "time"):
+            by_dev.setdefault(e["device_id"], []).append(e)
+    best, score = None, 0
+    for d, es in by_dev.items():
+        n = sum(1 for pt in pats if any(adapters.hit(pt, e["entity_id"]) for e in es))
+        if n > score:
+            best, score = d, n
+    if best is None or score < max(1, len(pats) // 2):
+        return None
+    es = by_dev[best]
+    return best, es[0].get("platform"), [e["entity_id"] for e in es]
+
+
 _LOGGER = logging.getLogger(__name__)
 CUR_REFUSED_S = 15 * 60  # a charger current refused: tried again after this long (#162)
 REASSERT_S = 1800
@@ -697,6 +718,14 @@ class Controller:
                 if pick:
                     found = [e["entity_id"] for e in ctl if e.get("platform") == pick]
                     plat = pick
+            if part == "battery" and (p := adapters.PROFILES.get(self.ov.settings.get("inverter_profile") or "")) \
+                    and not adapters.PROFILES[self.ov.settings["inverter_profile"]].get("platform"):
+                # The profile picked by hand, its controls on another device than the level's (#175: the level from a
+                # BMS sensor without a device - an Enphase Envoy's switches were taken instead of the Deye's ESPHome)
+                pats = {st[0] for k in ("normal", "hold", "charge") for st in p.get(k, []) if st[1] != "service"}
+                have = sum(1 for pt in pats if any(adapters.hit(pt, e) for e in found))
+                if have < max(1, len(pats) // 2) and (best := _chosen_device(p, entities)):
+                    dev, plat, found = best
             if part == "battery":
                 # Controls on more than one inverter (two Deye in parallel, a cascade of Huawei): which ones are
                 # shown, and once the owner picked one, only that one's (and the devices right above and below it).
@@ -775,7 +804,8 @@ class Controller:
                      and ((dev and e.get("device_id") == dev) or (plat and e.get("platform") == plat and plat not in ("mqtt", "template")
                                                                    and plat != self.platforms.get("battery")))]
             d = (devices or {}).get(dev or "") if "devices" in dir() else None
-            model = " ".join(dict.fromkeys(x for x in ((d or {}).get("model"), (d or {}).get("model_id"), (d or {}).get("name")) if x)) or None
+            # the owner's own name for the device first: two "Marstek Venus Modbus" told apart (#119)
+            model = " ".join(dict.fromkeys(x for x in ((d or {}).get("name_by_user"), (d or {}).get("model"), (d or {}).get("model_id"), (d or {}).get("name")) if x)) or None
             self.entities[part], self.platforms[part] = sorted(found), plat
             self.bat_info[part] = {"device": dev or "", "model": model, "serial": (d or {}).get("serial_number") or ""}
 
@@ -2311,7 +2341,10 @@ class Controller:
         out = []
         for c in calls:
             e = c["data"].get("entity_id")
-            if c.get("service") == "select_option" and e in fx and str(fx[e].get("from")) == str(c["data"].get("option")):
+            # An own fix only when it is safe too: one stored before the checks (#173: Sungrow normal -> "External EMS",
+            # the battery then sold at the last forced power) is never used again
+            if c.get("service") == "select_option" and e in fx and str(fx[e].get("from")) == str(c["data"].get("option")) \
+                    and safe_shared_fix(intent, str(fx[e].get("from")), str(fx[e].get("to"))):
                 c = {**c, "data": {**c["data"], "option": fx[e]["to"]}}
             elif c.get("service") == "select_option":
                 opts = ((self.ha.states.get(e) or {}).get("attributes") or {}).get("options") or []

@@ -46,6 +46,9 @@ _SIG_DIS = r"number\..*ess_(max_discharging_limit|maximum_discharging_power_limi
 # Deye via ESPHome: the global "Grid Charge" switch - not a time point's own (Lewa-Reka: "time_of_use_1_grid_charge")
 PEAK_SHAVING = r"switch\..*grid_peak_shaving$"  # Deye's "Grid Peak Shaving": off while selling, put back after (#156)
 _DEYE_GRID = r"switch\..*(?<![0-9]_)(grid_charge|battery_grid_charging)$"
+# "Time Of Use" - "Time Of Use Enable" in other ESPHome configs for Deye, where each time point's "Charge Enable" is its
+# grid charging and there is no switch for all of them (#175)
+_DEYE_TOU = r"switch\..*time_of_use(_enable)?$"
 
 PROFILES: dict[str, dict[str, Any]] = {
     "growatt": {
@@ -164,19 +167,19 @@ PROFILES: dict[str, dict[str, Any]] = {
         "name": "Deye (ESPHome, local Modbus)",
         "match": r"deye|time_point_\d|time_of_use_\d_(soc|grid_charge)",
         "models": r"esphome|SG04LP3",
-        "normal": [(r"switch\..*time_of_use$", "on", None), (_DEYE_GRID, "grid", None)]
+        "normal": [(_DEYE_TOU, "on", None), (_DEYE_GRID, "grid", None)]
         + [(rf"number\..*(time_point_{n}_capacity|time_of_use_{n}_soc)$", "number", "{min_soc}") for n in range(1, 7)]
         + [(rf"switch\..*(time_point_{n}_charge_enable|time_of_use_{n}_grid_charge)$", "off", None) for n in range(1, 7)],
-        "hold": [(r"switch\..*time_of_use$", "on", None), (_DEYE_GRID, "grid", None)]
+        "hold": [(_DEYE_TOU, "on", None), (_DEYE_GRID, "grid", None)]
         + [(rf"number\..*(time_point_{n}_capacity|time_of_use_{n}_soc)$", "number", "{hold_soc}") for n in range(1, 7)]
         + [(rf"switch\..*(time_point_{n}_charge_enable|time_of_use_{n}_grid_charge)$", "off", None) for n in range(1, 7)],
-        "charge": [(r"switch\..*time_of_use$", "on", None), (_DEYE_GRID, "grid", None)]
+        "charge": [(_DEYE_TOU, "on", None), (_DEYE_GRID, "grid", None)]
         + [(rf"number\..*(time_point_{n}_capacity|time_of_use_{n}_soc)$", "number", "{target}") for n in range(1, 7)]
         + [(rf"switch\..*(time_point_{n}_charge_enable|time_of_use_{n}_grid_charge)$", "on", None) for n in range(1, 7)]
         + [(r"number\..*maximum_battery_grid_charge_current$", "number", "{charge_a}")],
         # Selling (klatremis/esphome-for-deye): "Limit control mode" = "Selling first" with "Max Solar Sell Power",
         # every time point down to the target. The owner's own limit mode and sell power are put back after.
-        "export": [(r"switch\..*time_of_use$", "on", None), (_DEYE_GRID, "grid", None)]
+        "export": [(_DEYE_TOU, "on", None), (_DEYE_GRID, "grid", None)]
         + [(rf"number\..*(time_point_{n}_capacity|time_of_use_{n}_soc)$", "number", "{target}") for n in range(1, 7)]
         + [(rf"switch\..*(time_point_{n}_charge_enable|time_of_use_{n}_grid_charge)$", "off", None) for n in range(1, 7)]
         + [(r"switch\..*solar_sell$", "on", None),
@@ -185,7 +188,7 @@ PROFILES: dict[str, dict[str, Any]] = {
            (PEAK_SHAVING, "off", None)],  # "Grid Peak Shaving" on stops the selling (#156)
         "restore": [r"select\..*(limit_control_mode|system_work_mode)$", r"number\..*max_(solar_)?sell_power$", r"switch\..*solar_sell$", PEAK_SHAVING],
         "restore_charge": [r"number\..*maximum_battery_grid_charge_current$"],
-        "optional": [r"switch\..*solar_sell$", r"number\..*maximum_battery_grid_charge_current$", PEAK_SHAVING],
+        "optional": [_DEYE_GRID, r"switch\..*solar_sell$", r"number\..*maximum_battery_grid_charge_current$", PEAK_SHAVING],
     },
     # EcoFlow STREAM through EcoFlow's own local Modbus integration (ha_ecoflow_official): a "control point" picks what
     # its target power steers - "none" hands back to EcoFlow's own EMS, "battery_point" makes the battery's target
@@ -536,11 +539,15 @@ PROFILES: dict[str, dict[str, Any]] = {
         "match": r"sungrow|sh\d+rt|ems_mode",
         # The forced command back to Stop too (as mkaiser's own self-consumption scene): left on "Forced charge" it
         # kept charging from the grid after a charge (issue #42).
-        "normal": [(r"select\..*battery_forced_charge_discharge.*$", "select", "Stop (default)"),
+        # The forced power to 0 first: an SH-RT left at the last forced power kept discharging at it in self-consumption
+        # and sold the battery while the sun covered the house (#173)
+        "normal": [(r"number\..*forced_charge_discharge_power.*$", "number", "0"),
+                   (r"select\..*battery_forced_charge_discharge.*$", "select", "Stop (default)"),
                    (r"select\..*ems_mode.*$", "select", "Self-consumption mode (default)"),
                    (r"number\..*battery_max_discharge_power$", "number", "{max_power_w}"),
                    (r"number\..*battery_max_charge_power$", "number", "{max_charge_w}")],
-        "hold": [(r"select\..*ems_mode.*$", "select", "Forced mode"), (r"select\..*battery_forced_charge_discharge.*$", "select", "Stop (default)")],
+        "hold": [(r"select\..*ems_mode.*$", "select", "Forced mode"), (r"number\..*forced_charge_discharge_power.*$", "number", "0"),
+                 (r"select\..*battery_forced_charge_discharge.*$", "select", "Stop (default)")],
         "charge": [(r"select\..*ems_mode.*$", "select", "Forced mode"), (r"number\..*forced_charge_discharge_power.*$", "number", "{power_w}"),
                    (r"select\..*battery_forced_charge_discharge.*$", "select", "Forced charge")],
         # Selling from the battery (only when the user turns it on): checked in the integration's source.
@@ -548,6 +555,35 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"number\..*forced_charge_discharge_power.*$", "number", "{power_w}"),
                    (r"select\..*battery_forced_charge_discharge.*$", "select", "Forced discharge")],
         "optional": [r"number\..*battery_max_discharge_power$", r"number\..*battery_max_charge_power$"],
+    },
+    # Alpha ESS through senalse/ha-alphaess-modbus (an integration, domain alphaess_modbus) - checked in its source
+    # (const.py, switch.py): Force Charging / Force Discharging with power (kW), stop SoC and duration (max 480 min).
+    # Its "... Hold" switches keep a dispatch from stopping itself when the battery power is near 0 - needed to hold
+    # (0 kW) and when the charge tapers. Off writes its dispatch stop: back to the inverter's own mode. Written again
+    # every half hour, so its duration never runs out under a long hold.
+    # (anchored: the hillview package's input_number helpers have the same names)
+    "alphaess_senalse": {
+        "name": "Alpha ESS (Modbus, ha-alphaess-modbus)",
+        "platform": "alphaess_modbus",
+        "match": r"^switch\..*force_charging$|^number\..*force_charging_cutoff_soc$",
+        "reassert_s": 1800,
+        "keepalive": True,
+        "normal": [(r"^switch\..*force_charging$", "off", None), (r"^switch\..*force_discharging$", "off", None)],
+        "hold": [(r"^switch\..*force_charging_hold$", "on", None),
+                 (r"^number\..*force_charging_power$", "number", "0"),
+                 (r"^number\..*force_charging_cutoff_soc$", "number", "100"),
+                 (r"^number\..*force_charging_duration$", "number", "480"),
+                 (r"^switch\..*force_charging$", "on", None)],
+        "charge": [(r"^switch\..*force_charging_hold$", "on", None),
+                   (r"^number\..*force_charging_power$", "number", "{power_kw}"),
+                   (r"^number\..*force_charging_cutoff_soc$", "number", "{target}"),
+                   (r"^number\..*force_charging_duration$", "number", "480"),
+                   (r"^switch\..*force_charging$", "on", None)],
+        "export": [(r"^switch\..*force_discharging_hold$", "on", None),
+                   (r"^number\..*force_discharging_power$", "number", "{power_kw}"),
+                   (r"^number\..*force_discharging_cutoff_soc$", "number", "{min_soc}"),
+                   (r"^number\..*force_discharging_duration$", "number", "480"),
+                   (r"^switch\..*force_discharging$", "on", None)],
     },
     # Alpha ESS through Modbus TCP - Axel Koegler's package (projects.hillviewlodge.ie/alphaess, #164): its helpers
     # start a dispatch (its own automations write the registers). Force charging is SoC control to a cut-off level -
@@ -698,6 +734,7 @@ PROFILES: dict[str, dict[str, Any]] = {
                    ("ep_cube.force_export", "service", {"duration_minutes": 60, "reserve_pct": "{target}"})],
     },
     "luxpython": {
+        "hold_max": 90,  # its on-grid cut-off goes to 90 % (#172)
         "name": "Luxpower (LuxPython)",
         "match": r"lux_(?:\w+_)?(ac_charge_enable|force_discharge_enable)",
         "source": "integration",
@@ -705,7 +742,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "normal": [(r"switch\..*lux_(?:\w+_)?ac_charge_enable$", "off", None), (r"switch\..*lux_(?:\w+_)?force_discharge_enable$", "off", None),
                    (r"number\..*lux_(?:\w+_)?on_grid_discharge_cut_off_soc$", "number", "{min_soc}")],
         "hold": [(r"switch\..*lux_(?:\w+_)?ac_charge_enable$", "off", None), (r"switch\..*lux_(?:\w+_)?force_discharge_enable$", "off", None),
-                 (r"number\..*lux_(?:\w+_)?on_grid_discharge_cut_off_soc$", "number", "{hold_soc}")],
+                 (r"number\..*lux_(?:\w+_)?on_grid_discharge_cut_off_soc$", "number", "{hold_soc_90}")],
         "charge": [(r"switch\..*lux_(?:\w+_)?force_discharge_enable$", "off", None),
                    (r"time\..*lux_(?:\w+_)?ac_charge_start1$", "time", "{lease_from}"), (r"time\..*lux_(?:\w+_)?ac_charge_end1$", "time", "{lease_to}"),
                    (r"number\..*lux_(?:\w+_)?ac_battery_charge_level$", "number", "{target}"), (r"switch\..*lux_(?:\w+_)?ac_charge_enable$", "on", None)],
@@ -716,13 +753,14 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"number\..*lux_(?:\w+_)?on_grid_discharge_cut_off_soc$", "number", "{min_soc}"), (r"switch\..*lux_(?:\w+_)?force_discharge_enable$", "on", None)],
     },
     "luxpower": {
+        "hold_max": 90,  # its on-grid cut-off goes to 90 % (#172)
         "name": "Luxpower (lxp_modbus)",
         "match": r"lxp|luxpower|ac_charge_end_soc|forced_discharge",
         "normal": [(r"switch\..*ac_charging$", "off", None), (r"switch\..*forced_discharge$", "off", None),
                    (r"number\..*on_grid_cut_off_soc$", "number", "{min_soc}")],
         # 1 % above the level: Luxpower stops only below the cut-off, at the level it went on (#159)
         "hold": [(r"switch\..*ac_charging$", "off", None), (r"switch\..*forced_discharge$", "off", None),
-                 (r"number\..*on_grid_cut_off_soc$", "number", "{hold_soc}")],
+                 (r"number\..*on_grid_cut_off_soc$", "number", "{hold_soc_90}")],
         # Luxpower charges from the grid and discharges by force only inside its own time window: window 1 from now
         # to the plan's end, or the switch did nothing (#163)
         "charge": [(r"switch\..*forced_discharge$", "off", None), (r"number\..*ac_charge_power$", "number", "{rate}"),
@@ -738,6 +776,32 @@ PROFILES: dict[str, dict[str, Any]] = {
         "optional": [r"time\..*_ac_charging_(start|end)_time$", r"time\..*_forced_discharge_(start|end)_time$"],
         # never under the off-grid (EPS) cut-off: Luxpower asks for the off-grid one to be the lower (#166)
         "floor_from": {r"number\..*on_grid_cut_off_soc$": r"number\..*off_grid_cut_off_soc$"},
+    },
+    # EG4 (Luxpower firmware) through joyfulhouse/eg4_web_monitor - checked in its source (number/switch/time.py):
+    # the same registers as Luxpower under other names. Power in kW; AC charge and forced discharge only inside
+    # window 1, set from now to the plan's end. The on-grid cut-off never below the off-grid one.
+    "eg4_web_monitor": {
+        "hold_max": 90,  # its on-grid cut-off goes to 90 % (#172)
+        "name": "EG4 (EG4 Web Monitor)",
+        "platform": "eg4_web_monitor",
+        "match": r"switch\..*ac_charge_mode$|number\..*on_grid_soc_cut_off$",
+        "normal": [(r"switch\..*ac_charge_mode$", "off", None), (r"switch\..*forced_discharge_mode$", "off", None),
+                   (r"number\..*on_grid_soc_cut_off$", "number", "{min_soc}")],
+        "hold": [(r"switch\..*ac_charge_mode$", "off", None), (r"switch\..*forced_discharge_mode$", "off", None),
+                 (r"number\..*on_grid_soc_cut_off$", "number", "{hold_soc_90}")],
+        "charge": [(r"switch\..*forced_discharge_mode$", "off", None), (r"number\..*ac_charge_power$", "number", "{power_kw}"),
+                   (r"number\..*ac_charge_soc_limit$", "number", "{target}"),
+                   (r"time\..*ac_charge_start_time_1$", "time", "{lease_from}"), (r"time\..*ac_charge_end_time_1$", "time", "{lease_to}"),
+                   (r"switch\..*ac_charge_mode$", "on", None)],
+        "export": [(r"switch\..*ac_charge_mode$", "off", None), (r"number\..*on_grid_soc_cut_off$", "number", "{min_soc}"),
+                   (r"number\..*forced_discharge_power$", "number", "{power_kw}"),
+                   (r"number\..*forced_discharge_soc_limit$", "number", "{min_soc}"),
+                   (r"time\..*forced_discharge_start_time_1$", "time", "{lease_from}"), (r"time\..*forced_discharge_end_time_1$", "time", "{lease_to}"),
+                   (r"switch\..*forced_discharge_mode$", "on", None)],
+        "restore_charge": [r"number\..*ac_charge_power$", r"number\..*ac_charge_soc_limit$"],
+        "restore": [r"number\..*forced_discharge_power$", r"number\..*forced_discharge_soc_limit$"],
+        "optional": [r"time\..*ac_charge_(start|end)_time_1$", r"time\..*forced_discharge_(start|end)_time_1$"],
+        "floor_from": {r"number\..*on_grid_soc_cut_off$": r"number\..*off_grid_soc_cut_off$"},
     },
     # E3DC (torbennehmer/hacs-e3dc): one action with the mode - 0 normal, 1 idle, 4 charge from the grid, 2 discharge.
     # The integration repeats it every 10 s until normal is set again.
@@ -1022,6 +1086,19 @@ PROFILES: dict[str, dict[str, Any]] = {
         "hold": [("marstek_local_api.set_passive_mode", "service", {"device_id": "{device_id}", "power": 0, "duration": 900})],
         "charge": [("marstek_local_api.set_passive_mode", "service", {"device_id": "{device_id}", "power": "-{power_w}", "duration": 900})],
         "export": [("marstek_local_api.set_passive_mode", "service", {"device_id": "{device_id}", "power": "{power_w}", "duration": 900})],
+    },
+    # HomeWizard Plug-In Battery through HA's own homewizard integration (P1 meter): one select on the meter steers
+    # the battery group - "zero" (net zero, its own), "to_full" (charge from the grid now), "standby", and on newer
+    # firmware "zero_charge_only" (sun may fill it, never discharges). Checked in HA core's homewizard/select.py and
+    # python-homewizard-energy's Batteries.Mode. Its name is translated ("Battery group charging strategy").
+    "homewizard": {
+        "name": "HomeWizard Plug-In Battery",
+        "platform": "homewizard",
+        "match": r"select\..*(strateg|battery_group|batterijgroep|batteriegruppe)",
+        "source": "integration",
+        "normal": [(r"select\..*(strateg|battery_group|batterijgroep|batteriegruppe)", "select", "re:^zero$")],
+        "hold": [(r"select\..*(strateg|battery_group|batterijgroep|batteriegruppe)", "select", "re:^zero_charge_only$||^standby$")],
+        "charge": [(r"select\..*(strateg|battery_group|batterijgroep|batteriegruppe)", "select", "re:^to_full$")],
     },
     # Anker SOLIX Solarbank 4 E5000 Pro / Max / Max AC (anker-charging/ha-anker-solix-official, Anker's own, local
     # Modbus TCP) - checked in its source (1.5.1). "third_party_control" + Grid Flow + Power Control; the option values
@@ -1387,8 +1464,11 @@ def fill(value: Any, ctx: dict[str, Any]) -> Any:
     if isinstance(value, str) and re.fullmatch(r"-?\d+(?:\.\d+)?", value):
         return float(value) if "." in value else int(value)  # a plain number in a profile ("0")
     if isinstance(value, str) and "{" in value:
-        if "{hold_soc}" in value and isinstance(ctx.get("soc"), (int, float)):
+        if "{hold_soc" in value and isinstance(ctx.get("soc"), (int, float)):
             ctx = {**ctx, "hold_soc": min(100, round(ctx["soc"]) + 1)}  # holding: just above the level now (Deye LP1)
+        if "{hold_soc_" in value and isinstance(ctx.get("hold_soc"), (int, float)):
+            # "{hold_soc_90}": never above what the control takes - Luxpower's on-grid cut-off refused 97 (#172)
+            ctx = {**ctx, **{f"hold_soc_{t}": min(ctx["hold_soc"], int(t)) for t in re.findall(r"\{hold_soc_(\d+)\}", value)}}
         if "{pw_" in value:  # a Powerwall's reserve: 0-80 % or 100 % (newer firmware ignores 81-99)
             # holding: at most 80 (a reserve above the level makes it buy from the grid to reach it); a charge
             # target above 80 is 100 - the plan holds it again at its own level

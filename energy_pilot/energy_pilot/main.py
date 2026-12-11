@@ -376,6 +376,10 @@ async def main() -> None:
                 engine.ledger.tick(now, f, price, sell, b.capacity_kwh, b.min_soc, b.efficiency,
                                    st.get("solar_value") or "free", b.max_charge_kw, b.max_discharge_kw, counted=counted)
                 engine.battstats.tick(now, f, b.min_soc)
+                try:  # the owner's own plan against Energy Pilot's, while the battery is in shadow (rival.py)
+                    engine.rival.tick(now, f, price, sell, controller.mode("battery") == "shadow", b)
+                except Exception:  # noqa: BLE001
+                    logging.getLogger("energy_pilot.rival").debug("Rival failed", exc_info=True)
                 engine.price_model.remember(prices, now)
                 ev = overview.ev() or {}
                 engine.habits.see(now, f.get("plug"), ev.get("session_kwh"))

@@ -18,7 +18,9 @@ def test_mkaiser_template_controls_are_picked_up_and_matched():
     assert ("select_option", "select.battery_forced_charge_discharge", "Forced charge") in _calls("sungrow", "charge", ents)
     # normal puts the forced command back to Stop as well - else it kept charging from the grid (issue #42)
     n = _calls("sungrow", "normal", ents)
-    assert n[0] == ("select_option", "select.battery_forced_charge_discharge", "Stop (default)")
+    # (the forced power to 0 first - #173)
+    assert n[0] == ("set_value", "number.battery_forced_charge_discharge_power", 0)
+    assert n[1] == ("select_option", "select.battery_forced_charge_discharge", "Stop (default)")
     assert ("select_option", "select.ems_mode", "Self-consumption mode (default)") in n
 
 

@@ -367,6 +367,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                 if other == 0 and overview.engine.ledger.state.get("stored_kwh", 0) > 0.5:
                     other = None
             data["ledger"] = overview.engine.ledger.summary(_dt.now(_Z(runner.ha.config.get("time_zone") or "UTC")), other)
+            # the owner's own plan against Energy Pilot's: only while the battery is in shadow (rival.py)
+            data["rival"] = overview.engine.rival.summary() if hasattr(overview.engine, "rival") and c and c.mode("battery") == "shadow" else None
             data["ledger"]["view"] = overview.settings.get("saved_view") or "bat"
             data["bill"] = _bill(overview, data["ledger"], _dt.now(_Z(runner.ha.config.get("time_zone") or "UTC")), runner.ha.config.get("country"))
             data["whatif"] = getattr(overview.engine, "whatif", None)
@@ -593,13 +595,15 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         body = clean_settings(body)
         ua = req.headers.get("User-Agent") or ""
         overview.save(body, "home_assistant" if "HomeAssistant" in ua or "aiohttp" in ua.lower() else "app")
+        # "batteries": a second battery's controls are found at once - else only in the hourly round, and it stayed in
+        # shadow, untested, for up to an hour (#176)
         if overview.controller and ("ev_switch" in body or "chargers" in body or "things" in body or "things_dismissed" in body
-                                    or "roles" in body or "battery_control_device" in body):
+                                    or "roles" in body or "battery_control_device" in body or "batteries" in body):
             try:
                 await overview.controller.discover()  # the chosen switch - or a charger picked by its sensors - is used at once
             except Exception:  # noqa: BLE001
                 pass
-        if overview.engine and set(body) & {"tariff", "transfer", "markup", "vat", "price_area", "price_source"}:
+        if overview.engine and set(body) & {"tariff", "transfer", "markup", "vat", "price_area", "price_source", "price_mult"}:
             overview.engine._prices_at = 0.0  # the own spot prices are fetched again with the new taxes and area
         if overview.engine and set(body) - {"saved_view", "grid_gln"}:  # only what the card shows: no new plan
             try:

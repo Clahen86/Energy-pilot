@@ -9,9 +9,10 @@ def _hold_value(profile, soc):
 
 
 def test_hold_cut_off_above_level():
-    assert str(_hold_value("luxpower", 95)) == "96"
-    assert str(_hold_value("luxpython", 95)) == "96"
+    assert str(_hold_value("luxpower", 50)) == "51"
+    assert str(_hold_value("luxpython", 50)) == "51"
+    assert str(_hold_value("luxpower", 95)) == "90"  # its cut-off goes to 90 (#172)
 
 
-def test_hold_cut_off_at_most_100():
-    assert str(_hold_value("luxpower", 100)) == "100"
+def test_hold_cut_off_at_most_90():
+    assert str(_hold_value("luxpower", 100)) == "90"

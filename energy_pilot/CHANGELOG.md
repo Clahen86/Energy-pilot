@@ -6,6 +6,18 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.9.8 – 2026-12-11
+
+- New: "Your plan vs Energy Pilot" – in shadow, each whole day's real bill beside what Energy Pilot's plan would have paid on the same day (same house, sun and prices)
+- New profiles: EG4 (EG4 Web Monitor), HomeWizard Plug-In Battery, and Alpha ESS through ha-alphaess-modbus
+- Sungrow: the forced power is set to 0 before going back to self-consumption – an SH-RT kept discharging at the last forced power and sold the battery. An old learned fix that swapped self-consumption for "External EMS" is never used again
+- Deye (ESPHome): a profile picked by hand finds the device that has its controls (not the one the level sensor sits on), and "Time Of Use Enable" without a grid charge switch works
+- Luxpower and EG4: hold never sets the on-grid cut-off above 90 % – the inverter refused 97 %; the test skips hold above that
+- A second battery's controls are found as soon as it's saved – not up to an hour later
+- Belgium: a factor on the market price for buying and selling, and VAT on selling, as the dynamic deals write it
+- The watched battery shows its power and level by the battery circle, and batteries show your own device names
+- Detailed plan: each day has its own heading, and the hour under way stands out
+
 ## 1.9.7 – 2026-12-10
 
 - The car's level is never taken from a threshold sensor (Renault's "seuil du SoC pour le CVC" is the climate control's limit) – the car looked almost empty and charging kept starting and stopping

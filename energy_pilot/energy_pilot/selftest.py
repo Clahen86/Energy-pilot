@@ -631,6 +631,11 @@ class SelfTest:
             if intent == "charge" and soc is not None and soc >= 92:
                 self._result("battery", intent, "skipped", why="full")
                 continue
+            # an inverter whose cut-off goes no higher (Luxpower: 90 %) can't be held above it - no telling then (#172)
+            top = _adapters().PROFILES.get(key, {}).get("hold_max")
+            if intent == "hold" and top and soc is not None and soc > top:
+                self._result("battery", intent, "skipped", why="full")
+                continue
             min_soc = float(ctx.get("min_soc") or 10)
             if intent == "export" and soc is not None and soc <= min_soc + 5:
                 self._result("battery", intent, "skipped", why="empty")
