@@ -119,6 +119,7 @@ class Cards:
         o = self.overview
         snap = o.snapshot(str(o.settings.get("language") or o.ha.config.get("language") or "en")[:2])  # Home Assistant's own language
         decision = snap["decision"] or {}
+        from . import batteries as _bat
         attrs = {
             "friendly_name": "Energy Pilot", "icon": "mdi:lightning-bolt-circle",
             # Several solar arrays: the card adds them up.
@@ -126,6 +127,9 @@ class Cards:
             "price_min": snap["plan"]["price_min"], "price_max": snap["plan"]["price_max"], "cheapest": snap["plan"]["cheapest"],
             "battery_sign": o.battery_sign(),
             "grid_sign": o.grid_sign(),
+            # batteries another system runs (#119): the card reads their sensors live, like the rest
+            "watched": [{"name": w.get("name") or "", "soc": w.get("soc"), "power": w.get("power"), "sign": w.get("sign") if w.get("sign") in (1, -1) else 1}
+                        for w in _bat.watched(o.settings)] or None,
             "grid_noise": o.settings.get("grid_noise"),  # "Hide small grid flows": the card follows it like the app  # (SolaX/Solis PCC count buying as minus: the card turns it like the app)
             # how long the battery lasts (runtime.py) - to the nearest 10 minutes, so it isn't written every round
             "runtime": _runtime(snap.get("runtime")),

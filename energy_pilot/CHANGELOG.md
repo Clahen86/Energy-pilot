@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.10.1 – 2026-12-11
+
+- An ⓘ next to the most important settings: what each one does, its default, and what it changes in the plan (8 languages)
+- A watched battery (run by another system) gets its own circle on the energy picture, with its name, level and power – in the app and the dashboard card. The steered battery's label is short again
+
 ## 1.10.0 – 2026-12-11
 
 - Why, in numbers: under what the battery does now, and on any hour of the plan – "Used now, 1 kWh saves 2.16 kr – kept, it is worth 2.31 kr to the plan"

@@ -24,6 +24,7 @@ const P = {
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
   down: '<path d="M12 5v14M5 12l7 7 7-7"/>', up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
 };
+P.watched = P.battery;  // the watched battery's circle (#119)
 const TX = {
   da: { evs: {"soc": "Batteri", "to": "Lad til", "trip": "100 % til turen", "reached": "Nået målet"}, leg: {"price": "Pris", "sun": "Sol", "house": "Huset", "soc": "Batteriniveau", "car": "Bilen lader", "export": "Batteriet sælger"}, sun: "Sol", other: "Andet", grid: "Net", buy: "Køber", sell: "Sælger", charging: "Lader", discharging: "Aflader", idle: "Hviler", usable: "kan bruges", plugged: "Sat i", notPlugged: "Ikke sat i",
     plan: "Dagens plan", car: "Bilen", battery: "Batteri", target: "mål", price: "Pris nu", chargeNow: "Lad nu", readyAt: "Klar kl.", atMost: "Højst",
@@ -267,7 +268,12 @@ class EnergipilotCard extends HTMLElement {
     if (grid == null && pv != null && house != null) grid = house + (ev || 0) + (batt || 0) - pv;
     // "Hide small grid flows" as set in the app (30 W unless chosen; 0 = off: the smallest flow shows)
     const gnSet = this._hass.states[SENSOR]?.attributes?.grid_noise, gn = gnSet == null || gnSet === "" ? 30 : Math.max(0.5, Number(gnSet));
-    return { gn, pv, sun, other: other == null ? null : Math.max(0, other), house, batt, soc, grid, ev, plug, has: { pv: pv != null, battery: soc != null || batt != null, grid: grid != null, ev: !!(r.ev_power || r.ev_plug) } };
+    // batteries another system runs (#119): their own circle, read live from their sensors
+    const ws = (this._hass.states[SENSOR]?.attributes?.watched || []).map((w) => ({ name: w.name || "", soc: w.soc ? this._num(w.soc) : null,
+      power: w.power ? ((x) => x == null ? null : x * (w.sign === -1 ? -1 : 1))(this._w(w.power)) : null })).filter((w) => w.soc != null || w.power != null);
+    const watched = ws.length ? { name: ws.map((w) => w.name).filter(Boolean).join(", "), power: ws.reduce((a, w) => a + (w.power || 0), 0),
+      soc: ws.some((w) => w.soc != null) ? ws.filter((w) => w.soc != null).reduce((a, w) => a + w.soc, 0) / ws.filter((w) => w.soc != null).length : null } : null;
+    return { gn, pv, sun, other: other == null ? null : Math.max(0, other), house, batt, soc, grid, ev, plug, watched, has: { pv: pv != null, battery: soc != null || batt != null, grid: grid != null, ev: !!(r.ev_power || r.ev_plug) } };
   }
   _sig() {
     const f = this._flow(), b = (w) => w == null || Math.abs(w) < 30 ? 0 : (w > 0 ? 1 : -1) * (Math.abs(w) > 3000 ? 3 : Math.abs(w) > 1200 ? 2 : 1);
@@ -371,6 +377,9 @@ class EnergipilotCard extends HTMLElement {
       ${this._node("house", 180, 150, "var(--ep-house)", ho, hou, null, cardHouseRing(sc), false, true)}
       ${h.battery ? this._node("battery", 40, 150, "#a78bfa", this._n(f.soc, 0), "%", (f.batt > BATT_NOISE_W ? t.charging : f.batt < -BATT_NOISE_W ? t.discharging : t.idle).toUpperCase(), ring, false, Math.abs(f.batt || 0) > BATT_NOISE_W, null, this._battW(f)) : ""}
       ${h.ev ? this._node("car", 180, 260, "#f472b6", f.ev > 30 ? ev : "–", f.ev > 30 ? evu : "", (f.ev > 30 ? t.charging : f.plug ? t.plugged : t.notPlugged).toUpperCase(), "", false, (f.ev || 0) > 30) : ""}
+      ${f.watched ? '<path class="base" d="M64 236 L152 172" stroke-dasharray="4 4"/>' + this._node("watched", 40, 260, "#8b93a3", f.watched.soc != null ? this._n(f.watched.soc, 0) : "–", f.watched.soc != null ? "%" : "",
+        (f.watched.name.length > 16 ? f.watched.name.slice(0, 15) + "…" : f.watched.name || "–").toUpperCase(), "", false, Math.abs(f.watched.power || 0) > BATT_NOISE_W, null,
+        Math.abs(f.watched.power || 0) > BATT_NOISE_W ? (f.watched.power > 0 ? "+" : "−") + this._split(Math.abs(f.watched.power)).join(" ").trim() : "0 W") : ""}
     </svg></div>`;
   }
   _statusCard() {
