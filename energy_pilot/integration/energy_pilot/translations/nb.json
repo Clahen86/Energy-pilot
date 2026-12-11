@@ -11,13 +11,21 @@
         "data": {
           "url": "Adresse"
         }
+      },
+      "reconfigure": {
+        "title": "Energy Pilots adresse",
+        "description": "Adressen til Energy Pilot-appen, hvis den har flyttet.",
+        "data": {
+          "url": "Adresse"
+        }
       }
     },
     "error": {
       "cannot_connect": "Energipilot svarer ikke på den adressen."
     },
     "abort": {
-      "already_configured": "Energipilot er allerede lagt til."
+      "already_configured": "Energipilot er allerede lagt til.",
+      "reconfigure_successful": "Adressen er endret."
     }
   },
   "entity": {
@@ -226,6 +234,16 @@
           "description": "Må starte innen så mange timer (standard 24)"
         }
       }
+    }
+  },
+  "issues": {
+    "warnings": {
+      "title": "Energy Pilot har noe som må sjekkes",
+      "description": "Energy Pilot fant {n} ting i sin egen sjekk som gjør planen dårligere eller stopper styringen. Åpne Energy Pilot: hver av dem sier hva som er galt og tilbyr en løsning. Dette forsvinner av seg selv når det er fikset."
+    },
+    "unreachable": {
+      "title": "Energy Pilot svarer ikke",
+      "description": "Home Assistant har ikke nådd Energy Pilot på {url} på 15 minutter. Sjekk at appen kjører. Har adressen endret seg, velg Rekonfigurer på integrasjonen. Mens den er borte, settes batterier som companion passer på tilbake til normal."
     }
   }
 }

@@ -1142,6 +1142,10 @@ class Overview:
             st = {**st, "action": shown_action(st, sun_sold)}  # a hold that buys nothing runs normally (#97)
             if (h := slot(datetime.fromisoformat(st["t"]))) is not None:
                 h["soc"] = st["soc"]
+                if st.get("worth") is not None and "worth" not in h:
+                    # what a stored kWh is worth to the plan after the hour's first slot - with that slot's own price
+                    # and action, so the "why" never sets a quarter's worth against the hour's average
+                    h["worth"], h["worth_p"], h["worth_a"] = st["worth"], st.get("price"), st["action"]
                 h["grid"] = round(h.get("grid", 0.0) + float(st.get("grid") or 0.0), 3)
                 if "sun" in st:  # the sun and the house the plan counts on (after its corrections): the table adds up
                     h["p_sun"] = round(h.get("p_sun", 0.0) + float(st["sun"]), 3)
@@ -1329,6 +1333,8 @@ class Overview:
                 "charge_kw_seen": self.engine.car_size.charge_kw() if self.engine and hasattr(self.engine, "car_size") else None}
 
     def snapshot(self, lang: str = "da") -> dict[str, Any]:
+        from .engine import shown_action
+
         price_e = self.role("price")
         price = self.ha.states.get(price_e) if price_e else None
         if price is None and self.engine and self.engine.own_prices:
@@ -1352,6 +1358,11 @@ class Overview:
             "house_other_appdaemon": bool(house_e and "appdaemon" in house_e),
             "settings": self.settings,
             "battery_eff": self._battery_eff(),
+            # the slot under way: its price, action and worth (the "why" on the front page)
+            "why_now": (lambda s0: {"price": s0.get("price"), "action": shown_action(s0, self.sell_sun()), "worth": s0.get("worth")} if s0 else None)(
+                (((getattr(self.engine, "result", None) or {}).get("battery") or {}).get("steps") or [None])[0]) if self.engine else None,
+            # the wear the plan counts per kWh in or out: the "why" of a slot weighs with it
+            "battery_wear": ((getattr(self.engine, "result", None) or {}).get("battery") or {}).get("wear") if self.engine else None,
             "sun_store": self.sun_store(fl, pl),
             "sell_sun": {"on": self.sell_sun(), "can": bool(getattr(self, "controller", None) and self.controller.can_block_sun())},
             "scene": self._scene(),

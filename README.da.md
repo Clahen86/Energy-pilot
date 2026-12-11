@@ -305,7 +305,8 @@ Marketplace (HACS): [energy-pilot-companion](https://github.com/Clahen86/energy-
 Alt går gennem enhedens egen Home Assistant-integration. Ingen profil til din? Vælg selv dens kontroller – eller dine
 egne scripts – for hvert trin under Indstillinger → Husbatteri → Inverter-styring → Selv valgt. Når den består selvtesten,
 deler ét tryk den, så næste version finder den inverter af sig selv for alle (kun styringerne – ingen navne).<br>
-✅ kører i rigtig brug · 🧪 bygget ud fra integrationens egen kode, venter på at nogen med udstyret prøver det
+✅ kører i rigtig brug · 🧪 bygget ud fra integrationens egen kode, venter på at nogen med udstyret prøver det<br>
+Alle inverter-profiler med hvad de kan, og hvad man skal vide: [inverter-kataloget](docs/compatibility.md) (på engelsk).
 
 | | |
 |---|---|

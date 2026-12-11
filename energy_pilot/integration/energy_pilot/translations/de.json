@@ -11,13 +11,21 @@
         "data": {
           "url": "Adresse"
         }
+      },
+      "reconfigure": {
+        "title": "Adresse von Energy Pilot",
+        "description": "Die Adresse der Energy-Pilot-App, falls sie umgezogen ist.",
+        "data": {
+          "url": "Adresse"
+        }
       }
     },
     "error": {
       "cannot_connect": "Energy Pilot antwortet unter dieser Adresse nicht."
     },
     "abort": {
-      "already_configured": "Energy Pilot ist bereits hinzugefügt."
+      "already_configured": "Energy Pilot ist bereits hinzugefügt.",
+      "reconfigure_successful": "Die Adresse ist geändert."
     }
   },
   "entity": {
@@ -226,6 +234,16 @@
           "description": "Muss innerhalb so vieler Stunden starten (Standard 24)"
         }
       }
+    }
+  },
+  "issues": {
+    "warnings": {
+      "title": "Energy Pilot hat etwas zum Ansehen",
+      "description": "Energy Pilot hat in seiner eigenen Prüfung {n} Punkt(e) gefunden, die den Plan verschlechtern oder die Steuerung stoppen. Öffne Energy Pilot: Jeder sagt, was falsch ist, und bietet eine Lösung. Diese Meldung verschwindet von selbst, wenn es behoben ist."
+    },
+    "unreachable": {
+      "title": "Energy Pilot antwortet nicht",
+      "description": "Home Assistant hat Energy Pilot unter {url} seit 15 Minuten nicht erreicht. Prüfe, ob die App läuft. Wenn sich die Adresse geändert hat, wähle Neu konfigurieren bei der Integration. Solange sie weg ist, werden Batterien, die der Begleiter überwacht, auf normal zurückgesetzt."
     }
   }
 }

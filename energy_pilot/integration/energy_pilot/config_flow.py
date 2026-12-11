@@ -22,9 +22,13 @@ class EnergyPilotFlow(ConfigFlow, domain=DOMAIN):
 
     async def _ok(self, url: str) -> bool:
         try:
-            async with async_get_clientsession(self.hass).get(f"{url.rstrip('/')}/api/overview", timeout=aiohttp.ClientTimeout(total=8)) as r:
-                return r.status == 200
-        except (aiohttp.ClientError, TimeoutError):
+            async with async_get_clientsession(self.hass).get(f"{url.rstrip('/')}/api/overview", allow_redirects=False,
+                                                              timeout=aiohttp.ClientTimeout(total=8)) as r:
+                if r.status != 200:
+                    return False
+                d = await r.json(content_type=None)
+                return isinstance(d, dict) and ("flow" in d or "decision" in d)  # Energy Pilot itself, not a login page
+        except (aiohttp.ClientError, TimeoutError, ValueError):
             return False
 
     async def async_step_hassio(self, discovery_info: HassioServiceInfo) -> ConfigFlowResult:
@@ -48,4 +52,16 @@ class EnergyPilotFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(title="Energy Pilot", data={"url": user_input["url"].rstrip("/")})
             errors["base"] = "cannot_connect"
         return self.async_show_form(step_id="user", data_schema=vol.Schema({vol.Required("url", default="http://homeassistant.local:8099"): str}),
+                                    errors=errors)
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """A new address for the app (Docker moved, another port) - without removing and adding it again."""
+        entry = self._get_reconfigure_entry()
+        errors = {}
+        if user_input is not None:
+            url = user_input["url"].rstrip("/")
+            if await self._ok(url):
+                return self.async_update_reload_and_abort(entry, data_updates={"url": url})
+            errors["base"] = "cannot_connect"
+        return self.async_show_form(step_id="reconfigure", data_schema=vol.Schema({vol.Required("url", default=entry.data.get("url", "")): str}),
                                     errors=errors)

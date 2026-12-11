@@ -297,7 +297,35 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
     entry.async_on_unload(pilot.async_add_listener(_check))
+    entry.async_on_unload(pilot.async_add_listener(lambda: _repairs(hass, pilot)))
+    # also on its own clock: the coordinator tells its listeners only once when the app stops answering
+    from homeassistant.helpers.event import async_track_time_interval
+
+    entry.async_on_unload(async_track_time_interval(hass, lambda _now: _repairs(hass, pilot), timedelta(minutes=1)))
+    _repairs(hass, pilot)
     return True
+
+
+def _repairs(hass: HomeAssistant, pilot: Pilot) -> None:
+    """Home Assistant's own Repairs: a warning in the app's self-check, or the app not answering for 15 minutes - each
+    one issue that goes away by itself when it is fixed (the app says what and how)."""
+    from homeassistant.helpers import issue_registry as ir
+
+    now = monotonic()
+    if pilot.last_update_success:
+        pilot.down_since = None
+        ir.async_delete_issue(hass, DOMAIN, "unreachable")
+        keys = [k for k in ((pilot.data or {}).get("problem") or {}).get("keys") or [] if k]
+        if keys:
+            ir.async_create_issue(hass, DOMAIN, "warnings", is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                                  translation_key="warnings", translation_placeholders={"n": str(len(keys))})
+        else:
+            ir.async_delete_issue(hass, DOMAIN, "warnings")
+        return
+    pilot.down_since = getattr(pilot, "down_since", None) or now
+    if now - pilot.down_since > 900:
+        ir.async_create_issue(hass, DOMAIN, "unreachable", is_fixable=False, severity=ir.IssueSeverity.ERROR,
+                              translation_key="unreachable", translation_placeholders={"url": pilot.url})
 
 
 def _services(hass: HomeAssistant) -> None:
@@ -386,4 +414,8 @@ def _cars_key(data: dict[str, Any] | None) -> list:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    from homeassistant.helpers import issue_registry as ir
+
+    for issue in ("warnings", "unreachable"):
+        ir.async_delete_issue(hass, DOMAIN, issue)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)  # the actions stay (they say if it's gone)

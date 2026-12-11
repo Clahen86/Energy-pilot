@@ -123,3 +123,38 @@ async def test_guard_puts_the_battery_back_when_the_app_stops(hass: HomeAssistan
         await pilot.async_refresh()
         await hass.async_block_till_done()
         assert len(sent) == 1  # once
+
+
+async def test_repairs_diagnostics_and_new_address(hass: HomeAssistant, aioclient_mock):
+    """A warning in the app's own check is an issue in Repairs (gone when fixed); diagnostics leave the address out;
+    the address can be changed without removing the integration."""
+    from homeassistant.helpers import issue_registry as ir
+
+    ov = {**OV, "problem": {"on": True, "keys": ["fuse_low"]}}
+    aioclient_mock.get(f"{URL}/api/overview", json=ov)
+    aioclient_mock.get(f"{URL}/api/settings", json={"settings": {}})
+    aioclient_mock.get(f"{URL}/api/control", json={})
+    e = MockConfigEntry(domain="energy_pilot", data={"url": URL}, unique_id="energy_pilot")
+    e.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(e.entry_id)
+    await hass.async_block_till_done()
+    pilot = e.runtime_data
+    pilot.async_update_listeners()
+    assert ir.async_get(hass).async_get_issue("energy_pilot", "warnings") is not None
+
+    from custom_components.energy_pilot.diagnostics import async_get_config_entry_diagnostics
+
+    diag = await async_get_config_entry_diagnostics(hass, e)
+    assert diag["entry"]["url"] == "**REDACTED**" and diag["app"]["problem"]["keys"] == ["fuse_low"]
+
+    pilot.data = {**pilot.data, "problem": {"on": False, "keys": []}}
+    pilot.async_update_listeners()
+    assert ir.async_get(hass).async_get_issue("energy_pilot", "warnings") is None
+
+    new = "http://pilot2:8099"
+    aioclient_mock.get(f"{new}/api/overview", json=ov)
+    aioclient_mock.get(f"{new}/api/settings", json={"settings": {}})
+    aioclient_mock.get(f"{new}/api/control", json={})
+    r = await e.start_reconfigure_flow(hass)
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"url": new + "/"})
+    assert r["type"] == "abort" and r["reason"] == "reconfigure_successful" and e.data["url"] == new

@@ -262,6 +262,9 @@ class Step:
     soc_end: float
     grid_kwh: float  # + bought, - sold
     cost: float
+    # What one more kWh in the battery after this slot is worth to the rest of the plan (money per stored kWh): what
+    # the "why" weighs a move against - kept is worth this, used now saves the price after the loss and wear.
+    worth: float | None = None
 
 
 @dataclass
@@ -399,6 +402,11 @@ SUN_FIRST = 0.04  # sun sold while the battery has room must beat storing it by 
 
 
 GRID_HURDLE = 0.07  # a grid charge must beat later use by about 7 % after the loss (10 % held back real savings)
+# ... but only 3 % in the plan's cheapest quarter of slots, when it sees a whole night ahead (18 hours or more): there
+# a charge is what the battery is for, and a thin but sure gain is a gain (replays on a month of real prices: about
+# +1-3 % saved on spot and Agile, none less). The dear-hour buy of #100 still pays the full hurdle.
+HURDLE_FREE_Q = 0.25
+CHEAP_HURDLE = 0.03
 
 
 def plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: float | None = None, step_pct: float | None = None) -> Plan:
@@ -496,6 +504,10 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
     # Selling from the battery must beat buying the kWh back: the cheapest price ahead after the loss, plus the wear
     # out and in again. Below that it would sell at a loss - also a small rest from rounding to whole steps.
     refill = (min(h.price for h in hours) / b.efficiency if b.grid_charge else 0.0) + 2 * b.wear / eff
+    # the plan's cheapest quarter of slots (by rank, the earlier first on a tie), when it sees 18 hours or more
+    _span = (hours[-1].start - hours[0].start).total_seconds() / 3600 + hours[-1].length
+    cheap_set = ({i for i, _ in sorted(enumerate(hours), key=lambda x: (x[1].price, x[0]))[:max(1, int(len(hours) * HURDLE_FREE_Q))]}
+                 if _span >= 18 else set())
     gentle = GENTLE * median(h.price for h in hours)  # in the prices' own money (kr, €, £)
     sun_first = SUN_FIRST * abs(median(h.price for h in hours))
     # the user's own choice: for this half hour ("…T19:30", a half-hourly tariff), else for the whole hour ("…T19")
@@ -609,7 +621,8 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                     # price with the battery well filled. Each kWh bought pays GRID_HURDLE of its price on top (steering
                     # only - the cost shown is the real one); the user's own charge hours are kept.
                     if forced[i] != "charge":
-                        early += GRID_HURDLE * max(0.0, h.price) * (into - from_sun)
+                        hurdle = CHEAP_HURDLE if i in cheap_set else GRID_HURDLE
+                        early += hurdle * max(0.0, h.price) * (into - from_sun)
                 if forced[i] == "charge" and delta > 0 or forced[i] == "sell" and action == "export":
                     early -= abs(delta) * push  # as much as it can in the user's hour
                 total = cost + soft + early + best[i + 1][k]
@@ -656,9 +669,15 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
     total = best[0][j]
     plan = Plan()
     grids, bases, steered = [], [], 0.0
+    def worth(row: list[float], k: int) -> float | None:
+        lo, hi = max(0, k - 1), min(m - 1, k + 1)
+        if hi == lo or not (math.isfinite(row[lo]) and math.isfinite(row[hi])):
+            return None
+        return round((row[lo] - row[hi]) / (kwh(levels[hi]) - kwh(levels[lo])), 4)
+
     for i, h in enumerate(hours):
         k, action, grid, cost, soft = choice[i][j]
-        plan.steps.append(Step(h.start, action, levels[j], levels[k], round(grid, 3), round(cost, 3)))
+        plan.steps.append(Step(h.start, action, levels[j], levels[k], round(grid, 3), round(cost, 3), worth(best[i + 1], k)))
         plan.cost += cost
         steered += soft
         grids.append(grid)
@@ -1020,6 +1039,9 @@ class Engine:
         from .rival import Rival
 
         self.rival = Rival(overview.file.parent)  # the owner's own plan against Energy Pilot's, in shadow (rival.py)
+        from .forecastlog import ForecastLog
+
+        self.forecast_log = ForecastLog(overview.file.parent)  # tomorrow's forecast once a day, to measure it later
         from .battstats import BattStats
 
         self.battstats = BattStats(overview.file.parent)
@@ -1039,6 +1061,10 @@ class Engine:
         from .things import Things
 
         self.things = Things(self.learning.state)
+        from .uselog import UseLog
+
+        self.uselog = UseLog(overview.file.parent)  # what each car charge and machine run cost (uselog.py)
+        self.things.uselog = self.uselog
         self.things.save = self.learning.save
         self.batt_learn = BatteryLearner(self.learning.state)
         from .acsteps import AcSteps
@@ -2626,6 +2652,11 @@ class Engine:
 
         if (ev := _axle.apply(hours, now, self.ha.states)):
             self.notes.append("axle_import" if ev["kind"] == "import" else "axle")
+        try:  # the day-ahead forecast as the plan uses it, once a day (forecastlog.py)
+            if (fl := getattr(self, "forecast_log", None)) is not None:
+                fl.see(now, hours, {t.replace(minute=0, second=0, microsecond=0): r for t, r in zip(times, rows)}, self.known_until)
+        except Exception:  # noqa: BLE001 - only a log
+            _LOGGER.debug("Forecast log failed", exc_info=True)
         slot_min = round(hours[0].length * 60) if hours else 60
         self.now_slot = {"price": hours[0].price, "sell": hours[0].sell, "sun_f": hours[0].sun, "house_f": hours[0].house,
                          "base_price": base_now[0], "base_sell": base_now[1]} if hours else {}
@@ -2722,12 +2753,13 @@ class Engine:
             result["battery"] = {
                 # (with the sun and the house the plan counts on in that slot - the forecasts after its own corrections,
                 # which the detailed plan shows beside the grid, so its columns add up)
-                "steps": [{"t": s.start.isoformat(), "action": s.action, "soc": lv, "grid": g,
+                "steps": [{"t": s.start.isoformat(), "action": s.action, "soc": lv, "grid": g, "worth": s.worth,
+                           "price": round(by_start[s.start].price, 4) if s.start in by_start else None,
                            **({"sun": round(sh.sun, 3), "house": round(sh.house, 3)} if (sh := by_start.get(s.start)) is not None else {})}
                           for s, (lv, g) in zip(p.steps, carried_out(p, bh, f["soc"], b))],
                 "slot_min": slot_min,
                 "now": ACTION_KIND[p.steps[0].action] if p.steps else "hold", "target": p.steps[run].soc_end if p.steps else None,
-                "cost": p.cost, "cost_without": p.cost_without, "capacity": b.capacity_kwh,
+                "cost": p.cost, "cost_without": p.cost_without, "capacity": b.capacity_kwh, "wear": b.wear, "eff": b.efficiency,
                 # What the battery holds more (or less) at the end counts at what it is worth then: a full battery
                 # emptied over flat prices isn't a saving, power bought cheap for tomorrow isn't a loss (as the day's
                 # review already counts it, learning.py)

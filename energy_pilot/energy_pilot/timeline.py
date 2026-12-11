@@ -40,6 +40,15 @@ def snapshot(ov: Any, eng: Any, ctl: Any) -> dict[str, Any]:
         except Exception:  # noqa: BLE001 - the timeline never stops a round
             wants = {}
         row["do"] = {p: [ctl.mode(p), (w or {}).get("intent")] for p, w in wants.items() if w}
+        # What became of the battery's last order: sent and taken ("ok"), refused, or not seen to take - and how many
+        # of its values the inverter shows back (planned -> sent -> confirmed, for the day's strip)
+        prev = (getattr(ctl, "last", None) or {}).get("battery") or {}
+        res = prev.get("result")
+        now_want = (wants.get("battery") or {}).get("intent") if isinstance(wants, dict) else None
+        if isinstance(res, str) and prev.get("intent") == now_want:  # only the result of this very order
+            conf = prev.get("confirm") or {}
+            row["sent"] = ["ok" if res == "ok" else "nc" if res == "not_confirmed" else "fail",
+                           int(conf.get("confirmed") or 0), int(conf.get("unseen") or 0)]
         if getattr(ctl, "car_why", ""):
             row["car_why"] = ctl.car_why
     return row
@@ -120,6 +129,12 @@ def today(rows: Any, tz: Any, now: datetime | None = None, keep: int = 5) -> lis
         else:
             hit = [b > -300 for b in bat]  # held: not running down
         prices = [x.get("base_price", x.get("price")) for x in rs if isinstance(x.get("base_price", x.get("price")), (int, float))]
+        sent = [x["sent"] for x in rs if isinstance(x.get("sent"), list) and x["sent"]]
+        kinds = [x[0] for x in sent]
+        # sent: taken at the end of the run; "fixed" when it failed on the way and was taken again (recovered)
+        sent_end = kinds[-1] if kinds else None
+        fixed = bool(kinds) and sent_end == "ok" and any(k != "ok" for k in kinds)
+        seen = (sent[-1][1] > 0) if sent and sent_end == "ok" else None
         out.append({
             "from": datetime.fromtimestamp(run["_t0"] // 300 * 300, tz).strftime("%H:%M"),  # on the 5 minutes
             "to": datetime.fromtimestamp((run["_t1"] + 300) // 300 * 300, tz).strftime("%H:%M"),
@@ -127,6 +142,8 @@ def today(rows: Any, tz: Any, now: datetime | None = None, keep: int = 5) -> lis
             "soc_from": _r(rs[0].get("soc")), "soc_to": _r(rs[-1].get("soc")),
             "price": round(sum(prices) / len(prices), 3) if prices else None,
             "ok": (sum(hit) >= 0.6 * len(hit)) if (hit and run["mode"] == "control") else None,
+            "kw": round(sum(bat) / len(bat) / 1000, 2) if bat else None,  # what the battery really did (+ in, - out)
+            **({"sent": sent_end, "fixed": fixed, "seen": seen} if run["mode"] == "control" and sent_end else {}),
         })
     return out[-keep:]
 

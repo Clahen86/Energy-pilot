@@ -414,6 +414,10 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             data["next_step"] = _tl.next_step(eng.result if eng else None, overview.sell_sun())
         except Exception:  # noqa: BLE001 - only a hint
             data["today_log"], data["next_step"] = [], None
+        try:  # what each car charge and machine run cost (uselog.py)
+            data["uses"] = eng.uselog.summary(30, datetime.now(tz)) if eng and getattr(eng, "uselog", None) else None
+        except Exception:  # noqa: BLE001 - only a list
+            data["uses"] = None
         # For the companion's entities: the battery's health (what it really holds against its label, learned) and
         # whether something needs a look (a warning in the self-check, or Home Assistant not answering)
         try:
@@ -1004,6 +1008,15 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         runner.all_to_shadow()
         return web.json_response({"ok": True})
 
+    async def setupcheck_get(_req: web.Request) -> web.Response:
+        from . import setupcheck
+
+        try:
+            return web.json_response({"checks": setupcheck.run(overview)})
+        except Exception:  # noqa: BLE001 - only a check
+            logging.getLogger(__name__).debug("Setup check failed", exc_info=True)
+            return web.json_response({"checks": []})
+
     async def selftest_get(_req: web.Request) -> web.Response:
         t = getattr(overview, "selftest", None)
         return web.json_response(t.status() if t else {})
@@ -1217,6 +1230,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
     app.router.add_get("/api/report", report_info)
     app.router.add_post("/api/autofix", autofix_post)
     app.router.add_get("/api/selftest", selftest_get)
+    app.router.add_get("/api/setupcheck", setupcheck_get)
     app.router.add_post("/api/selftest", selftest_post)
     app.router.add_get("/api/control", control_status)
     app.router.add_get("/api/entity_info", entity_info)

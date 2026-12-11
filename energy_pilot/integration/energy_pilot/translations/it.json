@@ -11,13 +11,21 @@
         "data": {
           "url": "Indirizzo"
         }
+      },
+      "reconfigure": {
+        "title": "Indirizzo di Energy Pilot",
+        "description": "L'indirizzo dell'app Energy Pilot, se è cambiato.",
+        "data": {
+          "url": "Indirizzo"
+        }
       }
     },
     "error": {
       "cannot_connect": "Energy Pilot non risponde a questo indirizzo."
     },
     "abort": {
-      "already_configured": "Energy Pilot è già stato aggiunto."
+      "already_configured": "Energy Pilot è già stato aggiunto.",
+      "reconfigure_successful": "L'indirizzo è cambiato."
     }
   },
   "entity": {
@@ -226,6 +234,16 @@
           "description": "Deve partire entro queste ore (predefinito 24)"
         }
       }
+    }
+  },
+  "issues": {
+    "warnings": {
+      "title": "Energy Pilot ha qualcosa da controllare",
+      "description": "Energy Pilot ha trovato {n} punto/i nel suo controllo che peggiorano il piano o fermano il controllo. Apri Energy Pilot: ognuno dice cosa non va e propone una correzione. Scompare da solo una volta risolto."
+    },
+    "unreachable": {
+      "title": "Energy Pilot non risponde",
+      "description": "Home Assistant non raggiunge Energy Pilot su {url} da 15 minuti. Controlla che l'app sia in esecuzione. Se l'indirizzo è cambiato, scegli Riconfigura sull'integrazione. Finché è assente, le batterie sorvegliate dal companion tornano normali."
     }
   }
 }

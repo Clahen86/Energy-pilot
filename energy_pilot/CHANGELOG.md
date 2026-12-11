@@ -6,6 +6,18 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.10.0 – 2026-12-11
+
+- Why, in numbers: under what the battery does now, and on any hour of the plan – "Used now, 1 kWh saves 2.16 kr – kept, it is worth 2.31 kr to the plan"
+- Proof that control works: tap a bar in "Today" to see whether the order was sent and confirmed by the inverter, and what the battery really did
+- Setup check under Control: the power adds up, fresh sensors, battery level, price, solar forecast, each sensor used once – with a Fix button where something is off
+- What it cost: each car charge and machine run over 30 days, with the share from the sun and the battery (under the plan)
+- Charging in the plan's cheapest hours needs a smaller margin (3 % instead of 7 %): thin but sure savings are now taken; dear-hour buys still need the full margin. Tested on a month of real prices: 1–2 % more saved
+- The nightly learning no longer moves its setting for a few øre's difference
+- Tomorrow's forecast is kept once a day (30 days), so its accuracy can be measured later
+- New inverter catalogue: every profile, what it can do and what to know (docs/compatibility.md)
+- Companion 1.9.0: warnings show in Home Assistant's Repairs, a diagnostics download, and the address can be changed with Reconfigure
+
 ## 1.9.10 – 2026-12-11
 
 - The companion integration (1.8.1) shows Energy Pilot's icon on its page in Home Assistant

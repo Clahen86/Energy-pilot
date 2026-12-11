@@ -1,0 +1,93 @@
+"""The setup, proved: a read-only check of what Energy Pilot reads, on one screen (Control tab) - before and while it
+steers. Each line is ok, or says what is off and which setting fixes it. Nothing is changed by it.
+
+- the power adds up (sun + grid - battery = house, with or without the car);
+- every chosen sensor is fresh (not unavailable, not stuck for hours);
+- the battery level is a level (0-100 %);
+- a price for now, and tomorrow's once it is out;
+- a solar forecast, when there are panels;
+- no sensor chosen for two different parts.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any
+
+POWER_ROLES = ("pv_power", "grid_power", "house_power", "battery_power", "ev_power")
+STALE_S = 6 * 3600  # a power sensor that hasn't changed in hours (a dead integration keeps its last value)
+
+
+def _age(state: dict[str, Any] | None, now: datetime) -> float | None:
+    try:
+        t = datetime.fromisoformat(str((state or {}).get("last_changed") or (state or {}).get("last_updated")))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return (now - t).total_seconds()
+
+
+def run(ov: Any, now: datetime | None = None) -> list[dict[str, Any]]:
+    """[{"key", "ok": True/False/None (unknown), "vals": {...}, "goto": settings section or None}]"""
+    now = now or datetime.now(timezone.utc)
+    st, roles = ov.ha.states, ov.roles()
+    out: list[dict[str, Any]] = []
+    f = ov.flow() or {}
+
+    # 1. The power adds up: sun + grid - battery (charging +) is the house (or the house and the car)
+    pv, grid, batt, house, ev = (f.get(k) for k in ("pv", "grid", "battery", "house", "ev"))
+    if grid is not None and house is not None and roles.get("house_power"):  # (a house worked out from the others adds up by itself)
+        supply = (pv or 0.0) + grid - (batt or 0.0) - float(f.get("watched") or 0.0)  # a battery another system runs: its own
+        gap = min(abs(supply - house), abs(supply - house - (ev or 0.0)))
+        big = max(500.0, 0.3 * max(abs(supply), abs(house)))
+        out.append({"key": "balance", "ok": gap <= big, "vals": {"gap": round(gap)}, "goto": "roles" if gap > big else None})
+
+    # 2. Fresh sensors
+    stale, gone = [], []
+    for role, e in roles.items():
+        if not e or not isinstance(e, str):
+            continue
+        s = st.get(e)
+        if s is None or s.get("state") in ("unavailable", "unknown"):
+            gone.append(e)
+        elif role in POWER_ROLES and (a := _age(s, now)) is not None and a > STALE_S:
+            # a power that is 0 at night (the sun) stays the same for hours: only a value that isn't 0
+            try:
+                if abs(float(s.get("state"))) > 0:
+                    stale.append(e)
+            except (TypeError, ValueError):
+                pass
+    out.append({"key": "fresh", "ok": not stale and not gone, "vals": {"list": ", ".join((gone + stale)[:3])},
+                "goto": "roles" if gone or stale else None})
+
+    # 3. The battery level
+    soc = f.get("soc")
+    if roles.get("battery_soc"):
+        out.append({"key": "soc", "ok": soc is not None and 0 <= soc <= 100, "vals": {"soc": soc if soc is not None else "–"},
+                    "goto": None if soc is not None and 0 <= soc <= 100 else "roles"})
+
+    # 4. Prices
+    info = getattr(ov, "price_info", None) or {}
+    now_price = (getattr(ov.engine, "now_slot", None) or {}).get("price") if getattr(ov, "engine", None) else None
+    out.append({"key": "price", "ok": now_price is not None and not info.get("none"),
+                "vals": {"p": now_price if now_price is not None else "–",
+                         "tomorrow": bool(now.astimezone().hour >= 14 and not info.get("tomorrow_missing"))},
+                "goto": None if now_price is not None else "bolt"})
+
+    # 5. A solar forecast when there are panels
+    if roles.get("pv_power"):
+        has = bool(roles.get("solar_today")) or getattr(ov, "sun_source", None) not in (None, "none")
+        out.append({"key": "solar", "ok": has, "vals": {}, "goto": None if has else "roles"})
+
+    # 6. One sensor in two parts
+    seen: dict[str, str] = {}
+    dup = []
+    for role, e in roles.items():
+        if not e or not isinstance(e, str) or role in ("solar_tomorrow",):
+            continue
+        if e in seen and {seen[e], role} != {"solar_today", "solar_tomorrow"}:
+            dup.append(e)
+        seen.setdefault(e, role)
+    out.append({"key": "twice", "ok": not dup, "vals": {"list": ", ".join(dup[:2])}, "goto": "roles" if dup else None})
+    return out

@@ -295,7 +295,10 @@ class Things:
                    temp: float | None = None, has_bat: bool | None = None) -> None:
         """Every half minute: switch the batteries, start the machines, measure what they use. act=False (shadow):
         only plan, measure and learn - nothing is switched or started. A heat pump has its own shadow/control."""
+        self._flow, self._buy, self._sell = flow, price or 0.0, sell or 0.0
         for t in self.items(settings):
+            if isinstance(self.s.get(t.get("id")), dict):
+                self.s[t["id"]]["_name"] = t.get("name") or t.get("kind") or ""
             try:
                 if t.get("kind") == "heatpump":
                     f = flow or {}
@@ -335,13 +338,31 @@ class Things:
         kwh = w / 1000 * dt_s / 3600
         s["kwh_now"] = round(float(s.get("kwh_now") or 0) + kwh, 5)
         s["cost_now"] = round(float(s.get("cost_now") or 0) + kwh * price, 5)
+        # how much of it the sun and the battery gave (uselog.py) - for the run's line in "What it cost"
+        from .uselog import shares
+
+        from .uselog import cost_of
+
+        sun, batt = shares(getattr(self, "_flow", None))
+        s["rcost_now"] = round(float(s.get("rcost_now") or 0) + cost_of(kwh, sun, getattr(self, "_buy", price), getattr(self, "_sell", 0.0)), 5)
+        s["sun_now"] = round(float(s.get("sun_now") or 0) + kwh * sun, 5)
+        s["batt_now"] = round(float(s.get("batt_now") or 0) + kwh * batt, 5)
+        s.setdefault("start_now", now.isoformat())
         s["min_now"] = round(float(s.get("min_now") or 0) + dt_s / 60, 2)
 
     def _finish(self, s: dict[str, Any], now: datetime) -> None:
         if float(s.get("kwh_now") or 0) >= 0.01 and float(s.get("min_now") or 0) >= 5:
             s["runs"] = (s.get("runs") or [])[-19:] + [{"kwh": round(s["kwh_now"], 3), "min": round(s["min_now"])}]
         s["last"] = {"end": now.isoformat(), "kwh": round(float(s.get("kwh_now") or 0), 2), "cost": round(float(s.get("cost_now") or 0), 2)}
+        if (log := getattr(self, "uselog", None)) is not None and float(s.get("min_now") or 0) >= 5:
+            try:
+                log.add("thing", str(s.get("_name") or ""), s.get("start_now"), now, float(s.get("kwh_now") or 0),
+                        float(s.get("rcost_now") or 0), float(s.get("sun_now") or 0), float(s.get("batt_now") or 0))
+            except Exception:  # noqa: BLE001 - only the list
+                pass
         s["kwh_now"], s["cost_now"], s["min_now"], s["quiet_since"] = 0.0, 0.0, 0.0, None
+        s["sun_now"], s["batt_now"], s["rcost_now"] = 0.0, 0.0, 0.0
+        s.pop("start_now", None)
 
     def _in_hours(self, tid: str, now: datetime) -> bool:
         p = self.plans.get(tid) or {}

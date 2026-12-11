@@ -376,6 +376,13 @@ async def main() -> None:
                 engine.ledger.tick(now, f, price, sell, b.capacity_kwh, b.min_soc, b.efficiency,
                                    st.get("solar_value") or "free", b.max_charge_kw, b.max_discharge_kw, counted=counted)
                 engine.battstats.tick(now, f, b.min_soc)
+                try:  # what the car's charge costs, with the sun's and the battery's share (uselog.py)
+                    from . import chargers as _chg
+
+                    one = not _chg.extras(st)  # with more chargers the car's power is theirs together: no one car's name
+                    engine.uselog.tick(now, f, price, sell, str(((overview.ev() or {}).get("car") or {}).get("name") or "") if one else "")
+                except Exception:  # noqa: BLE001
+                    logging.getLogger("energy_pilot.uselog").debug("Use log failed", exc_info=True)
                 try:  # the owner's own plan against Energy Pilot's, while the battery is in shadow (rival.py)
                     engine.rival.tick(now, f, price, sell, controller.mode("battery") == "shadow", b)
                 except Exception:  # noqa: BLE001

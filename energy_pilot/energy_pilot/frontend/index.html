@@ -1887,6 +1887,34 @@ const T_HF = {
   nb: { e: "batteriet regnes {e} % effektivt", f: "Til {d} {a}–{b} til opptil {p} · nå {n}", today: "i dag", tomorrow: "i morgen" },
   it: { e: "batteria calcolata con efficienza {e} %", f: "Per {d} {a}–{b} fino a {p} · ora {n}", today: "oggi", tomorrow: "domani" },
 };
+// The numbers behind a slot's choice (#181): what a kWh kept in the battery is worth to the plan, against what it
+// saves used now (the price after the loss out and the wear) or what it costs to put in (the price after the loss in).
+const T_WN = {
+  da: { hold: "Brugt nu sparer 1 kWh {u} – gemt er den {w} værd for planen", discharge: "Brugt nu sparer 1 kWh {u} – mere end de {w}, den er værd gemt", grid: "1 kWh på batteriet koster {c} nu – den er {w} værd senere" },
+  en: { hold: "Used now, 1 kWh saves {u} – kept, it is worth {w} to the plan", discharge: "Used now, 1 kWh saves {u} – more than the {w} it is worth kept", grid: "1 kWh into the battery costs {c} now – it is worth {w} later" },
+  de: { hold: "Jetzt genutzt spart 1 kWh {u} – behalten ist sie dem Plan {w} wert", discharge: "Jetzt genutzt spart 1 kWh {u} – mehr als die {w}, die sie behalten wert ist", grid: "1 kWh in die Batterie kostet jetzt {c} – später ist sie {w} wert" },
+  fr: { hold: "Utilisé maintenant, 1 kWh économise {u} – gardé, il vaut {w} pour le plan", discharge: "Utilisé maintenant, 1 kWh économise {u} – plus que les {w} qu'il vaut gardé", grid: "1 kWh dans la batterie coûte {c} maintenant – il vaudra {w} plus tard" },
+  nl: { hold: "Nu gebruikt bespaart 1 kWh {u} – bewaard is hij {w} waard voor het plan", discharge: "Nu gebruikt bespaart 1 kWh {u} – meer dan de {w} die hij bewaard waard is", grid: "1 kWh in de batterij kost nu {c} – later is hij {w} waard" },
+  sv: { hold: "Använd nu sparar 1 kWh {u} – sparad är den värd {w} för planen", discharge: "Använd nu sparar 1 kWh {u} – mer än de {w} den är värd sparad", grid: "1 kWh in i batteriet kostar {c} nu – den är värd {w} senare" },
+  nb: { hold: "Brukt nå sparer 1 kWh {u} – spart er den verdt {w} for planen", discharge: "Brukt nå sparer 1 kWh {u} – mer enn de {w} den er verdt spart", grid: "1 kWh på batteriet koster {c} nå – den er verdt {w} senere" },
+  it: { hold: "Usato ora, 1 kWh fa risparmiare {u} – tenuto vale {w} per il piano", discharge: "Usato ora, 1 kWh fa risparmiare {u} – più dei {w} che vale tenuto", grid: "1 kWh nella batteria costa {c} ora – varrà {w} più tardi" },
+};
+function whyNum(h, d) {
+  // the slot's own price and action with its worth (an hour of quarters: its first quarter), never the hour's average
+  if (h && h.worth_p != null) h = { ...h, price: h.worth_p, action: h.worth_a || h.action, mixed: false };
+  if (!h || h.worth == null || h.price == null || h.mixed) return "";
+  const half = Math.sqrt((d.battery_eff || 90) / 100), wear = d.battery_wear || 0, x = T_WN[L] || T_WN.en;
+  const use = h.price * half - wear, cost = h.price / half + wear, w = h.worth;
+  const f = (k, o) => x[k].replace("{u}", kr(use)).replace("{c}", kr(cost)).replace("{w}", kr(w));
+  if (h.action === "hold" && use < w) return f("hold");
+  if (h.action === "discharge" && use >= w) return f("discharge");
+  if (h.action === "charge_grid" && cost <= w) return f("grid");
+  return "";
+}
+function nowHour(d) {
+  const now = Date.now();
+  return (d.plan?.hours || []).find((h) => { const t = new Date(h.t).getTime(); return t <= now && now < t + 3600e3; });
+}
 function holdFor(d) {
   const hrs = d.plan?.hours || [], now = Date.now(), use = [];
   for (let i = 1; i < hrs.length; i++) {
@@ -2257,7 +2285,7 @@ function home() {
   const parts = {
     flow: `<div class="card flow fade" id="flowcard">${sceneSvg()}<div id="flow">${flowSvg(f)}</div></div>`,
     status: `${dec ? `<div class="card status fade" style="--c:${DECCOL[dec.kind]}"><div class="dotc">${icon(DECICON[dec.kind])}</div>
-      <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(empty ? (RT[L] || RT.en).empty : dec.text)}</h2><p>${esc(reason)}</p>${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}${nextLine(d)}
+      <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(empty ? (RT[L] || RT.en).empty : dec.text)}</h2><p>${esc(reason)}</p>${(() => { const w = blk || empty ? "" : whyNum(d.why_now || nowHour(d), d); return w ? `<p class="muted">${esc(w)}</p>` : ""; })()}${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}${nextLine(d)}
       ${dec.other ? `<p class="muted">${esc(T.otherSays.replace("{x}", dec.other.text.toLowerCase()))}</p>` : ""}
       ${dec.reason ? `<details><summary>${T.why}</summary>${esc(dec.reason)}</details>` : ""}</div></div>` : ""}`,
     ask: askCard(),
@@ -2282,6 +2310,24 @@ function home() {
 // card that comes with an update takes its usual place.
 const HOME_ORDER = ["flow", "status", "ask", "metrics", "saved", "whatif", "tariff", "car", "share", "move", "cars", "runtime", "gen", "things", "cheapest"];
 // "Next" under what it does now, and the "Today" card: what Energy Pilot did with the battery (or would have, in shadow)
+// Planned -> sent -> confirmed -> measured, for a tapped run of the day's strip (Codex research: users want to see that
+// a command really took, not only that it was planned)
+const T_PROOF = {
+  da: { ok: "Sendt og bekræftet af inverteren", unseen: "Sendt – inverteren viser ikke værdien tilbage", nc: "Sendt, men ikke set taget", fail: "Inverteren afviste ordren", fixed: "Fejlede først, virkede ved nyt forsøg", kw: "Målt {k} kW", tap: "Tryk på en streg for detaljer" },
+  en: { ok: "Sent and confirmed by the inverter", unseen: "Sent – the inverter doesn't show the value back", nc: "Sent, but not seen to take", fail: "The inverter refused the order", fixed: "Failed at first, worked on a new try", kw: "Measured {k} kW", tap: "Tap a bar for details" },
+  de: { ok: "Gesendet und vom Wechselrichter bestätigt", unseen: "Gesendet – der Wechselrichter zeigt den Wert nicht zurück", nc: "Gesendet, aber nicht übernommen gesehen", fail: "Der Wechselrichter hat den Befehl abgelehnt", fixed: "Zuerst fehlgeschlagen, beim neuen Versuch geklappt", kw: "Gemessen {k} kW", tap: "Tippe auf einen Balken für Details" },
+  fr: { ok: "Envoyé et confirmé par l'onduleur", unseen: "Envoyé – l'onduleur ne renvoie pas la valeur", nc: "Envoyé, mais pas vu appliqué", fail: "L'onduleur a refusé l'ordre", fixed: "Échec d'abord, réussi au nouvel essai", kw: "Mesuré {k} kW", tap: "Touchez une barre pour les détails" },
+  nl: { ok: "Verstuurd en bevestigd door de omvormer", unseen: "Verstuurd – de omvormer toont de waarde niet terug", nc: "Verstuurd, maar niet gezien dat het werkte", fail: "De omvormer weigerde de opdracht", fixed: "Eerst mislukt, gelukt bij nieuwe poging", kw: "Gemeten {k} kW", tap: "Tik op een balk voor details" },
+  sv: { ok: "Skickat och bekräftat av växelriktaren", unseen: "Skickat – växelriktaren visar inte värdet tillbaka", nc: "Skickat, men inte sett taget", fail: "Växelriktaren avvisade ordern", fixed: "Misslyckades först, fungerade vid nytt försök", kw: "Uppmätt {k} kW", tap: "Tryck på en stapel för detaljer" },
+  nb: { ok: "Sendt og bekreftet av omformeren", unseen: "Sendt – omformeren viser ikke verdien tilbake", nc: "Sendt, men ikke sett tatt", fail: "Omformeren avviste ordren", fixed: "Feilet først, virket ved nytt forsøk", kw: "Målt {k} kW", tap: "Trykk på en strek for detaljer" },
+  it: { ok: "Inviato e confermato dall'inverter", unseen: "Inviato – l'inverter non mostra il valore", nc: "Inviato, ma non visto applicato", fail: "L'inverter ha rifiutato il comando", fixed: "Fallito all'inizio, riuscito al nuovo tentativo", kw: "Misurati {k} kW", tap: "Tocca una barra per i dettagli" },
+};
+function runProof(r) {
+  const p = T_PROOF[L] || T_PROOF.en, k = T_DAY[L] || T_DAY.en, out = [];
+  if (r.mode === "control" && r.sent) out.push(r.fixed ? p.fixed : r.sent === "ok" ? (r.seen === false ? p.unseen : p.ok) : r.sent === "nc" ? p.nc : p.fail);
+  if (r.kw != null) out.push(p.kw.replace("{k}", num(r.kw, 1)) + (r.ok === true ? " ✓" : r.ok === false ? ` – ${k.missed}` : ""));
+  return out;
+}
 const T_DAY = {
   da: { next: "Næste", t: "I dag", tShadow: "I dag – det ville den have gjort", followed: "batteriet fulgte", missed: "batteriet fulgte ikke",
         did: { charge: "Ladede fra nettet", hold: "Gemte strømmen", export: "Solgte fra batteriet" }, would: { charge: "Ville lade fra nettet", hold: "Ville gemme strømmen", export: "Ville sælge fra batteriet" },
@@ -3474,7 +3520,31 @@ function planTable(plan) {
     ${soFar != null && new Date(rows[0].t).toDateString() === today ? `<tr><td colspan="10" style="color:var(--muted)">${t.sofar}</td><td style="color:var(--muted)">${kr(soFar)}</td></tr>` : ""}
     ${body}${dayRow()}</table></div></details>`;
 }
-function planView() { return `<div class="card fade"><div class="eyebrow"><span>${T.planTitle}${infoB("plan")}</span></div>${priceNote()}${planSvg(data.plan)}${dayStrip()}${planTable(data.plan)}</div>${learnCard()}`; }
+// What each car charge and machine run cost, with the sun's share (uselog.py) - folded, under the plan
+const T_USES = {
+  da: { t: "Hvad det har kostet – 30 dage", car: "Elbil", sun: "sol", batt: "batteri", tot: "I alt {k} kWh · {c}", h: "Solens andel regnes til det, den kunne være solgt for; resten til prisen i øjeblikket." },
+  en: { t: "What it cost – 30 days", car: "Car", sun: "sun", batt: "battery", tot: "In all {k} kWh · {c}", h: "The sun's share counts at what selling it would have paid; the rest at the price of the moment." },
+  de: { t: "Was es gekostet hat – 30 Tage", car: "Auto", sun: "Sonne", batt: "Batterie", tot: "Insgesamt {k} kWh · {c}", h: "Der Sonnenanteil zählt zum Verkaufspreis; der Rest zum Preis des Moments." },
+  fr: { t: "Ce que ça a coûté – 30 jours", car: "Voiture", sun: "soleil", batt: "batterie", tot: "Au total {k} kWh · {c}", h: "La part du soleil compte au prix de vente ; le reste au prix du moment." },
+  nl: { t: "Wat het kostte – 30 dagen", car: "Auto", sun: "zon", batt: "batterij", tot: "In totaal {k} kWh · {c}", h: "Het zonaandeel telt tegen wat verkopen had opgebracht; de rest tegen de prijs van dat moment." },
+  sv: { t: "Vad det har kostat – 30 dagar", car: "Elbil", sun: "sol", batt: "batteri", tot: "Totalt {k} kWh · {c}", h: "Solens andel räknas till vad den kunde ha sålts för; resten till priset i stunden." },
+  nb: { t: "Hva det har kostet – 30 dager", car: "Elbil", sun: "sol", batt: "batteri", tot: "Totalt {k} kWh · {c}", h: "Solens andel regnes til det den kunne vært solgt for; resten til prisen i øyeblikket." },
+  it: { t: "Quanto è costato – 30 giorni", car: "Auto", sun: "sole", batt: "batteria", tot: "In tutto {k} kWh · {c}", h: "La quota del sole conta a quanto si sarebbe venduta; il resto al prezzo del momento." },
+};
+function usesCard() {
+  const u = data?.uses;
+  if (!u || !(u.runs || []).length) return "";
+  const x = T_USES[L] || T_USES.en;
+  const day = (iso) => new Date(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
+  const rows = u.runs.map((r) => {
+    const src = [r.sun >= 0.05 ? `${Math.round(r.sun * 100)} % ${x.sun}` : "", r.batt >= 0.05 ? `${Math.round(r.batt * 100)} % ${x.batt}` : ""].filter(Boolean).join(" · ");
+    return `<tr><td>${esc(day(r.end))}</td><td>${esc(r.kind === "car" ? (r.name || x.car) : (r.name || "–"))}</td><td>${num(r.kwh, 1)} kWh</td><td>${kr(r.cost)}</td><td class="muted">${esc(src)}</td></tr>`;
+  }).join("");
+  return `<div class="card fade"><details class="more" style="margin-left:0" data-adv="uses" ${advOpen.has("uses") ? "open" : ""}><summary>${esc(x.t)}</summary>
+    <div class="muted" style="margin:6px 0">${esc(x.tot.replace("{k}", num(u.kwh, 1)).replace("{c}", kr(u.cost)))} · ${esc(x.h)}</div>
+    <div style="overflow-x:auto"><table class="ptable">${rows}</table></div></details></div>`;
+}
+function planView() { return `<div class="card fade"><div class="eyebrow"><span>${T.planTitle}${infoB("plan")}</span></div>${priceNote()}${planSvg(data.plan)}${dayStrip()}${planTable(data.plan)}</div>${usesCard()}${learnCard()}`; }
 // What Energy Pilot did with the battery today: thin bars on the day's clock (charge, keep, sell), a dot where the
 // battery didn't follow - no text to read, the details on a tap (the bar's title).
 function dayStrip() {
@@ -3484,18 +3554,21 @@ function dayStrip() {
   const col = { charge: "var(--grid)", hold: "var(--batt)", export: "var(--sell)" };
   const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
   const shadow = runs.every((r) => r.mode !== "control");
-  const bars = runs.map((r) => {
+  const bars = runs.map((r, i) => {
     const a = min(r.from), b = Math.max(a + 5, r.to === "00:00" ? 1440 : min(r.to));
     const what = (r.mode === "control" ? k.did : k.would)[r.do] || r.do;
     const tip = `${r.from}–${r.to} ${what}${r.soc_from != null ? ` · ${num(r.soc_from, 0)}→${num(r.soc_to, 0)} %` : ""}${r.price != null ? ` · ${kr(r.price)}/kWh` : ""}${r.ok === false ? ` · ${k.missed}` : ""}`;
+    const bad = r.ok === false || (r.mode === "control" && r.sent && r.sent !== "ok");
     return `<rect x="${(a / 1440 * 100).toFixed(2)}%" y="3" width="${((b - a) / 1440 * 100).toFixed(2)}%" height="8" rx="3" fill="${col[r.do] || "var(--muted)"}" opacity="${shadow ? .45 : .9}"><title>${esc(tip)}</title></rect>`
-      + (r.ok === false ? `<circle cx="${((a + b) / 2 / 1440 * 100).toFixed(2)}%" cy="7" r="3" fill="var(--warn)"><title>${esc(tip)}</title></circle>` : "");
+      + `<rect data-run="${esc(r.from + "|" + r.do)}" x="${(a / 1440 * 100).toFixed(2)}%" y="0" width="${Math.max(2, (b - a) / 1440 * 100).toFixed(2)}%" height="14" fill="transparent" style="cursor:pointer"/>`
+      + (bad ? `<circle style="pointer-events:none" cx="${((a + b) / 2 / 1440 * 100).toFixed(2)}%" cy="7" r="3" fill="var(--warn)"><title>${esc(tip)}</title></circle>` : "");
   }).join("");
   const used = [...new Set(runs.map((r) => r.do))];
   return `<div class="daystrip"><div class="dsh"><span>${esc(shadow ? k.tShadow : k.t)}</span></div>
     <svg width="100%" height="14" role="img" aria-label="${esc(k.t)}"><rect x="0" y="6" width="100%" height="2" rx="1" fill="var(--line2)"/>${bars}<line x1="${(nowM / 1440 * 100).toFixed(2)}%" x2="${(nowM / 1440 * 100).toFixed(2)}%" y1="0" y2="14" stroke="var(--text)" stroke-width="1.5" opacity=".5"/></svg>
     <div class="dst"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
-    <div class="dsl">${used.map((u) => `<span><i style="background:${col[u]}"></i>${esc((shadow ? k.would : k.did)[u] || u)}</span>`).join("")}</div></div>`;
+    <div class="dsl">${used.map((u) => `<span><i style="background:${col[u]}"></i>${esc((shadow ? k.would : k.did)[u] || u)}</span>`).join("")}</div>
+    <div class="muted" id="dsinfo" style="margin-top:4px">${esc((T_PROOF[L] || T_PROOF.en).tap)}</div></div>`;
 }
 function ring(p) {
   const r = 22, c = 2 * Math.PI * r, v = p ?? 0, color = p == null ? "var(--faint)" : p >= 95 ? "var(--ok)" : p >= 80 ? "var(--warn)" : "var(--bad)";
@@ -4064,11 +4137,36 @@ function wireTest() {
     status = await api("/api/status"); control = await api("/api/control").catch(() => control); selftest = await api("/api/selftest"); render(); window.scrollTo(0, 0);
   });
 }
+// The setup, proved (setupcheck.py): one line per thing Energy Pilot reads - folded to "6 of 6 ok" when all is well
+let setupChk = null;
+const T_SC = {
+  da: { t: "Opsætning", all: "{n} af {m} i orden", fix: "Ret", balance: ["Strømmen går op: sol + net − batteri = hus", "Tallene går ikke op – {gap} W mangler. Tjek fortegn og sensorer"], fresh: ["Alle sensorer er friske", "Sensor uden nye tal: {list}"], soc: ["Batteriniveau {soc} %", "Batteriniveauet er ikke et tal mellem 0 og 100"], price: ["Pris nu {p}{tm}", "Ingen pris lige nu"], tm: " · morgendagens er hentet", solar: ["Solprognose fundet", "Ingen solprognose – planen gætter på solen"], twice: ["Hver sensor bruges ét sted", "Samme sensor er valgt to steder: {list}"] },
+  en: { t: "Setup", all: "{n} of {m} ok", fix: "Fix", balance: ["The power adds up: sun + grid − battery = house", "The numbers don't add up – {gap} W missing. Check signs and sensors"], fresh: ["All sensors are fresh", "Sensor without new numbers: {list}"], soc: ["Battery level {soc} %", "The battery level isn't a number from 0 to 100"], price: ["Price now {p}{tm}", "No price right now"], tm: " · tomorrow's is in", solar: ["Solar forecast found", "No solar forecast – the plan guesses the sun"], twice: ["Each sensor is used once", "The same sensor is chosen twice: {list}"] },
+  de: { t: "Einrichtung", all: "{n} von {m} in Ordnung", fix: "Beheben", balance: ["Die Leistung geht auf: Sonne + Netz − Batterie = Haus", "Die Zahlen gehen nicht auf – {gap} W fehlen. Vorzeichen und Sensoren prüfen"], fresh: ["Alle Sensoren sind aktuell", "Sensor ohne neue Werte: {list}"], soc: ["Batteriestand {soc} %", "Der Batteriestand ist keine Zahl von 0 bis 100"], price: ["Preis jetzt {p}{tm}", "Gerade kein Preis"], tm: " · der von morgen ist da", solar: ["Solarprognose gefunden", "Keine Solarprognose – der Plan schätzt die Sonne"], twice: ["Jeder Sensor wird einmal genutzt", "Derselbe Sensor ist zweimal gewählt: {list}"] },
+  fr: { t: "Installation", all: "{n} sur {m} en ordre", fix: "Corriger", balance: ["La puissance s'additionne : soleil + réseau − batterie = maison", "Les chiffres ne s'additionnent pas – il manque {gap} W. Vérifiez signes et capteurs"], fresh: ["Tous les capteurs sont à jour", "Capteur sans nouvelles valeurs : {list}"], soc: ["Niveau de batterie {soc} %", "Le niveau de batterie n'est pas un nombre de 0 à 100"], price: ["Prix actuel {p}{tm}", "Pas de prix en ce moment"], tm: " · celui de demain est là", solar: ["Prévision solaire trouvée", "Pas de prévision solaire – le plan devine le soleil"], twice: ["Chaque capteur est utilisé une fois", "Le même capteur est choisi deux fois : {list}"] },
+  nl: { t: "Installatie", all: "{n} van {m} in orde", fix: "Oplossen", balance: ["Het vermogen klopt: zon + net − batterij = huis", "De getallen kloppen niet – {gap} W ontbreekt. Controleer tekens en sensoren"], fresh: ["Alle sensoren zijn actueel", "Sensor zonder nieuwe waarden: {list}"], soc: ["Batterijniveau {soc} %", "Het batterijniveau is geen getal van 0 tot 100"], price: ["Prijs nu {p}{tm}", "Nu geen prijs"], tm: " · die van morgen is binnen", solar: ["Zonneprognose gevonden", "Geen zonneprognose – het plan schat de zon"], twice: ["Elke sensor wordt één keer gebruikt", "Dezelfde sensor is twee keer gekozen: {list}"] },
+  sv: { t: "Inställning", all: "{n} av {m} i ordning", fix: "Åtgärda", balance: ["Effekten går ihop: sol + nät − batteri = hus", "Siffrorna går inte ihop – {gap} W saknas. Kontrollera tecken och sensorer"], fresh: ["Alla sensorer är färska", "Sensor utan nya värden: {list}"], soc: ["Batterinivå {soc} %", "Batterinivån är inte ett tal mellan 0 och 100"], price: ["Pris nu {p}{tm}", "Inget pris just nu"], tm: " · morgondagens är hämtat", solar: ["Solprognos hittad", "Ingen solprognos – planen gissar solen"], twice: ["Varje sensor används en gång", "Samma sensor är vald två gånger: {list}"] },
+  nb: { t: "Oppsett", all: "{n} av {m} i orden", fix: "Fiks", balance: ["Effekten går opp: sol + nett − batteri = hus", "Tallene går ikke opp – {gap} W mangler. Sjekk fortegn og sensorer"], fresh: ["Alle sensorer er ferske", "Sensor uten nye tall: {list}"], soc: ["Batterinivå {soc} %", "Batterinivået er ikke et tall mellom 0 og 100"], price: ["Pris nå {p}{tm}", "Ingen pris akkurat nå"], tm: " · morgendagens er hentet", solar: ["Solprognose funnet", "Ingen solprognose – planen gjetter solen"], twice: ["Hver sensor brukes ett sted", "Samme sensor er valgt to steder: {list}"] },
+  it: { t: "Configurazione", all: "{n} su {m} a posto", fix: "Correggi", balance: ["La potenza torna: sole + rete − batteria = casa", "I numeri non tornano – mancano {gap} W. Controlla segni e sensori"], fresh: ["Tutti i sensori sono aggiornati", "Sensore senza nuovi valori: {list}"], soc: ["Livello batteria {soc} %", "Il livello batteria non è un numero da 0 a 100"], price: ["Prezzo ora {p}{tm}", "Nessun prezzo ora"], tm: " · quello di domani è arrivato", solar: ["Previsione solare trovata", "Nessuna previsione solare – il piano stima il sole"], twice: ["Ogni sensore è usato una volta", "Lo stesso sensore è scelto due volte: {list}"] },
+};
+function setupCard() {
+  const list = setupChk?.checks || [];
+  if (!list.length) return "";
+  const x = T_SC[L] || T_SC.en, good = list.filter((c) => c.ok !== false).length;
+  const line = (c) => {
+    const v = c.vals || {}, txt = (x[c.key] || [c.key, c.key])[c.ok === false ? 1 : 0]
+      .replace("{gap}", v.gap ?? "").replace("{list}", v.list || "").replace("{soc}", typeof v.soc === "number" ? num(v.soc, 0) : "–")
+      .replace("{p}", typeof v.p === "number" ? `${kr(v.p)}/kWh` : "–").replace("{tm}", v.tomorrow ? x.tm : "");
+    return `<div class="chkrow ${c.ok === false ? "warn" : ""}"><p>${c.ok === false ? "⚠️" : "✓"} ${esc(txt)}</p>${c.ok === false && c.goto ? `<div class="chkbtns"><button class="link" data-goto="${esc(c.goto)}">${x.fix}</button></div>` : ""}</div>`;
+  };
+  return `<div class="card fade"><details class="more" style="margin-left:0" data-adv="setupchk" ${advOpen.has("setupchk") || good < list.length ? "open" : ""}>
+    <summary>${esc(x.t)} · ${good === list.length ? "✓ " : "⚠️ "}${esc(x.all.replace("{n}", good).replace("{m}", list.length))}</summary>${list.map(line).join("")}</details></div>`;
+}
 function shadowView() {
   if (!status) return `<div class="card">…</div>`;
   const control = status.apps.some((a) => a.mode === "control");
   const apps = status.apps.length ? `<div class="eyebrow"><span>${T.shadowTitle}</span></div><div class="muted" style="margin-bottom:10px">${T.shadowHint}</div>` : "";
-  return `${testCard()}<div class="card fade">${apps}
+  return `${testCard()}${setupCard()}<div class="card fade">${apps}
     ${status.apps.map((a) => `<div class="app">${ring(a.agree)}<div class="t"><b>${T.names[a.name] || esc(a.name)}</b><span>${a.agree == null ? "–" : a.agree + " % " + T.agree} · ${a.checks} ${T.compare} · ${a.errors} ${T.errors}</span></div>
       <div class="seg">${["shadow", "control", "off"].map((m) => `<button class="${m} ${a.mode === m ? "on" : ""}" data-app="${a.name}" data-mode="${m}">${T.modes[m]}</button>`).join("")}</div></div>
       <details class="more"><summary>${T.xDetails}</summary><table><tr><th>Sensor</th><th>${T.xCopy}</th><th>${T.xYourSystem}</th></tr>
@@ -4864,19 +4962,26 @@ function wire() {
   wireTariffs();
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = async () => {
     tab = b.dataset.tab; localStorage.setItem("ep_tab", tab);
-    if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control").catch(() => control); selftest = await api("/api/selftest").catch(() => null); }
+    if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control").catch(() => control); selftest = await api("/api/selftest").catch(() => null); setupChk = await api("/api/setupcheck").catch(() => setupChk); }
     if (tab === "settings") { settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); tarChoices = (await api("/api/tariffs").catch(() => ({}))).choices || null; }
     render(); window.scrollTo(0, 0);
   });
   document.querySelectorAll("[data-pvr-k]").forEach((b) => b.onclick = () => { pvrKind = b.dataset.pvrK; pvrHour = null; render(); });
   document.querySelectorAll("[data-pvr-h]").forEach((b) => b.onclick = () => { const h = Number(b.dataset.pvrH); pvrHour = pvrHour === h ? null : h; render(); });
+  document.querySelectorAll("[data-run]").forEach((g) => g.onclick = () => {
+    const r = (data.today_log || []).find((x) => x.from + "|" + x.do === g.dataset.run), k = T_DAY[L] || T_DAY.en, el = $("#dsinfo");
+    if (!r || !el) return;
+    const what = (r.mode === "control" ? k.did : k.would)[r.do] || r.do;
+    const head = `${r.from}–${r.to} ${what}${r.soc_from != null ? ` · ${num(r.soc_from, 0)}→${num(r.soc_to, 0)} %` : ""}${r.price != null ? ` · ${kr(r.price)}/kWh` : ""}`;
+    el.innerHTML = `<b>${esc(head)}</b>${runProof(r).map((x) => `<br>${esc(x)}`).join("")}`;
+  });
   document.querySelectorAll("[data-h]").forEach((g) => g.onclick = () => {
     const was = g.classList.contains("sel");  // the chosen hour is marked in the graph; tap it again to let go
     document.querySelectorAll("[data-h].sel").forEach((x) => x.classList.remove("sel"));
     if (was) { $("#tip").innerHTML = T.tapHour; return; }
     g.classList.add("sel");
     const h = data.plan.hours.filter((x) => x.price != null || x.sun != null)[Number(g.dataset.h)];
-    $("#tip").innerHTML = `<b>${clock(h.t)}</b> · ${kr(h.price)}/kWh${h.sun != null ? ` · ${T.legSun} ${num(h.sun, 1)} kWh` : ""}${h.house != null ? ` · ${T.legHouse} ${num(h.house, 1)} kWh` : ""}${h.soc != null ? ` · ${T.battery} ${num(h.soc, 0)} %${data.engine?.capacity ? ` · ${num(h.soc * data.engine.capacity / 100, 1)} kWh` : ""}` : ""}${h.charge ? ` · ${T.legCharge}` : ""}${h.export ? ` · ${T.legExport}` : ""}${h.car ? ` · ${T.legCar}${h.car_kwh ? ` ${num(h.car_kwh, 1)} kWh` : ""}` : ""}` + manButtons(h) + carManButtons(h);
+    $("#tip").innerHTML = `<b>${clock(h.t)}</b> · ${kr(h.price)}/kWh${h.sun != null ? ` · ${T.legSun} ${num(h.sun, 1)} kWh` : ""}${h.house != null ? ` · ${T.legHouse} ${num(h.house, 1)} kWh` : ""}${h.soc != null ? ` · ${T.battery} ${num(h.soc, 0)} %${data.engine?.capacity ? ` · ${num(h.soc * data.engine.capacity / 100, 1)} kWh` : ""}` : ""}${h.charge ? ` · ${T.legCharge}` : ""}${h.export ? ` · ${T.legExport}` : ""}${h.car ? ` · ${T.legCar}${h.car_kwh ? ` ${num(h.car_kwh, 1)} kWh` : ""}` : ""}` + ((w) => w ? `<div class="muted">${esc(w)}</div>` : "")(whyNum(h, data)) + manButtons(h) + carManButtons(h);
     wireMan(h);
   });
   document.querySelectorAll("[data-cmode]").forEach((b) => b.onclick = async () => {
@@ -5177,7 +5282,7 @@ function staleLine() {
       loadRep();
       if (data && !data.setup_done) tab = "setup";
       if (tab === "setup") settings = await api("/api/settings");
-      if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control").catch(() => control); selftest = await api("/api/selftest").catch(() => null); }
+      if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control").catch(() => control); selftest = await api("/api/selftest").catch(() => null); setupChk = await api("/api/setupcheck").catch(() => setupChk); }
       if (tab === "settings") { settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); }  // one part failing doesn't hold the page
       return true;
     } catch (e) { return false; }
@@ -5199,7 +5304,7 @@ function staleLine() {
         if (now !== shown && !document.activeElement?.matches("input,textarea,select")) { shown = now; render(true); } else patch();
       }
       if (tab === "setup" && step !== 2 && step !== 3 && !document.activeElement?.matches("select,input")) render(true);  // the setup's numbers live
-      if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control").catch(() => control); selftest = await api("/api/selftest").catch(() => selftest); if (!document.querySelector("details[open]") && !document.activeElement?.matches("select,input") && repState !== "open" && repState !== "sending") render(true); }
+      if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control").catch(() => control); selftest = await api("/api/selftest").catch(() => selftest); setupChk = await api("/api/setupcheck").catch(() => setupChk); if (!document.querySelector("details[open]") && !document.activeElement?.matches("select,input") && repState !== "open" && repState !== "sending") render(true); }
     } catch (e) { /* the next round tries again */ }
   }, 4000);
   setInterval(() => { if (tab === "home" || tab === "plan") render(true); }, 300000);

@@ -191,8 +191,11 @@ class Learning:
                 return p.cost - (end - soc_start) / 100 * battery.capacity_kwh * base
 
             costs = {f: scored(f) for f in FACTORS}
-            # equal days (the battery empties the same way) keep the plain refill value, not the lowest factor
-            best = min(costs, key=lambda f: (round(costs[f], 2), abs(f - 1.0)))
+            # equal days (the battery empties the same way) keep the plain refill value, not the lowest factor - and
+            # a few øre on a day's bill (under 0.1 %) is equal too: it moved the factor for nothing
+            tol = max(0.01, abs(costs.get(1.0, 0.0)) * 0.001)
+            low = min(costs.values())
+            best = min((f for f in costs if costs[f] <= low + tol), key=lambda f: abs(f - 1.0))
             self.state["end_factor"] = round(0.75 * self.end_factor + 0.25 * best, 3)
             p = plan_battery(hours, soc_start, battery, end_value=base * self.end_factor)
             # What the battery holds more (or less) at the end of the day counts at what refilling it costs: power

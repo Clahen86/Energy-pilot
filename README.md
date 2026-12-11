@@ -313,7 +313,8 @@ Marketplace (HACS): [energy-pilot-companion](https://github.com/Clahen86/energy-
 Everything goes through the device's own Home Assistant integration. No profile for yours? Pick its controls yourself –
 or your own scripts – for each step under Settings → House battery → Inverter control → Chosen by you. When it passes the
 self-test, one tap shares it, so the next version finds that inverter by itself for everyone (only the controls – no names).<br>
-✅ runs in real use · 🧪 built from the integration's own code, waiting for someone with the hardware to try it
+✅ runs in real use · 🧪 built from the integration's own code, waiting for someone with the hardware to try it<br>
+Every inverter profile with what it can do and what to know: [the inverter catalogue](docs/compatibility.md).
 
 | | |
 |---|---|
