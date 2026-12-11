@@ -204,6 +204,28 @@
     "cancel_charge_to": {
       "name": "Avbryt lad til",
       "description": "Fjerner alle \"lad batteriet til\"-mål"
+    },
+    "best_start": {
+      "name": "Beste starttid",
+      "description": "Den billigste tiden å starte noe som går en stund (oppvask, vask, tørketrommel), fra Energy Pilots plan med ditt eget soloverskudd regnet med. Gir tiden tilbake; starter ingenting.",
+      "fields": {
+        "run_hours": {
+          "name": "Går i",
+          "description": "Hvor lenge den går, i timer"
+        },
+        "kwh": {
+          "name": "Energi",
+          "description": "Omtrent hvor mye den bruker totalt (kWh) – tomt er ca. 1 kW"
+        },
+        "finish_by": {
+          "name": "Ferdig senest",
+          "description": "Den må være ferdig da"
+        },
+        "within_hours": {
+          "name": "Start innen",
+          "description": "Må starte innen så mange timer (standard 24)"
+        }
+      }
     }
   }
 }

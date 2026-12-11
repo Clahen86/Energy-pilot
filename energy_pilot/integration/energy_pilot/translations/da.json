@@ -204,6 +204,28 @@
     "cancel_charge_to": {
       "name": "Annullér lad til",
       "description": "Fjerner alle \"lad batteriet til\"-mål"
+    },
+    "best_start": {
+      "name": "Bedste starttid",
+      "description": "Det billigste tidspunkt at starte noget, der kører et stykke tid (opvask, vask, tørretumbler), ud fra Energy Pilots plan med din egen overskudssol talt med. Giver tidspunktet tilbage; starter intet.",
+      "fields": {
+        "run_hours": {
+          "name": "Kører i",
+          "description": "Hvor længe den kører, i timer"
+        },
+        "kwh": {
+          "name": "Energi",
+          "description": "Cirka hvor meget den bruger i alt (kWh) – tom er ca. 1 kW"
+        },
+        "finish_by": {
+          "name": "Færdig senest",
+          "description": "Den skal være færdig til den tid"
+        },
+        "within_hours": {
+          "name": "Start inden for",
+          "description": "Skal starte inden for så mange timer (standard 24)"
+        }
+      }
     }
   }
 }

@@ -204,6 +204,28 @@
     "cancel_charge_to": {
       "name": "Annulla carica fino a",
       "description": "Cancella tutti gli obiettivi \"carica la batteria fino a\""
+    },
+    "best_start": {
+      "name": "Miglior orario di avvio",
+      "description": "Il momento più economico per avviare qualcosa che funziona per un po' (lavastoviglie, lavatrice, asciugatrice), dal piano di Energy Pilot con il tuo surplus solare contato. Restituisce l'orario; non avvia nulla.",
+      "fields": {
+        "run_hours": {
+          "name": "Durata",
+          "description": "Quanto dura, in ore"
+        },
+        "kwh": {
+          "name": "Energia",
+          "description": "Circa quanto consuma in tutto (kWh) – vuoto è circa 1 kW"
+        },
+        "finish_by": {
+          "name": "Finito entro",
+          "description": "Deve finire entro quell'ora"
+        },
+        "within_hours": {
+          "name": "Avvio entro",
+          "description": "Deve partire entro queste ore (predefinito 24)"
+        }
+      }
     }
   }
 }

@@ -204,6 +204,28 @@
     "cancel_charge_to": {
       "name": "Laden auf abbrechen",
       "description": "Entfernt alle \"Batterie laden auf\"-Ziele"
+    },
+    "best_start": {
+      "name": "Beste Startzeit",
+      "description": "Die günstigste Zeit, etwas zu starten, das eine Weile läuft (Spülmaschine, Waschmaschine, Trockner), aus dem Plan von Energy Pilot mit deinem eigenen Sonnenüberschuss. Gibt die Zeit zurück; startet nichts.",
+      "fields": {
+        "run_hours": {
+          "name": "Laufzeit",
+          "description": "Wie lange es läuft, in Stunden"
+        },
+        "kwh": {
+          "name": "Energie",
+          "description": "Ungefähr wie viel es insgesamt braucht (kWh) – leer ist etwa 1 kW"
+        },
+        "finish_by": {
+          "name": "Fertig bis",
+          "description": "Bis dann muss es fertig sein"
+        },
+        "within_hours": {
+          "name": "Start innerhalb",
+          "description": "Muss innerhalb so vieler Stunden starten (Standard 24)"
+        }
+      }
     }
   }
 }

@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.9.9 – 2026-12-11
+
+- New action energy_pilot.best_start (companion 1.8.0): give how long an appliance runs (and its kWh or when it must be done), and it answers with the cheapest start time from the plan, your own sun counted - for your own buttons and scripts. It starts nothing itself
+
 ## 1.9.8 – 2026-12-11
 
 - New: "Your plan vs Energy Pilot" – in shadow, each whole day's real bill beside what Energy Pilot's plan would have paid on the same day (same house, sun and prices)

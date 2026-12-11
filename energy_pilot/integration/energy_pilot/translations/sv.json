@@ -204,6 +204,28 @@
     "cancel_charge_to": {
       "name": "Avbryt ladda till",
       "description": "Tar bort alla \"ladda batteriet till\"-mål"
+    },
+    "best_start": {
+      "name": "Bästa starttid",
+      "description": "Den billigaste tiden att starta något som går en stund (diskmaskin, tvättmaskin, torktumlare), från Energy Pilots plan med ditt eget solöverskott räknat. Ger tiden tillbaka; startar inget.",
+      "fields": {
+        "run_hours": {
+          "name": "Går i",
+          "description": "Hur länge den går, i timmar"
+        },
+        "kwh": {
+          "name": "Energi",
+          "description": "Ungefär hur mycket den använder totalt (kWh) – tomt är ca 1 kW"
+        },
+        "finish_by": {
+          "name": "Klar senast",
+          "description": "Den ska vara klar då"
+        },
+        "within_hours": {
+          "name": "Starta inom",
+          "description": "Måste starta inom så många timmar (standard 24)"
+        }
+      }
     }
   }
 }

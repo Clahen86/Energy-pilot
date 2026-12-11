@@ -204,6 +204,28 @@
     "cancel_charge_to": {
       "name": "Cancel charge to",
       "description": "Drops all \"charge battery to\" targets"
+    },
+    "best_start": {
+      "name": "Best start time",
+      "description": "The cheapest time to start something that runs a while (dishwasher, washing machine, dryer), from Energy Pilot's plan with your own spare sun counted. Gives the time back; it starts nothing.",
+      "fields": {
+        "run_hours": {
+          "name": "Runs for",
+          "description": "How long it runs, in hours"
+        },
+        "kwh": {
+          "name": "Energy",
+          "description": "About how much it uses in all (kWh) - leave empty for about 1 kW"
+        },
+        "finish_by": {
+          "name": "Finished by",
+          "description": "It must be done by then"
+        },
+        "within_hours": {
+          "name": "Start within",
+          "description": "Must start within this many hours (default 24)"
+        }
+      }
     }
   }
 }

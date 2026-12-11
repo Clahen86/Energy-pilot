@@ -204,6 +204,28 @@
     "cancel_charge_to": {
       "name": "Laden tot annuleren",
       "description": "Verwijdert alle \"batterij laden tot\"-doelen"
+    },
+    "best_start": {
+      "name": "Beste starttijd",
+      "description": "Het goedkoopste moment om iets te starten dat een tijd draait (vaatwasser, wasmachine, droger), uit het plan van Energy Pilot met je eigen zonne-overschot meegeteld. Geeft de tijd terug; start niets.",
+      "fields": {
+        "run_hours": {
+          "name": "Duurt",
+          "description": "Hoe lang hij draait, in uren"
+        },
+        "kwh": {
+          "name": "Energie",
+          "description": "Ongeveer hoeveel hij in totaal gebruikt (kWh) – leeg is ongeveer 1 kW"
+        },
+        "finish_by": {
+          "name": "Klaar om",
+          "description": "Hij moet dan klaar zijn"
+        },
+        "within_hours": {
+          "name": "Start binnen",
+          "description": "Moet binnen zoveel uur starten (standaard 24)"
+        }
+      }
     }
   }
 }

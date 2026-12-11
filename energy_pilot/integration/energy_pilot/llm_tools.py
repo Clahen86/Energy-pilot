@@ -94,7 +94,8 @@ def best_start(hours: list[dict[str, Any]], run_h: float, within_h: float = 24.0
     first = found[0]
     end = start + timedelta(hours=run_h)  # in UTC: right across the clocks changing
     loc = lambda t: dt_util.as_local(t).strftime("%a %H:%M")  # noqa: E731
-    return {"start": loc(start), "end": loc(end), "starts_in_hours": round((start - now).total_seconds() / 3600, 1),
+    return {"start": loc(start), "end": loc(end), "start_time": dt_util.as_local(start).isoformat(),
+            "end_time": dt_util.as_local(end).isoformat(), "starts_in_hours": round((start - now).total_seconds() / 3600, 1),
             "avg_price": round(avg, 3), "avg_price_if_started_now": round(first[0], 3) if first[1] == 0 else None,
             "saving_per_kwh": round(first[0] - avg, 3) if first[1] == 0 else None,
             "uses_own_sun": any(eff(hours[i + k]) < float(hours[i + k]["price"]) - 1e-6 for k in range(n))}

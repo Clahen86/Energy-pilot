@@ -19,3 +19,35 @@ charge_to:
       selector:
         date:
 cancel_charge_to:
+best_start:
+  fields:
+    run_hours:
+      required: true
+      example: 3
+      selector:
+        number:
+          min: 0.25
+          max: 24
+          step: 0.25
+          unit_of_measurement: h
+    kwh:
+      required: false
+      example: 1.2
+      selector:
+        number:
+          min: 0.05
+          max: 100
+          step: 0.05
+          unit_of_measurement: kWh
+    finish_by:
+      required: false
+      selector:
+        datetime:
+    within_hours:
+      required: false
+      example: 24
+      selector:
+        number:
+          min: 0
+          max: 48
+          unit_of_measurement: h

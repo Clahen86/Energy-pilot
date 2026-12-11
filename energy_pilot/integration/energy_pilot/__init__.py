@@ -305,7 +305,7 @@ def _services(hass: HomeAssistant) -> None:
     cut): Energy Pilot keeps control and fills it in the cheapest hours before, once."""
     import voluptuous as vol
 
-    from homeassistant.core import ServiceCall
+    from homeassistant.core import ServiceCall, SupportsResponse
     from homeassistant.exceptions import HomeAssistantError
     import homeassistant.helpers.config_validation as cv
 
@@ -345,6 +345,38 @@ def _services(hass: HomeAssistant) -> None:
         vol.Optional("date"): cv.date,
     }))
     hass.services.async_register(DOMAIN, "cancel_charge_to", cancel)
+
+    async def best(call: ServiceCall) -> dict[str, Any]:
+        """energy_pilot.best_start: the cheapest time to start something that runs a while (a dishwasher started from
+        the owner's own button or script) - from Energy Pilot's plan, its own spare sun counted. Answered, not done."""
+        from homeassistant.util import dt as dt_util
+
+        from .llm_tools import _hours, best_start
+
+        entries = [e for e in hass.config_entries.async_entries(DOMAIN) if getattr(e, "runtime_data", None)]
+        if not entries or not entries[0].runtime_data.data:
+            raise HomeAssistantError("Energy Pilot isn't set up")
+        data = entries[0].runtime_data.data
+        run = float(call.data["run_hours"])
+        kwh = call.data.get("kwh")
+        load = float(kwh) / run if kwh else 1.0
+        within = float(call.data.get("within_hours") or 24)
+        if by := call.data.get("finish_by"):
+            by = dt_util.as_local(by if by.tzinfo else by.replace(tzinfo=dt_util.get_default_time_zone()))
+            within = min(within, (by - dt_util.now()).total_seconds() / 3600 - run)
+            if within < 0:
+                raise HomeAssistantError("Energy Pilot: it can't finish by then any more")
+        got = best_start(_hours(data), run, within, load)
+        if not got:
+            raise HomeAssistantError("Energy Pilot: no prices that far ahead yet")
+        return {"currency": data.get("currency"), "run_hours": run, **got}
+
+    hass.services.async_register(DOMAIN, "best_start", best, schema=vol.Schema({
+        vol.Required("run_hours"): vol.All(vol.Coerce(float), vol.Range(min=0.25, max=24)),
+        vol.Optional("kwh"): vol.All(vol.Coerce(float), vol.Range(min=0.05, max=100)),
+        vol.Optional("finish_by"): cv.datetime,
+        vol.Optional("within_hours"): vol.All(vol.Coerce(float), vol.Range(min=0, max=48)),
+    }), supports_response=SupportsResponse.ONLY)
 
 
 def _cars_key(data: dict[str, Any] | None) -> list:

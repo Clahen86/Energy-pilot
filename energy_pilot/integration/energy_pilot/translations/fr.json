@@ -204,6 +204,28 @@
     "cancel_charge_to": {
       "name": "Annuler charger à",
       "description": "Supprime tous les objectifs \"charger la batterie à\""
+    },
+    "best_start": {
+      "name": "Meilleure heure de départ",
+      "description": "Le moment le moins cher pour lancer un appareil qui tourne un moment (lave-vaisselle, lave-linge, sèche-linge), d'après le plan d'Energy Pilot avec ton surplus solaire compté. Donne l'heure ; ne lance rien.",
+      "fields": {
+        "run_hours": {
+          "name": "Durée",
+          "description": "Combien de temps il tourne, en heures"
+        },
+        "kwh": {
+          "name": "Énergie",
+          "description": "Environ combien il consomme en tout (kWh) – vide : environ 1 kW"
+        },
+        "finish_by": {
+          "name": "Fini avant",
+          "description": "Il doit être terminé à cette heure"
+        },
+        "within_hours": {
+          "name": "Départ dans",
+          "description": "Doit démarrer dans ce nombre d'heures (24 par défaut)"
+        }
+      }
     }
   }
 }
