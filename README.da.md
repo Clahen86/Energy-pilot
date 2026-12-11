@@ -60,7 +60,9 @@ Automatisk opdatering er dit valg – den foreslår det kun.
 
 1. **Finder det, du har** – og viser kun det. Intet batteri? Ingen batterisider.
 2. **Lægger en plan** for i dag og i morgen – hvornår batteriet skal lade, hvornår det skal bruges, hvornår bilen skal lade.
-3. **Kører i skygge** ved siden af det, du bruger i dag, og viser, hvad den ville sende til inverter og lader.
+3. **Kører i skygge** ved siden af det, du bruger i dag, og viser, hvad den ville sende til inverter og lader. *Din plan mod
+   Energy Pilot* sætter så hver hel dags rigtige regning ved siden af, hvad dens egen plan ville have betalt samme dag –
+   samme forbrug, sol og priser.
 4. **Tester dit system**, når du trykker på knappen – den tjekker, at inverter og lader faktisk gør, hvad de får besked på.
 5. **Lærer hver nat** af det, der faktisk skete.
 6. **Du slår den til** del for del – batteri, bil – når du stoler på den. Ét tryk sætter alt tilbage i skygge.
@@ -225,6 +227,16 @@ To slags prognoser side om side, og den bedste bestemmer:
     date: "2026-12-14"   # valgfri – uden den: næste gang klokken er 06:00
   ```
   `energy_pilot.cancel_charge_to` fjerner det igen. Det vises under *Mål for batteriet* i panelet, hvor ✕ fjerner det.
+- **Spørg om bedste starttid:** `energy_pilot.best_start` svarer med det billigste tidspunkt at starte en maskine ud fra
+  planen, med din egen overskudssol talt med – til dine egne knapper og scripts. Den starter intet selv:
+  ```yaml
+  action: energy_pilot.best_start
+  data:
+    run_hours: 3
+    kwh: 1.2                         # valgfri
+    finish_by: "2026-12-14 07:00:00" # valgfri
+  response_variable: best            # best.start_time, best.avg_price, best.saving_per_kwh
+  ```
 - **Et indstillingstjek**, der forklarer med almindelige ord, når en indstilling ødelægger planen – med et tryk til at rette den.
 
 - **Spørg din AI med dine egne ord** – "kan jeg starte opvasken nu?", "hvorfor lader batteriet ikke?", "hvor meget har vi sparet i denne måned?". Integrationen giver Home Assistants AI-assistenter (Google, ChatGPT, Claude eller en lokal) værktøjer til at slå det op. Slå **Energy Pilot** til én gang i assistentens indstillinger. Læser kun – uden AI ændrer intet sig.
@@ -238,6 +250,10 @@ To slags prognoser side om side, og den bedste bestemmer:
   besparelsen, men holdes ude af solprognosen.
 - **Flere husbatterier** – fx SolarEdge og Victron: planlægges som ét, styres hver gennem sin egen inverter og sættes
   til at styre hver for sig. Det ene lader aldrig fra det andet.
+- **Et batteri, et andet system styrer** – fx en Homevolt, som Tibber styrer: sæt den til *Kun overvåg*. Den vises og
+  tælles med i husets regnskab, styres aldrig, og dine andre batterier lader aldrig fra den.
+- **Bilen ikke fra husbatteriet** – én kontakt: mens bilen lader, holder batteriet, så bilen tager strøm fra nettet og
+  solen.
 - **Flere ladebokse** – hver bil har sin egen *lad nu*, *klar kl.* og *højst*, og tilsammen holdes de under hovedsikringen.
 
   ![To batterier og to ladebokse](docs/multi_da.png)
@@ -254,7 +270,8 @@ To slags prognoser side om side, og den bedste bestemmer:
   følge markedsprisen plus dit elselskabs eget tillæg – eller en procentbonus i de timer, du vælger, eller fra
   solopgang til solnedgang (Holland fra 2027).
 - **Din egen aftale** – i Danmark vælger du din købs- og salgsaftale (fra Strømligning), i Belgien din salgsaftale
-  (fra den flamske myndigheds liste): så bruger planen deres rigtige priser.
+  (fra den flamske myndigheds liste): så bruger planen deres rigtige priser. Belgiens dynamiske aftaler kan også sætte en
+  faktor på markedsprisen for køb og salg og moms på salg.
 - **Væk-kalender** – vælg en kalender i Home Assistant (Google, CalDAV, lokal). Dens begivenheder tæller som ingen
   hjemme, så planen regner med lavt forbrug, før du tager af sted. Valgfri.
 - **Kvarters- eller timeafregning** – planlægger i kvarterer, hvor markedet sætter dem, eller i hele timer med *Mit

@@ -60,7 +60,9 @@ Auto update is your choice – it only suggests it.
 
 1. **Finds what you have** – and only shows that. No battery? No battery screens.
 2. **Makes a plan** for today and tomorrow – when to charge the battery, when to use it, when to charge the car.
-3. **Runs in shadow** next to what you use today and shows what it would send to your inverter and charger.
+3. **Runs in shadow** next to what you use today and shows what it would send to your inverter and charger. *Your plan vs
+   Energy Pilot* then sets each whole day's real bill beside what its own plan would have paid on the same day – the same
+   house, sun and prices.
 4. **Tests your system** when you press the button – it checks that your inverter and charger really do what they're told.
 5. **Learns every night** from what really happened.
 6. **You switch it on** part by part – battery, car – when you trust it. One tap puts everything back in shadow.
@@ -230,6 +232,16 @@ Two ways of forecasting side by side, and the better one decides:
     date: "2026-12-14"   # optional – without it, the next time it's 06:00
   ```
   `energy_pilot.cancel_charge_to` drops it again. It shows under *Battery targets* in the panel, where ✕ removes it.
+- **Ask for the best start time:** `energy_pilot.best_start` answers with the cheapest time to start an appliance from
+  the plan, your own spare sun counted – for your own buttons and scripts. It starts nothing itself:
+  ```yaml
+  action: energy_pilot.best_start
+  data:
+    run_hours: 3
+    kwh: 1.2                         # optional
+    finish_by: "2026-12-14 07:00:00" # optional
+  response_variable: best            # best.start_time, best.avg_price, best.saving_per_kwh
+  ```
 - **A settings check** that explains in plain words when a setting spoils the plan, with a one-tap fix.
 - **Ask your AI in your own words** – "can I start the dishwasher now?", "why isn't the battery charging?", "how much did we save this month?". The integration gives Home Assistant's AI assistants (Google, ChatGPT, Claude or a local one) tools to look it up. Turn on **Energy Pilot** once in the assistant's settings. Only reads – without an AI nothing changes.
 - **Ask Energy Pilot** right on the front page – the answer comes from an AI Task you already have in Home Assistant
@@ -242,6 +254,10 @@ Two ways of forecasting side by side, and the better one decides:
   savings, but kept out of the solar forecast.
 - **Several home batteries** – a SolarEdge and a Victron, say: planned as one, each controlled through its own inverter
   and put in control on its own. One never charges from the other.
+- **A battery another system runs** – a Homevolt steered by Tibber, say: set it to *Watch only*. It is shown and counted
+  in the house's balance, never controlled, and your other batteries never charge from it.
+- **The car not from the home battery** – one switch: while the car charges the battery holds, so the car takes power
+  from the grid and the sun.
 - **Several chargers** – each car has its own *charge now*, *ready at* and *at most*, and all stay under the main fuse.
 
   ![Two batteries and two chargers](docs/multi_en.png)
@@ -260,7 +276,8 @@ Two ways of forecasting side by side, and the better one decides:
   sunrise to sunset (the
   Netherlands from 2027).
 - **Your own deal** – in Denmark pick your buying and sale deal (from Strømligning), in Belgium your feed-in deal
-  (from the Flemish regulator's list): the plan then uses their real prices.
+  (from the Flemish regulator's list): the plan then uses their real prices. Belgium's dynamic deals can also set a
+  factor on the market price for buying and selling, and VAT on selling.
 - **Away calendar** – pick any calendar in Home Assistant (Google, CalDAV, local). Its events count as nobody
   home, so the plan expects low use before you even leave. Optional.
 - **15-minute or hourly billing** – plans in quarters where the market sets them, or in whole hours with *My supplier
