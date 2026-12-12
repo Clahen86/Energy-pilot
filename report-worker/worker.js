@@ -772,7 +772,7 @@ async function setupSection(env, ago, only = null, nv = null) {
   const esc = (t) => String(t ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
   const byApp = {};
   for (const r of rows) { const d = safe(r.data); if (d) { d._install = r.install; (byApp[r.app] = byApp[r.app] || []).push(d); } }
-  const vals = (e) => e.options?.join(" · ") || e.hvac_modes?.join(" · ") || e.preset_modes?.join(" · ") || e.operation_list?.join(" · ")
+  const vals = (e) => arr(e.options).join(" · ") || arr(e.hvac_modes).join(" · ") || arr(e.preset_modes).join(" · ") || arr(e.operation_list).join(" · ")
     || [e.min != null || e.max != null ? `${e.min ?? "?"}–${e.max ?? "?"}` : "", e.min_temp != null ? `${e.min_temp}–${e.max_temp}°` : "", e.unit_of_measurement || ""].filter(Boolean).join(" ") || (e.state ? "on/off" : "");
   const kindTag = (k, known) => `<span class="tag ${({ inverter: "inv", battery: "bat", charger: "chg" })[k] || "oth"}${known ? "" : " unk"}">${esc(String(k || "device").toUpperCase())}${known ? "" : " ?"}</span>`;
   let html = "";
@@ -781,7 +781,7 @@ async function setupSection(env, ago, only = null, nv = null) {
     const list = (byApp[app] || []).filter((s) => !(only && app === "energy-pilot") || verOf[app + "|" + s._install] === only);
     if (!list.length) continue;
     const groups = {};
-    for (const s of list) for (const d of s.devices || []) {
+    for (const s of list) for (const d of arr(s.devices)) { if (!d || typeof d !== "object") continue;
       const ver = verOf[app + "|" + s._install] || "?";
       if (only && app === "energy-pilot" && ver !== only) continue;
       const key = `${d.kind}|${d.platform || "?"}`, g = groups[key] = groups[key] || { kind: d.kind, platform: d.platform || "?", n: 0, inst: new Set(), fullInst: new Set(), profiles: {}, models: {}, ok: 0, bad: 0, errors: {}, ents: {}, full: 0, vers: {} };
@@ -790,17 +790,17 @@ async function setupSection(env, ago, only = null, nv = null) {
       if (d.profile) g.profiles[d.profile] = (g.profiles[d.profile] || 0) + 1;
       const m = [d.manufacturer, d.model].filter(Boolean).join(" "); if (m) g.models[m] = (g.models[m] || 0) + 1;
       if (d.ok === true) g.ok++; else if (d.ok === false) g.bad++;
-      for (const e of d.errors || []) g.errors[e] = (g.errors[e] || 0) + 1;
-      for (const e of d.entities || []) { const k = `${e.name}|${e.use || ""}`; g.ents[k] = g.ents[k] || { ...e, n: 0 }; g.ents[k].n++; }
+      for (const e of arr(d.errors)) g.errors[e] = (g.errors[e] || 0) + 1;
+      for (const e of arr(d.entities)) { if (!e || typeof e !== "object") continue; const k = `${e.name}|${e.use || ""}`; g.ents[k] = g.ents[k] || { ...e, n: 0 }; g.ents[k].n++; }
     }
     const feats = {}, sizes = {}, counts = {}, choices = {};
     for (const s of list) {
-      for (const [k, v] of Object.entries(s.features || {})) {
+      for (const [k, v] of Object.entries(s.features && typeof s.features === "object" ? s.features : {})) {
         if (typeof v === "string") { const kk = k.replace(/^to_/, ""); choices[kk] = choices[kk] || {}; choices[kk][v] = (choices[kk][v] || 0) + 1; }  // a choice, not on/off
         else if (v) feats[k] = (feats[k] || 0) + 1;
       }
-      for (const [k, v] of Object.entries(s.sizes || {})) { sizes[k] = sizes[k] || {}; sizes[k][v] = (sizes[k][v] || 0) + 1; }
-      for (const [k, v] of Object.entries(s.counts || {})) if (typeof v === "number") { counts[k] = counts[k] || []; counts[k].push(v); }
+      for (const [k, v] of Object.entries(s.sizes && typeof s.sizes === "object" ? s.sizes : {})) { sizes[k] = sizes[k] || {}; sizes[k][v] = (sizes[k][v] || 0) + 1; }
+      for (const [k, v] of Object.entries(s.counts && typeof s.counts === "object" ? s.counts : {})) if (typeof v === "number") { counts[k] = counts[k] || []; counts[k].push(v); }
     }
     const chips = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span class="ch">${esc(k)} <b>${n}</b></span>`).join("") || "–";
     const cards = Object.values(groups).sort((a, b) => b.inst.size - a.inst.size || b.n - a.n).map((g) => {
@@ -868,6 +868,14 @@ async function latestOf(env, app) {
 const flag = (cc) => /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map((c) => 127397 + c.charCodeAt(0))) : "🌐";
 async function stats(url, env) {
   if (!env.STATS_KEY || url.searchParams.get("key") !== env.STATS_KEY) return new Response("Not found", { status: 404 });
+  // One odd report must never take the whole page down: the error is shown instead (the page is behind the key)
+  try { return await statsPage(url, env); }
+  catch (err) { return new Response(`Stats failed: ${err && err.stack || err}`, { status: 500, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }); }
+}
+
+const arr = (x) => Array.isArray(x) ? x : [];  // what an install sent isn't always the shape we expect
+
+async function statsPage(url, env) {
   await schema(env);
   const ago = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10), db = env.DB;
   const q = async (sql, ...a) => (await db.prepare(sql).bind(...a).all()).results || [];
@@ -889,7 +897,7 @@ async function stats(url, env) {
   }).join("");
   const all = (await q("SELECT COUNT(DISTINCT install) AS n FROM seen WHERE day >= ?1", ago(30)))[0]?.n || 0;
   // the rest, from what the apps already send: Energy Pilot's and Madplan's daily lines, self-tests, app errors, help
-  const tally = (rows, f) => Object.entries(rows.reduce((a, r) => { for (const k of [].concat(f(r.d) ?? "?")) a[k] = (a[k] || 0) + 1; return a; }, {}))
+  const tally = (rows, f) => Object.entries(rows.reduce((a, r) => { for (const k of [].concat(f(r.d) ?? "?").map((x) => typeof x === "object" ? JSON.stringify(x) : x)) a[k] = (a[k] || 0) + 1; return a; }, {}))
     .sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span class="ch">${esc(k)} <b>${n}</b></span>`).join("") || "–";
   const avg = (rows, f) => { const v = rows.map((r) => f(r.d)).filter((x) => typeof x === "number"); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : "–"; };
   const ep = (await q("SELECT first_seen, data FROM installs WHERE last_seen >= ?1", ago(30))).map((r) => ({ ...r, d: safe(r.data) || {} }));
