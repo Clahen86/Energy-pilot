@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.10.5 – 2026-12-12
+
+- System test: "Hold" passes when the battery gives only a trickle (under a tenth of what the house uses) – a Deye at its level gives about 160 W, and the test failed it
+
 ## 1.10.4 – 2026-12-12
 
 - One charger at a time: "Would charge – compared" now keeps the second charger off the hours the first one has, like the plan itself – it could show both charging at once
