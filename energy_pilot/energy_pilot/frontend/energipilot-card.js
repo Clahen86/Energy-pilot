@@ -1,5 +1,6 @@
 // Energipilot dashboard cards: energy flow, today's plan, the car, the battery - or all of them.
 // type: custom:energipilot-card   view: flow | plan | car | battery | savings | overview
+// design: standard | future | realistic | nature (flow and overview)
 // Live numbers come straight from your own sensors (sensor.energipilot tells which ones), so they move at once.
 
 const SENSOR = "sensor.energipilot";
@@ -42,13 +43,42 @@ const TX = {
   sv: {"evs": {"soc": "Batteri", "to": "Ladda till", "trip": "100 % till resan", "reached": "Målet nått"}, "leg": {"price": "Pris", "sun": "Sol", "house": "Huset", "soc": "Batterinivå", "car": "Bilen laddar", "export": "Batteriet säljer"}, "sun": "Sol", "other": "Övrigt", "grid": "Nät", "buy": "Köper", "sell": "Säljer", "charging": "Laddar", "discharging": "Laddar ur", "idle": "Vilar", "usable": "användbart", "plugged": "Inkopplad", "notPlugged": "Inte inkopplad", "plan": "Dagens plan", "car": "Bilen", "battery": "Batteri", "target": "mål", "price": "Pris nu", "chargeNow": "Ladda nu", "readyAt": "Klar kl.", "atMost": "Högst", "cheap": "billigt", "mid": "normalt", "dear": "dyrt", "cheapest": "Billigaste timmarna", "noData": "Energy Pilot körs inte än", "tomorrow": "I morgon", "reasons": {"discharge": "Strömmen är dyr nu, så batteriet tar över.", "charge": "Solen ger överskott – det lagras.", "grid": "Strömmen är billig – batteriet fylls.", "hold": "Strömmen sparas till de dyra timmarna.", "export": "Elen är dyr nu – batteriet säljer till nätet."}, "views": {"overview": "Allt", "flow": "Energiflöde", "plan": "Dagens plan", "car": "Bilen", "battery": "Batteri"}, "view": "Vy", "title": "Titel"},
   nb: {"evs": {"soc": "Batteri", "to": "Lad til", "trip": "100 % til turen", "reached": "Målet nådd"}, "leg": {"price": "Pris", "sun": "Sol", "house": "Huset", "soc": "Batterinivå", "car": "Bilen lader", "export": "Batteriet selger"}, "sun": "Sol", "other": "Annet", "grid": "Nett", "buy": "Kjøper", "sell": "Selger", "charging": "Lader", "discharging": "Lader ut", "idle": "Hviler", "usable": "kan brukes", "plugged": "Koblet til", "notPlugged": "Ikke koblet til", "plan": "Dagens plan", "car": "Bilen", "battery": "Batteri", "target": "mål", "price": "Pris nå", "chargeNow": "Lad nå", "readyAt": "Klar kl.", "atMost": "Høyst", "cheap": "billig", "mid": "normal", "dear": "dyr", "cheapest": "Billigste timer", "noData": "Energipilot kjører ikke ennå", "tomorrow": "I morgen", "reasons": {"discharge": "Strømmen er dyr nå, så batteriet tar over.", "charge": "Solen gir overskudd – det lagres.", "grid": "Strømmen er billig – batteriet fylles.", "hold": "Strømmen spares til de dyre timene.", "export": "Strømmen er dyr nå – batteriet selger til nettet."}, "views": {"overview": "Alt", "flow": "Energiflyt", "plan": "Dagens plan", "car": "Bilen", "battery": "Batteri"}, "view": "Visning", "title": "Tittel"},
 };
+const DESIGN_KEYS = ["standard", "future", "realistic", "nature"];
+const DESIGN_T = {
+  da: ["Design", "Standard", "Fremtid", "Realistisk", "Natur", "bruger", "producerer"],
+  en: ["Design", "Standard", "Future", "Realistic", "Nature", "using", "producing"],
+  de: ["Design", "Standard", "Zukunft", "Realistisch", "Natur", "verbraucht", "erzeugt"],
+  fr: ["Design", "Standard", "Futur", "Réaliste", "Nature", "consomme", "produit"],
+  nl: ["Ontwerp", "Standaard", "Toekomst", "Realistisch", "Natuur", "verbruikt", "produceert"],
+  sv: ["Design", "Standard", "Framtid", "Realistisk", "Natur", "använder", "producerar"],
+  nb: ["Design", "Standard", "Fremtid", "Realistisk", "Natur", "bruker", "produserer"],
+  it: ["Design", "Standard", "Futuro", "Realistico", "Natura", "consumo", "produce"],
+};
+const IT_SCENE_CAPTIONS = { idle: "a riposo", buy: "Prelievo", sell: "Immissione",
+  charging: "In carica", discharging: "In scarica", plugged: "Collegata", notPlugged: "Non collegata" };
+const SCENES_URL = new URL("static/scenes.js?v=1", import.meta.url);
+const SCENE_ART = new URL("art/scenes/", SCENES_URL).href.slice(0, -1);
+let scenesLoading;
+
+function loadScenes() {
+  if (!scenesLoading) scenesLoading = new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = SCENES_URL.href;
+    script.onload = () => resolve(window.EPScenes);
+    script.onerror = () => resolve(null);
+    document.head.append(script);
+  });
+  return scenesLoading;
+}
+
 const COL = { discharge: "#a78bfa", charge: "#f5b544", grid: "#6ea8fe", hold: "#7c6cff", export: "#34d399" };
 const DICON = { discharge: "down", charge: "up", grid: "bolt", hold: "pause", export: "down" };
 
-const lang = (h) => {
+const language = (h) => {
   const c = String(h?.locale?.language || h?.language || "en").slice(0, 2).toLowerCase();
-  return c === "no" || c === "nn" ? "nb" : TX[c] ? c : "en";
+  return c === "no" || c === "nn" ? "nb" : c;
 };
+const lang = (h) => TX[language(h)] ? language(h) : "en";
 const ic = (n, size = 16) => `<svg class="ic" style="width:${size}px;height:${size}px" viewBox="0 0 24 24">${P[n]}</svg>`;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -228,7 +258,14 @@ function macTimes(root) {
 }
 
 class EnergipilotCard extends HTMLElement {
-  setConfig(config) { this._config = { view: "overview", ...config }; if (!this.shadowRoot) this.attachShadow({ mode: "open" }); this._uid = Math.random().toString(36).slice(2, 7); }
+  setConfig(config) {
+    this._config = { view: "overview", ...config };
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    this._uid ||= Math.random().toString(36).slice(2, 7);
+    this._key = this._shape = this._sceneSig = undefined;
+    this._sceneFailed = false;
+    if (this._hass) this.hass = this._hass;
+  }
   static getConfigElement() { return document.createElement("energipilot-card-editor"); }
   static getStubConfig() { return { view: "flow" }; }
   getCardSize() { return { flow: 5, plan: 4, car: 7, battery: 4, savings: 3, status: 3, overview: 11 }[this._config.view] || 5; }
@@ -237,6 +274,28 @@ class EnergipilotCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     const ep = hass.states[SENSOR];
+    if (this._design()) {
+      if (window.EPScenes) {
+        const shape = JSON.stringify([!!ep, this._config.view === "overview" ? ep?.last_updated : null, language(hass)]);
+        if (shape !== this._shape) {
+          this._shape = shape;
+          this._render();
+        } else {
+          this._patch();
+          this._updateScene();
+        }
+        return;
+      }
+      if (!this._waitingForScenes) {
+        this._waitingForScenes = true;
+        loadScenes().then((scenes) => {
+          if (scenes && this._design()) {
+            this._shape = undefined;
+            this.hass = this._hass;
+          }
+        });
+      }
+    }
     const roles = ep?.attributes?.roles || {};
     const live = Object.values(roles).filter(Boolean).map((e) => hass.states[e]?.state).join("|") + "|" + (this._savedId("today") ? hass.states[this._savedId("today")]?.state : "");
     const key = (ep?.last_updated || "") + live + hass.themes?.darkMode;
@@ -244,6 +303,55 @@ class EnergipilotCard extends HTMLElement {
     const shape = (ep?.last_updated || "") + this._sig();
     this._key = key;
     if (shape !== this._shape || !this.shadowRoot.innerHTML || this._config.view === "car") { this._shape = shape; this._render(); } else this._patch();
+  }
+
+  _design() {
+    const {view, design} = this._config;
+    return !this._sceneFailed && (view === "flow" || view === "overview") && DESIGN_KEYS.slice(1).includes(design) ? design : null;
+  }
+
+  _sceneContext() {
+    const states = this._hass.states, attrs = states[SENSOR].attributes, scene = attrs.scene || {};
+    const sun = states["sun.sun"], weatherId = scene.weather_entity || attrs.weather_entity || attrs.roles?.weather_entity || attrs.roles?.weather;
+    const weather = typeof weatherId === "string" && weatherId.startsWith("weather.") ? states[weatherId] : null;
+    const elevation = scene.elevation ?? sun?.attributes?.elevation;
+    const azimuth = scene.azimuth ?? sun?.attributes?.azimuth;
+    const time = scene.time || (elevation != null
+      ? elevation > 6 ? "day" : elevation > -6 ? "dusk" : "night"
+      : sun?.state === "below_horizon" ? "night" : sun?.state === "above_horizon" ? "day" : undefined);
+    const lang = language(this._hass);
+    const [,,,,, uses, produces] = DESIGN_T[lang] || DESIGN_T.en;
+    return { lang, T: lang === "it" ? IT_SCENE_CAPTIONS : this.t, verbs: {uses, produces}, sceneArt: SCENE_ART,
+      scene: {time, elevation, azimuth, condition: scene.condition || weather?.state, cloud: scene.cloud ?? weather?.attributes?.cloud_coverage},
+      things: attrs.engine?.things || attrs.things, num: (v, d) => this._n(v, d),
+      gridW: (f) => quiet(f.grid, f.gn), quiet, NOISE_W, BATT_NOISE_W, flowPaths,
+      watchedOne: (f) => f.watched, sunCap: (f) => this._sunCap(f) };
+  }
+
+  _updateScene() {
+    const host = this.shadowRoot.querySelector(".flow.design");
+    if (!host) return;
+    try {
+      const scenes = window.EPScenes, f = this._flow(), ctx = this._sceneContext(), design = this._design();
+      const sig = scenes.sig(f, design, ctx);
+      if (sig !== this._sceneSig || !host.firstElementChild) {
+        host.innerHTML = scenes.render(f, design, ctx);
+        this._sceneSig = sig;
+        const art = host.querySelector("img");
+        art.addEventListener("error", () => {
+          if (art.isConnected) this._fallbackScene();
+        }, {once: true});
+      }
+      scenes.update(host, f, ctx);
+    } catch {
+      this._fallbackScene();
+    }
+  }
+
+  _fallbackScene() {
+    this._sceneFailed = true;
+    this._shape = this._key = undefined;
+    this.hass = this._hass;
   }
 
   get t() { return TX[lang(this._hass)]; }
@@ -290,7 +398,12 @@ class EnergipilotCard extends HTMLElement {
     else body = v === "plan" ? this._planHtml() : v === "car" ? this._carHtml() + this._moreCars() : v === "battery" ? this._batteryHtml() : v === "flow" ? this._flowHtml()
       : v === "savings" ? this._savingsHtml() : v === "status" ? this._statusCard()
       : `${this._flowHtml()}${this._statusHtml()}${this._savingsHtml(true)}${this._batteryHtml(true)}${this._carHtml(true)}${this._moreCars(true)}${this._planHtml(true)}`;
-    this.shadowRoot.innerHTML = `<style>${CSS}</style><ha-card>${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${body}</ha-card>`;
+    const previousScene = this.shadowRoot.querySelector(".flow.design");
+    const scenes = this._design() && window.EPScenes;
+    this.shadowRoot.innerHTML = `<style>${CSS}${scenes?.css || ""}</style><ha-card>${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${body}</ha-card>`;
+    const host = this.shadowRoot.querySelector(".flow.design");
+    if (host && previousScene) host.replaceWith(previousScene);
+    this._updateScene();
     if (MAC_APP && !this._macTimes) { this._macTimes = true; macTimes(this.shadowRoot); }
     this._wire();
   }
@@ -298,16 +411,18 @@ class EnergipilotCard extends HTMLElement {
     // Only the numbers - the beams keep running.
     const f = this._flow(), root = this.shadowRoot;
     const setv = (id, pair) => { const el = root.getElementById("v-" + id); if (el?.firstChild) { el.firstChild.nodeValue = pair[0]; const u = root.getElementById("u-" + id); if (u) u.textContent = pair[1] ? " " + pair[1] : ""; } };
-    setv("sun", this._split(f.pv)); setv("house", this._split(f.house)); setv("grid", this._split(f.grid)); setv("battery", [this._n(f.soc, 0), "%"]);
-    if (f.ev > 30) setv("car", this._split(f.ev));
-    const cs = root.getElementById("c-sun"); if (cs && f.other != null) cs.textContent = this._sunCap(f);
-    const cb = root.getElementById("c-battery"); if (cb) cb.textContent = (f.batt > BATT_NOISE_W ? this.t.charging : f.batt < -BATT_NOISE_W ? this.t.discharging : this.t.idle).toUpperCase();
-    const cb2 = root.getElementById("c2-battery"); if (cb2) cb2.textContent = this._battW(f);
-    const ring = root.getElementById("soc"); if (ring) ring.setAttribute("stroke-dashoffset", 2 * Math.PI * 38 * (1 - (f.soc || 0) / 100));
-    if (f.watched) {  // the watched battery's circle keeps up too
-      setv("watched", this._split(Math.abs(f.watched.power || 0) > BATT_NOISE_W ? Math.abs(f.watched.power) : 0));
-      const wr = root.getElementById("wsoc"); if (wr && f.watched.soc != null) wr.setAttribute("stroke-dashoffset", 2 * Math.PI * 38 * (1 - Math.max(0, Math.min(100, f.watched.soc)) / 100));
-      const wc = root.getElementById("c2-watched"); if (wc && f.watched.soc != null) wc.textContent = this._n(f.watched.soc, 0) + " %";
+    if (!root.querySelector(".flow.design")) {
+      setv("sun", this._split(f.pv)); setv("house", this._split(f.house)); setv("grid", this._split(f.grid)); setv("battery", [this._n(f.soc, 0), "%"]);
+      if (f.ev > 30) setv("car", this._split(f.ev));
+      const cs = root.getElementById("c-sun"); if (cs && f.other != null) cs.textContent = this._sunCap(f);
+      const cb = root.getElementById("c-battery"); if (cb) cb.textContent = (f.batt > BATT_NOISE_W ? this.t.charging : f.batt < -BATT_NOISE_W ? this.t.discharging : this.t.idle).toUpperCase();
+      const cb2 = root.getElementById("c2-battery"); if (cb2) cb2.textContent = this._battW(f);
+      const ring = root.getElementById("soc"); if (ring) ring.setAttribute("stroke-dashoffset", 2 * Math.PI * 38 * (1 - (f.soc || 0) / 100));
+      if (f.watched) {  // the watched battery's circle keeps up too
+        setv("watched", this._split(Math.abs(f.watched.power || 0) > BATT_NOISE_W ? Math.abs(f.watched.power) : 0));
+        const wr = root.getElementById("wsoc"); if (wr && f.watched.soc != null) wr.setAttribute("stroke-dashoffset", 2 * Math.PI * 38 * (1 - Math.max(0, Math.min(100, f.watched.soc)) / 100));
+        const wc = root.getElementById("c2-watched"); if (wc && f.watched.soc != null) wc.textContent = this._n(f.watched.soc, 0) + " %";
+      }
     }
     const so = this._soc(f), bs = root.getElementById("bsoc"); if (bs?.firstChild) bs.firstChild.nodeValue = so.v;
     const bss = root.getElementById("bsocs"); if (bss && so.s) bss.textContent = so.s;
@@ -369,6 +484,7 @@ class EnergipilotCard extends HTMLElement {
     return (f.other == null ? this.t.sun : `${this.t.sun} ${k(f.sun || 0)} · ${this.t.other} ${k(f.other)}`).toUpperCase();
   }
   _flowHtml() {
+    if (this._design() && window.EPScenes) return '<div class="flow design"></div>';
     const f = this._flow(), t = this.t, h = f.has, gc = (f.grid || 0) < -f.gn ? "#3ddc97" : "#6ea8fe", r = 38, c = 2 * Math.PI * r;
     const [pv, pvu] = this._split(f.pv), [ho, hou] = this._split(f.house), [gr, gru] = this._split(f.grid), [ev, evu] = this._split(f.ev);
     const ring = `<circle r="${r}" fill="none" stroke="#a78bfa" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - (f.soc || 0) / 100)}" transform="rotate(-90)" id="soc"/>`;
@@ -635,6 +751,7 @@ const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display
   .title { font-size:16px; font-weight:600; padding:12px 16px 0; }
   .ic { stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vertical-align:-3px; }
   .flow { padding:8px 10px 0; position:relative; overflow:hidden; } .flow svg.dia { width:100%; height:auto; display:block; overflow:visible; position:relative; }
+  :is(.dz-future, .dz-realistic):has(#v-battery) .dz-tag:has(#v-watched) { translate: 33cqw -2.5cqw; }
   .flow > svg.scene { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
   .sc-twinkle { animation:sctw 3.2s ease-in-out infinite; } @keyframes sctw { 50% { opacity:.25; } }
   .sc-breathe { animation:scbr 4s ease-in-out infinite; } @keyframes scbr { 50% { opacity:.12; } }
@@ -696,7 +813,6 @@ class EnergipilotCardEditor extends HTMLElement {
     const t = TX[lang(this._hass)];
     if (!this._form) {
       this._form = document.createElement("ha-form");
-      this._form.computeLabel = (s) => ({ view: t.view, title: t.title })[s.name];
       this._form.addEventListener("value-changed", (e) => {
         const config = { ...e.detail.value }; Object.keys(config).forEach((k) => (config[k] === "" || config[k] == null) && delete config[k]);
         this._config = config;
@@ -704,10 +820,13 @@ class EnergipilotCardEditor extends HTMLElement {
       });
       this.appendChild(this._form);
     }
+    const [designLabel, ...designLabels] = DESIGN_T[language(this._hass)] || DESIGN_T.en;
+    this._form.computeLabel = (s) => ({ view: t.view, title: t.title, design: designLabel })[s.name];
     this._form.hass = this._hass;
-    this._form.data = { view: "overview", ...this._config };
+    this._form.data = { view: "overview", design: "standard", ...this._config };
     this._form.schema = [
       { name: "view", selector: { select: { mode: "list", options: Object.entries({ ...t.views, savings: (SAVE_T[lang(this._hass)] || SAVE_T.en).view, status: (STAT_T[lang(this._hass)] || STAT_T.en).view }).map(([value, label]) => ({ value, label })) } } },
+      { name: "design", selector: { select: { mode: "list", options: DESIGN_KEYS.map((value, i) => ({ value, label: designLabels[i] })) } } },
       { name: "title", selector: { text: {} } },
     ];
   }
