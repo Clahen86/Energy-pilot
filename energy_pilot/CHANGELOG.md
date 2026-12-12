@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.11.1 – 2026-12-12
+
+- Car: a leaving time Energy Pilot only learned (like "Saturdays about 16:20") no longer makes it charge in peak hours – it could charge at full power in expensive hours to be ready by a time you never set. Only a time you set yourself can do that
+
 ## 1.11.0 – 2026-12-12
 
 - New look for the live view: pick Holographic, Realistic or Nature in Settings (Standard stays the default). Power flows as soft light through the cables painted into the scene – right through the charge cable into the car
