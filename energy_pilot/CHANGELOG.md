@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.11.3 – 2026-12-12
+
+- "The car doesn't charge from the home battery" now says when it can't work yet: with the battery still in Shadow, Energy Pilot steers nothing – the setting shows a warning until the battery is set to Control
+
 ## 1.11.2 – 2026-12-12
 
 - "Car not from the battery" (and a car on a charger Energy Pilot doesn't control): the battery holds within a minute of the car starting to charge – before, it could take up to 5 minutes, and the battery gave its power to the car meanwhile
