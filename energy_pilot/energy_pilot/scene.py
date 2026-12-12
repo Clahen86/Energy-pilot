@@ -168,5 +168,5 @@ def build(states: dict[str, Any], config: dict[str, Any], now: datetime) -> dict
         time_ = "day" if el > 6 else "dusk" if el > -6 else "night"
     except (TypeError, ValueError):
         time_ = "night" if (states.get("sun.sun") or {}).get("state") == "below_horizon" else "day"
-    return {"elevation": sun.get("elevation"), "time": time_, "condition": w.get("state"), "cloud": a.get("cloud_coverage"), "wind": wind,
+    return {"elevation": sun.get("elevation"), "azimuth": sun.get("azimuth"), "time": time_, "condition": w.get("state"), "cloud": a.get("cloud_coverage"), "wind": wind,
             "outdoor": outdoor, "season": season(now.date(), lat), "holiday": hol}

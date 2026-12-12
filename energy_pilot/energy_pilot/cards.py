@@ -136,7 +136,7 @@ class Cards:
             "solar": snap["solar"], "house_today": snap["house_today"], "ev": snap["ev"], "cars": _cars(snap.get("cars")), "version": self.version,
             # the card dresses its energy picture like the app: only what changes now and then (not the sun's height)
             "scene": {k: (round(v) if k == "outdoor" and isinstance(v, (int, float)) else v) for k, v in (snap.get("scene") or {}).items()
-                      if k not in ("elevation", "cloud", "wind")} or None,
+                      if k not in ("elevation", "azimuth", "cloud", "wind")} or None,
         }
         sc = attrs["scene"] or {}
         key = json.dumps([decision.get("key"), decision.get("target"), attrs["plan"], attrs["ev"], attrs["cars"], attrs["roles"], attrs["solar"], attrs["runtime"],
