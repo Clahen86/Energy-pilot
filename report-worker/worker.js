@@ -157,6 +157,20 @@ async function schema(env) {
   // A confirmed fix goes out only once the developer has approved it (stats page): an install id is just text the app
   // makes, so "3 homes" could be one person - and a fix could otherwise turn charging into selling for every home.
   try { await env.DB.prepare("ALTER TABLE confirmed ADD COLUMN approved INTEGER DEFAULT 0").run(); } catch { /* there already */ }
+  // Indexes: D1 counts every row a query reads, and the free plan allows 5 million a day. Without them each sky call
+  // (every installation, every 15 minutes) read the whole sky table - about 5 million rows a day on its own.
+  try {
+    await env.DB.batch([
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS sky_lat ON sky (lat)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS seen_day ON seen (day)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS installs_last ON installs (last_seen)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS m_installs_last ON m_installs (last_seen)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS setups_day ON setups (day)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS reports_install ON reports (install, app)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS observed_day ON observed (day)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS errors_last ON errors (last_seen)"),
+    ]);
+  } catch { /* a table not there yet: next time */ }
   schemaReady = true;
 }
 
