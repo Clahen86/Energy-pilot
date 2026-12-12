@@ -196,6 +196,9 @@ To slags prognoser side om side, og den bedste bestemmer:
 - Et panel i sidepanelet på 8 sprog, lyst og mørkt – med det rigtige vejr, årstider og højtider i energibilledet.
 - **En rolig forside**: energiflowet, hvad batteriet gør nu og næste skridt, besparelsen og bilen – resten ét tryk væk
   under *Vis mere*.
+- **Vælg et udseende** – Standard, eller en scene som hologram, realistisk eller natur, hvor strømmen løber som blødt lys
+  gennem ledningerne, farvet efter hvor den kommer fra (sol, net eller batteri). Den følger den rigtige himmel og vejret,
+  og hele appen får dens farver. Under Indstillinger.
 - **Min elregning** – betalt indtil nu i måneden og hele måneden forventet (ud fra dine seneste 14 dage, med et groft
   spænd): strømmen med elselskabets del og
   abonnementerne (elselskab, netselskab, Energinet), med besparelsen foldet ind nedenunder. Netselskabet findes af sig
@@ -203,6 +206,8 @@ To slags prognoser side om side, og den bedste bestemmer:
   indstillinger.
 - **Et billede at dele** – ét tryk laver et højt kort med månedens besparelse, besparelsen dag for dag og det, Energy
   Pilot har lært om dit hus (kun det, den rent faktisk ved). Ingen navne, ingen adresse.
+
+![Hologram, realistisk og natur](docs/designs_da.png)
 
 <p align="center"><img src="docs/bill_da.png" width="380" alt="Min elregning"> <img src="docs/share_da.png" width="300" alt="Billedet at dele"></p>
 
