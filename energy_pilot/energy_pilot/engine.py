@@ -2851,13 +2851,14 @@ class Engine:
             ready = now.replace(hour=hm[0], minute=hm[1], second=0, microsecond=0)
             if ready <= now:
                 ready += timedelta(days=1)
-        else:
+        learned = False
+        if ready is None:
             for ahead in (0, 1):
                 day = now + timedelta(days=ahead)
                 if (lv := self.habits.leave(day.weekday())) is not None:
                     cand = day.replace(hour=lv[0], minute=lv[1], second=0, microsecond=0)
                     if cand > now:
-                        ready = cand
+                        ready, learned = cand, True
                         break
         wait = False
         if day := ready_day(ev.get("ready_day"), now):
@@ -2895,6 +2896,16 @@ class Engine:
         if chosen is None:
             chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=wait or st.get("ev_mode") == "solar", skip=skip,
                               pins=pins, kw_of=kw_of)
+            if learned and not wait and not ev.get("ready_day"):
+                # A leaving time Energy Pilot only learned (#186: "Saturdays about 16:20") is a guess, not a promise: it
+                # may pick hours before it, but never dearer ones than the car would get without it. Only a time the
+                # user sets can make it charge in peak hours.
+                free = plan_car(hours, max(0.0, need), kw, None, now, solar_only=st.get("ev_mode") == "solar", skip=skip,
+                                pins=pins, kw_of=kw_of)
+                price = {h.start: h.price for h in hours}
+                top = max((price[t] for t in free), default=None)
+                if top is not None and any(price[t] > top + 1e-6 for t in set(chosen) - set(free)):
+                    chosen, ready = free, None
         if wait:
             return {"hours": [t.isoformat() for t in chosen], "set": set(chosen), "need": round(max(0.0, need), 1),
                     "until": ready, "ready": ready.isoformat(), "waits": True}
