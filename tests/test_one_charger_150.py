@@ -57,3 +57,32 @@ def test_plan_has_no_overlap(monkeypatch):
         out = e._more_cars(hours, now, {"cars": [{"plug": True}]}, first, 60)
         got = {datetime.fromisoformat(t) for t in out[0]["hours"]}
         assert bool(got & first["set"]) is (not one)
+
+
+def test_shadow_comparison_has_no_overlap(monkeypatch):
+    """'Would charge - compared': charger 2's would-be charge keeps off the hours charger 1's already has."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    from energy_pilot import chargers
+    from energy_pilot.engine import Engine, Hour
+    from energy_pilot.ghost import Ghosts
+
+    now = datetime(2026, 12, 9, 21, tzinfo=ZoneInfo("Europe/Copenhagen"))
+    hours = [Hour(now + timedelta(hours=i), 1.0 + (0.5 if i < 3 else 0.0) + 0.01 * i, 0.0, 0.5, 0.0) for i in range(12)]
+    c2 = {"power": "x", "charger_kw": 3.7}
+    monkeypatch.setattr(chargers, "live", lambda st: [c2])
+    monkeypatch.setattr(chargers, "need", lambda c, n: 7.4)
+    monkeypatch.setattr(chargers, "ready_at", lambda c, n: None)
+    first = [hours[3].start, hours[4].start]
+    for one in (False, True):
+        e = Engine.__new__(Engine)
+        e.ov = SimpleNamespace(settings={"charger_kw": 11, "chargers": [c2], "chargers_one": one}, controller=None)
+        e.quiet_hours = lambda part: set()
+        e.ghosts = Ghosts({})
+        e.ghosts.part("car").update(plug=True)
+        e.ghosts.set_plan("car", first, 22, {}, 11, 1)
+        e.ghosts.part("car2").update(plug=True)
+        e._ghost_plans(hours, now, {"cars": [{"plug": True}]}, 60)
+        got = {datetime.fromisoformat(t) for t in e.ghosts.part("car2")["plan"]["hours"]}
+        assert bool(got & set(first)) is (not one)

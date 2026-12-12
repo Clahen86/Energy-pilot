@@ -2936,6 +2936,9 @@ class Engine:
                     need = chargers.need(c, now_c)
                 ready, mode = chargers.ready_at(c, now), c.get("mode")
             skip = {h.start for h in hours if h.start.hour in quiet}
+            if st.get("chargers_one"):  # one charger at a time (#150): not the slots another charger's comparison has
+                skip |= {datetime.fromisoformat(t) for p, g in self.ghosts.s.items() if p != part
+                         for t in ((g.get("plan") or {}).get("hours") or [])}
             chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=mode == "solar", skip=skip)
             self.ghosts.set_plan(part, chosen, max(0.0, need), prices, kw, slot_min / 60)
 
