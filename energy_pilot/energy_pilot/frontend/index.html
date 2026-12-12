@@ -1326,10 +1326,11 @@ function flowSvg(f) {
     ${h.battery ? node("battery", 40, 150, "var(--batt)", ...battV(f), battCapOf(f), socRing, "below", Math.abs(f.battery || 0) > BATT_NOISE_W) : ""}
     ${h.ev ? node("car", 180, 260, "var(--car)", f.ev > NOISE_W ? ev : "–", f.ev > NOISE_W ? evu : "", (f.ev > NOISE_W ? T.charging : f.plug ? T.plugged : T.notPlugged).toUpperCase(), "", "below", (f.ev || 0) > 30) : ""}
     ${(() => { const w = watchedOne(f); if (!w) return "";
-      const on = Math.abs(w.power) > BATT_NOISE_W, pw = on ? `${w.power > 0 ? "+" : "−"}${kw(Math.abs(w.power))}` : "0 W";
+      const on = Math.abs(w.power) > BATT_NOISE_W;
       const nm = w.name.length > 16 ? w.name.slice(0, 15) + "…" : w.name;
-      return `<path class="base" d="M64 236 L152 172" stroke-dasharray="4 4"/>` + node("watched", 40, 260, "var(--faint)", w.soc != null ? num(w.soc, 0) : "–", w.soc != null ? "%" : "",
-        esc(`${nm} · ${pw}`.toUpperCase()), "", "below", on); })()}
+      // power big like the other circles, the level after the name (#119)
+      return `<path class="base" d="M64 236 L152 172" stroke-dasharray="4 4"/>` + node("watched", 40, 260, "var(--faint)", ...split(on ? Math.abs(w.power) : 0),
+        esc(`${nm}${w.soc != null ? ` · ${num(w.soc, 0)} %` : ""}`.toUpperCase()), "", "below", on); })()}
   </svg>`;
 }
 function flowSig(f) {

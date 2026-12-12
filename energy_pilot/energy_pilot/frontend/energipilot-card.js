@@ -377,9 +377,9 @@ class EnergipilotCard extends HTMLElement {
       ${this._node("house", 180, 150, "var(--ep-house)", ho, hou, null, cardHouseRing(sc), false, true)}
       ${h.battery ? this._node("battery", 40, 150, "#a78bfa", this._n(f.soc, 0), "%", (f.batt > BATT_NOISE_W ? t.charging : f.batt < -BATT_NOISE_W ? t.discharging : t.idle).toUpperCase(), ring, false, Math.abs(f.batt || 0) > BATT_NOISE_W, null, this._battW(f)) : ""}
       ${h.ev ? this._node("car", 180, 260, "#f472b6", f.ev > 30 ? ev : "–", f.ev > 30 ? evu : "", (f.ev > 30 ? t.charging : f.plug ? t.plugged : t.notPlugged).toUpperCase(), "", false, (f.ev || 0) > 30) : ""}
-      ${f.watched ? '<path class="base" d="M64 236 L152 172" stroke-dasharray="4 4"/>' + this._node("watched", 40, 260, "#8b93a3", f.watched.soc != null ? this._n(f.watched.soc, 0) : "–", f.watched.soc != null ? "%" : "",
+      ${f.watched ? '<path class="base" d="M64 236 L152 172" stroke-dasharray="4 4"/>' + this._node("watched", 40, 260, "#8b93a3", ...this._split(Math.abs(f.watched.power || 0) > BATT_NOISE_W ? Math.abs(f.watched.power) : 0),
         (f.watched.name.length > 16 ? f.watched.name.slice(0, 15) + "…" : f.watched.name || "–").toUpperCase(), "", false, Math.abs(f.watched.power || 0) > BATT_NOISE_W, null,
-        Math.abs(f.watched.power || 0) > BATT_NOISE_W ? (f.watched.power > 0 ? "+" : "−") + this._split(Math.abs(f.watched.power)).join(" ").trim() : "0 W") : ""}
+        f.watched.soc != null ? this._n(f.watched.soc, 0) + " %" : null) : ""}
     </svg></div>`;
   }
   _statusCard() {

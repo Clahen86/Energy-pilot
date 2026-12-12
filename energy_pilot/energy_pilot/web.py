@@ -421,7 +421,12 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         # For the companion's entities: the battery's health (what it really holds against its label, learned) and
         # whether something needs a look (a warning in the self-check, or Home Assistant not answering)
         try:
+            from . import batteries as _bt
+
             lc, nominal = eng.batt_learn.capacity(), overview.settings.get("battery_kwh")
+            if nominal and (more := _bt.extras(overview.settings)):
+                # more batteries: the learned capacity is of them all (the plan sees one), so their labels added up (#119)
+                nominal = float(nominal) + sum(float(b.get("kwh") or 10) for b in more)
             data["battery_health"] = {"pct": round(100 * float(lc) / float(nominal)), "learned_kwh": round(float(lc), 1),
                                       "nominal_kwh": round(float(nominal), 1)} if lc and nominal else None
         except (AttributeError, TypeError, ValueError, ZeroDivisionError):
