@@ -304,6 +304,11 @@ class EnergipilotCard extends HTMLElement {
     const cb = root.getElementById("c-battery"); if (cb) cb.textContent = (f.batt > BATT_NOISE_W ? this.t.charging : f.batt < -BATT_NOISE_W ? this.t.discharging : this.t.idle).toUpperCase();
     const cb2 = root.getElementById("c2-battery"); if (cb2) cb2.textContent = this._battW(f);
     const ring = root.getElementById("soc"); if (ring) ring.setAttribute("stroke-dashoffset", 2 * Math.PI * 38 * (1 - (f.soc || 0) / 100));
+    if (f.watched) {  // the watched battery's circle keeps up too
+      setv("watched", this._split(Math.abs(f.watched.power || 0) > BATT_NOISE_W ? Math.abs(f.watched.power) : 0));
+      const wr = root.getElementById("wsoc"); if (wr && f.watched.soc != null) wr.setAttribute("stroke-dashoffset", 2 * Math.PI * 38 * (1 - Math.max(0, Math.min(100, f.watched.soc)) / 100));
+      const wc = root.getElementById("c2-watched"); if (wc && f.watched.soc != null) wc.textContent = this._n(f.watched.soc, 0) + " %";
+    }
     const so = this._soc(f), bs = root.getElementById("bsoc"); if (bs?.firstChild) bs.firstChild.nodeValue = so.v;
     const bss = root.getElementById("bsocs"); if (bss && so.s) bss.textContent = so.s;
     const bb = root.getElementById("bbar"); if (bb) bb.style.width = `${f.soc || 0}%`;
@@ -378,7 +383,9 @@ class EnergipilotCard extends HTMLElement {
       ${h.battery ? this._node("battery", 40, 150, "#a78bfa", this._n(f.soc, 0), "%", (f.batt > BATT_NOISE_W ? t.charging : f.batt < -BATT_NOISE_W ? t.discharging : t.idle).toUpperCase(), ring, false, Math.abs(f.batt || 0) > BATT_NOISE_W, null, this._battW(f)) : ""}
       ${h.ev ? this._node("car", 180, 260, "#f472b6", f.ev > 30 ? ev : "–", f.ev > 30 ? evu : "", (f.ev > 30 ? t.charging : f.plug ? t.plugged : t.notPlugged).toUpperCase(), "", false, (f.ev || 0) > 30) : ""}
       ${f.watched ? '<path class="base" d="M64 236 L152 172" stroke-dasharray="4 4"/>' + this._node("watched", 40, 260, "#8b93a3", ...this._split(Math.abs(f.watched.power || 0) > BATT_NOISE_W ? Math.abs(f.watched.power) : 0),
-        (f.watched.name.length > 16 ? f.watched.name.slice(0, 15) + "…" : f.watched.name || "–").toUpperCase(), "", false, Math.abs(f.watched.power || 0) > BATT_NOISE_W, null,
+        (f.watched.name.length > 16 ? f.watched.name.slice(0, 15) + "…" : f.watched.name || "–").toUpperCase(),
+        // its level ring in grey, like the steered battery's (#119)
+        f.watched.soc != null ? `<circle r="${r}" fill="none" stroke="#8b93a3" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.max(0, Math.min(100, f.watched.soc)) / 100)}" transform="rotate(-90)" id="wsoc"/>` : "", false, Math.abs(f.watched.power || 0) > BATT_NOISE_W, null,
         f.watched.soc != null ? this._n(f.watched.soc, 0) + " %" : null) : ""}
     </svg></div>`;
   }
