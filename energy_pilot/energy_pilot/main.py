@@ -224,6 +224,11 @@ async def main() -> None:
                 await engine.refresh_evcc()  # evcc's own API, when its address is set: the connected car's limits
                 if controller.entities["car"] or controller.platforms["car"] or controller.car_parts():
                     await controller.tick(("car",))  # charger 1 and the extra chargers (car2 …)
+                # A car that starts (or stops) charging where the battery mustn't feed it (#189: "car not from the
+                # battery", or a charger Energy Pilot doesn't control): the battery's round now, not up to 5 minutes
+                # later - the battery gave 2.5 kW to the car until the next round.
+                if controller.mode("battery") == "control" and controller._foreign_car(overview.flow() or {}) != bool(controller.car_hold):
+                    replan.wake.set()
             except Exception as err:  # noqa: BLE001
                 seen = getattr(run_car, "_seen", set())
                 kind = f"{type(err).__name__}:{err}"[:120]
