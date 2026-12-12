@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.10.4 – 2026-12-12
+
+- One charger at a time: "Would charge – compared" now keeps the second charger off the hours the first one has, like the plan itself – it could show both charging at once
+
 ## 1.10.3 – 2026-12-11
 
 - Companion 1.9.1: the once-a-minute Repairs check runs where Home Assistant expects it – 1.9.0 could warn about it in the log, and in rare cases make Home Assistant unstable. Please update the companion
