@@ -6,6 +6,14 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.11.0 – 2026-12-12
+
+- New look for the live view: pick Holographic, Realistic or Nature in Settings (Standard stays the default). Power flows as soft light through the cables painted into the scene – right through the charge cable into the car
+- The light is coloured by where the power comes from: warm amber for the sun, blue for the grid, lilac for the battery – mixed power gets a mixed colour
+- The scenes follow the real sky and weather (sun, moon, clouds, rain, snow, fog), show what is running in the house, and fit homes without a car or a battery
+- The whole app takes on the colours of the chosen design
+- A watched battery's circle gets a grey ring showing its level
+
 ## 1.10.6 – 2026-12-12
 
 - A watched battery's circle shows its power big, like the other circles, with its level next to its name – in the app and the dashboard card
