@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.10.6 – 2026-12-12
+
+- A watched battery's circle shows its power big, like the other circles, with its level next to its name – in the app and the dashboard card
+- Battery health with more batteries: the learned capacity is compared with all their sizes added up – it could show 304 %
+
 ## 1.10.5 – 2026-12-12
 
 - System test: "Hold" passes when the battery gives only a trickle (under a tenth of what the house uses) – a Deye at its level gives about 160 W, and the test failed it
