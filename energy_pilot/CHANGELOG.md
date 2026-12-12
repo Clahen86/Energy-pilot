@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.12.0 – 2026-12-12
+
+- The dashboard card can show the new designs too: Holographic, Realistic or Nature, with the power flowing as soft light through the cables, the real sky and weather, and live numbers. Pick the design in the card's settings – Standard stays the default
+- Needs companion 1.10.0 – with an older one the card simply shows Standard
+
 ## 1.11.3 – 2026-12-12
 
 - "The car doesn't charge from the home battery" now says when it can't work yet: with the battery still in Shadow, Energy Pilot steers nothing – the setting shows a warning until the battery is set to Control

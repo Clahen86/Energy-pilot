@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 import logging
+import re
 from time import monotonic  # (not "import time": the time platform module takes that name in this package)
 from typing import Any
 
@@ -48,6 +49,44 @@ class CardView(HomeAssistantView):
         except (aiohttp.ClientError, TimeoutError):
             return web.Response(status=503, text="// Energy Pilot isn't answering", content_type="application/javascript")
         return web.Response(body=body, content_type="application/javascript", headers={"Cache-Control": "no-cache"})
+
+
+class SceneStaticView(HomeAssistantView):
+    """Public renderer and artwork used by the dashboard card."""
+
+    url = "/energy_pilot/static/scenes.js"
+    extra_urls = ["/energy_pilot/static/art/scenes/{filename}"]
+    name = "energy_pilot:scene_static"
+    requires_auth = False
+    _art_name = re.compile(
+        r"(?:future|realistic|nature)-(?:"
+        r"(?:day|dusk|night)(?:-nocar|-nobatt|-none)?|mask-(?:pv|grid|batt|ev|home))\.webp"
+    )
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+
+    async def get(self, request: web.Request, filename: str | None = None) -> web.Response:
+        if filename is None:
+            path, content_type, cache = "scenes.js", "application/javascript", "no-cache"
+        elif self._art_name.fullmatch(filename):
+            path, content_type, cache = f"art/scenes/{filename}", "image/webp", "public, max-age=86400"
+        else:
+            return web.Response(status=404)
+        entries = self.hass.config_entries.async_entries(DOMAIN)
+        if not entries:
+            return web.Response(status=404)
+        url = entries[0].data["url"].rstrip("/")
+        try:
+            async with async_get_clientsession(self.hass).get(
+                f"{url}/static/{path}", allow_redirects=False, timeout=aiohttp.ClientTimeout(total=10)
+            ) as response:
+                if response.status != 200:
+                    return web.Response(status=404 if response.status == 404 else 503)
+                body = await response.read()
+        except (aiohttp.ClientError, TimeoutError):
+            return web.Response(status=503)
+        return web.Response(body=body, content_type=content_type, headers={"Cache-Control": cache})
 
 
 class AppView(HomeAssistantView):
@@ -99,6 +138,7 @@ async def _card(hass: HomeAssistant) -> None:
     if hass.data.setdefault(DOMAIN, {}).get("card"):
         return
     hass.http.register_view(CardView(hass))
+    hass.http.register_view(SceneStaticView(hass))
     hass.http.register_view(AppView(hass))
     add_extra_js_url(hass, CARD_URL)
     hass.data[DOMAIN]["card"] = True
