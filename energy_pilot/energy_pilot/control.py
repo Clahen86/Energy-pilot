@@ -595,6 +595,25 @@ class Controller:
         self._leaving_parts().discard(part)  # the mode is now what it is: no longer on its way out
         self.last.pop(part, None)  # act again at once
 
+    async def _supplier_car_back(self) -> None:
+        """Intelligent Octopus Go found while Energy Pilot controlled the car: the charger is given back to its own
+        smart charging once (an Ohme left "paused" by Energy Pilot would miss Octopus' slots - #193)."""
+        try:
+            back = self.mode("car") == "control" and self.blocked("car") == "supplier_car"
+        except (AttributeError, KeyError, TypeError):
+            return
+        done = bool(self.ov.settings.get("supplier_car_back"))
+        if not back:
+            if done:
+                self.ov.save({"supplier_car_back": False})  # off IOG (or taken over on purpose): ready for next time
+            return
+        if done:
+            return
+        calls = self._clamp(self._charger_hand_back("car"))
+        if not calls or await self._send(calls, force=True) == "ok":
+            self.ov.save({"supplier_car_back": True})
+            _LOGGER.info("Intelligent Octopus Go: the car is left to Octopus and the charger")
+
     def blocked(self, part: str) -> str | None:
         """Why the engine may not control this part (None: it may)."""
         if self.is_battery(part) and self.ov.role("battery_plan") and not self.ov.settings.get("battery_takeover"):
@@ -609,6 +628,8 @@ class Controller:
             return "offgrid"  # no grid to charge from: the inverter runs the battery, the engine runs the generator
         if part == "generator" and not self.ov.role("generator_switch"):
             return "no_generator"
+        if part == "car" and supplier_runs_car(self.ha.states) and not self.ov.settings.get("supplier_car_ok"):
+            return "supplier_car"  # Intelligent Octopus Go: Octopus (with the charger) charges the car in its own slots (#193)
         if part.startswith("car") and not self._can_drive(part):
             return "no_charger"
         return None
@@ -1465,7 +1486,8 @@ class Controller:
 
         def controlled(part: str) -> bool:
             try:
-                return self.mode(part) == "control"
+                # a car left to its supplier (Intelligent Octopus Go) charges on its own: the battery holds for it
+                return self.mode(part) == "control" and self.blocked(part) != "supplier_car"
             except (AttributeError, KeyError, TypeError):
                 return True  # unknown: left to the plan
 
@@ -2102,6 +2124,7 @@ class Controller:
         testing = getattr(self, "testing", set())
         self._axle()
         await self._axle_begin()
+        await self._supplier_car_back()
         for part, want in self.intents().items():
             if part in testing or (part.startswith("car") and "car" in testing):
                 continue  # the test drives it now (selftest.py)
@@ -3065,6 +3088,26 @@ def _ver(v: Any) -> tuple:
         return tuple(int(x) for x in str(v).split(".")[:3])
     except ValueError:
         return (0,)
+
+
+def supplier_runs_car(states: dict[str, Any]) -> bool:
+    """Intelligent Octopus Go on the import meter (its tariff code has "INTELLI", not "INTELLI-FLUX", in the Octopus
+    Energy integration): Octopus and the charger plan the car's charging in their own slots - and give the whole house
+    the cheap rate in them. Pausing or forcing the charger would lose those slots (#193): Energy Pilot leaves the car
+    alone, and the battery holds while the car charges."""
+    for e, st in states.items():
+        if not e.startswith(("sensor.octopus_energy_electricity_", "event.octopus_energy_electricity_")):
+            continue
+        if (st or {}).get("state") in (None, "unavailable", "unknown"):
+            continue
+        a = (st or {}).get("attributes") or {}
+        if a.get("is_export") is True or "export" in e:
+            continue
+        for k in ("tariff", "tariff_code"):
+            code = str(a.get(k) or "").upper()
+            if "INTELLI" in code and "INTELLI-FLUX" not in code:
+                return True
+    return False
 
 
 def supplier_runs_battery(states: dict[str, Any]) -> bool:

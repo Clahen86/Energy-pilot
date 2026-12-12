@@ -3073,6 +3073,19 @@ const TWOB = { da: "Det er to batterier", en: "These are two batteries", nl: "Di
 const SUPOK = { da: "Octopus styrer ikke mit batteri", en: "Octopus doesn't run my battery", nl: "Octopus stuurt mijn batterij niet",
   de: "Octopus steuert meine Batterie nicht", sv: "Octopus styr inte mitt batteri", nb: "Octopus styrer ikke batteriet mitt",
   it: "Octopus non gestisce la mia batteria", fr: "Octopus ne pilote pas ma batterie" };
+// Intelligent Octopus Go (#193): Octopus and the charger charge the car in their own slots - Energy Pilot leaves it alone
+const SUPCAR = {
+  da: { b: "Intelligent Octopus Go: Octopus og laderen lader bilen i deres billige perioder – Energy Pilot rører den ikke, og batteriet holder, mens bilen lader", ok: "Lad alligevel Energy Pilot styre bilen" },
+  en: { b: "Intelligent Octopus Go: Octopus and the charger charge the car in their cheap slots – Energy Pilot leaves it alone, and the battery holds while the car charges", ok: "Let Energy Pilot control the car anyway" },
+  nl: { b: "Intelligent Octopus Go: Octopus en de laadpaal laden de auto in hun goedkope blokken – Energy Pilot laat hem met rust, en de batterij houdt vast terwijl de auto laadt", ok: "Laat Energy Pilot de auto toch sturen" },
+  de: { b: "Intelligent Octopus Go: Octopus und die Wallbox laden das Auto in ihren günstigen Zeiten – Energy Pilot lässt es in Ruhe, und der Speicher hält, solange das Auto lädt", ok: "Energy Pilot das Auto trotzdem steuern lassen" },
+  sv: { b: "Intelligent Octopus Go: Octopus och laddboxen laddar bilen i sina billiga perioder – Energy Pilot rör den inte, och batteriet håller medan bilen laddar", ok: "Låt Energy Pilot styra bilen ändå" },
+  nb: { b: "Intelligent Octopus Go: Octopus og laderen lader bilen i sine billige perioder – Energipilot rører den ikke, og batteriet holder mens bilen lader", ok: "La Energipilot styre bilen likevel" },
+  it: { b: "Intelligent Octopus Go: Octopus e il caricatore caricano l'auto nelle loro fasce economiche – Energy Pilot non la tocca, e la batteria resta ferma mentre l'auto carica", ok: "Lascia comunque che Energy Pilot gestisca l'auto" },
+  fr: { b: "Intelligent Octopus Go : Octopus et la borne chargent la voiture dans leurs créneaux bon marché – Energy Pilot n'y touche pas, et la batterie reste en attente pendant la charge", ok: "Laisser quand même Energy Pilot piloter la voiture" },
+};
+const supCar = () => SUPCAR[L] || SUPCAR.en;
+function supplierCarOk() { return `<button class="link" data-supcarok style="display:block;margin-top:6px">${esc(supCar().ok)}</button>`; }
 function supplierOk() { return `<button class="link" data-supplierok style="display:block;margin-top:6px">${esc(SUPOK[L] || SUPOK.en)}</button>`; }
 // Only one charger at a time (#150: a shared feed with a lock between them): charger 1 first, then the least time to spare
 // The home battery never charges the car (#145): it holds while the car takes more than the sun gives
@@ -3691,7 +3704,7 @@ function checkView(pr = control.profile) {
 function readyList(st) {
   if (st.blocked) return "";  // why it can't take over is already said above
   const r = T.ready, days = data?.engine?.learning?.days ?? 0;
-  const items = [[!st.blocked, st.blocked ? T.ctl.blocked[st.blocked] || r.controls : r.controls], [!!st.now, r.plan],
+  const items = [[!st.blocked, st.blocked ? (st.blocked === "supplier_car" ? supCar().b : T.ctl.blocked[st.blocked]) || r.controls : r.controls], [!!st.now, r.plan],
     [days >= 2, r.days.replace("{n}", days)], [["ok", "fixed"].includes(data?.engine?.tested?.result), TF.ready]];
   const all = items.every(([ok]) => ok);
   return `<div class="ready ${all ? "ok" : ""}"><b>${all ? r.okTitle : r.title}</b>${items.map(([ok, t]) => `<span>${ok ? "✓" : "○"} ${esc(t)}</span>`).join("")}</div>`;
@@ -3723,7 +3736,7 @@ function controlView() {
     // No house battery ("don't have" under What you have): its card isn't shown - "pick inverter control" asked for nothing (#148)
     if (key === "battery" && !st.entities.length && !st.now && data?.flow?.has?.battery === false) return "";
     return `<div class="cpart"><div class="cp-head"><span class="sec-ic" style="--sc:${key.startsWith("car") ? "var(--car)" : "var(--batt)"}">${icon(ic)}</span><div><b>${title}</b>
-        <span>${st.now ? `${c.now}: ${describe(key, st.now)}` : ""}${st.blocked ? `${st.now ? "<br>" : ""}<em class="blk">${c.blocked[st.blocked]}</em>${st.blocked === "supplier" ? supplierOk() : ""}` : ""}</span></div></div>
+        <span>${st.now ? `${c.now}: ${describe(key, st.now)}` : ""}${st.blocked ? `${st.now ? "<br>" : ""}<em class="blk">${st.blocked === "supplier_car" ? esc(supCar().b) : c.blocked[st.blocked]}</em>${st.blocked === "supplier" ? supplierOk() : st.blocked === "supplier_car" ? supplierCarOk() : ""}` : ""}</span></div></div>
       ${st.mode === "shadow" && key !== "generator" ? readyList(st) : ""}
       ${st.mode === "control" && st.guardable ? `<div class="muted" style="margin:8px 0 2px">🛡️ ${control.guard ? c.guardOn : c.guardOff}</div>` : ""}
       ${st.mode === "control" ? confirmLine(st) : ""}
@@ -5149,6 +5162,7 @@ function wire() {
   document.querySelector("[data-movelater]")?.addEventListener("click", async () => { await api("/api/settings", { companion_snooze: Math.floor(Date.now() / 1000) }); await load(); render(); });
   document.querySelectorAll("[data-sharehours]").forEach((b) => b.onclick = async () => { await api("/api/settings", { share_hours: b.dataset.sharehours === "1" }); await load(); render(); });
   document.querySelectorAll("[data-supplierok]").forEach((b) => b.onclick = () => saveSet({ supplier_ok: true }));
+  document.querySelectorAll("[data-supcarok]").forEach((b) => b.onclick = () => saveSet({ supplier_car_ok: true }));
   document.querySelectorAll("[data-bool]").forEach((b) => b.onclick = () => { const cur = settings.settings[b.dataset.bool] ?? (b.dataset.def === "true"); saveSet({ [b.dataset.bool]: !cur }); });
   document.querySelectorAll("[data-num]").forEach((i) => i.onchange = () => saveSet({ [i.dataset.num]: i.value === "" ? null : Number(i.value.replace(",", ".")) }));
   document.querySelectorAll("[data-oncedel]").forEach((b) => b.onclick = async () => {
