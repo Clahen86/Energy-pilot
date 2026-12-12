@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.12.1 – 2026-12-13
+
+- Intelligent Octopus Go: found by itself from your Octopus tariff. Octopus and the charger charge the car in their own cheap slots, so Energy Pilot no longer pauses or forces the charger – a charger it had paused is put back on smart charging. The battery holds while the car charges. You can still let Energy Pilot control the car on purpose
+
 ## 1.12.0 – 2026-12-12
 
 - The dashboard card can show the new designs too: Holographic, Realistic or Nature, with the power flowing as soft light through the cables, the real sky and weather, and live numbers. Pick the design in the card's settings – Standard stays the default
