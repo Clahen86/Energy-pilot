@@ -3673,14 +3673,14 @@ const BWATCH = {
   fr: { t: "Observer seulement", h: "Un autre système pilote cette batterie. Elle est affichée, mais Energy Pilot ne la pilote jamais ni ne la compte dans le plan – et tes autres batteries ne se chargent pas depuis elle." },
 };
 const CARNOB = {
-  da: { t: "Bilen lader ikke fra husbatteriet", h: "Mens bilen lader, holder batteriet – bilen tager strøm fra nettet og solen. Batteriet gemmes til huset." },
-  en: { t: "The car doesn't charge from the home battery", h: "While the car charges, the battery holds – the car takes the grid and the sun. The battery is kept for the house." },
-  nl: { t: "De auto laadt niet uit de thuisbatterij", h: "Terwijl de auto laadt, houdt de batterij vast – de auto neemt het net en de zon. De batterij blijft voor het huis." },
-  de: { t: "Das Auto lädt nicht aus dem Hausspeicher", h: "Während das Auto lädt, hält der Speicher – das Auto nimmt Netz und Sonne. Der Speicher bleibt fürs Haus." },
-  sv: { t: "Bilen laddar inte från husbatteriet", h: "Medan bilen laddar håller batteriet – bilen tar nätet och solen. Batteriet sparas till huset." },
-  nb: { t: "Bilen lader ikke fra husbatteriet", h: "Mens bilen lader, holder batteriet – bilen tar strøm fra nettet og solen. Batteriet spares til huset." },
-  it: { t: "L'auto non si carica dalla batteria di casa", h: "Mentre l'auto carica, la batteria resta ferma – l'auto prende rete e sole. La batteria resta per la casa." },
-  fr: { t: "La voiture ne charge pas depuis la batterie", h: "Pendant la charge de la voiture, la batterie reste en attente – la voiture prend le réseau et le soleil. La batterie est gardée pour la maison." },
+  da: { t: "Bilen lader ikke fra husbatteriet", h: "Mens bilen lader, holder batteriet – bilen tager strøm fra nettet og solen. Batteriet gemmes til huset.", w: "Virker kun, når batteriet står på {c} – det står på {s} nu." },
+  en: { t: "The car doesn't charge from the home battery", h: "While the car charges, the battery holds – the car takes the grid and the sun. The battery is kept for the house.", w: "Works only when the battery is set to {c} – it's in {s} now." },
+  nl: { t: "De auto laadt niet uit de thuisbatterij", h: "Terwijl de auto laadt, houdt de batterij vast – de auto neemt het net en de zon. De batterij blijft voor het huis.", w: "Werkt alleen als de batterij op {c} staat – nu staat ze op {s}." },
+  de: { t: "Das Auto lädt nicht aus dem Hausspeicher", h: "Während das Auto lädt, hält der Speicher – das Auto nimmt Netz und Sonne. Der Speicher bleibt fürs Haus.", w: "Wirkt nur, wenn der Speicher auf {c} steht – jetzt steht er auf {s}." },
+  sv: { t: "Bilen laddar inte från husbatteriet", h: "Medan bilen laddar håller batteriet – bilen tar nätet och solen. Batteriet sparas till huset.", w: "Fungerar bara när batteriet står på {c} – det står på {s} nu." },
+  nb: { t: "Bilen lader ikke fra husbatteriet", h: "Mens bilen lader, holder batteriet – bilen tar strøm fra nettet og solen. Batteriet spares til huset.", w: "Virker bare når batteriet står på {c} – det står på {s} nå." },
+  it: { t: "L'auto non si carica dalla batteria di casa", h: "Mentre l'auto carica, la batteria resta ferma – l'auto prende rete e sole. La batteria resta per la casa.", w: "Funziona solo con la batteria su {c} – ora è su {s}." },
+  fr: { t: "La voiture ne charge pas depuis la batterie", h: "Pendant la charge de la voiture, la batterie reste en attente – la voiture prend le réseau et le soleil. La batterie est gardée pour la maison.", w: "Ne fonctionne que si la batterie est sur {c} – elle est en {s} maintenant." },
 };
 const ONECHG = {
   da: { t: "Kun én lader ad gangen", h: "Laderne planlægges uden overlap – lader 1 får de billigste timer først. Også på solen: lader 2 venter, mens lader 1 lader." },
@@ -5158,7 +5158,7 @@ function styleView() {
       ${row(y.charger, data?.ev?.charge_kw_seen ? (y.chargerSeen || "The car was seen taking {x} kW").replace("{x}", num(data.ev.charge_kw_seen, 1)) : y.chargerH, numIn("charger_kw", 7.4, "0.1", "kW"))}
       ${row(y.evSize || "Car battery", y.evSizeH || "", numIn("ev_battery_kwh", data?.ev?.car_kwh ?? 60, "0.1", "kWh"))}
       ${row(T.sw.t, T.sw.h, swPick("car", v.ev_switch || "", `data-text="ev_switch"`))}
-      ${settings.roles.battery_soc ? row((CARNOB[L] || CARNOB.en).t + infoB("s_carnob"), (CARNOB[L] || CARNOB.en).h, tog("car_not_battery", false)) : ""}
+      ${settings.roles.battery_soc ? row((CARNOB[L] || CARNOB.en).t + infoB("s_carnob"), (CARNOB[L] || CARNOB.en).h + (v.car_not_battery && control?.battery && control.battery.mode !== "control" ? `<br><em class="blk">⚠️ ${(CARNOB[L] || CARNOB.en).w.replace("{c}", T.modes.control).replace("{s}", T.modes.shadow)}</em>` : ""), tog("car_not_battery", false)) : ""}
       ${adv("car", `${settings.roles.pv_power ? row(y.followSun + infoB("s_follow"), y.followSunH, tog("ev_follow_sun", true)) : ""}
       ${settings.phase_ctl?.car && settings.roles.pv_power ? row((T_PH[L] || T_PH.en).t, (T_PH[L] || T_PH.en).h, tog("ev_phase_switch", false)) : ""}
       ${v.import_limit_kw ? row(y.fuseGuard, y.fuseGuardH.replace("{x}", num(v.import_limit_kw, 0)), tog("ev_fuse_guard", true)) : ""}
