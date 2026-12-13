@@ -210,12 +210,21 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     #     Home Assistant, so nothing can be controlled - which ones to switch on, by name.
     ctl = getattr(engine.ov, "controller", None)
     if plat == "sigen" and not (ctl and ctl.profile_key("battery")) and not engine.ov.settings.get("custom_profile"):
-        want = re.compile(r"remote_ems|ess_max_(dis)?charging_limit")
+        # (newer installs name the limits "ess_maximum_…_power_limit" - those were never listed, #174)
+        want = re.compile(r"remote_ems|ess_max(imum)?_(dis)?charging(_power)?_limit")
         ems = [(e, r) for e, r in reg.items() if (r or {}).get("platform") == "sigen" and e.split(".")[0] in ("number", "select", "switch")
                and want.search(f"{e} {r.get('translation_key') or ''}")]
         if not [e for e, r in ems if not r.get("disabled_by")]:
             off = [r.get("name") or r.get("original_name") or e for e, r in ems if r.get("disabled_by")]
             out.append({"key": "sigen_no_ems", "level": "warn", "vals": {"list": ", ".join(off[:4]) or "Remote EMS"}, "goto": "battery"})
+    # 3f2. HomeWizard Plug-In Battery whose mode select is switched off (#174): Home Assistant adds it switched off when
+    #      the P1 meter had no battery yet (enabled only when a battery is there at that moment) - and it stays off.
+    if plat == "homewizard" and not (ctl and ctl.profile_key("battery")) and not engine.ov.settings.get("custom_profile"):
+        hw = [(e, r) for e, r in reg.items() if (r or {}).get("platform") == "homewizard" and e.startswith("select.")
+              and re.search(r"battery_group_mode|strateg|battery_group", f"{e} {r.get('translation_key') or ''}")]
+        if hw and not [e for e, r in hw if not r.get("disabled_by")]:
+            off = [r.get("name") or r.get("original_name") or e for e, r in hw]
+            out.append({"key": "homewizard_no_mode", "level": "warn", "vals": {"list": ", ".join(off[:2])}, "goto": "battery"})
     # 3g. The battery's power is the whole plant's (Sigenergy's "plant active power": sun, battery and grid together) -
     #     the plan would count the sun as the battery. Told, never changed.
     if (bp := engine.ov.role("battery_power")) and re.search(r"plant_active_power", f"{bp} {(reg.get(bp) or {}).get('translation_key') or ''}"):

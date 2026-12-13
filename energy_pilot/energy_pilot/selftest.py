@@ -555,6 +555,13 @@ class SelfTest:
                 # it and the battery rests - nothing to tell by in daylight. Not a fault: tried again another time.
                 self._result(part, intent, "skipped", why="sun_covers")
                 return
+        # A battery at its very bottom that took no charge: a Sungrow SH-RT in its low-SoC standby (its level is scaled
+        # between its own min and max, so 0 % is the floor) ignores a forced charge - nothing to tell by then (#177)
+        standby = (_adapters().PROFILES.get(self.ctl.profile_key("battery") or "") or {}).get("standby_soc") if part == "battery" else None
+        if standby is not None and intent == "charge" and why == "no_reaction" and f and f.get("soc") is not None \
+                and float(f["soc"]) <= standby:
+            self._result(part, intent, "skipped", why="empty", seen={"soc": f.get("soc")})
+            return
         # (Or the grid at about zero with a house using power and no sun to speak of: only the battery can be covering
         # it - Solis shows its battery power with the wrong sign while forced to discharge, #127.)
         covers = bool(f) and f.get("grid") is not None and (f.get("house") or 0) >= 300 \

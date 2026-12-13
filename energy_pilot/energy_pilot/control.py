@@ -751,7 +751,11 @@ class Controller:
                        and e.get("platform") in known and e.get("platform") not in GENERIC_PLATFORMS]
                 have = {e.get("platform") for e in ctl}
                 mine = sorted(pl for pl in have if alt.get(pl) and alt[pl] == (self.ov.settings.get("inverter_profile") or alt[pl]))
-                pick = chosen if chosen in have else mine[0] if mine else (next(iter(have)) if len(have) == 1 else None)
+                # Not chosen: only an integration whose controls a profile fits - a HomeWizard P1 meter's and Energy
+                # Sockets' switches (the washer's socket) were taken for the battery's controls once HomeWizard had a
+                # profile of its own (#174); one that fits among several is taken too.
+                fit = sorted(pl for pl in have if adapters.guess_profile([e["entity_id"] for e in ctl if e.get("platform") == pl], {pl}))
+                pick = chosen if chosen in have else mine[0] if mine else (fit[0] if len(fit) == 1 else None)
                 if pick and found and not _profile_hits([e["entity_id"] for e in ctl if e.get("platform") == pick]):
                     pick = None  # nothing better there: the anchor's own device as it was
                 if pick:

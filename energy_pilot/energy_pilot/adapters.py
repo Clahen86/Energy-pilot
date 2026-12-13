@@ -537,6 +537,15 @@ PROFILES: dict[str, dict[str, Any]] = {
         "name": "Sungrow (Modbus)",
         # mkaiser's YAML package: template selects/numbers without a device - picked up by name (control.discover).
         "match": r"sungrow|sh\d+rt|ems_mode",
+        # mkaiser's battery power (register 5213) is plus while discharging - and so is its "discharging power signed";
+        # only "charging power signed" counts charging as plus. A home started the other way round until its own level
+        # had voted, and the self-test read a discharge as charging (#177).
+        "battery_sign_names": [(r"(?<!dis)charging_power_signed$", 1),
+                               (r"(^sensor\.battery_power|discharging_power_signed)$", -1)],
+        # The battery level is scaled between the inverter's own min and max: at 0 % it is at its floor, and an SH-RT
+        # in its low-SoC standby takes no forced charge (mkaiser's "forced startup under low SoC standby" register is
+        # switched off in the package, its #643) - the self-test can't tell then (#177)
+        "standby_soc": 1,
         # The forced command back to Stop too (as mkaiser's own self-consumption scene): left on "Forced charge" it
         # kept charging from the grid after a charge (issue #42).
         # The forced power to 0 first: an SH-RT left at the last forced power kept discharging at it in self-consumption
@@ -812,6 +821,28 @@ PROFILES: dict[str, dict[str, Any]] = {
         "hold": [("e3dc_rscp.set_power_mode", "service", {"device_id": "{device_id}", "power_mode": "txt:1"})],
         "charge": [("e3dc_rscp.set_power_mode", "service", {"device_id": "{device_id}", "power_mode": "txt:4", "power_value": "{power_w}"})],
         "export": [("e3dc_rscp.set_power_mode", "service", {"device_id": "{device_id}", "power_mode": "txt:2", "power_value": "{power_w}"})],
+    },
+    # Indevolt (HA core's indevolt, #176) - checked in its source: the "energy_mode" select (options are its own keys:
+    # self_consumed_prioritized, real_time_control, charge_discharge_schedule), the "stop" button ("Enable standby
+    # mode") and the indevolt.charge / indevolt.discharge actions (device_id, power W, target_soc %), which put it in
+    # real-time control. Ids are in the user's language ("_energiemodus", "_standby_modus_aktivieren"): found by the
+    # translation key as well (select.tk_energy_mode, button.tk_stop, switch.tk_grid_charging).
+    "indevolt": {
+        "name": "Indevolt",
+        "match": r"indevolt",
+        "platform": "indevolt",
+        "source": "integration",
+        "normal": [(r"select\..*(energy_?mode|energiemodus|energie_modus)$", "select", "self_consumed_prioritized")],
+        # Standby pauses charging and discharging alike - the sun doesn't fill it while held either (accepted: hold
+        # is for the cheap hours, and normal gives the sun back).
+        "hold": [(r"button\.(tk_stop$|.*standby)", "press", None)],
+        # "Allow grid charging" (Gen 2 only) - the owner's own setting, put back after (restore_charge)
+        "charge": [(r"switch\..*(grid_charging|netopladen\w*|netzladen\w*)$", "on", None),
+                   ("indevolt.charge", "service", {"device_id": "{device_id}", "power": "{power_w}", "target_soc": "{target}"})],
+        "restore_charge": [r"switch\..*(grid_charging|netopladen\w*|netzladen\w*)$"],
+        # Selling from the battery (only when the user turns it on). A target below the device's emergency SOC is refused.
+        "export": [("indevolt.discharge", "service", {"device_id": "{device_id}", "power": "{power_w}", "target_soc": "{min_soc}"})],
+        "optional": [r"switch\..*(grid_charging|netopladen\w*|netzladen\w*)$"],
     },
     "solaredge_modbus_multi": {
         "name": "SolarEdge (Modbus Multi)",

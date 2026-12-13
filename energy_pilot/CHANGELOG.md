@@ -6,6 +6,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.16.0 – 2026-12-13
+
+- New profile: Indevolt (Home Assistant's own Indevolt integration, BK1600/SolidFlex) – self-consumption, standby, charging and discharging at a set power, also with localized entity names (#176)
+- Sungrow (mkaiser's Modbus package): the battery's direction is right from the start (discharging is positive there), so the self-test no longer reads a discharge as charging; an empty battery in low-SoC standby is reported as skipped, not failed (#177)
+- HomeWizard: a P1 meter's or an Energy Socket's switches are no longer taken as battery controls; a Plug-In Battery whose mode select is switched off in Home Assistant gets a message saying which entity to enable (#174)
+- Sigenergy: the message about Remote EMS also knows the newer ESS limit names
+
 ## 1.15.2 – 2026-12-13
 
 - Nature: the light in the battery's cable now runs the right way – from the battery to the inverter and on into the house while it discharges, the other way while it charges

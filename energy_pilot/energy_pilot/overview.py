@@ -508,7 +508,17 @@ class Overview:
             from . import adapters
 
             key = self.controller.profile_key("battery") if getattr(self, "controller", None) else None
-            v = (adapters.PROFILES.get(key or "") or {}).get("battery_sign")
+            prof = adapters.PROFILES.get(key or "") or {}
+            # By the sensor's name, where one package has both ways (mkaiser's Sungrow: "battery_power" and
+            # "battery_discharging_power_signed" count discharging as plus, "battery_charging_power_signed" charging, #177)
+            if prof.get("battery_sign_names"):
+                import re
+
+                e = str(self.role("battery_power") or "")
+                for pat, sign in prof["battery_sign_names"]:
+                    if re.search(pat, e):
+                        return sign
+            v = prof.get("battery_sign")
             return v if v in (1, -1) else None
         except Exception:  # noqa: BLE001 - no controller yet
             return None
