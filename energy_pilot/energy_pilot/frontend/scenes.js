@@ -348,6 +348,10 @@
     },
     "nature": {
       "style": "sheen",
+      // The grid comes in high on the house; its cable down to the inverter only carries what the grid sends to the
+      // battery or the car (or what goes out to it). The house cable comes up from the inverter: only sun and battery.
+      "route": { "grid": { "3": "grid>batt grid>ev" } },
+      "homeFrom": "pv batt",
       "crop": [
         0,
         45,
@@ -522,16 +526,17 @@
 
   // Nested bands taper from the head back along the conduit, including around bends.
   const wiredBands = [[1, .14], [.83, .20], [.65, .29], [.48, .42], [.31, .62], [.16, .95]];
-  const sceneArtVersion = (design) => design === "future" ? 10 : 9;
+  const sceneArtVersion = (design) => design === "future" ? 11 : 9;
   const sheenBands = [[1, .34, 7], [.74, .20, 4], [.5, .28, 3.2], [.27, .46, 2.8], [.11, .56, 2.4]];
   function wiredBranch(d, key, sceneArt) {
-    const { guides, bounds, style } = WIRED[d];
+    const { guides, bounds, style, route = {}, homeFrom } = WIRED[d];
     const sheen = style === "sheen";
     const [x,y,w,h] = bounds[key];
     const area = `x="${x}" y="${y}" width="${w}" height="${h}"`;
     const mask = `mask="url(#wired-mask-${key})"`;
     const segments = guides[key].match(/M[^M]+/g);
-    return `<g data-wired="${key}"${sheen ? ' data-wired-sheen' : ""} display="none">
+    const from = key === "home" && homeFrom ? ` data-from="${homeFrom}"` : "";
+    return `<g data-wired="${key}"${sheen ? ' data-wired-sheen' : ""}${from} display="none">
       <defs>
         <mask id="wired-mask-${key}" maskUnits="userSpaceOnUse" ${area} style="mask-type:alpha">
           <image href="${sceneArt}/${d}-mask-${key}.webp?v=${sceneArtVersion(d)}" ${area}/>
@@ -545,7 +550,7 @@
       <g class="wired-moving" fill="none" stroke-width="36" opacity="0">
         ${!sheen ? `<g filter="url(#wired-halo-${key})"><use href="#wired-pulses-${key}"/></g>` : ""}
         <g id="wired-pulses-${key}" ${mask}>
-        ${segments.map((_, i) => `<g data-wired-segment>${(sheen ? sheenBands : wiredBands).map(([, opacity, width], band) =>
+        ${segments.map((_, i) => `<g data-wired-segment${route[key]?.[i] ? ` data-need="${route[key][i]}"` : ""}>${(sheen ? sheenBands : wiredBands).map(([, opacity, width], band) =>
           `<use href="#wired-guide-${key}-${i}" stroke="${band < (sheen ? 1 : 3) ? "currentColor" : "var(--wired-highlight)"}" opacity="${opacity}"${sheen ? ` stroke-width="${width}" stroke-linecap="round"${band === 0 ? ` filter="url(#wired-halo-${key})"` : ""}` : ""}/>`).join("")}</g>`).join("")}
         </g>
       </g>
@@ -563,7 +568,7 @@
       const segments = Array.from(el.querySelectorAll("[data-wired-segment]"), (segment, i) => {
         const start = length;
         length += paths[i].getTotalLength();
-        return {start, bands: segment.querySelectorAll("use")};
+        return {start, el: segment, bands: segment.querySelectorAll("use")};
       });
       const count = length >= 540 ? 3 : length >= 250 ? 2 : 1;
       const spacing = length / count;
@@ -578,11 +583,15 @@
   function updateWired(svg, f, ctx, power) {
     const paths = ctx.flowPaths(f);
     for (const el of svg.querySelectorAll("[data-wired]")) {
-      const state = wiredState(el), {key} = state, watts = power[key];
+      const state = wiredState(el), {key} = state;
+      const from = el.dataset.from?.split(" ");
+      const watts = from ? from.reduce((w, c) => w + Math.max(0, paths[c + ">house"] || 0), 0) : power[key];
       const isSource = key === "pv" || key === "grid" && watts > 0 || key === "batt" && watts < 0;
       const sink = key === "home" ? "house" : key;
       const color = isSource ? wiredColors[key]
-        : wiredMix(["pv", "grid", "batt"].filter((c) => c !== key).map((c) => [c, Math.max(0, paths[c + ">" + sink] || 0)]), key);
+        : wiredMix((from || ["pv", "grid", "batt"]).filter((c) => c !== key).map((c) => [c, Math.max(0, paths[c + ">" + sink] || 0)]), key);
+      for (const {el: seg} of state.segments) if (seg.dataset.need)
+        seg.setAttribute("display", watts < 0 || seg.dataset.need.split(" ").some((p) => paths[p] > 0) ? "inline" : "none");
       const strength = sceneStrength(watts);
       state.reverse = ["batt", "grid", "ev"].includes(key) && watts < 0;
       state.strength = strength;
@@ -655,7 +664,7 @@
     const { crop, tags: positions } = wide ? WIDE[d] : WIRED[d];
     const [left, top, width, height] = crop;
     const time = dzTime(sc), night = time === "night";
-    const artVersion = wide ? 10 : sceneArtVersion(d);
+    const artVersion = wide ? (d === "future" ? 11 : 10) : sceneArtVersion(d);
     const power = scenePower(f, ctx), values = sceneValues(f, power, ctx);
     const hasCar = !!h.ev, hasBatt = !!h.battery;
     const variant = hasCar && hasBatt ? "" : hasCar ? "-nobatt" : hasBatt ? "-nocar" : "-none";

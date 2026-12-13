@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.13.1 – 2026-12-13
+
+- Holographic: the cables are bright again, as before 1.13.0 – the battery level and the flow animation stay
+- Nature: power from the grid now runs straight into the house; the cable down to the inverter only lights when the grid charges the battery or the car, or when you sell, and the house cable only shows sun and battery
+
 ## 1.13.0 – 2026-12-13
 
 - Realistic and Nature now show real cables – a service line, conduits on the wall, the charger's feed and the charge cable – with a soft light gliding inside them when power flows, coloured by where it comes from. Idle cables are just cables
