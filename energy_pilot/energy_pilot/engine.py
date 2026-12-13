@@ -2733,7 +2733,8 @@ class Engine:
                 # A car in shadow is charged by something else (Monta, the car's own app): the slots Energy Pilot
                 # would pick won't happen, so only what it draws now counts - the live guard handles the rest.
                 ctl = getattr(self.ov, "controller", None)
-                ours = bool(ctl and ctl.mode("car") == "control")
+                # (a car left to Intelligent Octopus Go isn't ours either: only what it draws now, and Octopus' slots)
+                ours = bool(ctl and ctl.mode("car") == "control") and not self.supplier_car()
                 if ours and evcc and pre:
                     load = _evcc_load(pre, need)  # evcc follows the sun itself: its share of the surplus, by its settings
                 else:
@@ -2871,9 +2872,19 @@ class Engine:
         self.things.batt_temp = self.battery_temps()
         return self.things.plan(st, hours, now, left, load, limit, charges)
 
+    def supplier_car(self) -> bool:
+        """The car is its supplier's (Intelligent Octopus Go, not taken back on purpose - control.blocked): Octopus and
+        the charger pick its slots, so Energy Pilot makes no car plan of its own - one would hold the battery through
+        hours the car never charges in (#200: held all evening at the peak price after the car had finished)."""
+        ctl = getattr(self.ov, "controller", None)
+        try:
+            return bool(ctl is not None and ctl.blocked("car") == "supplier_car")
+        except Exception:  # noqa: BLE001 - unknown: as before
+            return False
+
     def _car(self, hours: list[Hour], now: datetime, f: dict[str, Any], skip: set) -> dict[str, Any] | None:
         ev, st = self.ov.ev(), self.ov.settings
-        if ev is None or not f.get("plug"):
+        if ev is None or not f.get("plug") or self.supplier_car():
             return None
         # What the user set wins; otherwise the car's learned habits (when it leaves, how much it takes).
         cap = float(ev.get("cap")) if (self.ov.role("ev_cap") or ev.get("car")) and ev.get("cap") else self.habits.need(float(ev.get("cap") or st.get("ev_need_kwh") or 20))

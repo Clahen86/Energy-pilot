@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.15.1 – 2026-12-13
+
+- Intelligent Octopus Go: Energy Pilot no longer makes its own charging plan for a car Octopus runs – that plan made the battery hold through the evening peak although the car drew nothing. The battery now only holds while the car really charges (#200)
+- A power meter on the car's circuit (a Shelly EM) is no longer taken for the charger: the charger's own integration is used for its controls, so they aren't lost
+
 ## 1.15.0 – 2026-12-13
 
 - Pick the battery's own temperature and the temperature where it stands (a cabinet, a garage) under What you have → Battery; both show on the battery card and the plan uses them for slower charging in the cold (#198)

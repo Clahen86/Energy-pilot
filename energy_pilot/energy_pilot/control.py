@@ -673,6 +673,13 @@ class Controller:
                 return e
         return None
 
+    def _car_anchor(self, by_id: dict[str, Any]) -> str | None:
+        """The sensor whose device has the charger's controls: the power sensor's - or, when that is a sum/group/template
+        of several (no device), the plug's or the session's (a Zappi behind an "All EV power" group). A charger's own
+        integration first: the car's power from a meter of its own (a Shelly EM in W, #200) and the plug from the Ohme
+        - the Shelly's device has no charger controls (its relay must never be taken for the charger's)."""
+        return charger_anchor(by_id, [self.ov.role(r) for r in ("ev_power", "ev_plug", "ev_session")])
+
     async def discover(self) -> None:
         """The inverter's and the charger's controls: select/number/switch/button entities on the same device."""
         try:
@@ -704,15 +711,7 @@ class Controller:
         except Exception:  # noqa: BLE001
             self.services = None
         for part, role in (("battery", "battery_soc"), ("car", "ev_power")):
-            anchor = self._battery_anchor(by_id) if part == "battery" else self.ov.role(role) or self.ov.role("ev_plug")
-            if part == "car":
-                # The charger's own device: the power sensor's - or, when that is a sum/group/template of several
-                # (no device), the plug's or the session's (a Zappi behind an "All EV power" group).
-                for r in ("ev_power", "ev_plug", "ev_session"):
-                    e = self.ov.role(r)
-                    if e and (by_id.get(e) or {}).get("device_id"):
-                        anchor = e
-                        break
+            anchor = self._battery_anchor(by_id) if part == "battery" else self._car_anchor(by_id)
             def around(a: str | None, part: str = part) -> tuple[Any, Any, list[str]]:
                 d = (by_id.get(a) or {}).get("device_id")
                 pl = (by_id.get(a) or {}).get("platform")
@@ -812,7 +811,7 @@ class Controller:
         from . import chargers
 
         for part, c in zip(self.car_parts(), chargers.extras(self.ov.settings)):
-            anchor = c.get("power") or c.get("plug")
+            anchor = charger_anchor(by_id, [c.get("power"), c.get("plug"), c.get("session")])
             dev = (by_id.get(anchor) or {}).get("device_id")
             plat = (by_id.get(anchor) or {}).get("platform")
             found = [e["entity_id"] for e in entities if not e.get("disabled_by") and dev and e.get("device_id") == dev
@@ -3285,6 +3284,17 @@ def _ver(v: Any) -> tuple:
         return tuple(int(x) for x in str(v).split(".")[:3])
     except ValueError:
         return (0,)
+
+
+def charger_anchor(by_id: dict[str, Any], ents: list[str | None]) -> str | None:
+    """Of a charger's sensors (power, plug, session), the one whose device has its controls: one from a charger's own
+    integration first (the power from a Shelly EM beside an Ohme's plug - #200), then any on a device, else the first."""
+    from .detect import CHARGER_INTEGRATIONS
+
+    ents = [e for e in ents if e]
+    on_dev = [e for e in ents if (by_id.get(e) or {}).get("device_id")]
+    own = [e for e in on_dev if (by_id.get(e) or {}).get("platform") in CHARGER_INTEGRATIONS]
+    return (own or on_dev or ents or [None])[0]
 
 
 def supplier_runs_car(states: dict[str, Any]) -> bool:
