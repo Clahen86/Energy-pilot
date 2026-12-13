@@ -6,6 +6,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.13.0 – 2026-12-13
+
+- Realistic and Nature now show real cables – a service line, conduits on the wall, the charger's feed and the charge cable – with a soft light gliding inside them when power flows, coloured by where it comes from. Idle cables are just cables
+- Holographic: the battery in the picture shows its real level, with a light wave moving up while it charges and down while it discharges; the flows show more clearly how much power runs and which way
+- Calmer flow animation in all designs
+- Works on every screen: on tablets, laptops and desktops the scene is wide and sits beside the other cards, and the dashboard card picks a tall or wide scene by itself (wide needs companion 1.10.1)
+
 ## 1.12.1 – 2026-12-13
 
 - Intelligent Octopus Go: found by itself from your Octopus tariff. Octopus and the charger charge the car in their own cheap slots, so Energy Pilot no longer pauses or forces the charger – a charger it had paused is put back on smart charging. The battery holds while the car charges. You can still let Energy Pilot control the car on purpose
