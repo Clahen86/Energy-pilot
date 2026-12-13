@@ -20,6 +20,12 @@ With the tank's own temperature measured as well, it knows instead of guessing: 
 it rests, rests longer in the dear hours when the tank holds its heat (up to 8 h) or shorter when it doesn't, never
 lets the water fall below 45 °C (switched on again at once), and - where its target can be set - heats 8 °C extra in
 the cheap hours just before a rest, so the tank carries the heat through. Its own legionella programme is never touched.
+A battery heater (a battery outside, in a cabinet with a heater on a switch or a thermostat) is switched on in the
+cheapest slots just before the battery's next planned charge (from the grid or the sun) when the battery - or, without
+its own temperature, the cabinet - is colder than its limit (5 °C: LFP charges poorly, or not at all, below about
+0 °C), so the battery is warm when the charge starts. Off again once the charge has begun or it is 5 °C above the
+limit. How long it takes is learned from how fast it warms (60 min until then). A heater the owner's own thermostat or
+automation turned on is never switched off: their frost protection always wins.
 How much each thing takes and how long is learned from the runs seen (the median of the last ten, from three runs).
 """
 
@@ -47,6 +53,11 @@ PRE_MAX_C = 65
 TANK_WORDS = re.compile(r"water|tank|top|vand|vann|vatten|wasser|boiler|beholder|bereder|speicher", re.I)
 NOT_TANK = re.compile(r"ambient|room|rum|inlet|indlob|outlet|udlob|outdoor|ude|cpu|board|chip|internal", re.I)
 STALE_S = 3 * 3600  # a temperature not updated for this long isn't trusted
+# A battery heater:
+BH_BELOW_C = 5.0  # heated before a charge when the battery is colder than this (LFP charges poorly below ~0 °C)
+BH_WARM_C = 5.0  # ... and switched off once it is this much warmer than that
+BH_MIN = 60.0  # minutes of heating until it is learned how fast the battery warms
+BH_SLACK_H = 1.0  # the heating hours are picked within this much more time before the charge
 
 
 def _fresh(st: dict[str, Any]) -> bool:
@@ -107,6 +118,7 @@ class Things:
         self.hp = HeatPump()  # a heat pump told when power is cheap (heatpump.py)
         self.save: Any = None  # saves the state at once (a heat pump's contact owned before it is switched on)
         self.hours_now: list[dict[str, Any]] = []  # the plan's hours, for the heat pump's cheap hours and measuring
+        self.batt_temp: dict[str, float | None] = {}  # the house battery's own and its cabinet's temperature (engine)
 
     def st(self, tid: str) -> dict[str, Any]:
         return self.s.setdefault(tid, {"runs": []})
@@ -169,9 +181,10 @@ class Things:
     # ---------- the plan ----------
 
     def plan(self, settings: dict[str, Any], hours: list[Any], now: datetime, left: dict[datetime, float],
-             load: dict[datetime, float], limit: float | None) -> list[dict[str, Any]]:
+             load: dict[datetime, float], limit: float | None, charges: set[datetime] | None = None) -> list[dict[str, Any]]:
         """Each thing's hours (a battery) or start (a machine). left: the sun left over per slot (kWh) after the house,
-        the battery and the cars; load: what the cars draw per slot (kW), for the main fuse."""
+        the battery and the cars; load: what the cars draw per slot (kW), for the main fuse; charges: the slots the
+        house battery is planned to charge in (from the grid or the sun) - for a battery heater."""
         out = []
         self.plans = {}
         self.hours_now = [{"start": h.start, "length": h.length, "price": h.price, "sell": h.sell,
@@ -220,6 +233,8 @@ class Things:
                 pass  # decided as it goes, from the sun now (heatpump.py)
             elif t.get("kind") == "heater":
                 p.update(self._heater_off(hours, now, left, self.off_budget(tid)))
+            elif t.get("kind") == "battery_heater":
+                p.update(self._batt_heat(t, hours, now, charges or set()))
             elif t.get("kind") == "machine":
                 if s.get("armed") and not s.get("running") and not s.get("start_sent"):
                     p.update(self._machine_start(ok, now, until, minutes, kw, mode, sunny, cost))
@@ -284,6 +299,102 @@ class Things:
             return {}
         return {"start": best[1].isoformat(), "sun": best[2], "cost": round(best[0], 2)}
 
+    # ---------- a battery heater ----------
+
+    @staticmethod
+    def heat_below(t: dict[str, Any]) -> float:
+        try:
+            return max(-20.0, min(25.0, float(t.get("below") if t.get("below") is not None else BH_BELOW_C)))
+        except (TypeError, ValueError):
+            return BH_BELOW_C
+
+    def heat_temp(self) -> float | None:
+        """The temperature that decides: the battery's own, else where it stands (its cabinet)."""
+        bt = self.batt_temp or {}
+        return bt.get("battery") if bt.get("battery") is not None else bt.get("cabinet")
+
+    def heat_minutes(self, t: dict[str, Any], temp: float | None) -> float:
+        """How long it takes to warm the battery to its limit (and a little over): from how fast it was seen to warm,
+        else BH_MIN."""
+        rate = self.st(t["id"]).get("heat_rate")
+        if not rate or temp is None:
+            return BH_MIN
+        return max(15.0, min(240.0, (self.heat_below(t) + 2 - temp) / float(rate) * 60))
+
+    def _batt_heat(self, t: dict[str, Any], hours: list[Any], now: datetime, charges: set[datetime]) -> dict[str, Any]:
+        """The cheapest slots just before the battery's next planned charge, while it is too cold to charge well. A
+        charge already under way is passed over: the heater is off once the charge has begun."""
+        s, below, temp = self.st(t["id"]), self.heat_below(t), self.heat_temp()
+        out: dict[str, Any] = {"hours": [], "slot_h": None, "charge_at": None}
+        cold = temp is not None and (temp < below or (bool(s.get("bh_by_us")) and temp < below + BH_WARM_C))
+        if not cold or not charges:
+            return out
+        at, prev = None, False
+        for h in hours:
+            inside = h.start in charges
+            if inside and not prev and h.start > now:
+                at = h.start  # the first charge that starts after now
+                break
+            prev = inside
+        if at is None:
+            return out
+        need_h = self.heat_minutes(t, temp) / 60
+        before = [h for h in hours if h.start + timedelta(hours=h.length) <= at and h.start + timedelta(hours=h.length) > now
+                  and h.start >= at - timedelta(hours=need_h + BH_SLACK_H)]
+        chosen, got = [], 0.0
+        for h in sorted(before, key=lambda h: (h.price, -h.start.timestamp())):  # cheapest, then nearest the charge
+            if got >= need_h - 1e-9:
+                break
+            chosen.append(h)
+            got += h.length
+        out.update({"hours": sorted(h.start.isoformat() for h in chosen), "slot_h": chosen[0].length if chosen else None,
+                    "charge_at": at.isoformat()})
+        return out
+
+    async def _tick_batt_heater(self, ha: Any, t: dict[str, Any], now: datetime, act: bool) -> None:
+        """On in its slots before a charge while the battery is cold; off when they are over (the charge has begun) or
+        it is warm. Only what Energy Pilot switched on is ever switched off: the owner's own frost guard wins."""
+        tid, s, sw = t["id"], self.st(t["id"]), t.get("switch")
+        if not sw:
+            return
+        state = (ha.states.get(sw) or {}).get("state")
+        on = state not in (None, "off", "unavailable", "unknown", "")
+        temp = self.heat_temp()
+        s["temp"] = round(temp, 1) if temp is not None else None
+        s["on"], s["shadow"], s["bh_switch"] = on, not act, sw
+        if not on and s.get("bh_by_us"):
+            self._learn_heat(s, temp, now)  # switched off (by someone else, or it is gone): not ours any more
+            s["bh_by_us"] = False
+        below = self.heat_below(t)
+        warm = temp is None or temp >= below + BH_WARM_C
+        want = self._in_hours(tid, now) and not warm and (temp < below or bool(s.get("bh_by_us")))
+        s["would"] = want
+        if not act:
+            # Energy Pilot let go (shadow): a heater it switched on is switched off again - one the owner turned on stays
+            if s.get("bh_by_us") and on and await self._switch(ha, sw, False, now):
+                self._learn_heat(s, temp, now)
+                s["bh_by_us"] = s["on"] = False
+            return
+        if want and not on:
+            if await self._switch(ha, sw, True, now):
+                s["bh_by_us"], s["on"], s["heat_t0"], s["heat_c0"] = True, True, now.isoformat(), temp
+        elif not want and on and s.get("bh_by_us"):
+            if await self._switch(ha, sw, False, now):
+                self._learn_heat(s, temp, now)
+                s["bh_by_us"] = s["on"] = False
+
+    @staticmethod
+    def _learn_heat(s: dict[str, Any], temp: float | None, now: datetime) -> None:
+        """How fast the battery warms with its heater on (°C an hour), smoothed over the runs."""
+        t0, c0 = s.pop("heat_t0", None), s.pop("heat_c0", None)
+        if t0 is None or c0 is None or temp is None:
+            return
+        hours = (now - datetime.fromisoformat(t0)).total_seconds() / 3600
+        rise = temp - float(c0)
+        if hours >= 0.25 and rise >= 0.5:
+            rate = max(0.5, min(30.0, rise / hours))
+            s["heat_rate"] = round(rate if not s.get("heat_rate") else 0.7 * float(s["heat_rate"]) + 0.3 * rate, 2)
+
     def full_today(self, tid: str, now: datetime) -> bool:
         done = self.st(tid).get("done")
         return bool(done) and datetime.fromisoformat(done).date() == now.date()
@@ -316,6 +427,8 @@ class Things:
                     await self._sun_boost(ha, t, now, price, sell, grid_w, act)
                 elif t.get("kind") == "machine":
                     await self._tick_machine(ha, t, now, price, sell, grid_w, dt_s, act)
+                elif t.get("kind") == "battery_heater":
+                    await self._tick_batt_heater(ha, t, now, act)
                 else:
                     await self._tick_battery(ha, t, now, price, sell, grid_w, dt_s, act)
             except Exception:  # noqa: BLE001 - one thing must never stop the others
@@ -329,6 +442,12 @@ class Things:
             if isinstance(s, dict) and s.get("by_us") and s.get("on_entity") and tid not in hps:
                 async with self.hp.lock:
                     await self.hp.release(ha, s, self.save, "removed", now)
+        # A battery heater Energy Pilot switched on that is gone from the settings: off, as it would have been
+        bhs = {t["id"] for t in self.items(settings) if t.get("kind") == "battery_heater"}
+        for tid, s in list(self.s.items()):
+            if isinstance(s, dict) and s.get("bh_by_us") and s.get("bh_switch") and tid not in bhs:
+                if await self._switch(ha, s["bh_switch"], False, now):
+                    s["bh_by_us"] = False
 
     @staticmethod
     def _price_now(price: float | None, sell: float, grid_w: float | None) -> float:
@@ -739,8 +858,10 @@ class Things:
                     await self.hp.release(ha, s, self.save, "stop")
 
     def owns(self) -> bool:
-        """A heat pump contact Energy Pilot switched on (it must be switched off, even with no things left)."""
-        return any(isinstance(s, dict) and s.get("by_us") and s.get("on_entity") for s in self.s.values())
+        """A heat pump contact or a battery heater Energy Pilot switched on (it must be switched off, even with no things
+        left)."""
+        return any(isinstance(s, dict) and ((s.get("by_us") and s.get("on_entity")) or (s.get("bh_by_us") and s.get("bh_switch")))
+                   for s in self.s.values())
 
     def arm(self, tid: str, armed: bool, kind: str | None = None) -> None:
         s = self.st(tid)
@@ -774,6 +895,10 @@ class Things:
             elif t.get("kind") == "heater":
                 status = ("cold" if s.get("cold") else "pause") if self._in_off(tid, now) else "sun_boost" if s.get("boost_from") is not None \
                     else "pre_heat" if s.get("pre_from") is not None else "heat"
+            elif t.get("kind") == "battery_heater":
+                status = ("would_now" if s.get("would") else "owner" if s.get("on") else "would" if p.get("hours") else "idle") \
+                    if s.get("shadow") else "heating" if s.get("bh_by_us") and s.get("on") else "owner" if s.get("on") \
+                    else "planned" if p.get("hours") else "idle"
             elif t.get("kind") == "machine":
                 status = "running" if s.get("running") else "waiting_start" if s.get("start_sent") else \
                     "planned" if s.get("armed") and p.get("start") else "armed" if s.get("armed") else \
@@ -788,7 +913,9 @@ class Things:
                         "done_at": s.get("done"), "armed": bool(s.get("armed")), "paused": bool(s.get("paused")),
                         "resume": bool(t.get("resume") and t.get("switch") and t.get("power")), "off": p.get("off") or [],
                         "hp": hp if t.get("kind") == "heatpump" else None,
-                        "run_h": round(self.ran_today(tid, now) / 60, 1), "temp": s.get("temp") if t.get("kind") == "heater" else None, "need_h": self.pump_hours(t) if t.get("kind") == "pump" else None})
+                        "run_h": round(self.ran_today(tid, now) / 60, 1), "temp": s.get("temp") if t.get("kind") in ("heater", "battery_heater") else None, "need_h": self.pump_hours(t) if t.get("kind") == "pump" else None,
+                        **({"charge_at": p.get("charge_at"), "below": self.heat_below(t), "cabinet": (self.batt_temp or {}).get("cabinet")}
+                           if t.get("kind") == "battery_heater" else {})})
         return out
 
 
@@ -885,12 +1012,14 @@ def options(registry: list[dict[str, Any]], devices: dict[str, dict[str, Any]], 
         return {"entity_id": e, "name": str((states[e].get("attributes") or {}).get("friendly_name") or e),
                 "device": (by_id.get(e) or {}).get("device_id") or ""}
 
-    sw_all, pw_all, switches, starts, power = [], [], [], [], []
+    sw_all, pw_all, switches, starts, power, climate = [], [], [], [], [], []
     for e, s in states.items():
         if e in phones or e in used:
             continue
         domain = e.split(".")[0]
         dev = (by_id.get(e) or {}).get("device_id")
+        if domain == "climate":
+            climate.append(row(e))  # a thermostat can be a battery heater
         if domain in ("switch", "button", "input_boolean"):
             sw_all.append(row(e))
             text = e + " " + str((s.get("attributes") or {}).get("friendly_name") or "").lower().replace(" ", "_")
@@ -905,4 +1034,7 @@ def options(registry: list[dict[str, Any]], devices: dict[str, dict[str, Any]], 
                 power.append(row(e))
     key = lambda x: x["name"].lower()  # noqa: E731
     return {"switches": sorted(switches, key=key), "starts": sorted(starts, key=key), "power": sorted(power, key=key),
-            "all_switches": sorted(sw_all, key=key), "all_power": sorted(pw_all, key=key)}
+            "all_switches": sorted(sw_all, key=key), "all_power": sorted(pw_all, key=key),
+            # a battery heater: a thermostat or a plug/relay - and every switch or thermostat, for "show all"
+            "heaters": sorted(climate + switches, key=key),
+            "all_heaters": sorted(climate + [x for x in sw_all if not x["entity_id"].startswith("button.")], key=key)}

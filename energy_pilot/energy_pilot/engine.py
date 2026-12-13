@@ -1013,6 +1013,20 @@ def split_slots(hours: list[Hour], prices: dict[datetime, float], now: datetime,
 
 # ---------- running it ----------
 
+def _temp_of(states: dict[str, Any], e: str | None) -> float | None:
+    """A temperature sensor's value in °C (a °F one turned), None when it has none."""
+    if not e:
+        return None
+    st = states.get(e) or {}
+    try:
+        v = float(st.get("state"))
+    except (TypeError, ValueError):
+        return None
+    if str((st.get("attributes") or {}).get("unit_of_measurement") or "").endswith("F"):
+        v = (v - 32) * 5 / 9
+    return v
+
+
 ACTION_KIND = {"discharge": "discharge", "charge_sun": "charge", "charge_grid": "grid", "hold": "hold", "export": "export"}
 
 
@@ -1296,6 +1310,28 @@ class Engine:
             _LOGGER.debug("What-if failed", exc_info=True)
 
     def battery_temp(self) -> float | None:
+        """The battery's own temperature: the sensor the user chose for it (that one wins), else found by itself."""
+        return _temp_of(self.ha.states, self.battery_temp_entity())
+
+    def battery_temp_entity(self) -> str | None:
+        """The chosen battery temperature ("What you have → Battery"), else found_battery_temp(). Switched off by the
+        user ("None"): no temperature."""
+        chosen = ((getattr(self.ov, "settings", None) or {}).get("roles") or {}).get("battery_temp")
+        if isinstance(chosen, str):
+            return chosen or None
+        return self.found_battery_temp()
+
+    def cabinet_temp(self) -> float | None:
+        """Where the battery stands (a cabinet outside, a garage): only when the user chose a sensor for it."""
+        role = getattr(self.ov, "role", None)
+        return _temp_of(self.ha.states, role("battery_cabinet_temp") if role else None)
+
+    def battery_temps(self) -> dict[str, float | None]:
+        """Both, rounded - for the battery card, a battery heater and the diagnosis."""
+        b, c = self.battery_temp(), self.cabinet_temp()
+        return {"battery": round(b, 1) if b is not None else None, "cabinet": round(c, 1) if c is not None else None}
+
+    def found_battery_temp(self) -> str | None:
         """The battery's own temperature, found by itself: a temperature sensor on the battery's device named for the
         battery (battery, BMS, cell) - not the inverter's. None when there is none."""
         ctl = getattr(self.ov, "controller", None)
@@ -1314,10 +1350,7 @@ class Engine:
                     e = eid
                     break
             self._temp_e = e or ""
-        try:
-            return float((states.get(e) or {}).get("state")) if e else None
-        except (TypeError, ValueError):
-            return None
+        return e or None
 
     def settings(self, live: bool = True) -> Battery:
         """The battery as set - a style changes the defaults: "solar" never buys for the battery, "safe" keeps 30 %.
@@ -2832,7 +2865,11 @@ class Engine:
             left[h.start] = max(0.0, spare)
         limit = float(st["import_limit_kw"]) if st.get("import_limit_kw") else None
         self.things.aw = self.things.from_appliance_watch(self.ha.states)  # a machine Appliance Watch knows: its real programme
-        return self.things.plan(st, hours, now, left, load, limit)
+        # a battery heater warms the battery before it charges: the slots it is planned to charge in, and how cold it is
+        charges = {datetime.fromisoformat(x["t"]) for x in ((result.get("battery") or {}).get("steps") or [])
+                   if x.get("action") in ("charge_grid", "charge_sun")}
+        self.things.batt_temp = self.battery_temps()
+        return self.things.plan(st, hours, now, left, load, limit, charges)
 
     def _car(self, hours: list[Hour], now: datetime, f: dict[str, Any], skip: set) -> dict[str, Any] | None:
         ev, st = self.ov.ev(), self.ov.settings

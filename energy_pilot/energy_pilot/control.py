@@ -758,6 +758,16 @@ class Controller:
                 if pick:
                     found = [e["entity_id"] for e in ctl if e.get("platform") == pick]
                     plat = pick
+            if part == "battery" and found and not (dev and any((by_id.get(e) or {}).get("device_id") == dev for e in found)):
+                # The level from another integration (Predbat's sensors, a template) and the controls found by their
+                # integration: the controls' own device, for services that want it (GivEnergy Local's timed charge
+                # was sent with an empty device_id and never charged - #197)
+                counts: dict[str, int] = {}
+                for e in found:
+                    if (d := (by_id.get(e) or {}).get("device_id")):
+                        counts[d] = counts.get(d, 0) + 1
+                if counts:
+                    dev = max(counts, key=lambda d: counts[d])
             if part == "battery" and (p := adapters.PROFILES.get(self.ov.settings.get("inverter_profile") or "")) \
                     and not adapters.PROFILES[self.ov.settings["inverter_profile"]].get("platform"):
                 # The profile picked by hand, its controls on another device than the level's (#175: the level from a

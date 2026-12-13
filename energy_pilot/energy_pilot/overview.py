@@ -60,6 +60,10 @@ ROLES: dict[str, dict[str, Any]] = {
     "ev_cap": {"known": ["input_number.bil_lad_loft_kwh"], "class": None, "words": []},
     # A calendar for time away (away.py): its events are hours with nobody home. Only when chosen.
     "away_calendar": {"known": [], "class": None, "words": []},
+    # The battery's own temperature: chosen, else found on the battery's device (engine.found_battery_temp) - and
+    # where the battery stands (a cabinet outside), only when chosen. For the cold battery and a battery heater.
+    "battery_temp": {"known": [], "class": "temperature", "words": []},
+    "battery_cabinet_temp": {"known": [], "class": "temperature", "words": []},
 }
 
 NOTES = {  # a short line under "Right now" when something automatic changes the plan
@@ -572,7 +576,8 @@ class Overview:
         # New Zealand had no plan for weeks this way, and the shadow days never started.)
         chosen = (self.settings.get("roles") or {}).get(name)
         states = self.ha.states
-        if name in ("sell_price", "generator_switch", "generator_running", "other_power", "extra_load", "extra_load_power", "away_calendar") and not chosen:
+        if name in ("sell_price", "generator_switch", "generator_running", "other_power", "extra_load", "extra_load_power", "away_calendar",
+                    "battery_cabinet_temp") and not chosen:
             return None  # a changing feed-in price only when the user picks one
         if isinstance(chosen, list):  # several (solar arrays): the first stands for them where only one fits
             chosen = next((e for e in chosen if e in states), None)
@@ -587,6 +592,9 @@ class Overview:
             # The user's own sensor is gone (renamed, removed): while Energy Pilot steers the battery it doesn't guess
             # another meter - the battery runs as normal until the sensor is back or chosen again (control._guard).
             return None
+        if name == "battery_temp":
+            eng = getattr(self, "engine", None)  # found on the battery's own device
+            return eng.found_battery_temp() if eng is not None and hasattr(eng, "found_battery_temp") else None
         return self.role_found(name)
 
     def _unfit(self, name: str, entity: str) -> bool:
@@ -658,6 +666,8 @@ class Overview:
             return None
         if e in ROLES[name]["known"]:
             return "known"
+        if name == "battery_temp":
+            return "name"  # found on the battery's device, by its name
         return (self.detected.get(name) or {}).get("source")
 
     def roles(self) -> dict[str, str | None]:
@@ -696,6 +706,8 @@ class Overview:
                                           or (domain == "sensor" and dc == "enum")):
                     continue
                 if cls == "energy" and not (dc == "energy" or (domain == "sensor" and not dc and unit in ("kwh", "wh"))):
+                    continue
+                if cls == "temperature" and not (dc == "temperature" or (domain == "sensor" and not dc and unit in ("°c", "°f", "c", "f"))):
                     continue
                 if name in ("price", "sell_price") and domain not in PRICE_DOMAINS:
                     continue  # "update.tibber_price_…" is named like a price but holds none
@@ -1009,7 +1021,7 @@ class Overview:
         starts((res.get("car") or {}).get("hours") or [], "🚗")
         for c in res.get("cars") or []:
             starts(c.get("hours") or [], "🚗")
-        icons = {"dish": "🍽️", "dryer": "🌀", "wash": "🧺", "mower": "🌱", "bike": "🚲", "tool": "🔧"}
+        icons = {"dish": "🍽️", "dryer": "🌀", "wash": "🧺", "mower": "🌱", "bike": "🚲", "tool": "🔧", "heater": "🔥"}
         try:
             for t in self.engine.things.view(self.settings, now) if self.settings.get("things") else []:
                 ic = icons.get(t.get("icon"), "🔌")

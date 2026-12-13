@@ -395,7 +395,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                               "decision": overview.engine_decision(lang(req)), "selfcheck": _meterless_ask(overview, eng.follow.check()) + eng.checks + (overview.controller.watch_checks() if overview.controller else [])
                               + (overview.curtail.checks() if getattr(overview, "curtail", None) else []),
                               "fixed": _fixed_lines(overview),
-                              "can_sell": bool(eng.can_export()), "slot_min": b.get("slot_min"),
+                              "can_sell": bool(eng.can_export()), "slot_min": b.get("slot_min"), "temps": eng.battery_temps(),
                               "tested": _tested(overview)}
         if eng:
             data["share_facts"] = _share_facts(eng)
@@ -846,7 +846,10 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             out["engine"] = {"battery": {k: (sorted(v) if isinstance(v, frozenset) else v) for k, v in b.__dict__.items()},
                              "result": eng.result, "checks": eng.checks, "learning": eng.learning.summary(),
                              "blend": eng.blend_info(), "sources": eng.sources_used(), "grid_peak_kw": eng.grid_peak.kw(),
-                             "sell_prices": {k.isoformat(): v for k, v in sorted(eng.sell_prices().items())}}
+                             "sell_prices": {k.isoformat(): v for k, v in sorted(eng.sell_prices().items())},
+                             # the battery's own temperature and its cabinet's, and which sensors they come from
+                             "battery_temps": {**eng.battery_temps(), "battery_entity": eng.battery_temp_entity(),
+                                               "cabinet_entity": overview.role("battery_cabinet_temp")}}
         return out
 
     def _floors() -> dict[str, float]:

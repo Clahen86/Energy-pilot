@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.15.0 – 2026-12-13
+
+- Pick the battery's own temperature and the temperature where it stands (a cabinet, a garage) under What you have → Battery; both show on the battery card and the plan uses them for slower charging in the cold (#198)
+- New: battery heater. Add the heater of a battery that stands in the cold: Energy Pilot warms the battery in the cheapest time just before a planned charge when it is below 5 °C, learns how long that takes, and switches it off when the charge starts. It never switches off a heater your own thermostat turned on
+- GivEnergy Local with the battery read through another integration (Predbat's sensors): the timed charge is sent to the inverter's device – it was sent without one and never charged (#197)
+
 ## 1.14.0 – 2026-12-13
 
 - Impossible battery readings are ignored: a level that jumps further than the battery could move, a sudden 0 % or a wild power reading no longer reaches the plan – the last good value stands in for a while

@@ -473,6 +473,7 @@ async def main() -> None:
                 if st.get("things") or engine.things.owns():
                     # in shadow nothing is switched: the things act only when Energy Pilot controls something
                     engine.things.registry = getattr(controller, "registry", None) or []  # a water heater's own temperature
+                    engine.things.batt_temp = engine.battery_temps()  # a battery heater: how cold the battery is now
                     await engine.things.tick(ha, st, now, price, sell, f.get("grid"), act=any(controller.mode(p) == "control" for p in controller.parts()),
                                              flow=f, temp=((engine.weather.at(now) or {}).get("temp") if engine.weather else None),
                                              has_bat=bool(overview.role("battery_soc") or overview.role("battery_power")))
