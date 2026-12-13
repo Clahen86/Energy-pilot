@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.14.0 – 2026-12-13
+
+- Impossible battery readings are ignored: a level that jumps further than the battery could move, a sudden 0 % or a wild power reading no longer reaches the plan – the last good value stands in for a while
+- Energy Pilot notices when something else steers a battery it controls (an automation, the inverter's own schedule or another app): it puts the battery back to your own settings once, then only follows it so the two don't fight, and tells you – with a button to take control back. It takes over again by itself 48 hours after the last sign
+- Safer sell stop at negative prices: at most 6 starts a day, short gaps are bridged, and the first time it checks that export really stops – if this inverter doesn't, it puts the setting back and tells you
+
 ## 1.13.4 – 2026-12-13
 
 - A battery whose level can't be read is held (or given 0 W when following the house) instead of keeping its last order – a forced discharge could stay on for minutes (#119)

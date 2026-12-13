@@ -24,7 +24,7 @@ import time
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import adapters, react, registers
+from . import adapters, outside, react, registers
 
 # Platforms that hold anything (helpers, sums, MQTT): their entities never belong to one inverter or charger.
 GENERIC_PLATFORMS = ("mqtt", "template", "group", "min_max", "integration", "utility_meter", "statistics", "filter",
@@ -216,6 +216,9 @@ class Controller:
         would go on selling in shadow). A charger with its own planning (evcc) gets it back."""
         if self.mode(part) != "control" or self.blocked(part):
             return
+        await self._hand_back_now(part)
+
+    async def _hand_back_now(self, part: str) -> None:
         if part.startswith("car"):
             self._leaving_parts().add(part)
             calls = self._clamp(self._with_owner(part, self._charger_hand_back(part))) + (self.__dict__.pop("_owner_calls", None) or [])
@@ -640,6 +643,8 @@ class Controller:
             return "supplier"  # Octopus Intelligent Flux runs the battery itself: two at once would fight
         if self.is_battery(part) and self.ov.settings.get("offgrid"):
             return "offgrid"  # no grid to charge from: the inverter runs the battery, the engine runs the generator
+        if self.is_battery(part) and outside.active(self.ov.settings, part):
+            return "outside"  # something else steers this battery: Energy Pilot only follows it (outside.py)
         if part == "generator" and not self.ov.role("generator_switch"):
             return "no_generator"
         if part == "car" and supplier_runs_car(self.ha.states) and not self.ov.settings.get("supplier_car_ok"):
@@ -1192,7 +1197,8 @@ class Controller:
     def follow_on(self, part: str) -> bool:
         """"Energy Pilot covers the house itself" (follow.py): turned on, this battery's profile can, and in control."""
         prof = adapters.PROFILES.get(self.profile_key(part) or "") or {}
-        return bool(self.ov.settings.get("follow_house")) and bool(prof.get("follow_start")) and self.mode(part) == "control"
+        return (bool(self.ov.settings.get("follow_house")) and bool(prof.get("follow_start")) and self.mode(part) == "control"
+                and not outside.active(self.ov.settings, part))
 
     async def follow_tick(self) -> None:
         """Every 10 seconds: the batteries following the house get its import as their discharge (follow.py)."""
@@ -2243,6 +2249,8 @@ class Controller:
                     if moved and not ((adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("resets_itself") and self.is_battery(part)):
                         # (Victron puts its own defaults back - that isn't another system steering)
                         self.drift[part] = [d for d in self.drift.get(part, []) if now_t - d[0] < 3600] + [(now_t, e) for e in moved]
+                        if self.is_battery(part) and self._outside_listens(part, now_t) and self._outside_w().changed(part, now_t):
+                            self._outside_hits[part] = "settings"  # stepped aside by the next minute's watch (outside_watch)
                     # Set back over and over (an inverter that won't keep it): not written again every minute any more -
                     # only with the next change or the usual reassert (#161, a Modbus write a minute for hours)
                     many = [e for e in moved if sum(1 for _t, x in self.drift.get(part, []) if x == e) >= self.BACKOFF]
@@ -2938,11 +2946,118 @@ class Controller:
                 return {"key": "clock_dst", "level": "info", "vals": {"date": d.date().isoformat()}, "goto": "battery"}
         return None
 
+    # ---------- something else steering a battery (outside.py) ----------
+
+    def _outside_w(self) -> outside.Watch:
+        if "_outside" not in self.__dict__:
+            self._outside = outside.Watch()
+            self._outside_hits: dict[str, str] = {}
+        return self._outside
+
+    def _bat_name(self, part: str) -> str:
+        """The battery's name for a message: as named, else its number."""
+        from . import batteries
+
+        if part == "battery":
+            return str(self.ov.settings.get("battery_name") or "") or "1"
+        i = int(part[3:]) - 2
+        more = batteries.extras(self.ov.settings)
+        return str((more[i] if i < len(more) else {}).get("name") or "") or str(i + 2)
+
+    def _grid_sign_known(self) -> bool:
+        """Is it known which way the grid meter counts? (while it is still being learned, buying may read as selling)"""
+        if self.ov.settings.get("grid_sign") in (1, -1):
+            return True
+        try:
+            return bool(self.ov.grid_pair()) or self.ov.grid_sign_found() is not None
+        except Exception:  # noqa: BLE001 - can't tell: not sure
+            return False
+
+    def _outside_listens(self, part: str, now_t: float) -> bool:
+        """Are the signs listened to for this battery now? Only while Energy Pilot controls it, and never while
+        something of its own explains them: the self-test, following the house, a storm, Axle, Octopus steering it."""
+        if self.mode(part) != "control" or self.blocked(part) not in (None, "outside") or self.axle_hold(part):
+            return False
+        if part in getattr(self, "testing", set()) or outside.ignored(self.ov.settings, part, now_t):
+            return False
+        sel = getattr(self.ov, "selftest", None)
+        try:
+            if sel is not None and (sel.status() or {}).get("running"):
+                return False
+        except Exception:  # noqa: BLE001
+            return False
+        if self.follow_on(part) or (self.ov.settings.get("storm") and getattr(self.engine, "storm", None)):
+            return False
+        return True
+
+    async def outside_watch(self) -> None:
+        """Every minute: a battery steered by something else (outside.py) is left to it - and taken back when the
+        signs have stopped for 48 hours, or the user taps to take it back."""
+        w, now_t = self._outside_w(), time.time()
+        f: dict[str, Any] | None = None
+        for i, part in enumerate(["battery", *self.bat_parts()]):
+            d = outside.active(self.ov.settings, part)
+            if d is not None and (self.mode(part) != "control" or outside.ignored(self.ov.settings, part, now_t) or outside.over(d, now_t)):
+                self._outside_end(part)
+                continue
+            if not self._outside_listens(part, now_t):
+                w.runs.pop(part, None)
+                self._outside_hits.pop(part, None)
+                continue
+            if (why := self._outside_hits.pop(part, None)) is not None:
+                await self._outside_found(part, why, now_t)
+                continue
+            if f is None:
+                f = self.ov.flow() or {}
+            if not f.get("grid_measured") or not self._grid_sign_known():
+                w.runs.pop(part, None)  # the grid's direction isn't sure yet: buying could read as selling
+                continue
+            packs = f.get("batteries") or []
+            row = packs[i] if i < len(packs) else ({"soc": f.get("soc"), "power": f.get("battery")} if i == 0 else {})
+            intent = (self.last.get(part) or {}).get("intent")
+            if w.acts(part, intent, row.get("power"), f.get("grid"), f.get("sun", f.get("pv")), row.get("soc"), now_t):
+                await self._outside_found(part, "behaviour", now_t)
+
+    async def _outside_found(self, part: str, why: str, now_t: float) -> None:
+        cur = dict(self.ov.settings.get("outside_control") or {})
+        d = cur.get(part)
+        if isinstance(d, dict):
+            if now_t - float(d.get("last") or 0) >= 600:  # still at it: the 48 hours start again (written at most every 10 min)
+                cur[part] = {**d, "last": now_t}
+                self.ov.save({"outside_control": cur})
+            return
+        _LOGGER.warning("%s: something else is steering it (%s) - Energy Pilot only follows it now", part, why)
+        await self._hand_back_now(part)  # left as the owner had it, never in a forced mode of ours
+        cur = dict(self.ov.settings.get("outside_control") or {})
+        cur[part] = {"since": now_t, "last": now_t, "why": why}
+        self.ov.save({"outside_control": cur})
+        self._leaving_parts().discard(part)  # blocked now: nothing is written (blocked() says "outside")
+        self.last.pop(part, None)
+
+    def _outside_end(self, part: str) -> None:
+        """Energy Pilot controls the battery again: its owner's settings written down afresh before the first write."""
+        cur = dict(self.ov.settings.get("outside_control") or {})
+        cur.pop(part, None)
+        changes: dict[str, Any] = {"outside_control": cur}
+        if self.mode(part) == "control":
+            changes["owner_pending"] = sorted(set(self.ov.settings.get("owner_pending") or []) | {part})
+            _LOGGER.info("%s: Energy Pilot controls it again", part)
+        self.ov.save(changes)
+        self._outside_w().forget(part)
+        self.last.pop(part, None)
+
     def watch_checks(self) -> list[dict[str, Any]]:
         """Warnings for the self-check: another system steers the battery too (Predbat, an automation, the inverter's
         own schedule) - they work against each other."""
         out = []
         now_t = time.time()
+        st = self.ov.settings if isinstance(getattr(self.ov, "settings", None), dict) else {}
+        for part in ["battery", *self.bat_parts()]:
+            if outside.active(st, part) and self.mode(part) == "control":
+                # one tap: Energy Pilot controls it again, and the signs are ignored for a week
+                ok = {**(st.get("outside_ok") or {}), part: round(now_t + outside.IGNORE_S)}
+                out.append({"key": "outside_control", "level": "warn", "vals": {"name": self._bat_name(part)},
+                            "fix": {"outside_ok": ok}, "label": "take_back"})
         for part, seen in self.drift.items():
             recent = [e for t, e in seen if now_t - t < 3600]
             if self.mode(part) == "control" and len(recent) >= self.OTHER:

@@ -253,7 +253,9 @@ class Overview:
                          # the update card (telemetry.py)
                          "latest", "behind", "update_snooze", "update_told", "whatsnew_seen", "changelog_for", "changelog_remote",
                          # stop selling at negative prices (curtail.py)
-                         "curtail", "curtail_saved", "curtail_test", "share_full",
+                         "curtail", "curtail_saved", "curtail_test", "curtail_check", "share_full",
+                         # something else steering a battery (outside.py)
+                         "outside_control", "outside_ok",
                          # storm watch (storm.py)
                          "storm", "storm_gust", "storm_soc", "storm_hold", "readonly_dismissed",
                          # the session meter at plug-in (async_plug_marks)
@@ -775,7 +777,18 @@ class Overview:
 
         from . import batteries
 
-        if more := batteries.extras(self.settings):
+        more = batteries.extras(self.settings)
+        # Readings no battery could give (a level jumping from 60 % to 0 after a Modbus link came back, a power of
+        # billions of watts) are set aside: the last good one stands in for a while, then unknown (batteries.screen_soc)
+        now_s, ok_mem = _time.time(), self.__dict__.setdefault("_plausible", {})
+        main_rated = max(batteries.main_kw(self.settings))
+        batt = batteries.screen_power(ok_mem, "battery_w", batt, main_rated, now_s)
+        main_key = r["battery_soc"] or "battery"
+        raw_soc = soc
+        soc = batteries.screen_soc(ok_mem, main_key, soc, self.main_battery_kwh, max(main_rated, abs(batt or 0.0) / 1000), now_s)
+        if soc is None and raw_soc is not None and not more:
+            soc = batteries.held_soc(ok_mem, main_key, now_s)  # (more batteries: hold_levels below holds it)
+        if more:
             # More than one battery: the plan sees one - the level weighted by size, the powers added up.
             main = {"name": str(self.settings.get("battery_name") or ""), "soc": soc, "power": batt, "kwh": self.main_battery_kwh()}
             votes = ((self.engine.learning.state.get("battery_signs") if self.engine else None) or {})
@@ -785,6 +798,10 @@ class Overview:
             # was added to the battery (checks.py says so)
             others = [batteries.read(st, {**b, "power": None} if b.get("power") in meters else b,
                                      batteries.sign_found(votes.get(b.get("power") or ""))) for b in more]
+            for i, (b, x) in enumerate(zip(more, others)):
+                key = b.get("soc") or f"bat{i + 2}"
+                x["power"] = batteries.screen_power(ok_mem, f"{key}_w", x["power"], batteries.extra_kw(b), now_s)
+                x["soc"] = batteries.screen_soc(ok_mem, key, x["soc"], x["kwh"], max(batteries.extra_kw(b), abs(x["power"] or 0.0) / 1000), now_s)
             # One battery not read for a moment (a Modbus link that drops, a local API slow after a restart, #119): its
             # last level for up to 10 minutes keeps the plan for the others - the pack itself stays unknown, so that
             # battery alone is held (control._guard) and gets no share of following the house (follow.split)

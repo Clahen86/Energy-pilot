@@ -30,6 +30,11 @@ PRESETS = {
 }
 TEST_S = 120  # the test: how long it waits for the export to stop
 RESET_S = 1800  # set again every 30 minutes while it lasts (an inverter may put its own value back)
+DAY_STARTS = 6  # at most this many stops a day: fewer writes to the inverter (a flash that wears, a link that drops)
+BRIDGE_S = 1800  # a gap of up to 30 minutes between two negative stretches: the limit stays at 0 through it
+VERIFY_WAIT_S = 60  # the first stop on an installation: the export is looked at after a minute …
+VERIFY_S = 300  # … and if it still goes out after 5 minutes, this setting doesn't stop it
+VERIFY_LEFT_W = 100  # "stopped": at most this much still going out (or a tenth of what went out before)
 
 
 def candidates(states: dict[str, Any]) -> list[dict[str, Any]]:
@@ -50,6 +55,7 @@ class Curtail:
         self.ha, self.ov, self.ctl = ha, ov, controller
         self.last: dict[str, Any] = {}
         self.testing = False
+        self._gap_since: float | None = None  # when the price last went above the limit while selling was stopped
 
     def suggest(self) -> dict[str, Any] | None:
         """What to use, from the brand: the known settings for the inverter - else the first export limit found (to 0)."""
@@ -79,7 +85,13 @@ class Curtail:
         eng = self.ov.engine
         if not eng:
             return None
-        now = datetime.now(eng.tz)
+        return self.sell_at(datetime.now(eng.tz))
+
+    def sell_at(self, now: datetime) -> float | None:
+        """What selling one kWh earns at that time (now, or a little ahead) - as sell_now()."""
+        eng = self.ov.engine
+        if not eng:
+            return None
         sells = eng.sell_prices()
         if sells:
             return eng.sell_at(sells, now, 0.0)
@@ -160,13 +172,29 @@ class Curtail:
                 self.last = {}
             return
         sell = self.sell_now()
-        want = sell is not None and sell < float(c.get("below", 0) or 0)
+        below = float(c.get("below", 0) or 0)
+        want = sell is not None and sell < below
         mode = self.ctl.mode("battery") if self.ctl else "shadow"
         saved = self.ov.settings.get("curtail_saved")
         self.last = {"want": want, "sell": sell, "mode": mode, "active": saved is not None, "t": time.time()}
         if mode != "control":
             if saved is not None:  # left stopped when control ended: the owner's values back (tried again until done)
                 self.ov.save({"curtail_saved": await self._put_back(saved) or None})
+            return
+        if self.verdict() == "failed":
+            # Tried here once and the export went on: this setting doesn't stop it on this inverter - not used again
+            # (the self-check says so), and nothing is left at 0
+            self.last = {**self.last, "no_effect": True}
+            if saved is not None:
+                self.ov.save({"curtail_saved": await self._put_back(saved) or None})
+            return
+        if not want and saved is not None and self._bridged(below):
+            want = True  # only a short gap until the price is below 0 again: kept at 0, not lifted and set again
+            self.last = {**self.last, "bridged": True}
+        elif want or saved is None:
+            self._gap_since = None
+        if want and saved is None and self._starts_today() >= DAY_STARTS:
+            self.last = {**self.last, "capped": True}  # enough stops today: the inverter is left alone
             return
         # The battery is selling, or the test drives it: the same setting (a Deye's limit mode) is the battery's now.
         busy = self.ctl and ("battery" in getattr(self.ctl, "testing", set())
@@ -182,6 +210,7 @@ class Curtail:
                 self.last = {**self.last, "unsupported": bad[0]}
             if not any(v is not None and exact for _e, v, exact in fits):
                 return
+            starting = saved is None
             if saved is None:
                 saved = {e: st for e, _v in self.targets() if (st := (self.ha.states.get(e) or {}).get("state")) not in (None, "unknown", "unavailable")}
                 self.ov.save({"curtail_saved": saved})  # the owner's own values, put back afterwards
@@ -191,11 +220,121 @@ class Curtail:
             if todo and all(ok):
                 _LOGGER.info("Selling stopped - the price is %s", sell)
                 self.ov.save({"curtail": {**c, "_t": time.time()}})
+                if starting:
+                    self._started()
+            if await self._verify(saved):
+                return
         elif saved is not None:
             # Only what was put back is forgotten: a value that couldn't be written (the link was down) is kept and
             # tried again next round - else the export limit stayed at 0 for good, and the next stop would even save
             # that 0 as the owner's own value.
             self.ov.save({"curtail_saved": await self._put_back(saved) or None})
+            self._check_set(pending=None)  # lifted before it could be seen: looked at again the next time
+
+    # ---------- fewer stops, short gaps bridged, and the first stop checked ----------
+
+    def _key(self) -> str:
+        """What the first-stop check is kept for: the inverter's profile and the setting used."""
+        prof = self.ctl.profile_key("battery") if self.ctl and hasattr(self.ctl, "profile_key") else None
+        return f"{prof or 'own'}:{self.cfg.get('entity') or ''}"
+
+    def _check(self) -> dict[str, Any]:
+        return dict(self.ov.settings.get("curtail_check") or {})
+
+    def _check_set(self, **changes: Any) -> None:
+        cur = self._check()
+        if all(cur.get(k) == v for k, v in changes.items()):
+            return  # nothing new: the settings file isn't written
+        self.ov.save({"curtail_check": {**cur, **changes}})
+
+    def verdict(self) -> str | None:
+        """"ok" when a stop was seen to work here, "failed" when the export went on, None: not seen yet."""
+        return (self._check().get("verified") or {}).get(self._key())
+
+    def _verdict_set(self, verdict: str) -> None:
+        self._check_set(verified={**(self._check().get("verified") or {}), self._key(): verdict}, pending=None)
+
+    def _today(self) -> str:
+        eng = getattr(self.ov, "engine", None)
+        return datetime.now(eng.tz).date().isoformat() if eng and getattr(eng, "tz", None) else time.strftime("%Y-%m-%d")
+
+    def _starts_today(self) -> int:
+        ch = self._check()
+        return int(ch.get("starts") or 0) if ch.get("day") == self._today() else 0
+
+    def _started(self) -> None:
+        """A new stop: counted for the day, and - the first time here - looked at to see the export really stops."""
+        changes: dict[str, Any] = {"day": self._today(), "starts": self._starts_today() + 1}
+        grid = self._grid()
+        if self.verdict() is None and grid is not None and grid < -150:
+            changes["pending"] = {"key": self._key(), "t": time.time(), "before": grid}  # (no sun going out: nothing to see)
+        self._check_set(**changes)
+
+    def _grid(self) -> float | None:
+        """The grid's power as measured (- = going out), None when there is no meter to go by."""
+        flow = getattr(self.ov, "flow", None)
+        f = (flow() if callable(flow) else None) or {}
+        return f.get("grid") if f.get("grid_measured", True) else None
+
+    def _bridged(self, below: float) -> bool:
+        """Is the price back below the limit within BRIDGE_S of when it went above it? (the gap so far counts)"""
+        now_t = time.time()
+        since = getattr(self, "_gap_since", None) or now_t
+        self._gap_since = since
+        eng = getattr(self.ov, "engine", None)
+        if not eng or not getattr(eng, "tz", None):
+            return False
+        now = datetime.now(eng.tz)
+        from datetime import timedelta
+
+        for k in range(1, BRIDGE_S // 300 + 1):
+            ahead = now + timedelta(seconds=300 * k)
+            if ahead.timestamp() - since > BRIDGE_S:
+                break
+            p = self.sell_at(ahead)
+            if p is not None and p < below:
+                return True
+        return False
+
+    async def _verify(self, saved: dict[str, Any]) -> bool:
+        """The first stop on an installation: did the export fall to (nearly) 0? When it still goes out after
+        VERIFY_S, this setting doesn't stop it here: the owner's values go back and it isn't used again. Returns
+        True when it was given up."""
+        p = self._check().get("pending")
+        if not p or p.get("key") != self._key():
+            return False
+        gone = time.time() - float(p.get("t") or 0)
+        if gone < VERIFY_WAIT_S:
+            return False
+        g = self._grid()
+        if g is None:
+            if gone > 3 * VERIFY_S:
+                self._check_set(pending=None)  # no meter reading all along: looked at again the next time
+            return False
+        before = abs(float(p.get("before") or 0))
+        if -g <= max(VERIFY_LEFT_W, 0.1 * before):
+            _LOGGER.info("Selling stopped: the export fell from %.0f W to %.0f W - this setting works here", before, -g)
+            self._verdict_set("ok")
+            return False
+        if gone < VERIFY_S:
+            return False
+        if g > -150:
+            self._check_set(pending=None)  # the sun went meanwhile: can't tell - the next stop looks again
+            return False
+        _LOGGER.warning("Selling stopped, but %.0f W still went out after %d minutes - %s doesn't stop the export on this "
+                        "inverter; put back and not used again", -g, VERIFY_S // 60, self.cfg.get("entity"))
+        self._verdict_set("failed")
+        self.ov.save({"curtail_saved": await self._put_back(saved) or None})
+        self.last = {**self.last, "no_effect": True}
+        return True
+
+    def checks(self) -> list[dict[str, Any]]:
+        """For the self-check: the setting chosen to stop selling doesn't stop the export on this inverter."""
+        c = self.cfg
+        if not c.get("on") or self.verdict() != "failed":
+            return []
+        return [{"key": "curtail_no_effect", "level": "warn", "vals": {"e": str(c.get("entity") or "")}, "label": "turn_off",
+                 "fix": {"curtail": {**c, "on": False}}}]
 
     def _shows(self, e: str, v: Any) -> bool | None:
         """Does the entity show this value now? None: it can't tell (gone, unknown)."""
@@ -273,6 +412,8 @@ class Curtail:
                     self.ov.save({"curtail_saved": failed})  # tried again by the next rounds (tick)
                 self.testing = False
         self.ov.save({"curtail_test": res})
+        if res["result"] == "ok":
+            self._verdict_set("ok")  # seen to work here: the first real stop needn't look again
         _LOGGER.info("Stop-selling test: %s", res["result"])
         return res
 

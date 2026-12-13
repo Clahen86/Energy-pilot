@@ -7,8 +7,11 @@ Battery 1 is the one set up as before (its sensors under "What you have"); the o
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
+
+_LOGGER = logging.getLogger(__name__)
 
 SOC_WORDS = ("state_of_charge", "state_of_energy", "battery_soc", "_soc", "battery_level")
 NOT_A_HOME_BATTERY = ("phone", "iphone", "pixel", "ipad", "tablet", "watch", "laptop", "macbook", "car_", "_car", "tesla_model",
@@ -127,6 +130,72 @@ def hold_levels(seen: dict[str, Any], keys: list[str], packs: list[dict[str, Any
             seen.pop(k, None)
             out.append(p)
     return out
+
+
+# ---------- impossible readings: a level that jumps further than the battery can move, a power no battery has ----------
+# A Modbus link coming back can give an all-zero read (a level of 0 %), a local API a power of billions of watts. Fed
+# to the plan, a false 0 % is an empty battery to fill from the grid. Such a reading is set aside: the last good one
+# stands in for a while (as for a level that can't be read, SOC_GRACE_S), then the battery is unknown.
+JUMP_MARGIN = 5.0  # points a level may move beyond what the battery's power allows (a BMS's steps, rounding)
+POWER_TIMES = 3.0  # a power above this many times the battery's rating is a fault, not a reading …
+POWER_FLOOR_W = 30000.0  # … never below 30 kW (a rating set too low must not throw away a real discharge)
+POWER_GRACE_S = 120  # a rejected power: the last good one for up to 2 minutes
+
+
+def soc_allowed(kwh: float, max_kw: float, elapsed_s: float) -> float:
+    """The most a level can move in elapsed_s (points): twice the battery's power for the time, plus a margin."""
+    if kwh <= 0:
+        return 100.0
+    return max_kw * 2 * max(0.0, elapsed_s) / 3600 / kwh * 100 + JUMP_MARGIN
+
+
+def screen_soc(mem: dict[str, Any], key: str, soc: float | None, kwh: Any, max_kw: float, now: float) -> float | None:
+    """The level as read, or None when it can't be true: it moved further since the last good reading than the battery
+    could charge or discharge in that time. The first reading (after a start, a new battery) is always taken. A new
+    level that keeps reading the same for SOC_GRACE_S is taken too (a BMS that recalibrates jumps for real) - but
+    never a level of 0, which waits until the battery could really have got there. mem: kept in memory, per battery.
+    kwh: the size, or a function giving it (only asked when the level moved more than the margin)."""
+    if soc is None:
+        return None
+    last = mem.get(key)
+    if last is None or abs(soc - last["soc"]) <= JUMP_MARGIN or abs(soc - last["soc"]) <= soc_allowed(
+            float(kwh() if callable(kwh) else kwh), max_kw, now - last["t"]):
+        mem[key] = {"soc": soc, "t": now}
+        return soc
+    odd = last.get("odd")
+    if odd and abs(soc - odd[0]) <= 1 and soc > 0 and now - odd[1] >= SOC_GRACE_S:
+        mem[key] = {"soc": soc, "t": now}  # it keeps saying so: the battery really is there
+        return soc
+    if not odd or abs(soc - odd[0]) > 1:
+        last["odd"] = (soc, now)
+        _LOGGER.info("Battery level %s: %.1f %% can't be right (%.1f %% a moment ago) - not used", key, soc, last["soc"])
+    return None
+
+
+def held_soc(mem: dict[str, Any], key: str, now: float) -> float | None:
+    """The last good level for a rejected one, up to SOC_GRACE_S old - else None (unknown)."""
+    last = mem.get(key)
+    return last["soc"] if last is not None and now - last["t"] <= SOC_GRACE_S else None
+
+
+def screen_power(mem: dict[str, Any], key: str, w: float | None, rated_kw: float, now: float) -> float | None:
+    """The battery's power as read, or - above POWER_TIMES its rating (at least POWER_FLOOR_W) - the last good one for
+    up to POWER_GRACE_S, then None."""
+    if w is None:
+        return None
+    if abs(w) <= max(POWER_TIMES * max(0.0, rated_kw) * 1000, POWER_FLOOR_W):
+        mem[key] = (w, now)
+        return w
+    last = mem.get(key)
+    return last[0] if last is not None and now - last[1] <= POWER_GRACE_S else None
+
+
+def extra_kw(b: dict[str, Any]) -> float:
+    """An extra battery's largest power (kW) as set, else 2.5 (what following the house takes too)."""
+    try:
+        return max(float(b.get("charge_kw") or 0), float(b.get("discharge_kw") or 0)) or 2.5
+    except (TypeError, ValueError):
+        return 2.5
 
 
 def _prefix(entity: str) -> str:

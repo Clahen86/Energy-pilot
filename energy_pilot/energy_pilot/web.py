@@ -392,7 +392,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             data["engine"] = {"saving": b.get("saving"), "now": b.get("now"), "capacity": b.get("capacity"),
                               "agree": round(100 * a["same"] / a["checks"]) if a["checks"] else None, "checks": a["checks"],
                               "profile": bool(eng.profile), "car": eng.result.get("car"), "cars": eng.result.get("cars"), "things": eng.things.view(overview.settings, datetime.now(eng.tz)), "generator": eng.result.get("generator"), "sources": eng.sources_used(), "learning": eng.learning.summary(), "blend": eng.blend_info(), "retro": eng.retro_shown(),
-                              "decision": overview.engine_decision(lang(req)), "selfcheck": _meterless_ask(overview, eng.follow.check()) + eng.checks + (overview.controller.watch_checks() if overview.controller else []),
+                              "decision": overview.engine_decision(lang(req)), "selfcheck": _meterless_ask(overview, eng.follow.check()) + eng.checks + (overview.controller.watch_checks() if overview.controller else [])
+                              + (overview.curtail.checks() if getattr(overview, "curtail", None) else []),
                               "fixed": _fixed_lines(overview),
                               "can_sell": bool(eng.can_export()), "slot_min": b.get("slot_min"),
                               "tested": _tested(overview)}
