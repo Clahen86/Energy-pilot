@@ -352,11 +352,13 @@
       // battery or the car (or what goes out to it). The house cable comes up from the inverter: only sun and battery.
       "route": { "grid": { "3": "grid>batt grid>ev" } },
       "homeFrom": "pv batt",
+      // As tall as the other two (941 x 1300): the sky above the hills is trimmed, so the price and the day's use
+      // below the picture fit on a phone too (#202)
       "crop": [
         0,
-        45,
+        215,
         941,
-        1470
+        1300
       ],
       "tags": {
         "pv": [

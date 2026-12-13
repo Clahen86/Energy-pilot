@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.16.1 – 2026-12-13
+
+- Nature: the picture is now as tall as Future and Realistic, so "Price now" and "Home today" fit below it on a phone (#202)
+
 ## 1.16.0 – 2026-12-13
 
 - New profile: Indevolt (Home Assistant's own Indevolt integration, BK1600/SolidFlex) – self-consumption, standby, charging and discharging at a set power, also with localized entity names (#176)
