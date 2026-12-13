@@ -56,7 +56,7 @@ const DESIGN_T = {
 };
 const IT_SCENE_CAPTIONS = { idle: "a riposo", buy: "Prelievo", sell: "Immissione",
   charging: "In carica", discharging: "In scarica", plugged: "Collegata", notPlugged: "Non collegata" };
-const SCENES_URL = new URL("static/scenes.js?v=4", import.meta.url);
+const SCENES_URL = new URL("static/scenes.js?v=5", import.meta.url);
 const SCENE_ART = new URL("art/scenes/", SCENES_URL).href.slice(0, -1);
 let scenesLoading;
 

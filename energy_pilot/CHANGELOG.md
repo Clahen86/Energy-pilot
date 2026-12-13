@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.15.2 – 2026-12-13
+
+- Nature: the light in the battery's cable now runs the right way – from the battery to the inverter and on into the house while it discharges, the other way while it charges
+
 ## 1.15.1 – 2026-12-13
 
 - Intelligent Octopus Go: Energy Pilot no longer makes its own charging plan for a car Octopus runs – that plan made the battery hold through the evening peak although the car drew nothing. The battery now only holds while the car really charges (#200)
