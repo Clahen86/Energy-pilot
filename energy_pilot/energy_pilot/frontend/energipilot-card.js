@@ -56,7 +56,7 @@ const DESIGN_T = {
 };
 const IT_SCENE_CAPTIONS = { idle: "a riposo", buy: "Prelievo", sell: "Immissione",
   charging: "In carica", discharging: "In scarica", plugged: "Collegata", notPlugged: "Non collegata" };
-const SCENES_URL = new URL("static/scenes.js?v=1", import.meta.url);
+const SCENES_URL = new URL("static/scenes.js?v=3", import.meta.url);
 const SCENE_ART = new URL("art/scenes/", SCENES_URL).href.slice(0, -1);
 let scenesLoading;
 
@@ -258,6 +258,16 @@ function macTimes(root) {
 }
 
 class EnergipilotCard extends HTMLElement {
+  connectedCallback() {
+    this._sceneSize ||= new ResizeObserver(() => this._updateScene());
+    this._sceneSize.observe(this);
+  }
+
+  disconnectedCallback() {
+    this._sceneSize?.disconnect();
+  }
+
+
   setConfig(config) {
     this._config = { view: "overview", ...config };
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
@@ -321,7 +331,8 @@ class EnergipilotCard extends HTMLElement {
       : sun?.state === "below_horizon" ? "night" : sun?.state === "above_horizon" ? "day" : undefined);
     const lang = language(this._hass);
     const [,,,,, uses, produces] = DESIGN_T[lang] || DESIGN_T.en;
-    return { lang, T: lang === "it" ? IT_SCENE_CAPTIONS : this.t, verbs: {uses, produces}, sceneArt: SCENE_ART,
+    return { sceneWidth: this.shadowRoot.querySelector(".flow.design")?.clientWidth || 0,
+      lang, T: lang === "it" ? IT_SCENE_CAPTIONS : this.t, verbs: {uses, produces}, sceneArt: SCENE_ART,
       scene: {time, elevation, azimuth, condition: scene.condition || weather?.state, cloud: scene.cloud ?? weather?.attributes?.cloud_coverage},
       things: attrs.engine?.things || attrs.things, num: (v, d) => this._n(v, d),
       gridW: (f) => quiet(f.grid, f.gn), quiet, NOISE_W, BATT_NOISE_W, flowPaths,
@@ -329,7 +340,7 @@ class EnergipilotCard extends HTMLElement {
   }
 
   _updateScene() {
-    const host = this.shadowRoot.querySelector(".flow.design");
+    const host = this.shadowRoot?.querySelector(".flow.design");
     if (!host) return;
     try {
       const scenes = window.EPScenes, f = this._flow(), ctx = this._sceneContext(), design = this._design();
@@ -742,7 +753,7 @@ ${this._carSel(1)}
 
 const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display:flex;gap:8px;flex-wrap:wrap}.chipx{display:inline-flex;gap:6px;align-items:center;padding:6px 10px;border-radius:999px;background:color-mix(in srgb,currentColor 8%,transparent);font-size:13px}
 
-  :host { --ep-house: var(--primary-text-color); --house: var(--primary-text-color); --sun:#f5b544; --batt:#a78bfa; --grid:#6ea8fe; --car:#f472b6; }
+  :host { display:block; --ep-house: var(--primary-text-color); --house: var(--primary-text-color); --sun:#f5b544; --batt:#a78bfa; --grid:#6ea8fe; --car:#f472b6; }
   .lane { fill:none; stroke-width:1.2; stroke-opacity:.18; }
   .node .halo { fill:var(--nc); opacity:0; } .node.on .halo { animation:halo 3s ease-in-out infinite; }
   @keyframes halo { 0%,100% { opacity:.05; r:36px; } 50% { opacity:.16; r:42px; } }
@@ -751,7 +762,6 @@ const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display
   .title { font-size:16px; font-weight:600; padding:12px 16px 0; }
   .ic { stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vertical-align:-3px; }
   .flow { padding:8px 10px 0; position:relative; overflow:hidden; } .flow svg.dia { width:100%; height:auto; display:block; overflow:visible; position:relative; }
-  :is(.dz-future, .dz-realistic):has(#v-battery) .dz-tag:has(#v-watched) { translate: 33cqw -2.5cqw; }
   .flow > svg.scene { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
   .sc-twinkle { animation:sctw 3.2s ease-in-out infinite; } @keyframes sctw { 50% { opacity:.25; } }
   .sc-breathe { animation:scbr 4s ease-in-out infinite; } @keyframes scbr { 50% { opacity:.12; } }

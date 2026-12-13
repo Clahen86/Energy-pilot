@@ -60,7 +60,7 @@ class SceneStaticView(HomeAssistantView):
     requires_auth = False
     _art_name = re.compile(
         r"(?:future|realistic|nature)-(?:"
-        r"(?:day|dusk|night)(?:-nocar|-nobatt|-none)?|mask-(?:pv|grid|batt|ev|home))\.webp"
+        r"(?:wide-)?(?:day|dusk|night)(?:-nocar|-nobatt|-none)?|mask-(?:pv|grid|batt|ev|home|level-[1-5]))\.webp"
     )
 
     def __init__(self, hass: HomeAssistant) -> None:

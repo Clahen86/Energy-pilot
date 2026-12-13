@@ -105,10 +105,31 @@
     /* Designs (Future / Realistic / Nature): a painted scene with the live numbers and flows on top */
     .flow.design { padding:0; }
     .dz { position:relative; width:100%; max-width:520px; margin:0 auto; aspect-ratio:941/1672; overflow:hidden; border-radius:22px; container-type:inline-size; background:#0b0f18; }
+    .dz.dz-wide { max-width:1000px; }
+    .dz.dz-wide .dz-tag { padding:clamp(5px,1cqw,9px) clamp(7px,1.35cqw,13px); border-radius:10px; }
+    .dz.dz-wide .dz-tag b { font-size:clamp(10px,1.7cqw,15px); }
+    .dz.dz-wide .dz-tag .n-val { font-size:clamp(14px,2.7cqw,25px); }
+    .dz.dz-wide .dz-tag .n-unit { font-size:clamp(9px,1.5cqw,14px); }
+    .dz.dz-wide .dz-tag .n-cap { font-size:clamp(9px,1.5cqw,13px); }
+    .dz.dz-wide .dz-chip { font-size:clamp(10px,1.6cqw,14px); padding:4px 8px; gap:5px; }
+    .dz.dz-wide .dz-chip i { width:5px; height:5px; }
+    .dz [data-level-bar] { opacity:.78; }
+    .dz [data-battery-state="charging"] [data-level-bar] {
+      animation:dz-charge 2s var(--charge-delay) ease-in-out infinite;
+    }
+    .dz [data-battery-state="discharging"] [data-level-bar] {
+      animation:dz-discharge 2s var(--discharge-delay) ease-in-out infinite;
+    }
+    @keyframes dz-charge { 0%, 38%, 100% { opacity:.58; } 18% { opacity:1; } }
+    @keyframes dz-discharge { 0%, 38%, 100% { opacity:.58; } 18% { opacity:1; } }
+    @media (prefers-reduced-motion:reduce) {
+      .dz [data-battery-state] [data-level-bar] { animation:none; }
+    }
     .dz > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
     .dz > svg { position:absolute; inset:0; width:100%; height:100%; display:block; overflow:visible; pointer-events:none; }
     @media (prefers-reduced-motion:reduce) {
       .dz .wired-moving { display:none; }
+      .dz .wired-static { display:inline; }
     }
     .dz .dz-sun { animation:dzsun 6s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
     @keyframes dzsun { 50% { transform:scale(1.08); opacity:.85; } }
@@ -123,6 +144,7 @@
     .dz .dz-shade { position:absolute; inset:0; pointer-events:none; }
     .dz .dz-pulse { animation:dzpulse 2.2s ease-in-out infinite; } @keyframes dzpulse { 50% { opacity:.45; } }
     .dz .dz-chips { position:absolute; display:flex; flex-direction:column; gap:1.4cqw; align-items:flex-start; } .dz .dz-chips.r { align-items:flex-end; } .dz .dz-tag.r { text-align:right; }
+    .dz-realistic:not(.dz-wide) .dz-chips { transform:translateX(-100%); align-items:flex-end; }
     .dz .dz-chip { display:inline-flex; align-items:center; gap:1.6cqw; padding:1.2cqw 2.6cqw; border-radius:99px; background:rgba(10,14,24,.55); border:1px solid rgba(255,255,255,.16);
       -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); color:#fff; font-size:3.2cqw; font-weight:600; white-space:nowrap; }
     .dz .dz-chip i { width:2cqw; height:2cqw; border-radius:50%; background:#ffcf7a; box-shadow:0 0 2.4cqw #ffcf7a; animation:dzpulse 1.6s ease-in-out infinite; }
@@ -200,7 +222,7 @@
         ],
         "batt": [
           85,
-          1290
+          1248
         ],
         "ev": [
           897,
@@ -253,6 +275,7 @@
       }
     },
     "realistic": {
+      "style": "sheen",
       "crop": [
         0,
         223,
@@ -261,21 +284,21 @@
       ],
       "tags": {
         "pv": [
-          505,
-          405
+          487,
+          395
         ],
         "grid": [
-          791,
-          600,
+          830,
+          609,
           "r"
         ],
         "batt": [
-          40,
-          1215
+          45,
+          1188
         ],
         "ev": [
-          918,
-          890,
+          914,
+          912,
           "r"
         ],
         "home": [
@@ -284,46 +307,47 @@
         ]
       },
       "guides": {
-        "pv": "M417 610 L418 1047",
-        "grid": "M421 1267 L422 1140",
-        "batt": "M401 1126 L395 1126 Q386 1126 386 1116 V1110 Q386 1104 380 1104 H369",
-        "ev": "M458 1118 L553 1119 L572 1136 C575.5 1140 577.3 1147 578.2 1157 C578.7 1171 577.7 1193 578.3 1215 C579.2 1230 584.7 1245 596.7 1250.8 C607.9 1257.7 621 1253.6 634.5 1252.7 L749.5 1286.2 C763.5 1274.3 767.4 1237.8 770.5 1222 C772.6 1205 778.2 1200.1 787.8 1194.4 C793 1192 798 1190 803 1190",
-        "home": "M379 1077 L378 1053 Q378 1035 361 1035 L244 1038 Q235 1038 235 1026 L235 1017"
+        "pv": "M415 606 L416 680 L417 849 L417 999 L419 1046",
+        "grid": "M501 1259 L502 1171 L502 1120 L502 1106 M480 1089 L468 1089 L457 1090",
+        "home": "M383 1070 L377 1070 L377 1050 L375 1041 L370 1036 L361 1034 L243 1039 L237 1036 L234 1030 L233 1019",
+        "batt": "M398 1127 L391 1126 L385 1120 L383 1109 L379 1105 L367 1104",
+        "ev": "M457 1122 L501 1121 L539 1120 L554 1120 M577 1149 L578 1171 L579 1195 L582 1219 L586 1242 L591 1263 L599 1284 L611 1303 L625 1317 L642 1326 L661 1332 L682 1334 L702 1330 L720 1321 L736 1307 L748 1292 L759 1274 L768 1252 L775 1230 L782 1211 L792 1198 L801 1193"
       },
       "bounds": {
         "pv": [
-          407,
-          596,
-          18,
-          455
+          402,
+          593,
+          30,
+          466
         ],
         "grid": [
-          414,
-          1137,
-          15,
-          134
-        ],
-        "batt": [
-          364,
-          1096,
-          42,
-          35
-        ],
-        "ev": [
-          457,
-          1113,
-          349,
-          175
+          444,
+          1076,
+          71,
+          196
         ],
         "home": [
-          227,
-          1016,
-          159,
-          63
+          220,
+          1006,
+          176,
+          77
+        ],
+        "batt": [
+          354,
+          1091,
+          57,
+          49
+        ],
+        "ev": [
+          444,
+          1107,
+          370,
+          240
         ]
       }
     },
     "nature": {
+      "style": "sheen",
       "crop": [
         0,
         45,
@@ -332,70 +356,124 @@
       ],
       "tags": {
         "pv": [
-          140,
-          295
+          72,
+          343
         ],
         "grid": [
-          800,
-          340,
+          906,
+          469,
           "r"
         ],
         "home": [
-          560,
-          674
+          666,
+          690
         ],
         "batt": [
-          120,
-          1260
+          82,
+          1290
         ],
         "ev": [
-          917,
-          1260,
+          914,
+          1275,
           "r"
         ]
       },
       "guides": {
-        "pv": "M452 609 L470 628 L462 767 M137 1030 L137 1107",
-        "grid": "M866 558 L898 579 L905 590 L906 608 M106 1052 L106 1207 L119 1221 L146 1221 L146 1200",
-        "home": "M159 1108 L159 1034 M155 805 L155 755",
-        "batt": "M179 1171 L187 1171 L192 1175 L192 1190 L198 1196 L207 1196",
-        "ev": "M164 1201 L164 1224 L175 1234 L489 1234 L504 1219 L504 1105 L532 1105 L551.6 1135 C550.7 1147 549.8 1159 549.3 1173 C548.9 1189 554 1200.5 566.4 1202.7 C578.3 1205.3 587.8 1196.6 591.3 1184 C595.1 1171.3 595.4 1159.5 598.5 1147 C601.6 1133.9 606.3 1127.3 615.9 1126"
+        "pv": "M251 609 L307 613 L365 615 L418 617 L438 620 L450 625 L458 632 L462 641 L461 650 L455 655 M161 629 L161 709 L162 793 L162 829 L160 844 L155 850 L146 857 L142 863 L142 878 L144 886 L151 895 L168 915 L191 940 L219 969 L248 998 L275 1024 L284 1035 L286 1045 L287 1061 L285 1066 L264 1068 L222 1068 L187 1072 L156 1077 L143 1082 L136 1089 L132 1098 L132 1110",
+        "grid": "M636 535 L628 541 L620 554 L610 572 L597 591 L581 608 L563 624 L543 637 L523 646 L504 651 L492 652 M490 655 L487 664 L480 669 L469 672 L455 672 L449 676 L444 683 L444 709 M438 752 L438 788 L437 828 M174 795 L174 824 L172 842 L167 851 L154 862 L149 870 L149 881 L152 890 L162 903 L182 925 L206 950 L233 976 L259 1002 L284 1025 L292 1037 L294 1047 L294 1063 L290 1069 L268 1071 L225 1072 L193 1076 L169 1081 L158 1087 L152 1097 L151 1110",
+        "home": "M169 1110 L170 1097 L176 1089 L190 1083 L214 1078 L250 1076 L286 1076 L299 1072 L301 1065 L300 1043 L298 1036 L289 1025 L262 998 L234 971 L207 943 L184 918 L164 895 L157 886 L156 876 L157 868 L160 860 L173 853 L186 847 L191 840 L193 829 L194 795 L195 744 L195 690 L195 658",
+        "batt": "M223 1194 L213 1194 L207 1193 L202 1188 L201 1176 L197 1170 L190 1168",
+        "ev": "M161 1211 L161 1232 L165 1242 L174 1246 L208 1246 L259 1245 L330 1244 L364 1242 L422 1241 L473 1239 L506 1237 M510 1228 L510 1194 L510 1151 L510 1108 L534 1108 M551 1137 L550 1154 L549 1174 L551 1189 L557 1200 L567 1204 L577 1201 L585 1193 L591 1178 L595 1160 L600 1140 L605 1130 L613 1127"
       },
       "bounds": {
         "pv": [
-          132,
-          605,
-          343,
-          507
+          119,
+          596,
+          356,
+          527
         ],
         "grid": [
-          101,
-          554,
-          810,
-          672
+          136,
+          522,
+          513,
+          601
         ],
         "home": [
-          150,
-          751,
-          14,
-          362
+          143,
+          645,
+          171,
+          478
         ],
         "batt": [
-          174,
-          1166,
-          38,
-          36
+          177,
+          1155,
+          59,
+          52
         ],
         "ev": [
-          159,
-          1101,
-          459,
-          138
+          148,
+          1095,
+          478,
+          164
         ]
       }
     }
   };
   // Source colours keep their hue against both the cyan and photographic art.
+  // The wide plates extend the same coordinate space beyond the portrait edges.
+  // Routing guides, equipment polygons and alpha masks therefore align in both crops.
+  const portraitWatched = { future: [380, 1250], realistic: [375, 1275], nature: [398, 1275] };
+  const WIDE = {
+    future: { crop: [-473, 140, 1887, 1175], tags: {
+      pv: [25, 235], grid: [920, 288], home: [705, 575],
+      batt: [64, 1052, "r"], ev: [935, 1095], watched: [-400, 885],
+    }},
+    realistic: { crop: [-464, 270, 1870, 1100], tags: {
+      pv: [560, 325], grid: [916, 590], home: [-60, 685, "r"],
+      batt: [45, 1060], ev: [1060, 1000], watched: [-390, 1180],
+    }},
+    nature: { crop: [-511, 205, 1964, 1155], tags: {
+      pv: [65, 305], grid: [960, 400], home: [535, 700],
+      batt: [95, 1130, "r"], ev: [955, 1100], watched: [-440, 1170],
+    }},
+  };
+  const isWide = ({ sceneWidth }) => sceneWidth >= 600;
+  let sceneId = 0;
+
+  // Bottom to top. Coordinates match the five painted, unlit bars.
+  const levelBars = Array.from({ length: 5 }, (_, i) => [195, 1159 - i * 22, 62, 49]);
+
+  function batteryLevel(sceneArt) {
+    return `<g data-battery-state="idle" color="#24f2ff">
+      <defs><filter id="dz-level-glow" x="-35%" y="-50%" width="170%" height="200%">
+        <feGaussianBlur stdDeviation="3"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter></defs>
+      ${levelBars.map(([x, y, w, h], i) => {
+        const area = `x="${x}" y="${y}" width="${w}" height="${h}"`;
+        return `<g data-level-bar style="--charge-delay:${i * .17}s;--discharge-delay:${(4 - i) * .17}s">
+          <mask id="dz-level-${i}" maskUnits="userSpaceOnUse" style="mask-type:alpha" ${area}>
+            <image href="${sceneArt}/future-mask-level-${i + 1}.webp?v=10" ${area}/>
+          </mask>
+          <g filter="url(#dz-level-glow)"><g mask="url(#dz-level-${i})">
+            <rect data-level-fill x="${x + 2}" y="${y}" height="${h}" width="0" fill="currentColor"/>
+          </g></g>
+        </g>`;
+      }).join("")}
+    </g>`;
+  }
+
+  function updateBattery(svg, soc, watts) {
+    const level = svg.querySelector("[data-battery-state]");
+    if (!level) return;
+    const percent = Math.max(0, Math.min(100, Number(soc) || 0));
+    level.setAttribute("color", percent < 20 ? "#ffb53d" : "#24f2ff");
+    level.dataset.batteryState = watts > 0 ? "charging" : watts < 0 ? "discharging" : "idle";
+    level.querySelectorAll("[data-level-fill]").forEach((bar, i) => {
+      const fraction = Math.max(0, Math.min(1, percent / 20 - i));
+      bar.setAttribute("width", (levelBars[i][2] - 4) * fraction);
+    });
+  }
+
   const wiredColors = { pv: "#ffc46e", grid: "#8daaff", batt: "#dfa6f5", ev: "#b4ecf5", home: "#fff0d6" };
   function wiredMix(shares, fallback) {
     let color = wiredColors[fallback], total = 0;
@@ -444,29 +522,32 @@
 
   // Nested bands taper from the head back along the conduit, including around bends.
   const wiredBands = [[1, .14], [.83, .20], [.65, .29], [.48, .42], [.31, .62], [.16, .95]];
+  const sceneArtVersion = (design) => design === "future" ? 10 : 9;
+  const sheenBands = [[1, .34, 7], [.74, .20, 4], [.5, .28, 3.2], [.27, .46, 2.8], [.11, .56, 2.4]];
   function wiredBranch(d, key, sceneArt) {
-    const { guides, bounds } = WIRED[d];
+    const { guides, bounds, style } = WIRED[d];
+    const sheen = style === "sheen";
     const [x,y,w,h] = bounds[key];
     const area = `x="${x}" y="${y}" width="${w}" height="${h}"`;
     const mask = `mask="url(#wired-mask-${key})"`;
     const segments = guides[key].match(/M[^M]+/g);
-    return `<g data-wired="${key}" display="none">
+    return `<g data-wired="${key}"${sheen ? ' data-wired-sheen' : ""} display="none">
       <defs>
         <mask id="wired-mask-${key}" maskUnits="userSpaceOnUse" ${area} style="mask-type:alpha">
-          <image href="${sceneArt}/${d}-mask-${key}.webp?v=8" ${area}/>
+          <image href="${sceneArt}/${d}-mask-${key}.webp?v=${sceneArtVersion(d)}" ${area}/>
         </mask>
         <filter id="wired-halo-${key}" filterUnits="userSpaceOnUse" x="${x-14}" y="${y-14}" width="${w+28}" height="${h+28}">
-          <feGaussianBlur stdDeviation="3.1"/>
+          <feGaussianBlur stdDeviation="${sheen ? 2.2 : 3.1}"/>
         </filter>
         ${segments.map((segment, i) => `<path id="wired-guide-${key}-${i}" d="${segment}"/>`).join("")}
       </defs>
-      <g filter="url(#wired-halo-${key})">
-        <rect ${mask} ${area} fill="currentColor" opacity=".85"/>
-      </g>
-      <rect ${mask} ${area} data-wired-glow/>
-      <g class="wired-moving" ${mask} fill="none" stroke-width="36" opacity="0">
-        ${segments.map((_, i) => `<g data-wired-segment>${wiredBands.map(([, opacity], band) =>
-          `<use href="#wired-guide-${key}-${i}" stroke="${band < 3 ? "currentColor" : "var(--wired-highlight)"}" opacity="${opacity}"/>`).join("")}</g>`).join("")}
+      <rect ${mask} ${area} class="wired-static" fill="currentColor" display="none"/>
+      <g class="wired-moving" fill="none" stroke-width="36" opacity="0">
+        ${!sheen ? `<g filter="url(#wired-halo-${key})"><use href="#wired-pulses-${key}"/></g>` : ""}
+        <g id="wired-pulses-${key}" ${mask}>
+        ${segments.map((_, i) => `<g data-wired-segment>${(sheen ? sheenBands : wiredBands).map(([, opacity, width], band) =>
+          `<use href="#wired-guide-${key}-${i}" stroke="${band < (sheen ? 1 : 3) ? "currentColor" : "var(--wired-highlight)"}" opacity="${opacity}"${sheen ? ` stroke-width="${width}" stroke-linecap="round"${band === 0 ? ` filter="url(#wired-halo-${key})"` : ""}` : ""}/>`).join("")}</g>`).join("")}
+        </g>
       </g>
     </g>`;
   }
@@ -475,6 +556,8 @@
     let state = wiredCache.get(el);
     if (!state) {
       const key = el.dataset.wired;
+      const sheen = el.hasAttribute("data-wired-sheen");
+      const profile = sheen ? sheenBands : wiredBands;
       let length = 0;
       const paths = el.querySelectorAll("defs path");
       const segments = Array.from(el.querySelectorAll("[data-wired-segment]"), (segment, i) => {
@@ -484,20 +567,16 @@
       });
       const count = length >= 540 ? 3 : length >= 250 ? 2 : 1;
       const spacing = length / count;
-      const tail = Math.min(115, spacing * .72);
-      for (const {bands} of segments) bands.forEach((band, i) => {
-        const span = tail * wiredBands[i][0];
-        band.setAttribute("stroke-dasharray", `${span} ${spacing - span}`);
-      });
-      state = { key, segments, spacing, tail, phase: wiredPhase[key],
-        pulse: el.querySelector(".wired-moving"), watts: 0 };
+      const tail = sheen ? Math.min(82, spacing * .46) : Math.min(115, spacing * .72);
+      state = { key, segments, length, spacing, tail, sheen, profile, phase: wiredPhase[key],
+        pulse: el.querySelector(".wired-moving") };
       wiredCache.set(el, state);
     }
     return state;
   }
 
-  function updateWired(svg, f, ctx) {
-    const power = scenePower(f, ctx), paths = ctx.flowPaths(f);
+  function updateWired(svg, f, ctx, power) {
+    const paths = ctx.flowPaths(f);
     for (const el of svg.querySelectorAll("[data-wired]")) {
       const state = wiredState(el), {key} = state, watts = power[key];
       const isSource = key === "pv" || key === "grid" && watts > 0 || key === "batt" && watts < 0;
@@ -505,16 +584,24 @@
       const color = isSource ? wiredColors[key]
         : wiredMix(["pv", "grid", "batt"].filter((c) => c !== key).map((c) => [c, Math.max(0, paths[c + ">" + sink] || 0)]), key);
       const strength = sceneStrength(watts);
-      state.watts = watts;
       state.reverse = ["batt", "grid", "ev"].includes(key) && watts < 0;
       state.strength = strength;
       el.style.color = color;
-      el.style.setProperty("--wired-highlight", `color-mix(in oklab, ${color} 53%, white)`);
-      const glow = el.querySelector("[data-wired-glow]");
-      glow.setAttribute("fill", color);
-      glow.setAttribute("opacity", .76 + .14 * strength);
+      el.style.setProperty("--wired-highlight", `color-mix(in oklab, ${color} ${state.sheen ? 27 : 53}%, white)`);
+      const still = el.querySelector(".wired-static");
+      still.setAttribute("opacity", state.sheen ? .23 : .12 + .56 * strength);
+      if (!state.sheen) {
+        const count = 1 + Math.round(strength * Math.min(4, Math.floor(state.length / 57)));
+        state.spacing = state.length / count;
+        state.tail = Math.min(112, state.spacing * .65) * (.58 + .42 * strength);
+      }
+      for (const {bands} of state.segments) bands.forEach((band, i) => {
+        const span = state.tail * state.profile[i][0];
+        band.setAttribute("stroke-dasharray", `${span} ${state.spacing - span}`);
+      });
       el.setAttribute("display", watts ? "inline" : "none");
     }
+    drawWired(svg, 0);
     if (!animationRefs.has(svg)) animationRefs.set(svg, new WeakRef(svg));
     animated.add(animationRefs.get(svg));
     startWired();
@@ -523,16 +610,19 @@
   function drawWired(svg, elapsed) {
     for (const el of svg.querySelectorAll('[data-wired][display="inline"]')) {
       const state = wiredState(el);
-      const {segments, spacing, tail, pulse, strength, reverse} = state;
+      const {segments, spacing, tail, pulse, strength, reverse, sheen, profile} = state;
       if (!spacing) continue;
-      state.phase = (state.phase + elapsed / 3) % 1;
-      const head = state.phase * spacing * (reverse ? -1 : 1);
+      // calm: about half the speed it had - a glide, not a rush (owner: "it ran very fast")
+      const speed = sheen ? spacing * (.29 + .34 * strength) / 3 : 18 + 140 * strength ** 1.65;
+      const advance = elapsed * speed / spacing * (reverse ? -1 : 1);
+      state.phase = (state.phase + advance) % 1;
+      const head = state.phase * spacing;
       // Carry phase over hidden gaps while leaving the painted mask in control of visibility.
       for (const {start, bands} of segments) bands.forEach((band, i) => {
-        const span = reverse ? 0 : tail * wiredBands[i][0];
+        const span = tail * profile[i][0] * (sheen ? .5 : reverse ? 0 : 1);
         band.setAttribute("stroke-dashoffset", start - head + span);
       });
-      pulse.setAttribute("opacity", .88 + .12 * strength);
+      pulse.setAttribute("opacity", sheen ? .74 + .26 * strength : .18 + .82 * strength ** .75);
     }
   }
   function startWired() {
@@ -561,9 +651,11 @@
     if (!Object.hasOwn(DZ, d)) return "";
     const {scene: sc, lang, watchedOne, sceneArt} = ctx;
     const z = DZ[d], h = f.has, W = 941, H = 1672;
-    const { crop, tags: positions } = WIRED[d];
+    const wide = isWide(ctx);
+    const { crop, tags: positions } = wide ? WIDE[d] : WIRED[d];
     const [left, top, width, height] = crop;
     const time = dzTime(sc), night = time === "night";
+    const artVersion = wide ? 10 : sceneArtVersion(d);
     const power = scenePower(f, ctx), values = sceneValues(f, power, ctx);
     const hasCar = !!h.ev, hasBatt = !!h.battery;
     const variant = hasCar && hasBatt ? "" : hasCar ? "-nobatt" : hasBatt ? "-nocar" : "-none";
@@ -577,24 +669,24 @@
     let sky = "";
     const el = Number(sc?.elevation), az = Number(sc?.azimuth), cloud = Math.max(0, Math.min(100, Number(sc?.cloud) || 0)), hz = {future:346, realistic:548, nature:305}[d];
     if (!isNaN(el) && el > -4) {
-      const x = (isNaN(az) ? .7 : Math.max(.08, Math.min(.92, .5 + (az - 180) / 200))) * W, y = Math.max(top + 61, hz - Math.max(0, el) / 55 * (hz - top - 61));
+      const x = (isNaN(az) ? .7 : Math.max(.08, Math.min(.92, .5 + (az - 180) / 200))) * width + left, y = Math.max(top + 61, hz - Math.max(0, el) / 55 * (hz - top - 61));
       const o = (1 - cloud / 130).toFixed(2), r = time === "dusk" ? 31 : 25, warm = time === "dusk" ? "#ff9a4a" : "#fff1b8";
       sky = `<radialGradient id="dzsun"><stop offset="0" stop-color="${warm}" stop-opacity=".9"/><stop offset=".35" stop-color="${warm}" stop-opacity=".35"/><stop offset="1" stop-color="${warm}" stop-opacity="0"/></radialGradient>
         <g opacity="${o}"><circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r * 5}" fill="url(#dzsun)" class="dz-sun"/><circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r}" fill="${time === "dusk" ? "#ffc27a" : "#fffbe8"}"/></g>`;
     } else if (night) {
-      const x = .72 * W, y = top + 90;
+      const x = left + .72 * width, y = top + 90;
       sky = `<radialGradient id="dzmoon"><stop offset="0" stop-color="#dfe8ff" stop-opacity=".45"/><stop offset="1" stop-color="#dfe8ff" stop-opacity="0"/></radialGradient>
         <g opacity="${(1 - cloud / 140).toFixed(2)}"><circle cx="${x}" cy="${y}" r="120" fill="url(#dzmoon)"/><path d="M${x + 6} ${y - 30}a30 30 0 1 0 22 50a24 24 0 1 1 -22 -50z" fill="#f2f5ff"/></g>`;
     }
     const veil = cloud > 40 || /rain|pouring|snow|fog|lightning/.test(sc?.condition || "") ? `<div class="dz-shade" style="background:linear-gradient(180deg,rgba(120,130,150,${(cloud / 100 * .38).toFixed(2)}),rgba(60,70,90,${(cloud / 100 * .18).toFixed(2)}) 55%,transparent)"></div>` : "";
     const tag = (id, key, label, small = false) => {
-      const [x, y, side] = positions[key] || [63, top + height - 122];
+      const [x, y, side] = positions[key] || portraitWatched[d];
       const [val, unit, cap] = values[id];
       return `<div class="dz-tag${small ? " sm" : ""}${side === "r" ? " r" : ""}" style="left:${(x-left)/width*100}%;top:${(y-top)/height*100}%;--room:${Math.max(18, (side === "r" ? x - left : left + width - x) / width * 100 - 2.5).toFixed(1)}cqw;--tc:${wiredColors[key] || "#d7dbe3"}"><b>${esc(label)}</b><span class="n-val" id="v-${id}">${val}<span class="n-unit" id="u-${id}">${unit ? " " + unit : ""}</span></span><span class="n-cap" id="c-${id}">${esc(cap)}</span></div>`;
     };
     const Lb = DZ_LBL[lang] || DZ_LBL.en, wt = watchedOne(f);
     const things = dzThings(ctx), [hx, hy] = positions.home;
-    const chips = things.length ? `<div class="dz-chips" style="left:${(hx-left)/width*100}%;top:calc(${(hy-top)/height*100}% + 14cqw)">${things.map((t) => `<span class="dz-chip"><i></i>${esc(t.name)}</span>`).join("")}</div>` : "";
+    const chips = things.length ? `<div class="dz-chips" style="left:${(hx-left)/width*100}%;top:calc(${(hy-top)/height*100}% + ${wide ? 9 : 14}cqw)">${things.map((t) => `<span class="dz-chip"><i></i>${esc(t.name)}</span>`).join("")}</div>` : "";
     const tags = [
       h.pv ? tag("sun", "pv", Lb[0]) : "",
       h.grid ? tag("grid", "grid", Lb[4]) : "",
@@ -603,17 +695,23 @@
       hasCar ? tag("car", "ev", Lb[3]) : "",
       wt ? tag("watched", "watched", wt.name, true) : "",
     ].join("");
-    return `<div class="dz dz-${d}" style="aspect-ratio:${width}/${height}"><img src="${sceneArt}/${d}-${time}${variant}.webp?v=8" alt="" decoding="sync" fetchpriority="high" style="object-fit:fill;width:${W/width*100}%;height:${H/height*100}%;left:${-left/width*100}%;top:${-top/height*100}%;filter:${designFilter(sc)}">${veil}
+    const id = `ep-scene-${++sceneId}-`;
+    const plate = `${d}${wide ? "-wide" : ""}-${time}${variant}`;
+    const fit = wide ? "" : `width:${W/width*100}%;height:${H/height*100}%;left:${-left/width*100}%;top:${-top/height*100}%;`;
+    const skyWeather = wide ? `<g transform="translate(${left} ${top})">${designWeather(sc, width, height, night)}</g>`
+      : designWeather(sc, W, H, night);
+    return `<div class="dz dz-${d}${wide ? " dz-wide" : ""}" style="aspect-ratio:${width}/${height}"><img src="${sceneArt}/${plate}.webp?v=${artVersion}" alt="" decoding="sync" fetchpriority="high" style="${fit}filter:${designFilter(sc)}">${veil}
       <svg viewBox="${crop.join(" ")}" aria-hidden="true"><defs><filter id="dzblur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4"/></filter><filter id="dzcloud" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="22"/></filter>
         <linearGradient id="dz-panel-glint" x1="0%" y1="0%" x2="95%" y2="100%"><stop stop-color="#fff2d6" stop-opacity=".16"/><stop offset=".7" stop-color="#fff2d6" stop-opacity="0"/></linearGradient>
       </defs>
-        ${sky}<g>${lit}</g>${flows}${designWeather(sc, W, H, night)}</svg>${tags}${chips}</div>`;
+        ${sky}<g>${lit}</g>${flows}${d === "future" && hasBatt ? batteryLevel(sceneArt) : ""}${skyWeather}</svg>${tags}${chips}</div>`.replace(
+      /(?:id="|href="#|url\(#)((?:wired-|dz)[\w-]+)/g, (match, name) => match.replace(name, id + name));
   }
 
 
   function sig(f, design, ctx) {
     const sc = ctx.scene, p = scenePower(f, ctx);
-    return JSON.stringify([design, ctx.lang, dzTime(sc), f.has, sc?.condition,
+    return JSON.stringify([design, isWide(ctx), ctx.lang, dzTime(sc), f.has, sc?.condition,
       Math.round((sc?.azimuth || 0) / 4), Math.round((sc?.elevation || 0) / 2),
       Math.round((sc?.cloud || 0) / 20), ctx.watchedOne(f)?.name,
       dzThings(ctx).map(({id, name}) => [id, name]), !!p.pv, Math.round(sceneStrength(p.home) * 8)]);
@@ -622,15 +720,17 @@
   function update(root, f, ctx) {
     const svg = root?.querySelector(".dz > svg");
     if (!svg) return;
-    for (const [id, [value, unit, caption]] of Object.entries(sceneValues(f, scenePower(f, ctx), ctx))) {
+    const power = scenePower(f, ctx);
+    for (const [id, [value, unit, caption]] of Object.entries(sceneValues(f, power, ctx))) {
       const v = root.querySelector(".dz #v-" + id);
       if (!v?.firstChild) continue;
       v.firstChild.nodeValue = value;
       root.querySelector(".dz #u-" + id).textContent = unit ? " " + unit : "";
       root.querySelector(".dz #c-" + id).textContent = caption;
     }
-    updateWired(svg, f, ctx);
+    updateBattery(svg, f.soc, power.batt);
+    updateWired(svg, f, ctx, power);
   }
 
-  window.EPScenes = Object.freeze({ render, update, sig, css, designs: Object.freeze(DESIGNS) });
+  window.EPScenes = Object.freeze({ render, update, sig, css, isWide, designs: Object.freeze(DESIGNS) });
 })();
