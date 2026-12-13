@@ -22,6 +22,14 @@ def test_finds_intelligent_go():
     assert not C.supplier_runs_car({})
 
 
+def test_finds_newer_iog_code_194():
+    new = {"sensor.octopus_energy_electricity_19l3_2200_current_rate": {
+        "state": "0.066", "attributes": {"tariff": "E-1R-IOG-SMB-VAR-24-10-29-L", "is_export": False}}}
+    assert C.supplier_runs_car(new)
+    biog = {"sensor.octopus_energy_electricity_19l3_2200_current_rate": {"state": "0.2", "attributes": {"tariff": "E-1R-BIOGAS-L"}}}
+    assert not C.supplier_runs_car(biog)
+
+
 def _ctl_iog(states, ev=4500, settings=None):
     c = _ctl(ev, car_mode="control", role="sensor.ohme_home_pro_power")
     c.ha.states = states

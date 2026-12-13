@@ -3094,7 +3094,7 @@ def supplier_runs_car(states: dict[str, Any]) -> bool:
     """Intelligent Octopus Go on the import meter (its tariff code has "INTELLI", not "INTELLI-FLUX", in the Octopus
     Energy integration): Octopus and the charger plan the car's charging in their own slots - and give the whole house
     the cheap rate in them. Pausing or forcing the charger would lose those slots (#193): Energy Pilot leaves the car
-    alone, and the battery holds while the car charges."""
+    alone, and the battery holds while the car charges. Newer codes call it "IOG" (#194)."""
     for e, st in states.items():
         if not e.startswith(("sensor.octopus_energy_electricity_", "event.octopus_energy_electricity_")):
             continue
@@ -3105,7 +3105,8 @@ def supplier_runs_car(states: dict[str, Any]) -> bool:
             continue
         for k in ("tariff", "tariff_code"):
             code = str(a.get(k) or "").upper()
-            if "INTELLI" in code and "INTELLI-FLUX" not in code:
+            # older codes say "INTELLI-…", newer ones "E-1R-IOG-SMB-…" (#194)
+            if "INTELLI" in code and "INTELLI-FLUX" not in code or re.search(r"(?:^|-)IOG(?:-|$)", code):
                 return True
     return False
 

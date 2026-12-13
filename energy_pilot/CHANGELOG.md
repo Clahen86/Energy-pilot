@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.13.3 – 2026-12-13
+
+- Intelligent Octopus Go is recognised by its newer tariff codes too ("IOG"): Energy Pilot leaves the car to Octopus and the charger, instead of setting the charger to charge at once (#194)
+
 ## 1.13.2 – 2026-12-13
 
 - The 1.13.1 scene fixes now reach every browser and the dashboard card – before, a stored copy of the old scenes could stay in use
