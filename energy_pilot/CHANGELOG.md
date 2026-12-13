@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.13.2 – 2026-12-13
+
+- The 1.13.1 scene fixes now reach every browser and the dashboard card – before, a stored copy of the old scenes could stay in use
+
 ## 1.13.1 – 2026-12-13
 
 - Holographic: the cables are bright again, as before 1.13.0 – the battery level and the flow animation stay
