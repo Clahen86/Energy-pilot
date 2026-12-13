@@ -36,8 +36,9 @@ def target(prev_w: float, grid_w: float | None, discharge_w: float, max_w: float
 
 def split(total: float, packs: list[dict[str, Any]]) -> dict[str, float]:
     """Each battery's share by the power it can give - one at its minimum gives nothing, its share goes to the others.
-    packs: [{"part", "max_w", "soc", "min_soc"}]."""
-    ok = [p for p in packs if p["max_w"] > 0 and (p.get("soc") is None or p["soc"] > float(p.get("min_soc") or 0) + 0.5)]
+    One whose level can't be read gives nothing either: it stands at 0 W, never left discharging blind (#119 - a Marstek
+    whose Modbus link dropped went on following the house). packs: [{"part", "max_w", "soc", "min_soc"}]."""
+    ok = [p for p in packs if p["max_w"] > 0 and p.get("soc") is not None and p["soc"] > float(p.get("min_soc") or 0) + 0.5]
     out = {p["part"]: 0.0 for p in packs}
     left, pool = max(0.0, total), list(ok)
     while left > 1 and pool:

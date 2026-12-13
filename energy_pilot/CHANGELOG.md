@@ -6,6 +6,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.13.4 – 2026-12-13
+
+- A battery whose level can't be read is held (or given 0 W when following the house) instead of keeping its last order – a forced discharge could stay on for minutes (#119)
+- After a Home Assistant restart, every controlled battery gets its planned mode written again as soon as it is back; a failed write is retried after 5 minutes instead of 30
+- With several batteries, one dropping out for a moment no longer makes the level unknown: its last level counts for up to 10 minutes
+- A follow-only battery is counted in the balance check, so it no longer raises a warning or a sensor "fix"
+
 ## 1.13.3 – 2026-12-13
 
 - Intelligent Octopus Go is recognised by its newer tariff codes too ("IOG"): Energy Pilot leaves the car to Octopus and the charger, instead of setting the charger to charge at once (#194)

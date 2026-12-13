@@ -41,20 +41,27 @@ BAL_EVERY = 600
 
 def _tol(s: dict[str, Any]) -> float:
     """What the meters may miss by: the inverter's own losses and sensors read a moment apart."""
-    return 0.15 * max(abs(s["pv"]), abs(s["grid"]), abs(s["batt"]), abs(s["house"])) + 120
+    return 0.15 * max(abs(s["pv"]), abs(s["grid"]), abs(s["batt"]), abs(s["house"]), abs(s.get("w") or 0.0)) + 120
 
 
 def _expected(key: str, s: dict[str, Any]) -> float:
-    """What one meter should show for sun + grid = house + battery (charging +) to hold."""
-    return {"house": s["pv"] + s["grid"] - s["batt"], "grid": s["house"] + s["batt"] - s["pv"],
-            "batt": s["pv"] + s["grid"] - s["house"], "pv": s["house"] + s["batt"] - s["grid"]}[key]
+    """What one meter should show for sun + grid = house + battery (charging +) to hold. "w": the batteries another
+    system steers (#119, a Homevolt) - part of the balance, never one of the meters judged or mended."""
+    w = s.get("w") or 0.0
+    return {"house": s["pv"] + s["grid"] - s["batt"] - w, "grid": s["house"] + s["batt"] + w - s["pv"],
+            "batt": s["pv"] + s["grid"] - s["house"] - w, "pv": s["house"] + s["batt"] + w - s["grid"]}[key]
+
+
+def _gap(s: dict[str, Any]) -> float:
+    """sun + grid - battery - house - the watched batteries: 0 when the meters add up."""
+    return s["pv"] + s["grid"] - s["batt"] - s["house"] - (s.get("w") or 0.0)
 
 
 def _no_grid(use: list[dict[str, Any]]) -> bool:
     """Off-grid: the meters add up with the grid left out, also while the grid sensor shows a lot - it measures
     something else. A generator read on the grid's sensor adds up with it and is never taken for this."""
     big = [s for s in use if abs(s["grid"]) >= 300]
-    ok = lambda s: abs(s["pv"] - s["batt"] - s["house"]) <= _tol({**s, "grid": 0.0})
+    ok = lambda s: abs(_gap({**s, "grid": 0.0})) <= _tol({**s, "grid": 0.0})
     return len(big) >= 10 and sum(map(ok, big)) / len(big) >= 0.85 and sum(map(ok, use)) / len(use) >= 0.85
 
 
@@ -62,10 +69,10 @@ def judge(samples: list[dict[str, Any]], cands: dict[str, list[str]], signable: 
     """Do the meters add up? {"ok": None} too little seen, {"ok": True}, or {"ok": False, "fix": {...}} with the one
     change that makes them add up: another sensor for a part, or a part read the other way round. Only a change that
     holds in nearly every minute, and also when that part shows a lot - a sensor sitting at 0 fits a quiet grid."""
-    use = [s for s in samples if max(abs(s["pv"]), abs(s["grid"]), abs(s["batt"]), abs(s["house"])) >= 250]
+    use = [s for s in samples if max(abs(s["pv"]), abs(s["grid"]), abs(s["batt"]), abs(s["house"]), abs(s.get("w") or 0.0)) >= 250]
     if len(use) < BAL_NEED * 2 // 3:
         return {"ok": None}
-    off = sum(abs(s["pv"] + s["grid"] - s["batt"] - s["house"]) > _tol(s) for s in use) / len(use)
+    off = sum(abs(_gap(s)) > _tol(s) for s in use) / len(use)
     if off < 0.5:
         return {"ok": True, "off": round(off, 2)}
     if offgrid and _no_grid(use):
@@ -416,11 +423,17 @@ class AutoFix:
                 (getattr(self.ov, "_battery_unmeasured", None) and self.ov._battery_unmeasured()):
             return  # a battery whose power isn't read: the meters can't add up, so none of them is judged (one house
             # meter that was right was swapped for "solar to house", 0 W at night, when a second battery's sensor was gone)
+        watched = f.get("watched") or []
+        if any(b.get("power") is None for b in watched):
+            return  # the same for a battery another system steers (#119): without its power the balance can't be judged
         if pv is None or grid is None or house is None or abs(ev) > 300 or f.get("other") is not None:
             return  # a part missing, the car charging, or other power (wind …) that no single solar sensor has (in the house's sensor or not - not known for sure)
         cands = self._bal_cands(roles)
         c = {e: v for es in cands.values() for e in es if (v := _watts(st.get(e))) is not None}
-        self.bal.append({"pv": pv, "grid": grid, "batt": f.get("battery") or 0.0, "house": house, "c": c})
+        # A watched battery (a Homevolt run by Tibber, #119) feeds the house or takes from the grid too: in the balance
+        # on its own, so its 983 W never looked like a house or grid meter that was off
+        w = sum(float(b.get("power") or 0.0) for b in watched)
+        self.bal.append({"pv": pv, "grid": grid, "batt": f.get("battery") or 0.0, "house": house, "w": w, "c": c})
         if now - self.bal_at < BAL_EVERY:
             return
         self.bal_at = now

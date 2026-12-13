@@ -324,7 +324,8 @@ class Overview:
         except Exception:  # noqa: BLE001
             return False
 
-    def _watch_grid(self, raw: float | None, house: float | None, pv: float | None, batt: float | None, ev: float | None) -> None:
+    def _watch_grid(self, raw: float | None, house: float | None, pv: float | None, batt: float | None, ev: float | None,
+                    watched_w: float = 0.0) -> None:
         if raw is None or house is None or pv is None or (batt is not None and abs(batt) > 150) or abs(raw) < 150:
             return
         if house < 50:
@@ -332,7 +333,8 @@ class Overview:
             # output, #159) taught the grid's direction the wrong way round
         if batt is None and self._battery_unmeasured():
             return  # a battery whose power isn't read: it may be giving the house what the grid seems to (#121, a Powerwall)
-        expected = house - pv + (0.0 if (self.engine and self.engine.ev_in_house()) else (ev or 0.0))
+        # (a battery another system steers - a Homevolt, #119 - takes from or gives to the grid beside the house)
+        expected = house - pv + (0.0 if (self.engine and self.engine.ev_in_house()) else (ev or 0.0)) + watched_w
         if abs(expected) < 150:
             return
         if abs(raw - expected) < 0.35 * abs(expected):
@@ -769,6 +771,8 @@ class Overview:
             batt *= self.battery_sign()  # some integrations (Fox ESS Modbus …) count discharging as positive
         soc = self.scaled("battery_soc", _num(st.get(r["battery_soc"])) if r["battery_soc"] else None)
         packs = None
+        import time as _time
+
         from . import batteries
 
         if more := batteries.extras(self.settings):
@@ -781,7 +785,12 @@ class Overview:
             # was added to the battery (checks.py says so)
             others = [batteries.read(st, {**b, "power": None} if b.get("power") in meters else b,
                                      batteries.sign_found(votes.get(b.get("power") or ""))) for b in more]
-            soc, batt = batteries.combine(main, others)
+            # One battery not read for a moment (a Modbus link that drops, a local API slow after a restart, #119): its
+            # last level for up to 10 minutes keeps the plan for the others - the pack itself stays unknown, so that
+            # battery alone is held (control._guard) and gets no share of following the house (follow.split)
+            keys = [r["battery_soc"] or "battery"] + [b.get("soc") or f"bat{i + 2}" for i, b in enumerate(more)]
+            held = batteries.hold_levels(self.__dict__.setdefault("_soc_seen", {}), keys, [main] + others, _time.time())
+            soc, batt = batteries.combine(held[0], held[1:])
             packs = [main] + others
         # Batteries another system steers (#119): their power is part of the house's balance, never of the plan's battery
         seen = [batteries.read(st, b) for b in batteries.watched(self.settings)]
@@ -791,7 +800,7 @@ class Overview:
             b, s_ = (self.scaled("grid_power", _watts(st.get(x))) for x in gpair)
             grid = None if b is None and s_ is None else (b or 0) - (s_ or 0)
         if grid is not None:
-            self._watch_grid(grid, house, pv, batt, self.scaled("ev_power", _watts(st.get(r["ev_power"])) if r["ev_power"] else None))
+            self._watch_grid(grid, house, pv, batt, self.scaled("ev_power", _watts(st.get(r["ev_power"])) if r["ev_power"] else None), wpow)
             grid *= self.grid_sign()  # some meters (Solis/SolaX PCC …) count buying as negative
         ev = self.scaled("ev_power", _watts(st.get(r["ev_power"])) if r["ev_power"] else None)
         from . import chargers

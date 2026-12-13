@@ -20,7 +20,10 @@ STALE_S = 6 * 3600  # a power sensor that hasn't changed in hours (a dead integr
 
 def _age(state: dict[str, Any] | None, now: datetime) -> float | None:
     try:
-        t = datetime.fromisoformat(str((state or {}).get("last_changed") or (state or {}).get("last_updated")))
+        # When it was last heard from: a meter that reports the same value every minute is alive (#119) - its
+        # last_changed stays old, its last_reported (else last_updated) doesn't
+        s = state or {}
+        t = datetime.fromisoformat(str(s.get("last_reported") or s.get("last_updated") or s.get("last_changed")))
     except ValueError:
         return None
     if t.tzinfo is None:
@@ -38,7 +41,9 @@ def run(ov: Any, now: datetime | None = None) -> list[dict[str, Any]]:
     # 1. The power adds up: sun + grid - battery (charging +) is the house (or the house and the car)
     pv, grid, batt, house, ev = (f.get(k) for k in ("pv", "grid", "battery", "house", "ev"))
     if grid is not None and house is not None and roles.get("house_power"):  # (a house worked out from the others adds up by itself)
-        supply = (pv or 0.0) + grid - (batt or 0.0) - float(f.get("watched") or 0.0)  # a battery another system runs: its own
+        # a battery another system runs (#119): its own power, added up (flow() gives a list of them)
+        wpow = sum(float(w.get("power") or 0.0) for w in (f.get("watched") or []) if isinstance(w, dict))
+        supply = (pv or 0.0) + grid - (batt or 0.0) - wpow
         gap = min(abs(supply - house), abs(supply - house - (ev or 0.0)))
         big = max(500.0, 0.3 * max(abs(supply), abs(house)))
         out.append({"key": "balance", "ok": gap <= big, "vals": {"gap": round(gap)}, "goto": "roles" if gap > big else None})

@@ -46,6 +46,7 @@ class HomeAssistant:
         self._subscribed: set[str] = set()
         self.on_state: list[Callable[[str, dict | None, dict | None], None]] = []
         self.connected = asyncio.Event()
+        self.connects = 0  # connections made so far: a new one (Home Assistant restarted) is seen by the controller
         self.config: dict[str, Any] = {}
 
     @property
@@ -84,6 +85,7 @@ class HomeAssistant:
                 await self._subscribe("state_changed")
                 for event in list(self._event_handlers):
                     await self._subscribe(event)
+                self.connects += 1
                 self.connected.set()
                 _LOGGER.info("Connected to Home Assistant %s (%s entities)", self.config.get("version"), len(self.states))
                 await reader

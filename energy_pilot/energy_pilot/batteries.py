@@ -107,6 +107,28 @@ def combine(main: dict[str, Any], others: list[dict[str, Any]]) -> tuple[float |
     return soc, (sum(ws) if ws else None)
 
 
+SOC_GRACE_S = 600  # a battery's level not read for up to this long: its last level stands in for the plan (#119)
+
+
+def hold_levels(seen: dict[str, Any], keys: list[str], packs: list[dict[str, Any]], now: float) -> list[dict[str, Any]]:
+    """The packs for combine(): one whose level can't be read for a moment gets its last level, up to SOC_GRACE_S old -
+    a Modbus link dropping for a minute left the whole plan without a level (#119). seen: key -> (level, time), kept
+    in memory and updated here. The packs given are never changed."""
+    out = []
+    for k, p in zip(keys, packs):
+        if p.get("soc") is not None:
+            seen[k] = (p["soc"], now)
+            out.append(p)
+            continue
+        last = seen.get(k)
+        if last is not None and now - last[1] <= SOC_GRACE_S:
+            out.append({**p, "soc": last[0]})
+        else:
+            seen.pop(k, None)
+            out.append(p)
+    return out
+
+
 def _prefix(entity: str) -> str:
     obj = entity.split(".", 1)[1]
     for w in SOC_WORDS:

@@ -63,6 +63,7 @@ def _chosen_device(p: dict, entities: list[dict]) -> tuple[str, str, list[str]] 
 _LOGGER = logging.getLogger(__name__)
 CUR_REFUSED_S = 15 * 60  # a charger current refused: tried again after this long (#162)
 REASSERT_S = 1800
+RETRY_FAILED_S = 300  # a battery write that failed: tried again after this long (#119)
 RATE_BAND = 5  # % of the charge power: a smaller change while charging isn't written (fewer writes to the inverter)
 TARGET_BAND = 3  # % on the stop level, likewise - as long as the battery isn't close to the old one
 
@@ -516,11 +517,15 @@ class Controller:
         # The same rules for every battery (bat2, bat3 … too): each by its own level where it is known
         bat = eng.settings() if eng and self.is_battery(part) else None
         packs = f.get("batteries") or []
+        own_unknown = False
         if packs:
             try:
                 own = _num(packs[0 if part == "battery" else int(part[3:]) - 1].get("soc"))
             except (ValueError, IndexError, AttributeError):
                 own = None
+            # This battery's own level can't be read (its Modbus link dropped, #119) while the others plan on: it is
+            # held - never left charging or discharging on an order meant for a level nobody sees
+            own_unknown = own is None and self.is_battery(part) and intent in ("charge", "export")
             soc = own if own is not None else soc
         gone = getattr(self.ov, "gone_roles", lambda: {})() if hasattr(self.ov, "gone_roles") else {}
         if intent not in ("hold", "charge", "export"):
@@ -558,6 +563,15 @@ class Controller:
                 if (ew := _num(ctx.get("export_w"))) is not None:
                     lim = bat.export_limit_kw * 1000 if bat.export_limit_kw else cap_kw * 1000
                     ctx["export_w"] = int(min(max(ew, 0.0), lim))
+        if why is None and own_unknown and (self.profile_steps(part) or {}).get("hold"):
+            why = "its own level is unknown - held"
+            seen = self.__dict__.setdefault("_refused", {})
+            if seen.get(part, (None, None))[1] != why:
+                _LOGGER.warning("%s: %s not sent - %s", part, intent, why)
+            seen[part] = (time.time(), why)
+            return {**want, "intent": "hold", "ctx": ctx}
+        if why is None and own_unknown:
+            why = "its own level is unknown"
         if why is None:
             return {**want, "ctx": ctx}
         seen = self.__dict__.setdefault("_refused", {})  # not "guarded": that is the method status() calls
@@ -2120,7 +2134,54 @@ class Controller:
                 else:
                     self._axle_start = True  # not taken: tried again next minute
 
+    RESYNC_WAIT_S = 600  # after Home Assistant is back: waited this long at most for a battery's controls to be there
+
+    def _note_reconnect(self) -> None:
+        """A new connection to Home Assistant (it restarted, or the link dropped): every battery Energy Pilot controls is
+        written again in full (tick). The first connection after Energy Pilot's own start needs nothing - nothing was
+        sent yet."""
+        n = getattr(self.ha, "connects", None)
+        if not isinstance(n, int):
+            return
+        seen = self.__dict__.get("_conn_seen")
+        self._conn_seen = n
+        if seen is None or n == seen:
+            return
+        parts = {p for p in ("battery", *self.bat_parts()) if p in self.last and self.mode(p) == "control"}
+        if parts:
+            _LOGGER.info("Home Assistant is back - the batteries are told again what they do: %s", ", ".join(sorted(parts)))
+        self._resync = parts
+        self._resync_at = time.time()
+
+    def _resync_ready(self, part: str, want: dict[str, Any], calls: list[dict[str, Any]]) -> bool:
+        """Is this battery waiting to be written again after a reconnect, and are its controls back? A select still
+        unavailable would be left out of the calls (its options unknown) - waited for, up to RESYNC_WAIT_S."""
+        if part not in self.__dict__.get("_resync", set()) or not calls:
+            return False
+        if time.time() - float(self.__dict__.get("_resync_at") or 0) > self.RESYNC_WAIT_S:
+            return True  # waited long enough: what can be written is written
+        steps = self.profile_steps(part) or {}
+        pats = list(steps.get(want.get("intent")) or steps.get("normal") or [])
+        if want.get("intent") == "normal" and self.follow_on(part):
+            pats = list((adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("follow_start") or [])
+        pool = self._pool(part)
+        ents = {adapters._find(p, pool) for p, kind, _v in pats if kind != "service"}
+        return all((self.ha.states.get(e) or {}).get("state") not in (None, "unavailable") for e in ents if e)
+
+    async def resync(self) -> None:
+        """Every minute: a battery waiting to be written again after Home Assistant came back gets its round now - not
+        up to 5 minutes later."""
+        self._note_reconnect()
+        pending = self.__dict__.get("_resync") or set()
+        for p in [p for p in pending if self.mode(p) != "control"]:
+            pending.discard(p)  # (shadow or off meanwhile: nothing of ours to write again)
+        if pending and time.time() - float(self.__dict__.get("_resync_at") or 0) > 2 * self.RESYNC_WAIT_S:
+            pending.clear()  # no order for it all this time (no plan): the next order is written as usual
+        if pending:
+            await self.tick(tuple(sorted(pending)))
+
     async def tick(self, parts: tuple[str, ...] | None = None) -> None:
+        self._note_reconnect()
         testing = getattr(self, "testing", set())
         self._axle()
         await self._axle_begin()
@@ -2160,9 +2221,17 @@ class Controller:
                 (self._forced(prof) and self.is_battery(part)) or self.calls(part, prev) != calls))
             again = prof.get("reassert_s", REASSERT_S) if self.is_battery(part) else REASSERT_S
             due = prev is None or time.time() - prev["t"] > again  # Solis' remote control times out after 30 min
+            # A write that failed (Home Assistant restarting, a Modbus link down) is tried again after 5 minutes - not
+            # only at the next half-hour reassert: a Marstek was left on its forced discharge for 20 minutes (#119)
+            if (not due and prev is not None and mode == "control" and self.is_battery(part)
+                    and prev.get("result") not in (None, "ok", "stopped") and time.time() - prev["t"] > RETRY_FAILED_S):
+                due = True
+            # Home Assistant came back (a restart, a lost connection): what the battery was told is written again in
+            # full once its controls are there - it may have been reset meanwhile, while the states look as before (#119)
+            resync = mode == "control" and self.is_battery(part) and self._resync_ready(part, want, calls)
             # A value that held and then changed by itself is set again at once (at most once a minute) - the
             # inverter put back its default, or something else changed it.
-            if not (changed or due) and mode == "control" and prev.get("result") == "ok" and not prev.get("backoff") and time.time() - prev["t"] > 60:
+            if not (changed or due or resync) and mode == "control" and prev.get("result") == "ok" and not prev.get("backoff") and time.time() - prev["t"] > 60:
                 moved = [c["data"]["entity_id"] for c in calls if self._matches(c) is False and not self._cur_waits(c)]
                 if moved:
                     now_t = time.time()
@@ -2183,7 +2252,7 @@ class Controller:
                         prev["backoff"] = True
                     else:
                         due = True
-            if not (changed or due):
+            if not (changed or due or resync):
                 if prev is not None and mode == "control" and not self.axle_hold(part):
                     prev["planned"] = time.time()  # the round still wants this order: keep() may keep it alive
                 continue
@@ -2198,7 +2267,7 @@ class Controller:
                 # An inverter that forgets what it was told (Victron) or whose timer only starts over on a write (Solis,
                 # SolarEdge) gets every value written each time - not only the changed ones, or an unchanged one (the
                 # maximum charge power while the power follows the slot) is never written again and goes stale.
-                force = self._forced(prof) and self.is_battery(part)
+                force = (self._forced(prof) or resync) and self.is_battery(part)
                 if self.is_battery(part):
                     async with self._lock():
                         if self._leaves(part):
@@ -2222,8 +2291,10 @@ class Controller:
                     msg = f"{want['intent']}: {getattr(self, 'last_send_error', None) or entry['result']}"[:200]
                     if msg not in errs.setdefault(part, []):
                         errs[part] = (errs[part] + [msg])[-3:]
+                if resync:
+                    self._resync.discard(part)  # once: a failed write is tried again like any other (RETRY_FAILED_S)
                 if not changed:
-                    self._note_resent(part, "due")
+                    self._note_resent(part, "reconnect" if resync else "due")
                 if entry["result"] == "ok" and want["intent"] != "export" and self.is_battery(part):
                     back = {c["data"].get("entity_id") for c in calls[len(calls) - len(restored):]} if restored else set()
                     left = {e: v for e, v in (self.ov.settings.get("restore_values") or {}).items() if e not in back}
@@ -2231,6 +2302,7 @@ class Controller:
                         self.ov.save({"restore_values": left})
             elif mode == "control":
                 entry["blocked"] = self.blocked(part) or ("grid_event" if self.axle_hold(part) else None)
+                self.__dict__.get("_resync", set()).discard(part)  # blocked: its own way, nothing of ours to write again
             self.last[part] = entry
             if changed:
                 self.log.setdefault(part, deque(maxlen=60)).appendleft(entry)
