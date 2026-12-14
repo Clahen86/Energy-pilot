@@ -104,7 +104,7 @@
   const css = `
     /* Designs (Future / Realistic / Nature): a painted scene with the live numbers and flows on top */
     .flow.design { padding:0; }
-    .dz { position:relative; width:100%; max-width:520px; margin:0 auto; aspect-ratio:941/1672; overflow:hidden; border-radius:22px; container-type:inline-size; background:#0b0f18; }
+    .dz { position:relative; width:100%; max-width:520px; margin:0 auto; aspect-ratio:941/1672; overflow:hidden; border-radius:22px; container-type:inline-size; background:#0b0f18; contain:layout paint; }
     .dz.dz-wide { max-width:1000px; }
     .dz.dz-wide .dz-tag { padding:clamp(5px,1cqw,9px) clamp(7px,1.35cqw,13px); border-radius:10px; }
     .dz.dz-wide .dz-tag b { font-size:clamp(10px,1.7cqw,15px); }
@@ -499,6 +499,15 @@
   const wiredCache = new WeakMap();
   const animated = new Set();
   const animationRefs = new WeakMap();
+  // The lines that show now, kept when they change (updateWired) - not looked up again in the SVG every frame
+  const activeOf = new WeakMap();
+  // Only the scenes on the screen move: one scrolled out of sight (or in a hidden tab) rests until it is seen again
+  const seen = new WeakSet();
+  const watcher = typeof IntersectionObserver === "function" ? new IntersectionObserver((list) => {
+    for (const e of list) { if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); }
+    startWired();
+  }) : null;
+  const onScreen = (svg) => !watcher || seen.has(svg);
   let wiredFrame, wiredLast = 0;
 
   function scenePower(f, {gridW, quiet, BATT_NOISE_W, NOISE_W}) {
@@ -611,17 +620,20 @@
         band.setAttribute("stroke-dasharray", `${span} ${state.spacing - span}`);
       });
       el.setAttribute("display", watts ? "inline" : "none");
+      // its glow depends on the power only: set here, once, not in every frame
+      state.pulse.setAttribute("opacity", state.sheen ? .74 + .26 * strength : .18 + .82 * strength ** .75);
     }
+    activeOf.set(svg, Array.from(svg.querySelectorAll('[data-wired][display="inline"]'), (el) => wiredState(el)));
     drawWired(svg, 0);
+    if (watcher && !animationRefs.has(svg)) watcher.observe(svg);
     if (!animationRefs.has(svg)) animationRefs.set(svg, new WeakRef(svg));
     animated.add(animationRefs.get(svg));
     startWired();
   }
 
   function drawWired(svg, elapsed) {
-    for (const el of svg.querySelectorAll('[data-wired][display="inline"]')) {
-      const state = wiredState(el);
-      const {segments, spacing, tail, pulse, strength, reverse, sheen, profile} = state;
+    for (const state of activeOf.get(svg) || []) {
+      const {segments, spacing, tail, strength, reverse, sheen, profile} = state;
       if (!spacing) continue;
       // calm: about half the speed it had - a glide, not a rush (owner: "it ran very fast")
       const speed = sheen ? spacing * (.29 + .34 * strength) / 3 : 18 + 140 * strength ** 1.65;
@@ -633,9 +645,11 @@
         const span = tail * profile[i][0] * (sheen ? .5 : reverse ? 0 : 1);
         band.setAttribute("stroke-dashoffset", start - head + span);
       });
-      pulse.setAttribute("opacity", sheen ? .74 + .26 * strength : .18 + .82 * strength ** .75);
     }
   }
+  // Something being typed (the question to the assistant): the lines rest meanwhile, so the typing stays quick on a
+  // slow phone - they go on from where they were
+  const typing = () => !!document.activeElement?.matches?.("input,textarea,select");
   function startWired() {
     if (!wiredFrame && !wiredMotion.matches && animated.size) wiredFrame = requestAnimationFrame(tickWired);
   }
@@ -644,14 +658,19 @@
     wiredFrame = null;
     if (wiredMotion.matches) { wiredLast = 0; return; }
     const elapsed = wiredLast ? Math.min(.05, (now - wiredLast) / 1000) : 0;
+    let moving = 0;
     for (const ref of animated) {
       const svg = ref.deref();
-      if (svg?.isConnected && svg.querySelector('[data-wired][display="inline"]')) drawWired(svg, elapsed);
-      else animated.delete(ref);
+      if (!svg?.isConnected || !(activeOf.get(svg) || []).length) { animated.delete(ref); continue; }
+      if (!onScreen(svg) || typing()) continue;
+      drawWired(svg, elapsed);
+      moving++;
     }
-    wiredLast = animated.size ? now : 0;
-    startWired();
+    wiredLast = moving ? now : 0;
+    if (moving || [...animated].some((r) => typing() && r.deref()?.isConnected)) startWired();
+    else if (animated.size && !watcher) startWired();
   }
+  document.addEventListener("focusout", () => setTimeout(startWired, 0));
   wiredMotion.addEventListener("change", startWired);
 
   // What is running in the house right now (a washing machine, a heater …): shown as small chips by the home

@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.16.7 – 2026-12-14
+- Smoother scenes on slower phones, looking and moving the same: the lines that show are kept instead of looked up every frame, a scene out of sight (scrolled away) rests, the lines pause while you type and go on where they were, the scene is painted on its own, and a new decision no longer restarts it (#216)
+
 ## 1.16.6 – 2026-12-14
 - Adding a car: what you type or pick is kept at once – before, a second field changed while the first was still saving was lost, so it could take several tries on a slower computer (#216)
 - Faster on small computers: outside the front page (and a running test) the app asks for news every 12 s instead of every 4 s, and the bigger answers are sent compressed (#216)

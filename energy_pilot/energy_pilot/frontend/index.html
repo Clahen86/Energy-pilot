@@ -490,7 +490,7 @@
 <body>
 <main id="root"><div class="muted" style="padding:40px;text-align:center">Indlæser…</div></main>
 <nav><div id="tabs"></div></nav>
-<script src="static/scenes.js?v=6"></script>
+<script src="static/scenes.js?v=7"></script>
 <script>
 if (window.EPScenes) {
   const style = document.createElement("style");
@@ -5127,7 +5127,15 @@ function render(quiet = false) {
     <span style="display:flex;align-items:center">${tab !== "setup" && data.engine ? `<button class="slight ${lightState()}" data-light><i></i>${TF.light[lightState()]}</button>` : ""}<span class="badge ${control ? "live" : ""}"><i></i>${control ? `${control} ${T.modes.control.toLowerCase()}` : T.modes.shadow}</span></span></div>${settings?.link && !settings.link.control ? `<div class="muted" style="text-align:center;font-size:12px;margin:2px 0 8px">${(T_APP[L] || T_APP.en).ro}</div>` : ""}${body}`;
   if (quiet && html === lastHtml) return;  // nothing changed: leave the page alone (no blinking)
   root.classList.toggle("nofade", quiet);  // updates don't fade in again
+  // The scene stays the same node when it shows the same thing: a new decision or a saving rebuilds the page around it,
+  // but the lines keep running without a restart (a hitch on a slow phone) - its numbers are updated in place
+  const oldFlow = quiet && tab === "home" ? $("#flow") : null, oldSig = flowKey;
   root.innerHTML = lastHtml = html;
+  const newFlow = $("#flow");
+  if (oldFlow?.querySelector(".dz") && newFlow?.querySelector(".dz") && flowSig(data.flow) === oldSig) {
+    newFlow.replaceWith(oldFlow);
+    try { EPScenes.update(oldFlow, data.flow, sceneContext()); } catch (e) { /* the next poll patches it */ }
+  }
   const TABICON = { home: "gauge", plan: "chart", shadow: "layers", settings: "sliders" };
   $("#tabs").innerHTML = [...Object.entries(T.tabs), ["help", TR.short || TR.send]].map(([k, v]) => `<button class="${tab === k ? "on" : ""}" data-tab="${k}">${k === "help" ? `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>` : icon(TABICON[k])}<span>${v}</span></button>`).join("");
   flowKey = flowSig(data.flow);
