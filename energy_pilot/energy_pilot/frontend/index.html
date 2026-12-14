@@ -5336,8 +5336,19 @@ function wire() {
   const saveChgs = async (l) => { await api("/api/settings", { chargers: l }); settings = await api("/api/settings"); await load(); render(); };
   $("[data-chgadd]")?.addEventListener("click", () => saveChgs([...chgs(), { name: "", power: "", plug: "" }]));
   // The list of cars (more cars than chargers) and which car is in a charger.
-  const carsL = () => JSON.parse(JSON.stringify((settings?.settings || data.settings).cars || []));
-  const saveCars = async (l) => { await api("/api/settings", { cars: l }); settings = await api("/api/settings"); await load(); render(); };
+  // What was typed or picked is kept here at once, and the saves go one after another - before, a second field changed
+  // while the first was still being saved started from the old list and the first was lost (5-6 tries, #216)
+  const carsL = () => JSON.parse(JSON.stringify(window._carsDraft || (settings?.settings || data.settings).cars || []));
+  const saveCars = (l) => {
+    window._carsDraft = JSON.parse(JSON.stringify(l));
+    window._carsSave = (window._carsSave || Promise.resolve()).then(async () => {
+      await api("/api/settings", { cars: window._carsDraft });
+      settings = await api("/api/settings");
+    }).catch(() => {}).finally(async () => {
+      if (JSON.stringify((settings?.settings || {}).cars || []) === JSON.stringify(window._carsDraft)) window._carsDraft = null;
+      if (!document.activeElement?.matches("input,select")) { await load(); render(); }
+    });
+  };
   $("[data-caradd]")?.addEventListener("click", () => saveCars([...carsL(), { name: "" }]));
   $("[data-setupall]")?.addEventListener("click", () => { setupAll = !setupAll; render(); });
   document.querySelectorAll("[data-cardel]").forEach((x) => x.onclick = () => { const l = carsL(); l.splice(Number(x.dataset.cardel), 1); saveCars(l); });
@@ -5524,8 +5535,14 @@ function staleLine() {
   let ready = data ? await initTab() : false;
   if (data) render();
   let shown = "";
+  let round = 0;
   setInterval(async () => {
     if (document.hidden) return;
+    round++;
+    // Every 4 s only where it changes that fast (the front page, a test running); else every 12 s - a small
+    // computer (a Raspberry Pi) answered slower and slower with every tab asking every 4 s (#216)
+    const busy = tab === "home" || (tab === "shadow" && selftest?.running) || !data;
+    if (!busy && round % 3) return;
     const had = !!data;
     await load();
     if (!data) return;

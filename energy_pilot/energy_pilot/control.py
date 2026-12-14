@@ -2247,6 +2247,12 @@ class Controller:
             await self.tick(tuple(sorted(pending)))
 
     async def tick(self, parts: tuple[str, ...] | None = None) -> None:
+        from .timing import measure
+
+        with measure("control_tick"):
+            await self._tick(parts)
+
+    async def _tick(self, parts: tuple[str, ...] | None = None) -> None:
         self._note_reconnect()
         testing = getattr(self, "testing", set())
         self._axle()

@@ -256,6 +256,33 @@ def _auth_ok(header: str | None, password: str) -> bool:
 
 
 # The add-on: only Home Assistant itself (the companion integration, 172.30.32.1) and the Supervisor's ingress
+@web.middleware
+async def _static_cache(request: web.Request, handler):
+    """Pictures and scripts asked for with a version (?v=…) never change under that address: kept by the browser for
+    a year - a new version has a new address (#216)."""
+    resp = await handler(request)
+    if request.path.startswith("/static/") and request.query.get("v") and getattr(resp, "status", 200) == 200:
+        try:
+            resp.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+        except Exception:  # noqa: BLE001
+            pass
+    return resp
+
+
+@web.middleware
+async def _gzip(request: web.Request, handler):
+    """The bigger answers (the overview every few seconds, the settings) sent compressed when the browser takes it -
+    a fifth of the size over a phone's line or Nabu Casa (#216)."""
+    resp = await handler(request)
+    try:
+        if isinstance(resp, web.Response) and not resp.prepared and resp.body is not None and len(resp.body) > 4096 \
+                and "gzip" in request.headers.get("Accept-Encoding", "") and not resp.headers.get("Content-Encoding"):
+            resp.enable_compression()
+    except Exception:  # noqa: BLE001 - sent as it is
+        pass
+    return resp
+
+
 # (172.30.32.2, the panel behind HA's login) - other containers on HA's internal network can't reach the panel.
 ADDON_FROM = {"172.30.32.1", "172.30.32.2", "127.0.0.1", "::1"}
 
@@ -321,7 +348,7 @@ def clean_settings(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def make_app(runner: Runner, overview: Overview, password: str | None = None) -> web.Application:
-    app = web.Application(client_max_size=10 * 1024 * 1024, middlewares=[guard(password, overview=overview)])  # "Get help" may carry a few pictures
+    app = web.Application(client_max_size=10 * 1024 * 1024, middlewares=[guard(password, overview=overview), _gzip, _static_cache])  # "Get help" may carry a few pictures
 
     def lang(req: web.Request) -> str:
         code = str(req.query.get("lang", overview.settings.get("language") or overview.ha.config.get("language") or "en"))[:2].lower()
@@ -329,6 +356,12 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         return code if code in ("da", "en", "de", "fr", "nl", "sv", "nb", "it") else "en"
 
     async def get_overview(req: web.Request) -> web.Response:
+        from .timing import measure
+
+        with measure("overview_answer"):
+            return await _get_overview(req)
+
+    async def _get_overview(req: web.Request) -> web.Response:
         data = overview.snapshot(lang(req))
         st = runner.status()
         data["shadow"] = [{k: a[k] for k in ("name", "mode", "agree", "checks", "errors")} for a in st["apps"]]
@@ -787,8 +820,28 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                 pass
         return web.json_response({"ok": True})
 
-    async def index(_req: web.Request) -> web.FileResponse:
-        return web.FileResponse(FRONTEND / "index.html", headers={"Cache-Control": "no-cache"})
+    page: dict[str, Any] = {}
+
+    async def index(req: web.Request) -> web.StreamResponse:
+        """The page (about 1 MB): read and compressed once, sent with an ETag - opening the app again sends only "not
+        changed", and the first time about a fifth of it over the line (#216). The same file, the same page."""
+        f = FRONTEND / "index.html"
+        try:
+            mt = f.stat().st_mtime_ns
+        except OSError:
+            return web.FileResponse(f, headers={"Cache-Control": "no-cache"})
+        if page.get("mt") != mt:
+            import gzip
+            import hashlib
+
+            raw = f.read_bytes()
+            page.update(mt=mt, raw=raw, gz=gzip.compress(raw, 6), etag='"' + hashlib.sha1(raw).hexdigest()[:20] + '"')
+        head = {"Cache-Control": "no-cache", "ETag": page["etag"], "Vary": "Accept-Encoding"}
+        if req.headers.get("If-None-Match") == page["etag"]:
+            return web.Response(status=304, headers=head)
+        if "gzip" in req.headers.get("Accept-Encoding", ""):
+            return web.Response(body=page["gz"], content_type="text/html", charset="utf-8", headers={**head, "Content-Encoding": "gzip"})
+        return web.Response(body=page["raw"], content_type="text/html", charset="utf-8", headers=head)
 
     async def status(_req: web.Request) -> web.Response:
         return web.json_response(runner.status())
@@ -823,9 +876,12 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         ents = sorted({e for v in roles.values() for e in (v if isinstance(v, list) else [v]) if e})
         secret = ("token", "password", "api_key", "apikey", "secret")
         settings = {k: v for k, v in overview.settings.items() if not any(w in k.lower() for w in secret) and k != "app_links"}
+        from .timing import view as _timings
+
         out = {
             "made": _dt.now().isoformat(timespec="seconds"),
             "version": os.environ.get("BUILD_VERSION", "dev"),
+            "timings": _timings(),  # how long the heavy parts take here (#216)
             "ha": {k: runner.ha.config.get(k) for k in ("version", "country", "currency", "time_zone", "unit_system")},
             "settings": settings,
             "roles": roles,

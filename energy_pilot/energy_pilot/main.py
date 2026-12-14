@@ -84,6 +84,18 @@ async def main() -> None:
             await asyncio.sleep(3600)
 
     asyncio.create_task(detect_hourly())
+
+    async def loop_lag() -> None:
+        """How late a 1-second sleep wakes up: how long something held the app up in between (#216) - measured only."""
+        from .timing import add
+
+        while True:
+            t0 = asyncio.get_running_loop().time()
+            await asyncio.sleep(1)
+            add("loop_lag", max(0.0, asyncio.get_running_loop().time() - t0 - 1))
+            await asyncio.sleep(9)
+
+    asyncio.create_task(loop_lag())
     engine = Engine(ha, overview)
     overview.engine = engine
     controller = Controller(ha, overview, engine)

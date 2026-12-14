@@ -2591,6 +2591,12 @@ class Engine:
 
     def run(self) -> dict[str, Any] | None:
         """Plan from now over the hours with prices."""
+        from .timing import measure
+
+        with measure("engine_run"):
+            return self._run()
+
+    def _run(self) -> dict[str, Any] | None:
         plan = self.ov.plan()
         tz = ZoneInfo(self.ha.config.get("time_zone") or "UTC")
         now = datetime.now(tz)
