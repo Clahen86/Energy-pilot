@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.16.3 – 2026-12-14
+- SolaX Gen2/Gen3: Energy Pilot unlocks the inverter before each change – a locked one ignored every setting, so the self-test failed and couldn't put your own settings back (#214)
+
 ## 1.16.2 – 2026-12-14
 - Safety: a battery that falls below its minimum is now charged back from the grid to just above it, and the app warns while it does – before, it was held as if at the minimum and could run empty (#179)
 - The self-test never keeps a day-of-the-week option as a fix (Deye time-of-use "Week" → "Week -Wednesday"), and one already kept is no longer used (#179)

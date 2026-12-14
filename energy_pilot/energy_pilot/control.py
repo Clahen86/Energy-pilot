@@ -284,6 +284,8 @@ class Controller:
         if part not in snaps:
             values = {}
             for e, _kind in self._owned_controls(part):
+                if e.endswith("lock_state"):
+                    continue  # SolaX' unlock: never put back to "Locked" first - the rest put back would be ignored (#214)
                 st = (self.ha.states.get(e) or {}).get("state")
                 if st not in (None, "", "unknown", "unavailable") and self._owner_values({"values": {e: st}}):
                     values[e] = st  # (a selling setpoint or a limit of 0 left by Energy Pilot isn't the owner's)

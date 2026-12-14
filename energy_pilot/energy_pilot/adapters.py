@@ -954,27 +954,29 @@ PROFILES: dict[str, dict[str, Any]] = {
     # grid charge as Force Time Use in charge period 1 (from the lease, so it ends by itself). Picked before the Gen4
     # profile by "platform" + its own controls (allow_grid_charge, battery_minimum_capacity are Gen2/Gen3 only).
     "solax_modbus_gen3": {
+        # Unlocked first: a locked Gen3 ignores every setting (#214) - the unlock isn't kept by the inverter, so it is
+        # sent with each step (optional: not every model has it)
         "name": "SolaX Gen2/Gen3 (Modbus)", "platform": "solax_modbus",
         "match": r"forcetime_period_1_max_capacity|allow_grid_charge",
-        "normal": [(r"select\..*charger_use_mode$", "select", "Self Use Mode"),
+        "normal": [(r"select\..*lock_state$", "select", "Unlocked - Advanced"), (r"select\..*charger_use_mode$", "select", "Self Use Mode"),
                    (r"select\..*allow_grid_charge$", "select", "Both Forbidden"),
                    (r"number\..*battery_minimum_capacity$", "number", "{min_soc}"),
                    (r"select\..*export_duration$", "select", "Default")],
-        "hold": [(r"select\..*charger_use_mode$", "select", "Self Use Mode"),
+        "hold": [(r"select\..*lock_state$", "select", "Unlocked - Advanced"), (r"select\..*charger_use_mode$", "select", "Self Use Mode"),
                  (r"select\..*allow_grid_charge$", "select", "Both Forbidden"),
                  (r"number\..*battery_minimum_capacity$", "number", "{hold_soc}"),
                  (r"select\..*export_duration$", "select", "Default")],  # a sale's 60 minutes never run on
-        "charge": [(r"number\..*battery_minimum_capacity$", "number", "{min_soc}"),
+        "charge": [(r"select\..*lock_state$", "select", "Unlocked - Advanced"), (r"number\..*battery_minimum_capacity$", "number", "{min_soc}"),
                    (r"number\..*forcetime_period_1_max_capacity$", "number", "{target}"),
                    (r"time\..*charge_start_1$", "time", "{lease_from}"),
                    (r"time\..*charge_end_1$", "time", "{lease_to}"),
                    (r"select\..*allow_grid_charge$", "select", "Period 1 Allowed"),
                    (r"select\..*charger_use_mode$", "select", "Force Time Use"), (r"select\..*export_duration$", "select", "Default")],
-        "export": [(r"number\..*battery_minimum_capacity_grid_?tied$", "number", "{min_soc}"),
+        "export": [(r"select\..*lock_state$", "select", "Unlocked - Advanced"), (r"number\..*battery_minimum_capacity_grid_?tied$", "number", "{min_soc}"),
                    (r"select\..*export_duration$", "select", "60 Minutes"),
                    (r"number\..*grid_export_limit$", "number", "-{power_w}"),
                    (r"button\..*grid_export$", "press", None)],
-        "optional": [r"select\..*export_duration$", r"number\..*forcetime_period_1_max_capacity$",
+        "optional": [r"select\..*lock_state$", r"select\..*export_duration$", r"number\..*forcetime_period_1_max_capacity$",
                      r"number\..*battery_minimum_capacity_grid_?tied$"],
     },
     # Growatt through SolaX Modbus' Growatt plugin: VPP remote control (power in % of the rate, a timer in minutes that
