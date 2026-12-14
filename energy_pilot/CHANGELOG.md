@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.16.4 – 2026-12-14
+- The car's own charge limit: a car that stops at its own limit (a Škoda at 80 %) is raised to Energy Pilot's target while it's plugged in, and your own limit is put back when it's unplugged. Found by itself on the car's device (#171)
+
 ## 1.16.3 – 2026-12-14
 - SolaX Gen2/Gen3: Energy Pilot unlocks the inverter before each change – a locked one ignored every setting, so the self-test failed and couldn't put your own settings back (#214)
 

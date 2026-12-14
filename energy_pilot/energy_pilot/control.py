@@ -619,6 +619,29 @@ class Controller:
         self._leaving_parts().discard(part)  # the mode is now what it is: no longer on its way out
         self.last.pop(part, None)  # act again at once
 
+    async def _car_limit(self) -> None:
+        """The car's own charge limit raised to Energy Pilot's target while it charges here, the owner's back after
+        (carlimit.py, #171). Only with the car in control and Energy Pilot steering it (not a supplier's car)."""
+        from . import carlimit
+
+        try:
+            mem = self.ov.settings.get("ev_limit") or {}
+            ev = self.ov.ev() if hasattr(self.ov, "ev") else None
+            steering = ev is not None and self.mode("car") == "control" and not self.blocked("car")
+            ent = mem.get("entity") or (carlimit.find(self.ha.states, self.registry, self.ov.role("ev_soc")) if steering else None)
+            if not ent:
+                return
+            before = dict(mem)
+            plugged = bool((self.ov.flow() or {}).get("plug")) if steering else False
+            todo = carlimit.calls(ent, self.ha.states, plugged, (ev or {}).get("target") if steering else None, mem)
+            for c in todo:
+                await self.ha.call_service(c["domain"], c["service"], dict(c["data"]))
+                _LOGGER.info("The car's charge limit %s set to %s", ent, c["data"]["value"])
+            if mem != before:
+                self.ov.save({"ev_limit": dict(mem)})
+        except Exception:  # noqa: BLE001 - the car's limit never stops the rest of the round
+            _LOGGER.debug("Car limit failed", exc_info=True)
+
     async def _supplier_car_back(self) -> None:
         """Intelligent Octopus Go found while Energy Pilot controlled the car: the charger is given back to its own
         smart charging once (an Ohme left "paused" by Energy Pilot would miss Octopus' slots - #193)."""
@@ -2229,6 +2252,7 @@ class Controller:
         self._axle()
         await self._axle_begin()
         await self._supplier_car_back()
+        await self._car_limit()
         for part, want in self.intents().items():
             if part in testing or (part.startswith("car") and "car" in testing):
                 continue  # the test drives it now (selftest.py)
