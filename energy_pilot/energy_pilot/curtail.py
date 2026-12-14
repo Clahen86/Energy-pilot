@@ -28,6 +28,22 @@ PRESETS = {
     "deye_esphome": [(r"^switch\..*solar_sell$", "off")],
     "growatt_tlxh": [(r"^select\..*export_limit(er)?(_enabled|_mode)?$", "Enabled"), (r"^number\..*export_(power_rate|limit_power_rate)$", "0")],
 }
+# Huawei Solar has no export-limit entity: its active power control is a service on the inverter's device (#219) -
+# set_zero_power_grid_connection stops the export, reset_maximum_feed_grid_power gives it back. Kept as a setting of
+# its own, "huawei_solar:<device id>", with the values "zero" and "reset".
+HUAWEI = "huawei_solar:"
+
+
+def huawei_inverter(registry: list[dict[str, Any]] | None) -> str | None:
+    """The Huawei inverter's device (its input or active power sensor) - the one the export services act on."""
+    for e in registry or []:
+        eid = e.get("entity_id") or ""
+        if e.get("platform") == "huawei_solar" and e.get("device_id") and re.search(r"^sensor\..*(input_power|active_power)$", eid) \
+                and not re.search(r"meter|batter|grid_", eid):
+            return e["device_id"]
+    return None
+
+
 TEST_S = 120  # the test: how long it waits for the export to stop
 RESET_S = 1800  # set again every 30 minutes while it lasts (an inverter may put its own value back)
 DAY_STARTS = 6  # at most this many stops a day: fewer writes to the inverter (a flash that wears, a link that drops)
@@ -69,7 +85,11 @@ class Curtail:
         if found:
             return {"entity": found[0][0], "value": found[0][1], "extra": [list(x) for x in found[1:]], "from": key}
         num = next((c for c in candidates(self.ha.states) if c["entity_id"].startswith("number.") and "solar_sell" not in c["entity_id"]), None)
-        return {"entity": num["entity_id"], "value": "0", "extra": [], "from": None} if num else None
+        if num:
+            return {"entity": num["entity_id"], "value": "0", "extra": [], "from": None}
+        if (dev := huawei_inverter(getattr(self.ctl, "registry", None) if self.ctl else None)):
+            return {"entity": HUAWEI + dev, "value": "zero", "extra": [], "from": "huawei_solar"}
+        return None
 
     def targets(self) -> list[tuple[str, str]]:
         out = [(self.cfg["entity"], self.target())] if self.cfg.get("entity") and self.target() is not None else []
@@ -111,11 +131,15 @@ class Curtail:
             return str(c.get("value") if c.get("value") not in (None, "") else 0)
         if e.startswith(("select.", "switch.")):
             return str(c.get("value") or "") or None
+        if e.startswith(HUAWEI):
+            return "zero"
         return None
 
     def _fit(self, e: str, v: str) -> tuple[str | None, bool]:
         """The value as the entity takes it: a number inside its min/max on its step, an option it has. Returns
         (value, exact) - exact False when it had to be moved; None when it can't be set at all."""
+        if e.startswith(HUAWEI):
+            return (v, True) if v in ("zero", "reset") else (None, False)
         a = (self.ha.states.get(e) or {}).get("attributes") or {}
         if e.startswith("number."):
             try:
@@ -144,6 +168,12 @@ class Curtail:
 
     async def _set(self, e: str, v: str) -> bool:
         try:
+            if e.startswith(HUAWEI):
+                dev = e[len(HUAWEI):]
+                await self.ha.call_service("huawei_solar", "set_zero_power_grid_connection" if v == "zero" else "reset_maximum_feed_grid_power",
+                                           {"device_id": dev})
+                self.__dict__.setdefault("_svc", {})[e] = v  # a service has no state to read back: what was sent last
+                return True
             if e.startswith("number."):
                 n = float(v)
                 await self.ha.call_service(e.split(".")[0], "set_value", {"entity_id": e, "value": int(n) if n.is_integer() else n})
@@ -212,7 +242,8 @@ class Curtail:
                 return
             starting = saved is None
             if saved is None:
-                saved = {e: st for e, _v in self.targets() if (st := (self.ha.states.get(e) or {}).get("state")) not in (None, "unknown", "unavailable")}
+                saved = {e: st for e, _v in self.targets() if (st := ("reset" if e.startswith(HUAWEI) else (self.ha.states.get(e) or {}).get("state")))
+                         not in (None, "unknown", "unavailable")}
                 self.ov.save({"curtail_saved": saved})  # the owner's own values, put back afterwards
             again = time.time() - float(c.get("_t") or 0) > RESET_S
             todo = [(e, v) for e, v, exact in fits if v is not None and exact and (again or not self._shows(e, v))]
@@ -338,6 +369,8 @@ class Curtail:
 
     def _shows(self, e: str, v: Any) -> bool | None:
         """Does the entity show this value now? None: it can't tell (gone, unknown)."""
+        if e.startswith(HUAWEI):
+            return (self.__dict__.get("_svc") or {}).get(e) == v if (self.__dict__.get("_svc") or {}).get(e) else None
         st = (self.ha.states.get(e) or {}).get("state")
         if st in (None, "unknown", "unavailable"):
             return None
@@ -418,5 +451,9 @@ class Curtail:
         return res
 
     def status(self) -> dict[str, Any]:
-        return {**self.last, "candidates": candidates(self.ha.states), "suggest": self.suggest(), "testing": self.testing,
+        cands = candidates(self.ha.states)
+        if (dev := huawei_inverter(getattr(self.ctl, "registry", None) if self.ctl else None)):
+            cands.append({"entity_id": HUAWEI + dev, "name": "Huawei – active power control (0 W to the grid)", "state": None,
+                          "options": None, "unit": None, "min": None})
+        return {**self.last, "candidates": cands, "suggest": self.suggest(), "testing": self.testing,
                 "test": self.ov.settings.get("curtail_test")}

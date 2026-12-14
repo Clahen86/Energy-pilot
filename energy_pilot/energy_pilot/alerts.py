@@ -44,6 +44,7 @@ TEXT = {
            "back": "La batteria non è stata rimessa in normale – Energy Pilot riprova. Controlla l'inverter se continua.",
            "prices": "Energy Pilot non ha prezzi – la batteria funziona normalmente finché non tornano.",
            "opposite": "La batteria ha fatto il contrario dell'ordine – funziona normalmente per la prossima ora."},
+    "pl": {"car": "Samochód nie będzie gotowy na {t} – brakuje {k} kWh. Naładuj teraz albo przesuń godzinę.", "back": "Magazyn nie wrócił do normalnej pracy – Energy Pilot wciąż próbuje. Jeśli to potrwa, sprawdź falownik.", "prices": "Energy Pilot nie ma cen – magazyn działa normalnie, dopóki nie wrócą.", "opposite": "Magazyn zrobił odwrotnie, niż mu kazano – przez następną godzinę działa normalnie."},
 }
 SERIOUS = {"back", "prices", "opposite"}  # also in Home Assistant's notifications
 

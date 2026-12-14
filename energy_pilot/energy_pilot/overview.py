@@ -75,6 +75,7 @@ NOTES = {  # a short line under "Right now" when something automatic changes the
     "sv": {"away_cal": "Borta enligt kalendern – planen räknar med låg förbrukning under den tiden", "away": "Ingen hemma – planen räknar med låg förbrukning tills någon är tillbaka", "cold": "Batteriet är kallt och laddar långsammare – planen tar hänsyn till det", "power_down": "Octopus-session anmäld – batteriet sparar el till den", "axle": "Axle-nätevent – batteriet är fullt till det, och Axle styr det under eventet", "axle_import": "Axle-importevent – elen är gratis under den tiden, och batteriet laddar", "power_up": "Gratis el från Octopus – batteriet och bilen laddar under den tiden"},
     "nb": {"away_cal": "Borte i kalenderen – planen regner med lavt forbruk i den tiden", "away": "Ingen hjemme – planen regner med lavt forbruk til noen er tilbake", "cold": "Batteriet er kaldt og lader saktere – planen tar hensyn til det", "power_down": "Octopus-økt påmeldt – batteriet sparer strøm til den", "axle": "Axle-nettevent – batteriet er fullt til det, og Axle styrer det under eventet", "axle_import": "Axle-importevent – strømmen er gratis i den tiden, og batteriet lader", "power_up": "Gratis strøm fra Octopus – batteriet og bilen lader i den tiden"},
     "it": {"away_cal": "Via secondo il calendario – il piano conta su consumi bassi in quel periodo", "away": "Nessuno a casa – il piano conta su consumi bassi finché qualcuno non rientra", "cold": "La batteria è fredda e si carica più lentamente – il piano ne tiene conto", "power_down": "Sessione Octopus confermata – la batteria tiene energia da parte per quel momento", "axle": "Evento di rete Axle – la batteria sarà piena e durante l'evento la gestisce Axle", "axle_import": "Evento di prelievo Axle – in quel periodo l'energia è gratis e la batteria si carica", "power_up": "Energia gratis da Octopus – in quel periodo si caricano la batteria e l'auto"},
+    "pl": {"away_cal": "Wyjazd w kalendarzu – plan zakłada niskie zużycie w tym czasie", "away": "Nikogo nie ma w domu – plan zakłada niskie zużycie, aż ktoś wróci", "cold": "Magazyn jest zimny i ładuje się wolniej – plan to uwzględnia", "power_down": "Zgłoszono sesję Octopus – magazyn oszczędza na nią energię", "axle": "Zdarzenie sieciowe Axle – magazyn jest na nie pełny, a w trakcie steruje nim Axle", "axle_import": "Zdarzenie poboru Axle – prąd jest wtedy darmowy, a magazyn się ładuje", "power_up": "Darmowy prąd od Octopus – w tym czasie ładują się magazyn i samochód"}
 }
 
 DECISIONS = {
@@ -149,6 +150,15 @@ DECISIONS = {
         "SELL_SUN": ("Vende il sole – rende più che accumularlo", "export"),
         "NOOP": ("Tutto procede secondo il piano", "hold"),
         "CAR_HELP": ("La batteria aiuta l'auto – si riempie di nuovo prima che serva alla casa", "discharge"), "CAR_GRID": ("L'auto si carica dalla rete – la batteria resta per la casa", "hold"),
+    },
+    "pl": {
+        "FREE_DISCHARGE": ("Magazyn zasila dom", "discharge"), "DISCHARGE": ("Magazyn zasila dom", "discharge"),
+        "FREE_CHARGE": ("Magazyn się ładuje", "charge"), "CHARGE": ("Magazyn się ładuje", "charge"),
+        "GRID_CHARGE": ("Ładowanie magazynu tanim prądem", "grid"), "FREE_GRID_CHARGE": ("Ładowanie magazynu tanim prądem", "grid"),
+        "FREE_HOLD": ("Oszczędzanie energii na później", "hold"), "FREE_EXPORT": ("Sprzedaż energii z magazynu", "export"), "HOLD": ("Oszczędzanie energii na później", "hold"),
+        "SELL_SUN": ("Sprzedaż energii słonecznej – opłaca się bardziej niż magazynowanie", "export"),
+        "NOOP": ("Wszystko działa zgodnie z planem", "hold"),
+        "CAR_HELP": ("Magazyn pomaga samochodowi – naładuje się znowu, zanim dom będzie jej potrzebował", "discharge"), "CAR_GRID": ("Samochód ładuje się z sieci – magazyn zostaje dla domu", "hold"),
     },
 }
 

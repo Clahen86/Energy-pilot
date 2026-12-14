@@ -1,0 +1,249 @@
+{
+  "config": {
+    "step": {
+      "confirm": {
+        "title": "Energy Pilot",
+        "description": "Dodać przyciski i czujniki Energy Pilot do Home Assistant?"
+      },
+      "user": {
+        "title": "Energy Pilot",
+        "description": "Adres aplikacji Energy Pilot (Docker).",
+        "data": {
+          "url": "Adres"
+        }
+      },
+      "reconfigure": {
+        "title": "Adres Energy Pilot",
+        "description": "Podaj nowy adres aplikacji Energy Pilot, jeśli się zmienił.",
+        "data": {
+          "url": "Adres"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Energy Pilot nie odpowiada pod tym adresem."
+    },
+    "abort": {
+      "already_configured": "Energy Pilot jest już dodany.",
+      "reconfigure_successful": "Adres został zmieniony."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "decision": {
+        "name": "Decyzja",
+        "state": {
+          "discharge": "Magazyn zasila dom",
+          "charge": "Ładowanie magazynu",
+          "grid": "Ładowanie tanim prądem z sieci",
+          "hold": "Zachowywanie energii w magazynie",
+          "export": "Sprzedaż energii z magazynu"
+        }
+      },
+      "price_now": {
+        "name": "Aktualna cena prądu"
+      },
+      "battery_target": {
+        "name": "Docelowy poziom naładowania magazynu"
+      },
+      "plan_saving": {
+        "name": "Planowane oszczędności"
+      },
+      "saved_yesterday": {
+        "name": "Oszczędności wczoraj"
+      },
+      "saved_today": {
+        "name": "Oszczędności dzisiaj"
+      },
+      "saved_month": {
+        "name": "Oszczędności w tym miesiącu"
+      },
+      "saved_year": {
+        "name": "Oszczędności w tym roku"
+      },
+      "saved_total": {
+        "name": "Łączne oszczędności"
+      },
+      "battery_cost": {
+        "name": "Koszt energii z magazynu"
+      },
+      "next_battery_charge": {
+        "name": "Najbliższe ładowanie magazynu"
+      },
+      "next_car_charge": {
+        "name": "Najbliższe ładowanie auta"
+      },
+      "next_battery_sell": {
+        "name": "Najbliższa sprzedaż energii z magazynu"
+      },
+      "cheapest_hour": {
+        "name": "Najtańsza godzina"
+      },
+      "house_today": {
+        "name": "Dzisiejsze zużycie energii w domu"
+      },
+      "solar_forecast_today": {
+        "name": "Prognoza produkcji PV na dziś"
+      },
+      "solar_forecast_tomorrow": {
+        "name": "Prognoza produkcji PV na jutro"
+      },
+      "battery_runtime": {
+        "name": "Magazyn wystarczy do"
+      },
+      "price_level": {
+        "name": "Poziom cen",
+        "state": {
+          "cheap": "Niski",
+          "mid": "Normalny",
+          "dear": "Wysoki"
+        }
+      },
+      "battery_health": {
+        "name": "Kondycja magazynu"
+      },
+      "car_next_charge": {
+        "name": "{car}: Najbliższe ładowanie"
+      }
+    },
+    "switch": {
+      "charge_now": {
+        "name": "Ładuj teraz"
+      },
+      "next_trip": {
+        "name": "100 % na następny wyjazd"
+      },
+      "car_charge_now": {
+        "name": "{car}: Ładuj teraz"
+      },
+      "car_next_trip": {
+        "name": "{car}: 100 % na następny wyjazd"
+      }
+    },
+    "time": {
+      "ready_at": {
+        "name": "Godzina gotowości"
+      },
+      "car_ready_at": {
+        "name": "{car}: Godzina gotowości"
+      }
+    },
+    "number": {
+      "at_most": {
+        "name": "Maksymalny poziom naładowania"
+      },
+      "battery_min": {
+        "name": "Minimalny poziom naładowania magazynu"
+      },
+      "charge_to": {
+        "name": "Docelowy poziom naładowania auta"
+      },
+      "car_at_most": {
+        "name": "{car}: Maksymalny poziom naładowania"
+      },
+      "car_charge_to": {
+        "name": "{car}: Docelowy poziom naładowania"
+      }
+    },
+    "select": {
+      "style": {
+        "name": "Strategia",
+        "state": {
+          "cheapest": "Najniższy koszt",
+          "solar": "Najwięcej energii z PV",
+          "safe": "Bezpieczeństwo",
+          "car_first": "Priorytet auta",
+          "battery_first": "Priorytet magazynu"
+        }
+      },
+      "battery_mode": {
+        "name": "Sterowanie magazynem",
+        "state": {
+          "shadow": "Obserwacja",
+          "control": "Sterowanie",
+          "off": "Wyłączone"
+        }
+      },
+      "car_mode": {
+        "name": "Sterowanie ładowaniem auta",
+        "state": {
+          "shadow": "Obserwacja",
+          "control": "Sterowanie",
+          "off": "Wyłączone"
+        }
+      },
+      "car_in": {
+        "name": "Auto podłączone do ładowarki"
+      },
+      "car_car_in": {
+        "name": "{car}: Podłączenie do ładowarki"
+      }
+    },
+    "button": {
+      "all_shadow": {
+        "name": "Przywróć tryb obserwacji dla wszystkich urządzeń"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
+      }
+    }
+  },
+  "services": {
+    "charge_to": {
+      "name": "Naładuj magazyn do zadanego poziomu",
+      "description": "Energy Pilot jednorazowo naładuje magazyn do zadanego poziomu w najtańszych godzinach przed wyznaczonym terminem. Potem wróci do zwykłego trybu pracy. Możesz użyć tej opcji np. przed planowaną przerwą w dostawie prądu.",
+      "fields": {
+        "soc": {
+          "name": "Poziom",
+          "description": "Minimalny poziom naładowania magazynu."
+        },
+        "time": {
+          "name": "Do godziny",
+          "description": "Godzina, do której magazyn ma osiągnąć zadany poziom."
+        },
+        "date": {
+          "name": "Data",
+          "description": "Zostaw puste, aby wybrać najbliższy termin o podanej godzinie."
+        }
+      }
+    },
+    "cancel_charge_to": {
+      "name": "Anuluj ładowanie do zadanego poziomu",
+      "description": "Usuwa wszystkie cele ustawione przez usługę „Naładuj magazyn do zadanego poziomu”."
+    },
+    "best_start": {
+      "name": "Najtańsza godzina uruchomienia",
+      "description": "Na podstawie planu Energy Pilot i dostępnych nadwyżek z PV wyznacza najtańszą godzinę rozpoczęcia cyklu pracy urządzenia, np. zmywarki, pralki lub suszarki. Zwraca godzinę bez uruchamiania urządzenia.",
+      "fields": {
+        "run_hours": {
+          "name": "Czas pracy",
+          "description": "Czas pracy urządzenia w godzinach."
+        },
+        "kwh": {
+          "name": "Energia",
+          "description": "Szacunkowe zużycie energii w całym cyklu (kWh). Zostaw puste, aby przyjąć moc ok. 1 kW."
+        },
+        "finish_by": {
+          "name": "Zakończ do",
+          "description": "Termin, do którego cykl musi się zakończyć."
+        },
+        "within_hours": {
+          "name": "Rozpocznij w ciągu",
+          "description": "Maksymalna liczba godzin do rozpoczęcia cyklu (domyślnie 24)."
+        }
+      }
+    }
+  },
+  "issues": {
+    "warnings": {
+      "title": "Energy Pilot wymaga uwagi",
+      "description": "Liczba problemów wykrytych przez Energy Pilot podczas kontroli: {n}. Problemy te pogarszają plan lub uniemożliwiają sterowanie. Otwórz Energy Pilot, aby zobaczyć opis każdego problemu i proponowane rozwiązanie. Powiadomienie zniknie automatycznie po usunięciu problemów."
+    },
+    "unreachable": {
+      "title": "Energy Pilot nie odpowiada",
+      "description": "Home Assistant od 15 minut nie może połączyć się z Energy Pilot pod adresem {url}. Sprawdź, czy aplikacja działa. Jeśli adres się zmienił, wybierz „Skonfiguruj ponownie” w opcjach integracji. Na czas przerwy w połączeniu magazyny nadzorowane przez moduł pomocniczy wracają do zwykłego trybu pracy."
+    }
+  }
+}

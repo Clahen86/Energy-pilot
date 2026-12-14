@@ -98,7 +98,7 @@ def test_controller_blocks_and_retakes(monkeypatch):
 def test_notes_have_texts():
     from energy_pilot import overview
     src = open(overview.__file__).read()
-    assert src.count('"axle":') == 8 and src.count('"axle_import":') == 8
+    assert src.count('"axle":') == 9 and src.count('"axle_import":') == 9  # one per language (Polish too)
 
 
 def test_self_use_discharge_is_not_axle_exporting():

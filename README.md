@@ -9,7 +9,7 @@ One app for Home Assistant that finds what you have, learns your home and gets b
 
 [![Version](https://img.shields.io/github/v/tag/Clahen86/Energy-pilot?label=version&color=7c6cff)](https://github.com/Clahen86/Energy-pilot/releases)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-app-41BDF5?logo=homeassistant&logoColor=white)](#install)
-[![Languages](https://img.shields.io/badge/languages-8-3ddc97)](#good-to-know)
+[![Languages](https://img.shields.io/badge/languages-9-3ddc97)](#good-to-know)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
 [Install](#install) · [Features](#features) · [Dashboard cards](#dashboard-cards) · [Brands](#brands) · [FAQ](#faq) · 🇩🇰 [Dansk](README.da.md)
@@ -197,7 +197,7 @@ Two ways of forecasting side by side, and the better one decides:
 <p align="center"><img src="docs/test_en.png" width="300" alt="Test your system"> <img src="docs/help_en.png" width="300" alt="Get help"></p>
 
 ### 🏠 Inside Home Assistant
-- A sidebar panel in 8 languages, in light and dark – with the real weather, seasons and holidays on the energy picture.
+- A sidebar panel in 9 languages, in light and dark – with the real weather, seasons and holidays on the energy picture.
 - **A calm front page**: the energy flow, what the battery does now and what comes next, the savings and the car – the
   rest one tap away under *Show more*.
 - **Pick a look** – Standard, or a holographic, realistic or nature scene where the power flows as soft light through
@@ -384,7 +384,7 @@ like. No GitHub account needed. You can also *Download diagnostics* there and at
 ## Good to know
 
 - The 🧪 profiles are not yet tried on real systems – run **Test your system** first, and press *Get help* to send me the result.
-- Languages: English, Danish, German, French, Dutch, Swedish, Norwegian and Italian – it follows Home Assistant's language.
+- Languages: English, Danish, German, French, Dutch, Swedish, Norwegian, Italian and Polish – it follows Home Assistant's language.
   Corrections from native speakers are very welcome.
 
 MIT licence.

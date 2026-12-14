@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.16.8 – 2026-12-14
+- Polish: the app, the dashboard cards, the Home Assistant integration and the messages are now in Polish too – it follows Home Assistant's (or the browser's) language
+- Stop selling at a negative price now works on Huawei too: it has no export-limit setting in Home Assistant, so Energy Pilot uses the Huawei Solar integration's own active power control (0 W to the grid, and back after) on the inverter. Found by itself (#219)
+
 ## 1.16.7 – 2026-12-14
 - Smoother scenes on slower phones, looking and moving the same: the lines that show are kept instead of looked up every frame, a scene out of sight (scrolled away) rests, the lines pause while you type and go on where they were, the scene is painted on its own, and a new decision no longer restarts it (#216)
 
