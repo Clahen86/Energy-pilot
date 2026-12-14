@@ -101,9 +101,10 @@ class Rival:
                 self.state["days"].pop(d, None)
         self.save()
 
-    def summary(self) -> dict[str, Any] | None:
-        """{"own", "ep", "diff", "days", "last": [...]} - the days compared so far (diff > 0: Energy Pilot cheaper)."""
-        days = self.state.get("days") or {}
+    def summary(self, since: str | None = None) -> dict[str, Any] | None:
+        """{"own", "ep", "diff", "days", "last": [...]} - the days compared so far (diff > 0: Energy Pilot cheaper).
+        since: counted from this day on - the battery, prices or selling changed before it (#178); the days stay kept."""
+        days = {d: v for d, v in (self.state.get("days") or {}).items() if not since or d >= since}
         if not days:
             return None
         rows = [{"day": d, **v} for d, v in sorted(days.items())]

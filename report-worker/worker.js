@@ -567,6 +567,21 @@ async function putModels(request, env) {
 }
 
 // ---------- 3. The week's overview ----------
+// Saved per month, per currency (median, so one wrong sensor doesn't drag it), Controlling homes with a battery
+// apart from the rest: an average over all currencies (kr and £ together) and shadow homes said -74.6.
+function savedBy(rows) {
+  const g = {};
+  rows.forEach((r) => {
+    const d = r.d || {}, v = Number(d.saved_month);
+    if (!d.has?.battery || d.saved_month == null || !Number.isFinite(v)) return;
+    const k = `${d.currency || "?"}${Object.values(d.modes || {}).includes("control") ? "" : " (shadow)"}`;
+    (g[k] = g[k] || []).push(v);
+  });
+  const med = (a) => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+  return Object.entries(g).sort((a, b) => b[1].length - a[1].length).slice(0, 8)
+    .map(([k, a]) => `${k} ${Math.round(med(a) * 10) / 10} (${a.length}, ${a.filter((x) => x < 0).length} below 0)`).join(" · ") || "–";
+}
+
 async function weekly(env) {
   if (!env.DB) return;
   await schema(env);
@@ -591,7 +606,7 @@ async function weekly(env) {
     `**Has:** battery ${has("battery")} · car ${has("car")} · solar ${has("pv")} · runs cheaply ${has("things")} · several batteries ${has("batteries")}`,
     `**Profiles:** ${count((d) => d.profile)} · **chargers:** ${count((d) => d.charger)} · **prices:** ${count((d) => d.price)}`,
     `**Unknown battery integrations:** ${(() => { const a = {}; rows.filter((r) => !r.d.profile && r.d.has?.battery).forEach((r) => { const k = r.d.battery_integration || "?"; a[k] = (a[k] || 0) + 1; }); return Object.entries(a).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} ${n}`).join(" · ") || "–"; })()}`,
-    `**Saved per month (avg, own currency):** ${avg((d) => d.saved_month)} · battery kWh (avg): ${avg((d) => d.battery_kwh)}`,
+    `**Saved per month (median by currency, homes with a battery):** ${savedBy(rows)} · battery kWh (avg): ${avg((d) => d.battery_kwh)}`,
     `**Forecast error, sun (avg):** ${avg((d) => d.sun_err)} · **house:** ${avg((d) => d.house_err)} · sources: ${count((d) => d.sun_source)}`,
     `**Features:** ${["export", "targets", "things", "power_tariff", "offgrid"].map((k) => `${k} ${rows.filter((r) => r.d.features?.[k]).length}`).join(" · ")}`,
     "", "### Tests", "| Profile | Part | ✅ | of | Fails |", "|---|---|---|---|---|",
@@ -941,7 +956,7 @@ async function statsPage(url, env) {
 <div class="row"><i>Prices</i>${tally(epv, (d) => d.price)}</div><div class="row"><i>Versions</i>${tally(epv, (d) => d.version)}</div>
 <div class="row"><i>Home Assistant</i>${tally(epv, (d) => d.ha)}</div><div class="row"><i>Countries</i>${tally(epv, (d) => d.country)}</div><div class="row"><i>Languages</i>${tally(epv, (d) => d.lang)}</div>
 <div class="row"><i>Has</i><span class="ch">battery <b>${has("battery")}</b></span><span class="ch">car <b>${has("car")}</b></span><span class="ch">solar <b>${has("pv")}</b></span><span class="ch">controlling <b>${epv.filter((r) => Object.values(r.d.modes || {}).includes("control")).length}</b></span></div>
-<div class="row"><i>Saved / month (avg)</i><span class="ch"><b>${avg(epv, (d) => d.saved_month)}</b></span><i style="margin-left:12px">Battery kWh (avg)</i><span class="ch"><b>${avg(epv, (d) => d.battery_kwh)}</b></span></div>
+<div class="row"><i>Saved / month (median)</i><span class="ch"><b>${esc(savedBy(epv))}</b></span><i style="margin-left:12px">Battery kWh (avg)</i><span class="ch"><b>${avg(epv, (d) => d.battery_kwh)}</b></span></div>
 ${waiting.length ? `<div class="row"><i>Fixes to approve</i>${waiting.map((f) => `<span class="ch">${esc(f.profile)} · ${esc(f.intent)}: ${esc(f.opt_from)} → ${esc(f.opt_to)} <a href="${apLink(f)}">approve</a> · <a href="${apLink(f, true)}">drop</a></span>`).join("")}</div>` : ""}
 <div class="row"><i>Fixes confirmed</i><span class="ch"><b>${fixesN}</b></span><i style="margin-left:12px">Mended by itself</i>${mended.map((m) => `<span class="ch">${esc(m.key)} <b>${m.n}</b></span>`).join("") || "–"}</div></div>
 <h3>Self-test</h3><table><tr><th>Inverter</th><th>Part</th><th class="n">Passed</th><th>What failed</th><th>Versions</th></tr>${tests.map((t) => `<tr><td>${esc(t.profile)}</td><td>${esc(t.part)}</td><td class="n">${t.ok} / ${t.n}</td><td class="sm">${esc((t.failed || "").slice(0, 140))}</td><td class="sm">${verChips(String(t.vers || "").split(","), newest["energy-pilot"])}</td></tr>`).join("") || `<tr><td colspan="5">–</td></tr>`}</table>

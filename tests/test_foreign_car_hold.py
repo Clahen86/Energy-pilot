@@ -61,3 +61,14 @@ def test_a_controlled_second_charger_is_not_foreign():
     assert c.intents()["battery"]["intent"] == "normal"
     c.mode = lambda part: "shadow"
     assert c.intents()["battery"]["intent"] == "hold"
+
+
+def test_holds_with_no_plan_when_the_battery_level_is_gone():
+    # #213: the battery's level sensor went unavailable, so no plan - the Octopus car still mustn't empty the battery
+    c = _ctl(7600)
+    c.engine.result = {}
+    c.ov.flow = lambda: {"soc": None, "house": 100, "pv": 160, "ev": 7600}
+    assert c.intents()["battery"]["intent"] == "hold" and c.car_hold
+    c.ov.flow = lambda: {"soc": None, "house": 400, "pv": 160, "ev": 3}
+    c.car_hold = False
+    assert "battery" not in c.intents() or c.intents()["battery"]["intent"] == "normal"

@@ -64,6 +64,7 @@ _LOGGER = logging.getLogger(__name__)
 CUR_REFUSED_S = 15 * 60  # a charger current refused: tried again after this long (#162)
 REASSERT_S = 1800
 RETRY_FAILED_S = 300  # a battery write that failed: tried again after this long (#119)
+FLOOR_GAP = 2.0  # points under the minimum before the battery is charged back from the grid (#179)
 RATE_BAND = 5  # % of the charge power: a smaller change while charging isn't written (fewer writes to the inverter)
 TARGET_BAND = 3  # % on the stop level, likewise - as long as the battery isn't close to the old one
 
@@ -120,8 +121,12 @@ _IN = re.compile(r"(?<!dis)(?<!dis_)(?<!dis-)(?<!dis )charg|import|buy", re.I)
 def safe_shared_fix(intent: str, frm: str, to: str) -> bool:
     from .selftest import UNSAFE
 
+    from .selftest import WEEKDAY
+
     if UNSAFE.search(to):
         return False
+    if WEEKDAY.search(to) and not WEEKDAY.search(frm):
+        return False  # a day of the week is a schedule's days, not a mode (Deye "Week" -> "Week -Wednesday", #179)
     if intent in ("charge", "hold", "normal", "start") and _OUT.search(to) and not _OUT.search(frm):
         return False
     if intent in ("export", "stop") and _IN.search(to) and not _IN.search(frm):
@@ -1563,11 +1568,13 @@ class Controller:
             b = {**b, "steps": live}
         no_plan = not (b and b.get("steps"))
         if (expired or (no_plan and letting_go) or (no_plan and (getattr(self.ov, "price_info", None) or {}).get("none"))
-                or (no_plan and f.get("soc") is None and ((getattr(self, "last", None) or {}).get("battery") or {}).get("intent") not in (None, "normal"))) \
+                or (no_plan and f.get("soc") is None and ((getattr(self, "last", None) or {}).get("battery") or {}).get("intent") not in (None, "normal"))
+                or (no_plan and self._foreign_car(f))) \
                 and self.engine:
             # No prices anywhere, so no plan: the battery isn't left in its last order (a grid charge would run on
             # without a price) - it runs as normal, the house first, until the prices are back and the plan takes over.
             # The same when the plan is gone because the battery's level is unknown (its sensor gone or unavailable).
+            # And with no plan while a car Energy Pilot doesn't control charges: the battery still holds for it (#213).
             soc = f["soc"] if f.get("soc") is not None else self.engine.settings().min_soc
             b = {"steps": [{"t": datetime.now(ZoneInfo(self.ha.config.get("time_zone") or "UTC")).isoformat(), "action": "normal",
                             "soc": soc, "grid": 0.0}], "slot_min": 60, "target": soc}
@@ -1598,6 +1605,21 @@ class Controller:
             # grid then, and on "normal" a hold while ours would take what it sends out (power going round in a circle)
             if intent in ("charge", "normal") and self._watched_gives(f, f.get("battery"), intent):
                 intent = "hold"
+            # Below the minimum (#179): the plan starts at the minimum and can't see a battery under it, and a hold
+            # with the grid's charging off lets the inverter's own draw empty it on (a Deye went 24 % -> 9 % and shut
+            # the house down). From 2 points under the minimum it is charged from the grid back to 2 above it - on
+            # until 1 above. Not while the sun already fills it.
+            was_low = bool(getattr(self, "floor_fill", False))
+            soc_now = f.get("soc")
+            low = soc_now is not None and bool(bat.grid_charge) and intent in ("hold", "normal") and (
+                (soc_now < bat.min_soc - FLOOR_GAP and float(f.get("battery") or 0.0) < 300) or (was_low and soc_now < bat.min_soc + 1))
+            if low and not was_low:
+                _LOGGER.warning("Battery at %.0f %%, below its minimum of %.0f %%: charged back from the grid", soc_now, bat.min_soc)
+            self.floor_fill = low
+            if low:
+                intent = "charge"
+                step = {**step, "soc": bat.min_soc + 2}
+                b = {**b, "target": bat.min_soc + 2}
             slot_h = (b.get("slot_min") or 60) / 60  # the step is one price slot (a quarter of an hour in Europe)
             # The time left of the slot: the battery is to reach the step's level by its end, so the power follows
             # what is really left - not the whole slot (that left the battery above the plan when the house used less).
@@ -3096,7 +3118,12 @@ class Controller:
                 out.append({"key": "unit_off", "level": "warn", "goto": "battery",
                             "vals": {"e": e, "want": round(u["want"]), "lo": round(u["lo"]), "hi": round(u["hi"])}})
         pm = str((self.ha.states.get("select.predbat_mode") or {}).get("state") or "")
-        if self.mode("battery") == "control" and pm and pm.lower() not in ("monitor", "unavailable", "unknown"):
+        # Also while only watching (shadow): before Energy Pilot takes over, not after the two have fought (#212)
+        if getattr(self, "floor_fill", False) and self.mode("battery") == "control":
+            fs = self.ov.flow().get("soc")
+            out.append({"key": "below_min", "level": "warn", "goto": "battery",
+                        "vals": {"soc": round(fs) if fs is not None else "?", "min": round(self.engine.settings().min_soc) if self.engine else "?"}})
+        if self.mode("battery") in ("control", "shadow") and predbat_steers(self.ha.states):
             out.append({"key": "predbat_on", "level": "warn", "vals": {"mode": pm}, "goto": "battery"})
         if self.mode("battery") == "control" and (note := self._dst_note()):
             out.append(note)
@@ -3299,6 +3326,12 @@ def charger_anchor(by_id: dict[str, Any], ents: list[str | None]) -> str | None:
     on_dev = [e for e in ents if (by_id.get(e) or {}).get("device_id")]
     own = [e for e in on_dev if (by_id.get(e) or {}).get("platform") in CHARGER_INTEGRATIONS]
     return (own or on_dev or ents or [None])[0]
+
+
+def predbat_steers(states: dict[str, Any]) -> bool:
+    """Predbat set to steer the battery (any mode but "Monitor") - it writes the inverter's controls back (#212)."""
+    pm = str((states.get("select.predbat_mode") or {}).get("state") or "")
+    return bool(pm) and pm.lower() not in ("monitor", "unavailable", "unknown")
 
 
 def supplier_runs_car(states: dict[str, Any]) -> bool:

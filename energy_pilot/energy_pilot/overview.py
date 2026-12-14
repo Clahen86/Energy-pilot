@@ -227,7 +227,16 @@ class Overview:
         except (OSError, ValueError):
             return {"roles": {}, "battery_kwh": None, "import_limit_kw": 10}
 
+    # A change that makes the shadow days before it unfair to compare ("Your plan vs Energy Pilot"): the battery, its
+    # power, the prices and what selling pays. The comparison counts again from the next whole day (#178).
+    RIVAL_RESET = ("battery_kwh", "batteries", "battery_charge_kw", "battery_discharge_kw", "battery_min_soc", "grid_charge",
+                   "price_source", "price_area", "tariff", "markup", "vat", "tou", "sell", "sell_price", "sell_fee", "sell_fixed",
+                   "sell_market", "sell_mult", "sell_extra", "sell_vat", "battery_export", "inverter_profile")
+
     def save(self, changes: dict[str, Any], source: str | None = None) -> None:
+        if source == "app" and any(k in self.RIVAL_RESET and v != self.settings.get(k) for k, v in changes.items()):
+            tz = ZoneInfo(self.ha.config.get("time_zone") or "UTC")
+            changes = {**changes, "rival_from": (datetime.now(tz) + timedelta(days=1)).date().isoformat()}
         # Who changed what, when (the last 40): a setting that "moves by itself" shows where it came from in the diagnosis.
         if source:
             log = list(self.settings.get("change_log") or [])
@@ -241,7 +250,7 @@ class Overview:
                 self.settings.setdefault("roles", {}).update({k: v for k, v in value.items() if k in ROLES})
             elif key in ("battery_kwh", "import_limit_kw", "fuse_a", "language", "setup_done", "style", "price_area", "tariff", "markup", "price_source", "tou", "vat", "battery_min_soc", "grid_charge",
                          "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_mult", "sell_mult", "sell_vat", "price_hourly", "transfer", "sell_bonus_pct", "sell_bonus_from", "sell_bonus_to", "sell_bonus_sun", "sl_buy", "sl_sell", "sl_grid", "be_sell", "solar_value", "ev_in_house", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
-                         "battery_export", "bill_fixed_day", "battery_no_export_cheap", "scene_fx", "battery_wear", "battery_care", "battery_type", "battery_price", "fuse_ok", "fuse_peak_ok", "own_history", "things", "things_dismissed", "power_tariff_price", "power_tariff_kind", "power_tariff_hours", "power_tariff_cover", "power_tariff_area", "power_tariff_tiers", "power_tariff_source", "power_tariff_floor", "power_tariff_lookup", "power_tariff_price_off", "power_tariff_peaks", "power_tariff_ref", "power_tariff_checked", "battery_grid_max", "export_limit_kw", "agile_region", "restore_values", "hand_back_due", "owner_settings", "owner_pending", "battery_control_device",
+                         "battery_export", "rival_from", "bill_fixed_day", "battery_no_export_cheap", "scene_fx", "battery_wear", "battery_care", "battery_type", "battery_price", "fuse_ok", "fuse_peak_ok", "own_history", "things", "things_dismissed", "power_tariff_price", "power_tariff_kind", "power_tariff_hours", "power_tariff_cover", "power_tariff_area", "power_tariff_tiers", "power_tariff_source", "power_tariff_floor", "power_tariff_lookup", "power_tariff_price_off", "power_tariff_peaks", "power_tariff_ref", "power_tariff_checked", "battery_grid_max", "export_limit_kw", "agile_region", "restore_values", "hand_back_due", "owner_settings", "owner_pending", "battery_control_device",
                          "offgrid", "reserve_soc", "emergency_soc", "gen_stop_soc", "gen_charge_kw", "gen_min_run_h",
                          "quiet_gen_from", "quiet_gen_to", "battery_charge_kw", "battery_discharge_kw", "ev_mode", "charger_kw", "ev_need_kwh", "evcc_url", "evcc_smart", "battery_name", "follow_house",
                          "quiet_from", "quiet_to", "quiet_battery", "quiet_car",
@@ -272,6 +281,19 @@ class Overview:
         safefile.write_json(self.file, self.settings, backup=True, indent=2)
 
     # ---------- finding the parts ----------
+
+    def _iog_now(self, price: float | None, fl: dict[str, Any]) -> float | None:
+        """Intelligent Octopus Go: while the car charges in Octopus' slot the house is on the cheap rate too, though the
+        price sensor shows the peak (#204)."""
+        if price is None:
+            return price
+        try:
+            from .engine import iog_cheap_now
+
+            iog = iog_cheap_now(self.ha.states, datetime.now(ZoneInfo(self.ha.config.get("time_zone") or "UTC")), float(fl.get("ev") or 0.0))
+        except (AttributeError, TypeError, ValueError):
+            return price
+        return min(price, iog) if iog is not None else price
 
     def _price_now_from_rates(self) -> float | None:
         """An event entity (Octopus' current day rates) has no number as its state: the slot now from its rates."""
@@ -1396,7 +1418,7 @@ class Overview:
         return {
             "flow": (fl := self.flow()), "decision": self.decision(lang), "plan": (pl := self.plan()), "ev": self.ev(), "cars": self.cars(),
             "runtime": self.runtime(pl, fl),
-            "price": {"now": _num(price) if _num(price) is not None and not self.bare_spot() else self._price_now_from_rates(),
+            "price": {"now": self._iog_now(_num(price) if _num(price) is not None and not self.bare_spot() else self._price_now_from_rates(), fl),
                       "unit": ((price or {}).get("attributes") or {}).get("unit_of_measurement")},
             # Home today: the engine's own (what the plan uses); another system's forecast is shown beside it.
             "solar": solar,

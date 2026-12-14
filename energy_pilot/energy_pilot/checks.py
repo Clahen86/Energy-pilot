@@ -332,7 +332,8 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     out += heatpump_checks(engine, st)
 
     # 7. Things it can't see.
-    if f.get("soc") is None and not st.get("offgrid"):
+    # Not when the owner said there's no battery ("I don't have" for its level): nothing to see (#180)
+    if f.get("soc") is None and not st.get("offgrid") and (st.get("roles") or {}).get("battery_soc") != "":
         out.append({"key": "no_soc", "level": "warn", "vals": {}, "goto": "roles"})
 
     out += sell_price_check(engine, hours)

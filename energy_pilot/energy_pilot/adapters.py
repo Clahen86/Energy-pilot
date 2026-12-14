@@ -998,6 +998,7 @@ PROFILES: dict[str, dict[str, Any]] = {
     # plus = giving), "EMS General" is its own self-use. Hold is BattCtrl at 0 kW - it keeps the sun out too, so sun the
     # plan didn't foresee is let in by Controller._sun_into_hold (#92, an owner's own write-up of the same).
     "solinteg_solax": {
+        # The power target in 0.1 kW ("{power_kw1}"): the inverter rounds to 100 W (#207)
         "name": "Solinteg (SolaX Modbus)", "platform": "solax_modbus", "match": r"ems_battctrl_charge_discharge_power_target",
         "models": r"solinteg|\bMH[ST]",
         "sun_in_hold": True,  # its hold keeps the sun out: unforeseen sun is let in (Controller._sun_into_hold)
@@ -1009,9 +1010,9 @@ PROFILES: dict[str, dict[str, Any]] = {
         "hold_sun": [(r"select\..*working_mode$", "select", "EMS BattCtrl"),
                      (r"number\..*ems_battctrl_charge_discharge_power_target$", "number", "0")],  # (the same: it keeps the sun out - selling it works)
         "charge": [(r"select\..*working_mode$", "select", "EMS BattCtrl"),
-                   (r"number\..*ems_battctrl_charge_discharge_power_target$", "number", "-{power_kw}")],
+                   (r"number\..*ems_battctrl_charge_discharge_power_target$", "number", "-{power_kw1}")],
         "export": [(r"select\..*working_mode$", "select", "EMS BattCtrl"),
-                   (r"number\..*ems_battctrl_charge_discharge_power_target$", "number", "{power_kw}")],
+                   (r"number\..*ems_battctrl_charge_discharge_power_target$", "number", "{power_kw1}")],
     },
     # Off-grid inverters through ESPHome: normal = SBU + charger solar only (else the grid fills it at night); hold =
     # output from the grid (UTI/SUB) - the battery rests, the sun may still fill it, and it is still the UPS; charge =
@@ -1506,6 +1507,10 @@ def fill(value: Any, ctx: dict[str, Any]) -> Any:
             h, t = ctx.get("soc_floor"), ctx.get("target")
             ctx = {**ctx, "pw_hold": min(h, 80) if isinstance(h, (int, float)) else h,
                    "pw_target": (t if t <= 80 else 100) if isinstance(t, (int, float)) else t}
+        if "{power_kw1}" in value and isinstance(ctx.get("power_kw"), (int, float)):
+            # to 0.1 kW: the inverter keeps its power target in 100 W steps (Solinteg) - -2.88 read back as -2.9 was
+            # taken for something else setting it back (#207)
+            ctx = {**ctx, "power_kw1": round(ctx["power_kw"], 1)}
         out = value.format(**{k: (round(v, 2) if isinstance(v, float) else v) for k, v in ctx.items()})
         if re.fullmatch(r"\{(serial|\w*_?id)\}", value):
             return str(out)  # an identifier stays text, even "45" (Easee refuses a number as device_id)

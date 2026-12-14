@@ -6,6 +6,18 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.16.2 – 2026-12-14
+- Safety: a battery that falls below its minimum is now charged back from the grid to just above it, and the app warns while it does – before, it was held as if at the minimum and could run empty (#179)
+- The self-test never keeps a day-of-the-week option as a fix (Deye time-of-use "Week" → "Week -Wednesday"), and one already kept is no longer used (#179)
+- Intelligent Octopus Go: while the car charges in an Octopus slot, "Price now", the plan and your savings use the cheap rate for the whole house, also when the price sensor still shows the peak (#204, #196)
+- A car Energy Pilot doesn't control (Octopus' car) now also holds the battery when there's no plan, e.g. when the battery level sensor is unavailable (#213)
+- Solinteg: the power target is sent in 0.1 kW steps, as the inverter keeps it, so no more "something else changes the battery settings" warning (#207)
+- Another battery planner steering too is now warned about in Shadow as well, and named in the self-test when a battery step fails (#212)
+- FoxESS H3 Pro/Smart: the self-test's explanation of the known force-charge bug in the FoxESS integration is corrected – it happens day and night (#208)
+- Battery minimum: − and + buttons beside the slider, to set it to the exact percent on a phone (#206)
+- No "can't see the battery level" warning when you've said you have no battery (#180)
+- "Your plan vs Energy Pilot" counts again from the next day after you change the battery, prices or selling – the setup days no longer count (#178)
+
 ## 1.16.1 – 2026-12-13
 
 - Nature: the picture is now as tall as Future and Realistic, so "Price now" and "Home today" fit below it on a phone (#202)

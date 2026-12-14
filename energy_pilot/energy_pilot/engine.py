@@ -870,6 +870,33 @@ def supplier_windows(states: dict[str, Any]) -> list[tuple[datetime, datetime, f
     return out
 
 
+def iog_cheap_now(states: dict[str, Any], now: datetime, ev_w: float, prices: dict | None = None) -> float | None:
+    """Intelligent Octopus Go: the car charging in Octopus' own slot now - the whole house is on the cheap rate then,
+    though the price sensor often still shows the peak (#204). The cheap rate, or None. Known by Octopus' dispatching
+    sensor (on, or now inside a planned dispatch); without that sensor, by a car the supplier runs taking power."""
+    if ev_w < CAR_CHARGING_W:
+        return None
+    from .control import supplier_runs_car
+
+    if not supplier_runs_car(states):
+        return None
+    disp = [s for e, s in states.items() if e.startswith("binary_sensor.") and "intelligent_dispatching" in e
+            and (s or {}).get("state") not in ("unavailable", "unknown")]
+    if disp:
+        if not (any((s or {}).get("state") == "on" for s in disp) or any(a <= now < b for a, b, _k in supplier_windows(states))):
+            return None
+    low = []
+    for e, s in states.items():
+        if e.startswith("sensor.octopus_energy_electricity_") and e.endswith("_current_rate"):
+            a = (s or {}).get("attributes") or {}
+            if not a.get("is_export") and isinstance(a.get("current_day_min_rate"), (int, float)):
+                low.append(float(a["current_day_min_rate"]))
+    if not low and prices:
+        near = [float(v) for k, v in prices.items() if isinstance(v, (int, float)) and abs((k - now).total_seconds()) < 86400]
+        low = [min(near)] if near else []
+    return min(low) if low else None
+
+
 IOG_NIGHT = ((23, 30), (5, 30))  # Intelligent Go's own cheap night: cheap whatever the car does
 CAR_CHARGING_W = 1000
 
@@ -2765,6 +2792,10 @@ class Engine:
                 self.see_dispatch(now, float(f.get("ev") or 0.0))
                 seen = self.__dict__.setdefault("_iog_charged", set())
                 bh = dispatch_peak(bh, win_all, now, float(f.get("ev") or 0.0), self.tz, seen)
+            if (iog := iog_cheap_now(self.ha.states, now, float(f.get("ev") or 0.0))) is not None:
+                # the car charging in Octopus' slot now: the slot now is cheap for the whole house, the sensor's peak
+                # price or not (#204)
+                bh = [replace(h, price=min(h.price, iog)) if h.start <= now < h.start + timedelta(hours=h.length) else h for h in bh]
             end_value = end_price(bh, b) * end_f
             p = plan_battery(bh, f["soc"], b, end_value=end_value)
             # A daily cap on paid feed-in (15 kWh a day, say): what is sold past it earns nothing - the best-paid

@@ -97,3 +97,10 @@ def test_read_only_battery_says_what_can_control_it():
     assert checks.read_only(eng, {"readonly_dismissed": ["powerwall"]}) == []  # "Not now": gone for good
     ctl.profile_key = lambda p: "tesla"
     assert checks.read_only(eng, {}) == []  # Teslemetry added: something to control it with - nothing to say
+
+
+def test_no_battery_warning_when_the_owner_has_none():
+    # #180: "I don't have" for the battery's level - no "can't see the battery level" warning
+    keys = lambda st: [c["key"] for c in checks.run(engine(st, soc=None), [], Battery(), None, 0.0)]  # noqa: E731
+    assert "no_soc" in keys({})
+    assert "no_soc" not in keys({"roles": {"battery_soc": ""}})

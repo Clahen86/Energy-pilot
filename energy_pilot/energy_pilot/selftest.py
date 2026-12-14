@@ -35,6 +35,7 @@ WAIT_S = {"local": 120, "slow": 300, "cloud": 600, "car": 180}  # a cloud (Alpha
 CLOUD = {"alphaess", "tesla", "ecoflow", "foxess", "growatt_server", "anker_solix", "ep_cube"}
 SLOW = {"luxpower", "luxpython"}  # local, but slow to read back its settings: up to 2 minutes a step (#158)
 READY_WAIT_S = 900  # an inverter waking up (a profile's "ready" sensor) gets this long before the clock starts
+WEEKDAY = re.compile(r"\b(mon|tues|wednes|thurs|fri|satur|sun)day\b", re.I)
 MAX_TRIES = 5  # other options tried for one step
 # Options never tried: they could take the house off the grid, wipe settings or stop the inverter.
 UNSAFE = re.compile(r"off.?grid|island|\beps\b|backup|calibrat|factory|reset|emergenc|maint|\btest|update|firmware|"
@@ -547,8 +548,9 @@ class SelfTest:
             why = "meterless"  # stood still while the house bought: maybe no meter of its own - asked, not claimed
         if part == "battery" and why == "no_reaction" and self.ctl.profile_key("battery") == "foxess_modbus":
             if intent == "charge" and re.search(r"H3-Pro|P3-Pro|H3-.*Smart|P3-[\d.]+-SH", str(getattr(self.ctl, "model", "") or ""), re.I):
-                # FoxESS H3 Pro / H3 Smart: the integration drops a force charge while the sun is up (foxess_modbus
-                # #1244, fixed in its PR #1286, not released yet) - not Energy Pilot's profile (#52)
+                # FoxESS H3 Pro / H3 Smart: the integration drops a force charge - it reads 0 W charge headroom in
+                # Back-up and falls back to it, day or night (foxess_modbus #1244/#1255, fixed in its PR #1286, not
+                # released yet) - not Energy Pilot's profile (#52, #208)
                 why = "fox_bug"
             elif intent == "export" and (f.get("pv") or 0) >= 700:
                 # Fox's force discharge sets the inverter's output, not the battery's: with that much sun the sun gives
@@ -571,6 +573,9 @@ class SelfTest:
             # using it all - the control worked, selling is just limited here (#61). Not a fault.
             self._result(part, intent, "skipped", why="export_limited", seen={k: f.get(k) for k in ("battery", "grid") if f})
             return
+        from .control import predbat_steers
+        if part == "battery" and why in ("no_reaction", "rejected") and predbat_steers(getattr(getattr(self.ctl, "ha", None), "states", None) or {}):
+            why = "predbat"  # Predbat steers the battery too and writes its own mode back (#212)
         if part == "car" and why == "no_reaction":
             soc = self._car_soc()
             if soc is not None and soc >= CAR_FULL_AFTER:
@@ -607,6 +612,7 @@ class SelfTest:
             e, want = c["data"]["entity_id"], str(c["data"].get("option"))
             opts = ((self.ctl.ha.states.get(e) or {}).get("attributes") or {}).get("options") or []
             words = set(re.findall(r"[a-z]{3,}", want.lower()))
+            # (safe_shared_fix: never a day of the week - Deye's "Week" -> "Week -Wednesday" was noise that passed, #179)
             cands = [o for o in opts if str(o) != want and not UNSAFE.search(str(o)) and safe_shared_fix(intent, want, str(o))]
             cands.sort(key=lambda o: -len(words & set(re.findall(r"[a-z]{3,}", str(o).lower()))))
             out += [(c, str(o)) for o in cands]
