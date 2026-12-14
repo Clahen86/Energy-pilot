@@ -30,3 +30,11 @@ def test_raised_while_plugged_and_put_back_after():
 
 def test_never_lowered():
     assert carlimit.calls("number.skoda_enyaq_laadlimiet", st(80), True, 60, {}) == []
+
+
+def test_solax_gen3_holds_at_the_level_not_above():
+    # #214: the minimum 1 % over the level left a G3 under its own minimum - idle - when putting back failed
+    from energy_pilot.adapters import PROFILES
+
+    hold = dict((p, v) for p, _k, v in PROFILES["solax_modbus_gen3"]["hold"])
+    assert hold[r"number\..*battery_minimum_capacity$"] == "{soc_floor}"

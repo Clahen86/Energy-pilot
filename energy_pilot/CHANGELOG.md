@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.16.5 – 2026-12-14
+- SolaX Gen2/Gen3: holding sets the battery's minimum at its level, not 1 % above it – a G3 under its own minimum goes idle and runs the house from the grid (#214)
+
 ## 1.16.4 – 2026-12-14
 - The car's own charge limit: a car that stops at its own limit (a Škoda at 80 %) is raised to Energy Pilot's target while it's plugged in, and your own limit is put back when it's unplugged. Found by itself on the car's device (#171)
 
