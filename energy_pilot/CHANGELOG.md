@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.1 – 2026-12-15
+- SolaX Gen3: "Test your system" puts all your settings back again. It set the inverter's lock back to "Locked" first, so the inverter ignored the rest (charge times, mode, grid charge). Now it unlocks first and leaves the lock to the inverter, which locks again by itself (#173)
+
 ## 1.17.0 – 2026-12-15
 - The battery is used in the dear hours again: energy left at the end of the plan was valued at what refilling it costs – with a battery that loses a lot (~85 % round trip) that came out above what a kWh saves when used, so the plan held all day and even charged at night just to keep it full. Now it's never valued above what it saves in a dear hour, after losses and wear (#184, #222, #119)
 - Huawei: the efficiency is measured again – a daily "charged today" paired with a lifetime "total discharged" in the Energy dashboard never verified; the integration's own total counters are now used, also when they sit on the EMMA and the level on the Batteries device. The forcible charge and discharge always go to the Batteries device, whichever sensor gives the level (#223)

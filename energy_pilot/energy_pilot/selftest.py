@@ -351,8 +351,12 @@ class SelfTest:
             for (_r, field, dev, addr), v in regs[1:] + regs[:1]:  # the first register (a mode) last
                 calls.append({"domain": "solarman", "service": "write_multiple_registers",
                               "data": {"device": dev, field: int(addr), "values": [int(v)]}})
+        # SolaX' lock (#214, #173): unlocked first, never put back to "Locked" - a locked Gen3 ignores every setting
+        # after it, and it locks again by itself
+        for e in [e for e in saved if e.startswith("select.") and e.endswith("lock_state")]:
+            calls.append({"domain": "select", "service": "select_option", "data": {"entity_id": e, "option": "Unlocked - Advanced"}})
         for e, v in saved.items():
-            if e.startswith("reg:"):
+            if e.startswith("reg:") or (e.startswith("select.") and e.endswith("lock_state")):
                 continue
             d = e.split(".")[0]
             if d == "select":
@@ -393,7 +397,7 @@ class SelfTest:
         calls = self._restore_calls(saved)
         result = await self.ctl._send(calls) if calls else "ok"
         left = [c["data"]["entity_id"] for c in calls if self.ctl._matches(c) is False]
-        left = [e for e in left if e not in self._followed()]
+        left = [e for e in left if e not in self._followed() and not e.endswith("lock_state")]  # the unlock isn't kept
         # What is offline now (the charger's integration gone) goes back by itself once it returns (retry_pending).
         pending = {e: saved[e] for e in left if self._offline(e)}
         regs_left = [{"entity": f"register 0x{int(k.split(':')[3]):04X}", "value": v} for k, v in saved.items()
@@ -417,7 +421,7 @@ class SelfTest:
             return
         calls = self._restore_calls(back)
         result = await self.ctl._send(calls) if calls else "ok"
-        wrong = {c["data"]["entity_id"] for c in calls if self.ctl._matches(c) is False}
+        wrong = {c["data"]["entity_id"] for c in calls if self.ctl._matches(c) is False and not c["data"]["entity_id"].endswith("lock_state")}
         still = {e: v for e, v in pending.items() if e not in back}
         left = [{"entity": e, "value": v} for e, v in pending.items() if e in still or e in wrong]
         _LOGGER.info("Put back %d setting(s) the test left while offline", len(back) - len(wrong))
