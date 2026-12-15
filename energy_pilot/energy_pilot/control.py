@@ -1288,6 +1288,10 @@ class Controller:
                 grid = None  # the grid meter has gone quiet: no guessing - the batteries to 0 W
         except (TypeError, ValueError):
             pass
+        if grid is not None:
+            # A watched battery charging (a Homevolt run by Tibber, #119) is not the house: ours never cover it - else
+            # they'd discharge into it, battery to battery with losses on both sides
+            grid -= sum(float(x["power"]) for x in (f.get("watched") or []) if (x.get("power") or 0) > 0)
         packs_f = f.get("batteries") or [{"soc": f.get("soc"), "power": f.get("battery")}]
         extra = batteries.extras(self.ov.settings)
         min_soc = float(self.ov.settings.get("battery_min_soc") if self.ov.settings.get("battery_min_soc") not in (None, "") else 10)
@@ -1584,6 +1588,19 @@ class Controller:
             _LOGGER.info("A watched battery gives %.0f W - our batteries hold, not filling up from it", gives)
         return self._watch_hold
 
+    def _watched_takes(self, f: dict[str, Any], bat_w: float | None) -> bool:
+        """A watched battery charging (from 300 W; once held, until under 150 W) while ours, on "normal" following the
+        meter by themselves, give more than the house uses: ours would fill it (#119) - they hold."""
+        w = [x for x in (f.get("watched") or []) if x.get("power") is not None]
+        was = bool(getattr(self, "_watch_take", False))
+        takes = sum(float(x["power"]) for x in w if x["power"] > 0)
+        gives = -(bat_w or 0.0)
+        self._watch_take = takes >= (150.0 if was else 300.0) and (
+            was or gives > float(f.get("house") or 0.0) - float(f.get("pv") or 0.0) + 300.0)
+        if self._watch_take and not was:
+            _LOGGER.info("A watched battery takes %.0f W - our batteries hold, not discharging into it", takes)
+        return self._watch_take
+
     def intents(self, letting_go: bool = False) -> dict[str, dict[str, Any]]:
         """letting_go: a hand-back with no plan yet (just after a start) still gets the battery's way back to normal."""
         res = (self.engine.result or {}) if self.engine else {}
@@ -1635,6 +1652,10 @@ class Controller:
             # A battery another system steers (#119) giving power: ours never fill up from it - no charging from the
             # grid then, and on "normal" a hold while ours would take what it sends out (power going round in a circle)
             if intent in ("charge", "normal") and self._watched_gives(f, f.get("battery"), intent):
+                intent = "hold"
+            # ... and the other way: one charging never takes from ours. Following the house, ours already leave it out
+            # (follow_tick); a battery following the meter by itself holds while it would feed it.
+            elif intent == "normal" and not self.follow_on("battery") and self._watched_takes(f, f.get("battery")):
                 intent = "hold"
             # Below the minimum (#179): the plan starts at the minimum and can't see a battery under it, and a hold
             # with the grid's charging off lets the inverter's own draw empty it on (a Deye went 24 % -> 9 % and shut

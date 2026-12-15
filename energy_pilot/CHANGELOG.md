@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.2 – 2026-12-15
+- A watched battery charging (a Homevolt run by Tibber) is no longer covered by your own batteries: its charging showed on the meter like house use, so they discharged into it – battery to battery, with losses on both sides. Following the house, they now leave its charging out; a battery that follows the meter by itself holds while it would feed it (#119)
+
 ## 1.17.1 – 2026-12-15
 - SolaX Gen3: "Test your system" puts all your settings back again. It set the inverter's lock back to "Locked" first, so the inverter ignored the rest (charge times, mode, grid charge). Now it unlocks first and leaves the lock to the inverter, which locks again by itself (#173)
 

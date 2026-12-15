@@ -28,3 +28,26 @@ def test_normal_when_it_rests():
 
 def test_normal_when_it_only_covers_part_of_the_house():
     assert _with_watched(-400, 200).intents()["battery"]["intent"] == "normal"
+
+
+def test_following_the_house_leaves_the_watched_charge_out():
+    # Tibber charges the Homevolt at 3.2 kW: the meter shows 3.2 kW + the house; ours cover the house only
+    import asyncio
+
+    from test_follow_house import _ctl as _fctl
+    on = {"follow_house": True, "control": {"battery": "control"}, "battery_discharge_kw": 2.5}
+    c = _fctl(on, grid=3200)
+    flow = c.ov.flow()
+    c.ov.flow = lambda: {**flow, "watched": [{"power": 3200, "soc": 40}]}
+    asyncio.run(c.follow_tick())
+    assert not c.sent  # nothing of the house to cover: no discharge into the Homevolt
+
+
+def test_a_battery_following_the_meter_itself_holds_while_the_watched_one_charges():
+    c = _ctl(0)
+    flow = {"soc": 50, "house": 1300, "pv": 0, "ev": 0, "grid": 300, "battery": -4000, "watched": [{"power": 3200, "soc": 40}]}
+    c.ov.flow = lambda: flow
+    assert c.intents()["battery"]["intent"] == "hold"
+    flow.update(battery=-1300, grid=3200)  # only the house now: covering it is fine
+    c._watch_take = False
+    assert c.intents()["battery"]["intent"] == "normal"
