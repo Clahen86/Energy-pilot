@@ -127,6 +127,8 @@ class Cards:
             "price_min": snap["plan"]["price_min"], "price_max": snap["plan"]["price_max"], "cheapest": snap["plan"]["cheapest"],
             "battery_sign": o.battery_sign(),
             "grid_sign": o.grid_sign(),
+            # the car is in the house's own sensor (#224, a Clever charger): the card takes it out like the app
+            "ev_in_house": bool(o.engine and o.engine.ev_in_house()),
             # batteries another system runs (#119): the card reads their sensors live, like the rest
             "watched": [{"name": w.get("name") or "", "soc": w.get("soc"), "power": w.get("power"), "sign": w.get("sign") if w.get("sign") in (1, -1) else 1}
                         for w in _bat.watched(o.settings)] or None,
@@ -139,7 +141,7 @@ class Cards:
                       if k not in ("elevation", "azimuth", "cloud", "wind")} or None,
         }
         sc = attrs["scene"] or {}
-        key = json.dumps([decision.get("key"), decision.get("target"), attrs["plan"], attrs["ev"], attrs["cars"], attrs["roles"], attrs["solar"], attrs["runtime"],
+        key = json.dumps([decision.get("key"), decision.get("target"), attrs["plan"], attrs["ev"], attrs["cars"], attrs["roles"], attrs["solar"], attrs["runtime"], attrs["ev_in_house"],
                           sc.get("time"), sc.get("condition"), sc.get("season"), (sc.get("holiday") or {}).get("key"),
                           sc.get("outdoor") is not None and sc["outdoor"] <= 0],
                          sort_keys=True, default=str)

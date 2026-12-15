@@ -383,11 +383,14 @@ class EnergipilotCard extends HTMLElement {
     const sign = this._hass.states[SENSOR]?.attributes?.battery_sign || 1;  // Fox ESS and others count discharging as positive
     const rawBatt = this._w(r.battery_power);
     const sun = this._w(r.pv_power), other = r.other_power ? this._w(r.other_power) : null;  // other power (wind …): with the sun
-    const pv = other == null ? sun : (sun || 0) + Math.max(0, other), house = this._w(r.house_power), batt = rawBatt == null ? null : rawBatt * sign, soc = this._num(r.battery_soc);
+    const pv = other == null ? sun : (sun || 0) + Math.max(0, other);
+    let house = this._w(r.house_power); const batt = rawBatt == null ? null : rawBatt * sign, soc = this._num(r.battery_soc);
     const gsign = this._hass.states[SENSOR]?.attributes?.grid_sign || 1;  // SolaX/Solis PCC count buying as minus
     let grid = this._w(r.grid_power); if (grid != null) grid *= gsign; const ev = this._w(r.ev_power);
     const ps = r.ev_plug ? String(this._hass.states[r.ev_plug]?.state || "").toLowerCase() : null;
     const plug = ps == null ? null : ps === "on" || /^(charg|plug|connect|wait|paus|suspend|ready|finish|complete|occupied)/.test(ps);  // an "on" or a charger's own state
+    // the car in the house's own sensor (#224, a Clever charger): shown on its own, as the app does
+    if (house != null && ev && this._hass.states[SENSOR]?.attributes?.ev_in_house) house = Math.max(0, house - ev);
     if (grid == null && pv != null && house != null) grid = house + (ev || 0) + (batt || 0) - pv;
     // "Hide small grid flows" as set in the app (30 W unless chosen; 0 = off: the smallest flow shows)
     const gnSet = this._hass.states[SENSOR]?.attributes?.grid_noise, gn = gnSet == null || gnSet === "" ? 30 : Math.max(0.5, Number(gnSet));

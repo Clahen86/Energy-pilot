@@ -704,6 +704,11 @@ class SelfTest:
             for step in ("start", "low", "stop"):
                 self._result("car", step, "skipped", why="not_plugged")
             return
+        if getattr(self.ctl, "car_timer", None):
+            # Charged through its own timer (cartimer.py): no start or stop to try - turning its timer off would start it
+            for step in ("start", "low", "stop"):
+                self._result("car", step, "skipped", why="car_timer")
+            return
         if self._charger_locked():
             for step in ("start", "low", "stop"):
                 self._result("car", step, "skipped", why="charger_locked")  # its switch is gone while locked (Wallbox)

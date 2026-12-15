@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.3 – 2026-12-15
+- A car with its own charge timer and no charger to control (a BYD with "schedule on", a start and an end time): Energy Pilot picks the cheapest unbroken window that fills the car before you need it, writes its start and end time and keeps the schedule on. It never turns the schedule off (the car would charge at once), moves the times at most every 30 minutes and never just before or during the charge, and puts your own times back when it lets go (#145)
+- Dashboard card: a car counted in the house's own meter (a Clever charger) is taken out of the house, as in the app – the grid now flows to the car there too (#224)
+
 ## 1.17.2 – 2026-12-15
 - A watched battery charging (a Homevolt run by Tibber) is no longer covered by your own batteries: its charging showed on the meter like house use, so they discharged into it – battery to battery, with losses on both sides. Following the house, they now leave its charging out; a battery that follows the meter by itself holds while it would feed it (#119)
 

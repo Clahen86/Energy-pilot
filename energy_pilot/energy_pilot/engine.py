@@ -964,7 +964,7 @@ def window_load(hours: list[Hour], windows: list[tuple[datetime, datetime, float
 
 def plan_car(hours: list[Hour], need_kwh: float, charger_kw: float, ready: datetime | None, now: datetime,
              solar_only: bool = False, skip: set | None = None, pins: dict[str, str] | None = None,
-             kw_of: Any = None) -> list[datetime]:
+             kw_of: Any = None, one_run: bool = False) -> list[datetime]:
     """The hours to charge in: sun surplus first, then the cheapest - all before 'ready' (or within 24 h).
     solar_only: only hours with a real surplus. skip: hours not to use (quiet hours, the battery's sun hours).
     pins: the user's own hours in the plan ("YYYY-MM-DDTHH" -> "charge" / "skip"): a "charge" hour is always used, a
@@ -998,6 +998,28 @@ def plan_car(hours: list[Hour], need_kwh: float, charger_kw: float, ready: datet
         share = min(1.0, max(0.0, (h.sun - h.house) / (rate * h.length))) if h.length else 0.0
         return share * h.sell + (1 - share) * h.price
 
+    if one_run:
+        # A car charged by its own timer (cartimer.py): one unbroken window - the cheapest that fills it, else the one
+        # that gets the most in. The user's own "charge" hours may be part of it.
+        ok = {h.start for h in usable} | set(chosen)
+        run_h = sorted((h for h in live if h.start in ok), key=lambda h: h.start)
+        best = None
+        for i, h0 in enumerate(run_h):
+            got_r, cost_r, pick = 0.0, 0.0, []
+            for j in range(i, len(run_h)):
+                h = run_h[j]
+                if j > i and h.start != run_h[j - 1].start + timedelta(hours=run_h[j - 1].length):
+                    break  # a gap: the window would run through a slot it may not use
+                e = fits(h, h.start + timedelta(hours=h.length) if h.start in set(chosen) else None)
+                pick.append(h.start)
+                got_r += e
+                cost_r += e * cost(h)
+                if got_r >= need_kwh - 1e-6:
+                    break
+            key = (got_r < need_kwh - 1e-6, -got_r if got_r < need_kwh - 1e-6 else 0.0, cost_r)
+            if pick and (best is None or key < best[0]):
+                best = (key, pick)
+        return sorted(best[1]) if best else []
     ranked = sorted(usable, key=cost)
     for h in ranked:
         if got >= need_kwh - 1e-6:
@@ -2976,6 +2998,8 @@ class Engine:
             from . import evccsun
 
             kw_of = lambda h: evccsun.slot_kw(h, evcc, kw)  # noqa: E731 - evcc on "smart" takes its share of the sun
+        # A car charged by its own timer (cartimer.py): one unbroken window, the only kind its timer can take
+        one_run = bool(getattr(getattr(self.ov, "controller", None), "car_timer", None))
         chosen = None
         if pt := self.power_tariff():
             # Power tariff: charge beside the peaks when that still gets the car full - else as usual.
@@ -2983,7 +3007,7 @@ class Engine:
 
             over = {h.start for h in hours if h.house / h.length + kw > pt["limit_kw"] and counts(st, h.start)}
             chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=st.get("ev_mode") == "solar", skip=skip | over, pins=pins,
-                              kw_of=kw_of)
+                              kw_of=kw_of, one_run=one_run)
             until = ready or now + timedelta(hours=24)
             fits = sum((kw_of(h) if kw_of else kw) * max(0.0, (min(h.start + timedelta(hours=h.length), until) - max(h.start, now)).total_seconds() / 3600)
                        for h in hours if h.start in set(chosen))  # what really fits (a slot half gone gives half)
@@ -2991,13 +3015,13 @@ class Engine:
                 chosen = None
         if chosen is None:
             chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=wait or st.get("ev_mode") == "solar", skip=skip,
-                              pins=pins, kw_of=kw_of)
+                              pins=pins, kw_of=kw_of, one_run=one_run)
             if learned and not wait and not ev.get("ready_day"):
                 # A leaving time Energy Pilot only learned (#186: "Saturdays about 16:20") is a guess, not a promise: it
                 # may pick hours before it, but never dearer ones than the car would get without it. Only a time the
                 # user sets can make it charge in peak hours.
                 free = plan_car(hours, max(0.0, need), kw, None, now, solar_only=st.get("ev_mode") == "solar", skip=skip,
-                                pins=pins, kw_of=kw_of)
+                                pins=pins, kw_of=kw_of, one_run=one_run)
                 price = {h.start: h.price for h in hours}
                 top = max((price[t] for t in free), default=None)
                 if top is not None and any(price[t] > top + 1e-6 for t in set(chosen) - set(free)):

@@ -274,6 +274,9 @@ class Controller:
             for pat in pats:
                 if (e := next((x for x in ents if adapters.hit(pat, x)), None)) and e.split(".")[0] == "number":
                     out.setdefault(e, "number")
+            if part == "car" and (tm := getattr(self, "car_timer", None)):
+                # The car's own timer (cartimer.py): its times and whether it was on go back as the owner had them
+                out.update({tm["start"]: "time", tm["end"]: "time", tm["switch"]: "on"})
         return list(out.items())
 
     async def _owner_snapshot(self, part: str) -> None:
@@ -833,6 +836,11 @@ class Controller:
             if part == "car":
                 self.car_device = dev  # Easee's actions want the charger's device
                 self.lone_ok["car"] = bool(dev)
+                # No charger to control, but the car's own timer (#145, a BYD): charged through its start and end time
+                from . import cartimer
+
+                plain = plat not in adapters.CHARGER_SERVICES and not any(adapters.hit(adapters.CHARGER_CURRENT, e) for e in found)
+                self.car_timer = cartimer.find(found) if plain else None
             if part == "battery":
                 self.battery_device = dev  # for services that want the device (Huawei, GivEnergy)
                 if plat == "huawei_solar" and not self.ov.settings.get("battery_control_device"):
@@ -1808,8 +1816,45 @@ class Controller:
                 if intent == "stop":
                     self.car_why = "sun_sold"
             out["car"] = {"intent": intent, "ctx": {"current": d["current"], **({"phases": d["phases"]} if d.get("phases") else {})}}
+            if getattr(self, "car_timer", None):
+                # No charger: the car's own timer gets the plan's window - never turned off (off, it charges at once)
+                if (tw := self._timer_want(car, planned, slot, now, manual)) is None:
+                    out.pop("car", None)
+                else:
+                    out["car"] = tw
         out.update(self._more_intents(f, res, out.get("car"), reserve))
         return out
+
+    car_timer: dict[str, str] | None = None  # the car's own charge timer when there is no charger (cartimer.py)
+
+    def _timer_want(self, car: dict[str, Any], planned: set, slot: int, now: datetime, manual: bool) -> dict[str, Any] | None:
+        """The window to have in the car's timer (cartimer.py): the plan's one unbroken run, "charge now" from now - but
+        the one written stays while it may not be moved. None: nothing to write (no charge planned, the car is full)."""
+        from . import cartimer
+
+        last = self.__dict__.setdefault("_timer_last", {})
+        if manual:
+            need = float(car.get("need_kwh") or 0.0)
+            from .engine import car_kw
+
+            try:
+                kw = float(car_kw(self.engine)) if self.engine else 7.0
+            except Exception:  # noqa: BLE001 - a rough length is enough for "charge now"
+                kw = 7.0
+            kw = kw if kw > 0 else 7.0
+            start = now.replace(second=0, microsecond=0)
+            win = (start, start + timedelta(hours=max(1.0, need / kw if need else 4.0)))
+        else:
+            win = cartimer.window(sorted(planned), slot / 60)
+        if win is None:
+            return None
+        if not cartimer.due(last or None, win[0], win[1], now) and last.get("start") and not manual:
+            win = (datetime.fromisoformat(last["start"]), datetime.fromisoformat(last["end"]))
+        elif last.get("start") != win[0].isoformat() or last.get("end") != win[1].isoformat():
+            last.update(start=win[0].isoformat(), end=win[1].isoformat(), t=now.timestamp())
+        self.car_why = "car_timer"
+        return {"intent": "timer", "ctx": {"start": win[0].strftime("%H:%M"), "end": win[1].strftime("%H:%M"),
+                                           "from": win[0].isoformat(), "to": win[1].isoformat()}}
 
     MIN_ON_S = 15 * 60  # an on/off charger (a smart plug, a Shelly) stays on at least this long once started ...
     MIN_OFF_S = 10 * 60  # ... and off this long once stopped - a relay and a car aren't for switching every few minutes (#76)
@@ -2113,6 +2158,15 @@ class Controller:
                 want["intent"], self.entities.get(part, []), self.platforms.get(part), want["ctx"]["current"],
                 self.car_devices.get(part), self.ha.states, switch=self.auto_switch(part), chosen=self.chosen.get(part),
                 shared_circuit=self._shared_circuit(part)))
+        if part == "car" and getattr(self, "car_timer", None) and want["intent"] != "timer":
+            return []  # a car on its own timer is never started or stopped by a switch: its timer switch off charges it
+        if want["intent"] == "timer":  # the car's own timer (cartimer.py)
+            from . import cartimer
+
+            tm = getattr(self, "car_timer", None)
+            if not tm:
+                return []
+            return cartimer.calls(tm, datetime.fromisoformat(want["ctx"]["from"]), datetime.fromisoformat(want["ctx"]["to"]), self.ha.states)
         if want["intent"] == "rest":  # its own sun-following mode (evcc "smart")
             return self._clamp(adapters.charger_rest(self.platforms.get("car"), self.entities.get("car", [])))
         calls = self._clamp(adapters.charger_calls(
