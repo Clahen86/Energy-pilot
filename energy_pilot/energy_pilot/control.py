@@ -846,8 +846,10 @@ class Controller:
                 if plat == "huawei_solar" and not self.ov.settings.get("battery_control_device"):
                     # Huawei's forcible services want the Batteries device - the level may come from the EMMA or the
                     # inverter (#223: "Could not retrieve Huawei Solar device"): the device of its battery controls
-                    bdev = next(((by_id.get(e) or {}).get("device_id") for e in sorted(found)
-                                 if re.search(r"number\..*maximum_discharging_power$", e) and (by_id.get(e) or {}).get("device_id")), None)
+                    # (#225: the battery's numbers can sit on the Inverter device - its "stop forcible charge" button
+                    # is always on the Batteries device, so that one first)
+                    bdev = next(((by_id.get(e) or {}).get("device_id") for pat in (r"button\..*stop_forcible_charge$", r"number\..*maximum_discharging_power$")
+                                 for e in sorted(found) if re.search(pat, e) and (by_id.get(e) or {}).get("device_id")), None)
                     self.battery_device = bdev or dev
                 d = (devices or {}).get(dev or "") if "devices" in dir() else None
                 self.battery_serial = (d or {}).get("serial_number") or ""  # Alpha ESS wants the serial

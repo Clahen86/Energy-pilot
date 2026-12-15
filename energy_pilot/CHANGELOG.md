@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.4 – 2026-12-15
+- Huawei: the battery is controlled again when its settings sit on the Inverter device. The forcible charge and discharge went to the Inverter and were refused ("Could not retrieve Huawei Solar device"); they now always go to the Batteries device (#225)
+
 ## 1.17.3 – 2026-12-15
 - A car with its own charge timer and no charger to control (a BYD with "schedule on", a start and an end time): Energy Pilot picks the cheapest unbroken window that fills the car before you need it, writes its start and end time and keeps the schedule on. It never turns the schedule off (the car would charge at once), moves the times at most every 30 minutes and never just before or during the charge, and puts your own times back when it lets go (#145)
 - Dashboard card: a car counted in the house's own meter (a Clever charger) is taken out of the house, as in the app – the grid now flows to the car there too (#224)
