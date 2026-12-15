@@ -6,6 +6,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.0 – 2026-12-15
+- The battery is used in the dear hours again: energy left at the end of the plan was valued at what refilling it costs – with a battery that loses a lot (~85 % round trip) that came out above what a kWh saves when used, so the plan held all day and even charged at night just to keep it full. Now it's never valued above what it saves in a dear hour, after losses and wear (#184, #222, #119)
+- Huawei: the efficiency is measured again – a daily "charged today" paired with a lifetime "total discharged" in the Energy dashboard never verified; the integration's own total counters are now used, also when they sit on the EMMA and the level on the Batteries device. The forcible charge and discharge always go to the Batteries device, whichever sensor gives the level (#223)
+- Car charges from plug-in to unplug: "What it cost – 30 days" keeps a smart charge's pauses as one charge, shows each one's start and end time and average price per kWh, the car's total this month, and everything can be downloaded as CSV. About a year is kept (#183)
+- "Car first" now also counts at the import limit and the main fuse per phase: the house battery's grid charging gives way to the car instead of holding it back (#171)
+- Sigenergy: the battery minimum can be set down to 0 % (full depth of discharge). A minimum of 0 % was also read as "not set" (#220)
+
 ## 1.16.9 – 2026-12-15
 - EDF Tempo: the night keeps its price over midnight – a Tempo colour once announced is remembered, so the hours until 06:00 aren't left without a price when the integration moves its days on (or has no "yesterday"). The car no longer stops charging at midnight for want of a plan (#215)
 

@@ -835,6 +835,12 @@ class Controller:
                 self.lone_ok["car"] = bool(dev)
             if part == "battery":
                 self.battery_device = dev  # for services that want the device (Huawei, GivEnergy)
+                if plat == "huawei_solar" and not self.ov.settings.get("battery_control_device"):
+                    # Huawei's forcible services want the Batteries device - the level may come from the EMMA or the
+                    # inverter (#223: "Could not retrieve Huawei Solar device"): the device of its battery controls
+                    bdev = next(((by_id.get(e) or {}).get("device_id") for e in sorted(found)
+                                 if re.search(r"number\..*maximum_discharging_power$", e) and (by_id.get(e) or {}).get("device_id")), None)
+                    self.battery_device = bdev or dev
                 d = (devices or {}).get(dev or "") if "devices" in dir() else None
                 self.battery_serial = (d or {}).get("serial_number") or ""  # Alpha ESS wants the serial
 
@@ -1284,7 +1290,7 @@ class Controller:
             pass
         packs_f = f.get("batteries") or [{"soc": f.get("soc"), "power": f.get("battery")}]
         extra = batteries.extras(self.ov.settings)
-        min_soc = float(self.ov.settings.get("battery_min_soc") or 10)
+        min_soc = float(self.ov.settings.get("battery_min_soc") if self.ov.settings.get("battery_min_soc") not in (None, "") else 10)
         eng = getattr(self, "engine", None)
         main_kw = float(self.ov.settings.get("battery_discharge_kw") or self.ov.settings.get("battery_charge_kw")
                         or (eng.settings().max_discharge_kw if eng and hasattr(eng, "settings") else 2.5))

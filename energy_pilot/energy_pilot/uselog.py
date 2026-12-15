@@ -14,8 +14,10 @@ from pathlib import Path
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
-KEEP = 60  # runs kept
+KEEP = 500  # runs kept (a year of car charges and machine runs - the history and the CSV, #183)
 START_W, STOP_W, QUIET_S = 500.0, 100.0, 600  # a car charge: on above 0.5 kW, over after 10 minutes below 0.1 kW
+# With a plug sensor a charge runs from plug-in to unplug (#183) - a smart charge's pauses for cheap hours are one
+# charge, not several. Without one: over after 10 quiet minutes, as before.
 
 
 def shares(flow: dict[str, Any] | None) -> tuple[float, float]:
@@ -87,7 +89,11 @@ class UseLog:
         if now.timestamp() - float(self.s.get("_saved") or 0) > 600:  # a charge under way kept over a restart
             self.s["_saved"] = now.timestamp()
             self.save()
-        if cur["quiet"] >= QUIET_S:
+        plug = flow.get("plug")
+        if plug is True:
+            cur["plugged"] = True  # it runs on through the pauses until the car is unplugged
+        done = plug is False if cur.get("plugged") and plug is not None else cur["quiet"] >= QUIET_S
+        if done:
             self.s["car"] = None
             self.add("car", car_name, cur["start"], now, cur["kwh"], cur["cost"], cur["sun"], cur["batt"])
 
@@ -98,5 +104,29 @@ class UseLog:
         if now is not None:
             cut = now.timestamp() - days * 86400
             runs = [r for r in runs if datetime.fromisoformat(r["end"]).timestamp() >= cut]
-        return {"runs": list(reversed(runs[-20:])), "kwh": round(sum(r["kwh"] for r in runs), 1),
-                "cost": round(sum(r["cost"] for r in runs), 2)}
+        out = {"runs": [_avg(r) for r in reversed(runs[-60:])], "kwh": round(sum(r["kwh"] for r in runs), 1),
+               "cost": round(sum(r["cost"] for r in runs), 2)}
+        if now is not None:  # the car this month (#183): how many charges, kWh, cost and the average price
+            m = now.strftime("%Y-%m")
+            car = [r for r in self.s.get("runs") or [] if r.get("kind") == "car" and str(r.get("end") or "")[:7] == m]
+            k = sum(r["kwh"] for r in car)
+            c = sum(r["cost"] for r in car)
+            out["car_month"] = {"n": len(car), "kwh": round(k, 1), "cost": round(c, 2), "avg": round(c / k, 3) if k else None} if car else None
+        return out
+
+    def csv(self) -> str:
+        """Every run kept, oldest first, for a spreadsheet (#183)."""
+        lines = ["kind;name;start;end;kwh;cost;avg_price;sun_kwh;battery_kwh;grid_kwh"]
+        for r in self.s.get("runs") or []:
+            k = float(r.get("kwh") or 0.0)
+            sun, batt = round(k * float(r.get("sun") or 0), 2), round(k * float(r.get("batt") or 0), 2)
+            name = str(r.get("name") or "").replace(";", ",")
+            lines.append(";".join(str(x) for x in (r.get("kind") or "", name, r.get("start") or "", r.get("end") or "", k,
+                                                    r.get("cost") or 0, _avg(r).get("avg") or "", sun, batt,
+                                                    round(max(0.0, k - sun - batt), 2))))
+        return "\n".join(lines) + "\n"
+
+
+def _avg(r: dict[str, Any]) -> dict[str, Any]:
+    k = float(r.get("kwh") or 0.0)
+    return {**r, "avg": round(float(r.get("cost") or 0.0) / k, 3) if k else None}

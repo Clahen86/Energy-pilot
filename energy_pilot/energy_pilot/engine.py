@@ -295,6 +295,17 @@ def end_price(hours: list[Hour], b: Battery) -> float:
     return prices[int(len(prices) * 0.1)] / eff + b.wear
 
 
+def use_value(hours: list[Hour], b: Battery) -> float:
+    """The most a kWh kept at the plan's end can be worth to the plan: what it saves used in a dear hour (the top
+    tenth of the prices), after the loss on the way out and the wear. The plan's end value never goes above it (#184:
+    a Huawei at ~85 % round trip valued its kWh at 0.34 to refill, used at 0.38 it saved only 0.32 - so it held all the
+    time, never using what it had, and even bought to keep it full)."""
+    prices = sorted(h.price for h in hours)
+    if not prices:
+        return 0.0
+    return max(0.0, prices[min(len(prices) - 1, int(len(prices) * 0.9))] * math.sqrt(b.efficiency) - b.wear)
+
+
 def sell_bonus(st: dict[str, Any], lat: float | None = None, lon: float | None = None):
     """The supplier's bonus on top of the market price for what is sent out (the Netherlands from 2027): a percentage
     of the price, only in the hours set (none set: all day), and only when the price is above 0. "sell_bonus_sun":
@@ -1389,7 +1400,7 @@ class Engine:
         from .batterytype import TYPES
 
         # Lead batteries like to stay above half - unless the user set the minimum.
-        min_soc = float(s.get("battery_min_soc") or TYPES[kind]["min_soc"])
+        min_soc = float(s.get("battery_min_soc") if s.get("battery_min_soc") not in (None, "") else TYPES[kind]["min_soc"])
         if style == "safe":
             min_soc = max(min_soc, 30.0)
         grid = bool(s.get("grid_charge", True)) and style != "solar"
@@ -2802,7 +2813,7 @@ class Engine:
                 # the car charging in Octopus' slot now: the slot now is cheap for the whole house, the sensor's peak
                 # price or not (#204)
                 bh = [replace(h, price=min(h.price, iog)) if h.start <= now < h.start + timedelta(hours=h.length) else h for h in bh]
-            end_value = end_price(bh, b) * end_f
+            end_value = min(end_price(bh, b) * end_f, use_value(bh, b))
             p = plan_battery(bh, f["soc"], b, end_value=end_value)
             # A daily cap on paid feed-in (15 kWh a day, say): what is sold past it earns nothing - the best-paid
             # slots keep the pay, the plan is made again without pay in the rest.

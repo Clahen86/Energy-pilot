@@ -927,6 +927,15 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         return web.json_response(out, dumps=lambda o: __import__("json").dumps(o, default=str, indent=1),
                                  headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
+    async def car_sessions_csv(req: web.Request) -> web.Response:
+        """Every car charge and machine run kept, as a CSV file (#183): start, end, kWh, cost, average price, sun, battery, grid."""
+        from datetime import datetime as _dt
+
+        u = getattr(overview.engine, "uselog", None) if overview.engine else None
+        body = u.csv() if u else "kind;name;start;end;kwh;cost;avg_price;sun_kwh;battery_kwh;grid_kwh\n"
+        return web.Response(text=body, content_type="text/csv",
+                            headers={"Content-Disposition": f'attachment; filename="energy_pilot_uses_{_dt.now():%Y%m%d}.csv"'})
+
     async def suggest(req: web.Request) -> web.Response:
         """"Fits your home too" (suggest.js): what HA has, for the shared suggestions - and what was shown or closed."""
         if req.method == "POST":
@@ -953,6 +962,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
     app.router.add_get("/api/suggest", suggest)
     app.router.add_post("/api/suggest", suggest)
     app.router.add_get("/api/diagnostics", diagnostics)
+    app.router.add_get("/api/uses.csv", car_sessions_csv)
     app.router.add_get("/", index)
     app.router.add_get("/api/status", status)
     app.router.add_get("/api/overview", get_overview)

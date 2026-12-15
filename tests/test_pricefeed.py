@@ -213,3 +213,18 @@ def test_a_fixed_price_counts_for_every_hour():
     own = [{"start": "2026-11-28T00:00:00+00:00", "price": 1.0}]
     p2, _ = collect({"sensor.p": {"state": "0.5", "attributes": {}}}, "sensor.p", own, _Z("UTC"))
     assert set(p2.values()) == {1.0}
+
+
+def test_end_value_never_above_what_a_kwh_saves_184():
+    """#184: a lossy battery (85 %) on a narrow spread valued its kWh above what using it saves - it never discharged."""
+    from datetime import datetime, timezone
+
+    from energy_pilot.engine import Battery, Hour, end_price, plan_battery, use_value
+
+    t0 = datetime(2026, 12, 15, 12, tzinfo=timezone.utc)
+    pr = lambda h: 0.285 if h % 24 < 6 else 0.38 if 17 <= h % 24 < 21 else 0.32
+    hours = [Hour(t0 + timedelta(hours=i), pr(12 + i), 0.0, 0.6, 0.0) for i in range(36)]
+    b = Battery(capacity_kwh=14, max_charge_kw=5, max_discharge_kw=5, min_soc=10, efficiency=0.85, wear=0.03)
+    p = plan_battery(hours, 40, b, end_value=min(end_price(hours, b), use_value(hours, b)))
+    assert any(s.action == "discharge" for s in p.steps)
+    assert not any(s.action == "charge_grid" for s in p.steps)  # nothing bought just to keep

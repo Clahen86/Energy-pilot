@@ -85,6 +85,10 @@ def decide(flow: dict[str, Any], s: dict[str, Any], planned: bool, manual: bool,
         car_now = max(0.0, flow.get("ev") or 0.0)
         grid = flow.get("grid")
         others = (grid - car_now) if grid is not None else (house + batt_in - (pv or 0.0))
+        if car_first:
+            # "Car first" (#171): the house battery's grid charging gives way to the car (it turns itself down under
+            # the same limit within a minute) - it isn't counted against the car, so the car isn't the one held back.
+            others -= min(max(0.0, flow.get("battery") or 0.0), max(0.0, others))
         room = float(limit) * 1000 - others
         fit = int(room // per_a)
         if fit < lo:
@@ -95,7 +99,9 @@ def decide(flow: dict[str, Any], s: dict[str, Any], planned: bool, manual: bool,
     # reading already, so it comes back on top; on one phase it may be the busiest one, on three it is on all.
     if charge and s.get("phase_room_a") is not None:
         car_now_a = max(0.0, flow.get("ev") or 0.0) / per_a
-        fit = int(float(s["phase_room_a"]) + car_now_a)
+        # "Car first": the battery's charging on the phases gives way too (taken as spread over three)
+        batt_a = max(0.0, flow.get("battery") or 0.0) / (VOLT * 3) if car_first and (flow.get("grid") or 0) > 0 else 0.0
+        fit = int(float(s["phase_room_a"]) + car_now_a + batt_a)
         if fit < lo:
             return {"charge": False, "current": max_a, "sun": False, "why": "fuse", "phases": None}
         if fit < amps:

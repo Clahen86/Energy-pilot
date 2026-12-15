@@ -56,18 +56,34 @@ def candidates(entities: list[dict[str, Any]], states: dict[str, Any], soc_entit
                energy_battery: dict[str, Any] | None = None) -> dict[str, Any]:
     """{"in", "out", "source", "daily"}: the best pair there is - the Energy dashboard's battery first, then the
     inverter's own on the battery's device (a lifetime counter before a daily one). Empty when there is none."""
+    mixed = None
     if energy_battery and _kwh(states.get(energy_battery.get("stat_energy_to") or "")) is not None \
             and _kwh(states.get(energy_battery.get("stat_energy_from") or "")) is not None:
         i, o = energy_battery["stat_energy_to"], energy_battery["stat_energy_from"]
-        return {"in": i, "out": o, "source": "energy", "daily": [bool(_DAILY.search(i)), bool(_DAILY.search(o))]}
+        found = {"in": i, "out": o, "source": "energy", "daily": [bool(_DAILY.search(i)), bool(_DAILY.search(o))]}
+        if found["daily"][0] == found["daily"][1]:
+            return found
+        # A daily counter paired with a lifetime one in the Energy dashboard (#223: Huawei's "charged today" with
+        # "total discharged") never verifies: the inverter's own matching pair first, this only when there is none.
+        mixed = found
     by_id = {e["entity_id"]: e for e in entities}
     dev = (by_id.get(soc_entity or "") or {}).get("device_id")
     if not dev:
-        return {}
+        return mixed or {}
+    plat = (by_id.get(soc_entity or "") or {}).get("platform")
+    found = _inverter_pair(entities, states, lambda e: e.get("device_id") == dev)
+    if not found and plat:
+        # The battery's level on one device, its counters on another of the same integration (#223: Huawei's
+        # "Batteries" device has the level, the EMMA the totals)
+        found = _inverter_pair(entities, states, lambda e: e.get("platform") == plat)
+    return found or mixed or {}
+
+
+def _inverter_pair(entities: list[dict[str, Any]], states: dict[str, Any], keep: Any) -> dict[str, Any]:
     pool = []
     for e in entities:
         eid = e["entity_id"]
-        if not eid.startswith("sensor.") or e.get("device_id") != dev or e.get("disabled_by"):
+        if not eid.startswith("sensor.") or not keep(e) or e.get("disabled_by"):
             continue
         st = states.get(eid) or {}
         unit = str((st.get("attributes") or {}).get("unit_of_measurement") or "").lower()
