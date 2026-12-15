@@ -133,6 +133,25 @@ def test_edf_tempo_from_colours():
     assert max(prices.values()) == 0.7060
 
 
+def test_edf_tempo_keeps_the_night_over_midnight():
+    """#215: no "yesterday" sensor and the colours unknown just after midnight - the night until 06:00 keeps its price."""
+    from datetime import datetime
+
+    from energy_pilot import tempo
+
+    st = lambda v: {"state": v, "attributes": {}}
+    states = {"sensor.tarif_tempo_couleur_aujourd_hui": st("Blanc"), "sensor.tarif_tempo_couleur_demain": st("Bleu"),
+              "sensor.tarif_bleu_tempo_heures_creuses_ttc": st("0.1325"), "sensor.tarif_bleu_tempo_heures_pleines_ttc": st("0.1612"),
+              "sensor.tarif_blanc_tempo_heures_creuses_ttc": st("0.1499"), "sensor.tarif_blanc_tempo_heures_pleines_ttc": st("0.1871")}
+    tempo.prices(states, TZ, datetime(2026, 12, 14, 23, tzinfo=TZ))
+    states["sensor.tarif_tempo_couleur_aujourd_hui"] = st("unknown")
+    states["sensor.tarif_tempo_couleur_demain"] = st("unknown")
+    p = tempo.prices(states, TZ, datetime(2026, 12, 15, 0, 3, tzinfo=TZ))
+    d = datetime(2026, 12, 15, tzinfo=TZ)
+    assert p[d] == 0.1499 and p[d + timedelta(hours=5)] == 0.1499  # still the white day's night
+    assert p[d + timedelta(hours=10)] == 0.1612  # the blue day announced yesterday
+
+
 def test_more_price_integrations_formats():
     """ENTSO-E, Frank Energie, Zonneplan and Energi Data Service, as their source code writes them."""
     entsoe = parse({"prices_today": [{"time": iso(DAY0), "price": 0.21}], "prices_tomorrow": [{"time": iso(T1), "price": 0.19}]}, TZ, DAY0)

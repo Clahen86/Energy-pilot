@@ -13,6 +13,8 @@ import re
 from typing import Any
 from zoneinfo import ZoneInfo
 
+_KNOWN: dict[str, str] = {}  # Tempo day (its date) -> colour, once seen: a colour never changes once announced (#215)
+
 COLOURS = {"bleu": "blue", "blue": "blue", "blanc": "white", "white": "white", "rouge": "red", "red": "red"}
 
 
@@ -59,13 +61,22 @@ def prices(states: dict[str, dict], tz: ZoneInfo, now: datetime | None = None) -
     day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
     out: dict[datetime, float] = {}
     for offset, when in ((-1, "yesterday"), (0, "today"), (1, "tomorrow")):
+        start = day0 + timedelta(days=offset, hours=6)  # the Tempo day: 06:00 -> 06:00
+        key = start.date().isoformat()
         c = colour_of(states, when)
+        if c:
+            _KNOWN[key] = c
+        else:
+            # Around midnight the integration moves its days on (or has no "yesterday" at all, or blinks "unknown"):
+            # the night before 06:00 keeps the colour it was announced with - else no prices, no plan, the car stopped.
+            c = _KNOWN.get(key)
         if not c:
             continue
-        start = day0 + timedelta(days=offset, hours=6)  # the Tempo day: 06:00 -> 06:00
         for h in range(24):
             t = start + timedelta(hours=h)
             part = "off" if t.hour >= 22 or t.hour < 6 else "peak"
             if (c, part) in table:
                 out[t] = table[(c, part)]
+    for k in [k for k in _KNOWN if k < (day0 - timedelta(days=2)).date().isoformat()]:
+        del _KNOWN[k]
     return out

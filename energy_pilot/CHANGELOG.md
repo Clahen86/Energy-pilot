@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.16.9 – 2026-12-15
+- EDF Tempo: the night keeps its price over midnight – a Tempo colour once announced is remembered, so the hours until 06:00 aren't left without a price when the integration moves its days on (or has no "yesterday"). The car no longer stops charging at midnight for want of a plan (#215)
+
 ## 1.16.8 – 2026-12-14
 - Polish: the app, the dashboard cards, the Home Assistant integration and the messages are now in Polish too – it follows Home Assistant's (or the browser's) language
 - Stop selling at a negative price now works on Huawei too: it has no export-limit setting in Home Assistant, so Energy Pilot uses the Huawei Solar integration's own active power control (0 W to the grid, and back after) on the inverter. Found by itself (#219)
