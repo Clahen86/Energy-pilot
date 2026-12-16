@@ -140,6 +140,12 @@ XLEAK_S = 60  # ... and if it still charges this long after being told not to, t
 class _OneByOne(Exception):
     """An inverter known to take its register block only one register at a time (control._send)."""
 
+
+def _deye_evse(ents: Any, by_id: dict[str, dict[str, Any]]) -> bool:
+    """The charger's device has ha-solarman's Deye EVSE power limit (deye_evse.yaml): run as "deye_evse" whatever the
+    sensor it was found by (a template on the same device, say) - #190."""
+    return any(adapters.hit(r"^number\..*charging_power_limit$", e) and (by_id.get(e) or {}).get("platform") == "solarman" for e in ents)
+
 class Controller:
     # (also on the class: tests build a Controller without __init__)
     regs: dict[str, dict[str, Any]] = {}
@@ -832,6 +838,8 @@ class Controller:
             # The anchor's own device first: with two inverters on one integration (a Kostal G3 and a Plenticore Plus)
             # a profile's pattern then finds this one's controls, not whichever sorts first.
             own = {e["entity_id"] for e in entities if dev and e.get("device_id") == dev}
+            if part == "car" and _deye_evse(own, by_id):
+                plat = "deye_evse"  # the Deye charger through ha-solarman's own profile, not the inverter (#190)
             self.entities[part], self.platforms[part] = sorted(found, key=lambda e: (e not in own, e)), plat
             if part == "car":
                 self.car_device = dev  # Easee's actions want the charger's device
@@ -866,6 +874,8 @@ class Controller:
             plat = (by_id.get(anchor) or {}).get("platform")
             found = [e["entity_id"] for e in entities if not e.get("disabled_by") and dev and e.get("device_id") == dev
                      and e["entity_id"].split(".")[0] in ("select", "number", "switch", "button", "time")]
+            if _deye_evse(found, by_id):
+                plat = "deye_evse"  # (#190, as for the first charger)
             self.entities[part], self.platforms[part], self.car_devices[part] = sorted(found), plat, dev
             self.lone_ok[part] = bool(dev)
 

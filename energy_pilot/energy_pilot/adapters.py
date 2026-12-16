@@ -1425,6 +1425,13 @@ CHARGER_SERVICES = {
     # go-e over MQTT (syssi/homeassistant-goecharger-mqtt, #113 Energy-pilot): the same "Requested current" and
     # "Force state", here a list of words - both on by default (its Force state buttons are off by default)
     # From the shared setups, each checked in its integration's source:
+    # Deye SUN-EVSE11K01/22K01 through ha-solarman's own charger profile (deye_evse.yaml, ha-solarman PR #1073): its
+    # "Charging Power Limit" is the charger's register 0x0012 in watts - the current on three phases (690 W per amp),
+    # and 0 stops it. Only that number on the charger's own device; the inverter's controls are never touched (#190).
+    # Solarman is the Deye inverter's integration too: a charger on it is "deye_evse" only when that number is on
+    # the charger's device (Controller._discover) - else it stays as it was (an owner's own template switch, #190).
+    "deye_evse": {"charge": [(r"^number\..*charging_power_limit$", "number", "{watts}")],
+                  "stop": [(r"^number\..*charging_power_limit$", "number", "0")]},
     # Sigenergy's AC charger (sigen): start/stop buttons by the integration's own keys (the DC charger's have the same names)
     "sigen": {"onoff": True, "charge": [(r"^button\.tk_ac_charger_start$", "press", None)],
               "stop": [(r"^button\.tk_ac_charger_stop$", "press", None)]},
@@ -1845,7 +1852,8 @@ def charger_calls(intent: str, entities: list[str], platform: str | None, curren
     """Start at a current, or stop - by the charger integration's own way where known, else its switch and number.
     A switch the user picked (chosen) is used as well with a known integration: an Easee that waits for a start
     ("awaiting start") isn't started by "resume", but by the owner's own start/stop switch."""
-    ctx = {"current": round(current), "device_id": device_id or ""}
+    # watts for a charger that takes its limit in W (Deye EVSE): three phases, down to whole 100 W as it steps
+    ctx = {"current": round(current), "device_id": device_id or "", "watts": int(round(current) * 690 // 100 * 100)}
     if platform in CHARGER_SERVICES:
         calls = resolve(CHARGER_SERVICES[platform][intent], entities, ctx)
         if shared_circuit:  # another charger on the same circuit: only this charger's own limit

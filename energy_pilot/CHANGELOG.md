@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.9 – 2026-12-16
+- Deye SUN-EVSE11K01/22K01 charger: started, set and stopped through ha-solarman's own charger profile (deye_evse.yaml). Its charging power limit is set in watts for the current on three phases, and 0 stops it. Only that limit on the charger is touched, and a charger without it works as before (#190)
+
 ## 1.17.8 – 2026-12-16
 - Growatt MIN/MOD TL-XH through SolaX Modbus without VPP: a new profile that runs the battery through time slot 1 – Battery First holds (the sun still charges) and charges from the grid to the target, Load First is normal. Choose "Growatt TL-XH (SolaX Modbus)" under Inverter control (#234, #236)
 
