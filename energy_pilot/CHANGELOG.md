@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.10 – 2026-12-16
+- "Your plan vs Energy Pilot": each day has a ✕ to leave it out, for a setup day with wrong settings. It's shown crossed out and not counted, ↺ counts it again, and nothing learned is lost (#191)
+- The battery's starting round trip is now from the socket and back: LFP 88 % (was the cells' 95 %), NMC 86 %, sodium 85 %, lead 78 %. Starting too high made buying and selling look profitable when it loses money. Once the real value is measured, that one is used as before (#191)
+
 ## 1.17.9 – 2026-12-16
 - Deye SUN-EVSE11K01/22K01 charger: started, set and stopped through ha-solarman's own charger profile (deye_evse.yaml). Its charging power limit is set in watts for the current on three phases, and 0 stops it. Only that limit on the charger is touched, and a charger without it works as before (#190)
 

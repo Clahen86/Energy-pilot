@@ -101,16 +101,19 @@ class Rival:
                 self.state["days"].pop(d, None)
         self.save()
 
-    def summary(self, since: str | None = None) -> dict[str, Any] | None:
+    def summary(self, since: str | None = None, skip: Any = ()) -> dict[str, Any] | None:
         """{"own", "ep", "diff", "days", "last": [...]} - the days compared so far (diff > 0: Energy Pilot cheaper).
         since: counted from this day on - the battery, prices or selling changed before it (#178); the days stay kept."""
         days = {d: v for d, v in (self.state.get("days") or {}).items() if not since or d >= since}
         if not days:
             return None
-        rows = [{"day": d, **v} for d, v in sorted(days.items())]
+        # skip: days the owner left out (a setup day with wrong settings, #191) - still shown, not counted
+        out = set(skip or ())
+        shown = [{"day": d, **v, **({"skip": True} if d in out else {})} for d, v in sorted(days.items())]
+        rows = [r for r in shown if not r.get("skip")]
         own, ep = sum(r["own"] for r in rows), sum(r["ep"] for r in rows)
         return {"own": round(own, 2), "ep": round(ep, 2), "diff": round(sum(r["diff"] for r in rows), 2),
-                "days": len(rows), "last": rows[-7:]}
+                "days": len(rows), "last": shown[-7:]}
 
 
 def compare(cur: dict[str, Any], b: Any) -> dict[str, float] | None:

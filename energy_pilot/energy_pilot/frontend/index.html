@@ -2013,6 +2013,11 @@ function thingsSection(v, row) {
 function wireThings() {
   document.querySelectorAll("[data-thopen]").forEach((b) => b.onclick = () => { thOpen = b.dataset.thopen === "1"; try { localStorage.setItem("ep_things_open", thOpen ? "1" : "0"); } catch {} render(); });
   document.querySelectorAll("[data-share]").forEach((b) => b.onclick = (e) => { e.preventDefault(); shareMonth(b.dataset.share); });
+  document.querySelectorAll("[data-rivalskip]").forEach((b) => b.onclick = async () => {
+    const day = b.dataset.rivalskip, cur = new Set(settings?.settings?.rival_skip || []);
+    cur.has(day) ? cur.delete(day) : cur.add(day);
+    b.disabled = true; await api("/api/settings", { rival_skip: [...cur].sort().slice(-60) }); settings = await api("/api/settings"); await load(); render();
+  });
   document.querySelectorAll("[data-trial]").forEach((b) => b.onclick = async () => { b.disabled = true; await api("/api/trial", { action: b.dataset.trial }); await load(); render(); });
   document.querySelectorAll("[data-tharm]").forEach((b) => b.onclick = async () => { await api("/api/things/arm", { id: b.dataset.tharm, armed: b.dataset.armed === "1" }); await load(); render(); });
   const ths = () => JSON.parse(JSON.stringify((settings?.settings || data.settings).things || []));
@@ -3066,14 +3071,19 @@ const T_RIVAL = {
   nb: { t: "Din plan mot Energy Pilot", h: "Samme dager, forbruk, sol og priser – din egen styring mot Energy Pilots plan", own: "Din plan", ep: "Energy Pilot", better: "Energy Pilot ville ha spart {x}", worse: "Din egen plan var {x} billigere", same: "Like bra", days: "{n} hele dager i skygge" },
   it: { t: "Il tuo piano vs Energy Pilot", h: "Gli stessi giorni, consumi, sole e prezzi – il tuo controllo contro il piano di Energy Pilot", own: "Il tuo piano", ep: "Energy Pilot", better: "Energy Pilot avrebbe risparmiato {x}", worse: "Il tuo piano era più economico di {x}", same: "Altrettanto buono", days: "{n} giorni interi in ombra" },
 };
+// Leave a day out of the comparison (a setup day with wrong settings, #191) - and count it again
+const T_RSKIP = { da: ["Tæl ikke med", "Tæl med igen"], en: ["Leave this day out", "Count it again"], nl: ["Deze dag niet meetellen", "Weer meetellen"],
+  de: ["Diesen Tag nicht zählen", "Wieder zählen"], fr: ["Ne pas compter ce jour", "Le compter à nouveau"], sv: ["Räkna inte med dagen", "Räkna med igen"],
+  nb: ["Ikke tell med dagen", "Tell med igjen"], it: ["Non contare questo giorno", "Contalo di nuovo"], pl: ["Nie licz tego dnia", "Licz ponownie"] };
 function rivalCard() {
-  const x = data.rival, k = T_RIVAL[L] || T_RIVAL.en;
-  if (!x || !x.days) return "";
+  const x = data.rival, k = T_RIVAL[L] || T_RIVAL.en, sk = T_RSKIP[L] || T_RSKIP.en;
+  if (!x || !(x.last || []).length) return "";
   const d = x.diff || 0, verdict = Math.abs(d) < 0.05 ? k.same : (d > 0 ? k.better : k.worse).replace("{x}", kr(Math.abs(d)));
-  const rows = (x.last || []).map((r) => `<tr><td>${new Date(r.day + "T12:00").toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" })}</td><td>${kr(r.own)}</td><td>${kr(r.ep)}</td></tr>`).join("");
+  const rows = (x.last || []).map((r) => `<tr${r.skip ? ' style="opacity:.45;text-decoration:line-through"' : ""}><td>${new Date(r.day + "T12:00").toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" })}</td><td>${kr(r.own)}</td><td>${kr(r.ep)}</td>
+    <td style="text-align:right"><button class="link" style="text-decoration:none" data-rivalskip="${esc(r.day)}" title="${esc(r.skip ? sk[1] : sk[0])}" aria-label="${esc(r.skip ? sk[1] : sk[0])}">${r.skip ? "↺" : "✕"}</button></td></tr>`).join("");
   return `<div class="card fade"><div class="eyebrow"><span>${esc(k.t)}</span></div>
     <p><b style="color:${d > 0.05 ? "var(--ok)" : "inherit"}">${esc(verdict)}</b><br><small class="muted">${esc(k.days.replace("{n}", x.days))} · ${esc(k.h)}</small></p>
-    <table class="ptable"><tr><th></th><th>${esc(k.own)}</th><th>${esc(k.ep)}</th></tr>${rows}</table></div>`;
+    <table class="ptable"><tr><th></th><th>${esc(k.own)}</th><th>${esc(k.ep)}</th><th></th></tr>${rows}</table></div>`;
 }
 function trialCard() {
   const x = data.trial, k = T_TRIAL[L] || T_TRIAL.en;

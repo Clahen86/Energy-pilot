@@ -12,11 +12,13 @@ import re
 from typing import Any
 
 # cycles to end of life, the lowest level it likes, round-trip efficiency, a typical price per kWh (DKK)
+# The round trip is from the socket and back, with the inverter both ways - not the cells' datasheet (95 % for
+# LFP): homes measure 77-90 %, and starting too high showed buying and selling that loses money (#191).
 TYPES: dict[str, dict[str, float]] = {
-    "lfp": {"cycles": 6000, "min_soc": 10, "eff": 0.95, "price_dkk": 1600},
-    "nmc": {"cycles": 3500, "min_soc": 10, "eff": 0.93, "price_dkk": 2500},
-    "sodium": {"cycles": 4000, "min_soc": 10, "eff": 0.92, "price_dkk": 1200},
-    "lead": {"cycles": 1000, "min_soc": 50, "eff": 0.80, "price_dkk": 1000},
+    "lfp": {"cycles": 6000, "min_soc": 10, "eff": 0.88, "price_dkk": 1600},
+    "nmc": {"cycles": 3500, "min_soc": 10, "eff": 0.86, "price_dkk": 2500},
+    "sodium": {"cycles": 4000, "min_soc": 10, "eff": 0.85, "price_dkk": 1200},
+    "lead": {"cycles": 1000, "min_soc": 50, "eff": 0.78, "price_dkk": 1000},
 }
 # DKK per unit of each currency (rounded - only for the typical battery price)
 DKK_PER = {"DKK": 1, "EUR": 7.46, "GBP": 8.7, "NOK": 0.65, "SEK": 0.66, "USD": 6.9, "AUD": 4.5, "NZD": 4.1, "CAD": 5.0,

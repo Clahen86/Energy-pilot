@@ -401,7 +401,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                     other = None
             data["ledger"] = overview.engine.ledger.summary(_dt.now(_Z(runner.ha.config.get("time_zone") or "UTC")), other)
             # the owner's own plan against Energy Pilot's: only while the battery is in shadow (rival.py)
-            data["rival"] = overview.engine.rival.summary(overview.settings.get("rival_from")) if hasattr(overview.engine, "rival") and c and c.mode("battery") == "shadow" else None
+            data["rival"] = overview.engine.rival.summary(overview.settings.get("rival_from"), overview.settings.get("rival_skip") or ()) if hasattr(overview.engine, "rival") and c and c.mode("battery") == "shadow" else None
             data["ledger"]["view"] = overview.settings.get("saved_view") or "bat"
             data["bill"] = _bill(overview, data["ledger"], _dt.now(_Z(runner.ha.config.get("time_zone") or "UTC")), runner.ha.config.get("country"))
             data["whatif"] = getattr(overview.engine, "whatif", None)
