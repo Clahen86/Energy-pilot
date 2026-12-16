@@ -2874,6 +2874,16 @@ class Controller:
         while time.time() < end and any((self.ha.states.get(e) or {}).get("state") == "unavailable" for e in ents):
             await asyncio.sleep(2)
 
+    async def wait_back(self, calls: list[dict[str, Any]]) -> None:
+        """Controls about to be written that are unavailable right now: wait, up to a minute, for them to come back -
+        Sigenergy's Remote EMS switch drops away for a moment after a mode change, and the self-test's next step called
+        it "offline" (#239). Gone for good: on after the minute, and judged as before."""
+        ents = [c["data"]["entity_id"] for c in calls if isinstance((c.get("data") or {}).get("entity_id"), str)
+                and (self.ha.states.get(c["data"]["entity_id"]) or {}).get("state") == "unavailable"]
+        end = time.time() + self.UNLOCK_WAIT_S
+        while ents and time.time() < end and any((self.ha.states.get(e) or {}).get("state") == "unavailable" for e in ents):
+            await asyncio.sleep(2)
+
     def _undo_fix(self, part: str, intent: str | None, moved: list[str]) -> None:
         """A fix the self-test found, set back by the inverter to the profile's own option: the inverter won't keep it
         (Sungrow's "External EMS" for normal, #161) - dropped, the profile's option is used again."""

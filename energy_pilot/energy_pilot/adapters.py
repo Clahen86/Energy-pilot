@@ -47,8 +47,9 @@ _FR_GRID = r"switch\..*(battery_grid_charging|tk_battery_grid_charging)$"
 # limit global enable" beside it - and the ESS limits under their old and new names
 _SOLIS_OVR = r"select\..*battery_control_override(_switch)?$"
 _SIG_EMS = r"switch\..*remote_ems(_enable|_controlled_by_home_assistant)?$"
-_SIG_CH = r"number\..*ess_(max_charging_limit|maximum_charging_power_limit)$"
-_SIG_DIS = r"number\..*ess_(max_discharging_limit|maximum_discharging_power_limit)$"
+# (with or without "ess_": newer versions of the integration name them "Plant Max Charging Limit", #239)
+_SIG_CH = r"number\..*(plant_|ess_)(max_charging_limit|maximum_charging_power_limit)$"
+_SIG_DIS = r"number\..*(plant_|ess_)(max_discharging_limit|maximum_discharging_power_limit)$"
 
 # Deye via ESPHome: the global "Grid Charge" switch - not a time point's own (Lewa-Reka: "time_of_use_1_grid_charge")
 PEAK_SHAVING = r"switch\..*grid_peak_shaving$"  # Deye's "Grid Peak Shaving": off while selling, put back after (#156)

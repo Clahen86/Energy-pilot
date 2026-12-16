@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.11 – 2026-12-16
+- Sigenergy: the battery's charge and discharge limits are found by their newer names too ("Plant Max Charging/Discharging Limit", without "ESS"). They weren't found, so hold didn't set discharging to 0 (#239)
+- Self-test: a control that is unavailable for a moment (Sigenergy's Remote EMS after a mode change) is waited for, up to a minute, before the step is sent. It was called "offline" (#239)
+
 ## 1.17.10 – 2026-12-16
 - "Your plan vs Energy Pilot": each day has a ✕ to leave it out, for a setup day with wrong settings. It's shown crossed out and not counted, ↺ counts it again, and nothing learned is lost (#191)
 - The battery's starting round trip is now from the socket and back: LFP 88 % (was the cells' 95 %), NMC 86 %, sodium 85 %, lead 78 %. Starting too high made buying and selling look profitable when it loses money. Once the real value is measured, that one is used as before (#191)

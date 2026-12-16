@@ -477,6 +477,8 @@ class SelfTest:
             n = len((getattr(self.ctl, "entities", None) or {}).get(part) or [])
             self._result(part, intent, "failed", why="no_controls", offline=f"{plat}:{n}"[:50])
             return
+        if hasattr(self.ctl, "wait_back"):  # one just gone for a moment (Sigenergy's Remote EMS, #239): back first
+            await self.ctl.wait_back(calls)
         # Offline before anything was sent: only then is "offline" the reason - a control that drops away after a
         # write that went through (a charger's switch only there while it charges) keeps the real reason.
         before = {c["data"]["entity_id"] for c in calls if isinstance((c.get("data") or {}).get("entity_id"), str)
