@@ -367,6 +367,7 @@ class BatteryLearner:
         self.s["seg"] = seg
         if soc >= 99:
             self.s["last_full"] = time.time()  # full: the cells have been balanced
+            self.s.pop("full_unseen", None)
         if batt_w > 300:  # charging: how hard it charges at which level (most batteries slow down when nearly full)
             band = next((b for b in TAPER_BANDS if soc >= b), 0)
             key = str(band)
@@ -396,6 +397,7 @@ class BatteryLearner:
         """Days since the battery was last full - 0 until it has been watched for a while (no full charge at once)."""
         if "last_full" not in self.s:
             self.s["last_full"] = time.time()
+            self.s["full_unseen"] = True  # counted from when it started watching, not from a full battery seen
         return (time.time() - float(self.s["last_full"])) / 86400
 
     def taper(self) -> tuple[tuple[float, float], ...]:

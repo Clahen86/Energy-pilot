@@ -3613,7 +3613,7 @@ function blendRows() {
   return `<div class="eyebrow" style="margin:16px 0 6px"><span>${k.title}</span></div>
     ${who(b.house, "house", "kWh/t")}${who(b.sun, "sun", "kWh/t")}${who(b.price, "price", SYM() + "/kWh")}
     ${b.battery.capacity ? `<div class="lrow"><span>${k.cap}</span><b>${num(b.battery.capacity, 1)} kWh</b><em>${k.capH}</em></div>` : ""}
-    ${effRow(b)}${cntRow(b.counters)}
+    ${effRow(b)}${cntRow(b.counters)}${fullRow(b.full)}
     ${curveCard(b.curve)}
     ${data.ev ? `<div class="lrow"><span>${k.car}</span><b>${days ? k.carDays.replace("{n}", days) : k.carNone}</b><em>${car.need_seen ? k.carNeed.replace("{n}", car.need_seen) : ""}</em></div>` : ""}`;
 }
@@ -3662,6 +3662,25 @@ const T_ONCE = {
   nb: { t: "Én gang: {s} % før {d} kl. {t}" },
   it: { t: "Una volta: {s} % entro {d} {t}" },
 };
+// When the battery was last full, and when it may next be charged to 100 % once to balance its cells (#229)
+const T_FULL = {
+  da: { t: "Sidst fuldt (100 %)", d: "for {n} dage siden", today: "i dag", unseen: "ikke set siden start · {n} dage", due: "fuld opladning om ca. {n} dage, hvis solen ikke når det først", now: "næste billige opladning går til 100 %", never: "lader alligevel til 100 %" },
+  en: { t: "Last full (100 %)", d: "{n} days ago", today: "today", unseen: "not seen since start · {n} days", due: "full charge in about {n} days, unless the sun gets there first", now: "the next cheap charge goes to 100 %", never: "charges to 100 % anyway" },
+  pl: { t: "Ostatnio pełny (100 %)", d: "{n} dni temu", today: "dziś", unseen: "nie widziano od startu · {n} dni", due: "pełne ładowanie za ok. {n} dni, chyba że słońce zdąży wcześniej", now: "następne tanie ładowanie do 100 %", never: "i tak ładuje do 100 %" },
+  de: { t: "Zuletzt voll (100 %)", d: "vor {n} Tagen", today: "heute", unseen: "seit dem Start nicht gesehen · {n} Tage", due: "volle Ladung in etwa {n} Tagen, falls die Sonne es nicht vorher schafft", now: "die nächste günstige Ladung geht auf 100 %", never: "lädt ohnehin auf 100 %" },
+  fr: { t: "Dernière charge pleine (100 %)", d: "il y a {n} jours", today: "aujourd'hui", unseen: "pas vue depuis le début · {n} jours", due: "charge pleine dans environ {n} jours, sauf si le soleil y arrive avant", now: "la prochaine charge bon marché ira à 100 %", never: "charge à 100 % de toute façon" },
+  nl: { t: "Laatst vol (100 %)", d: "{n} dagen geleden", today: "vandaag", unseen: "niet gezien sinds de start · {n} dagen", due: "volle lading over ongeveer {n} dagen, tenzij de zon het eerder haalt", now: "de volgende goedkope lading gaat naar 100 %", never: "laadt toch al tot 100 %" },
+  sv: { t: "Senast full (100 %)", d: "för {n} dagar sedan", today: "i dag", unseen: "inte sett sedan start · {n} dagar", due: "full laddning om cirka {n} dagar, om inte solen hinner först", now: "nästa billiga laddning går till 100 %", never: "laddar ändå till 100 %" },
+  nb: { t: "Sist full (100 %)", d: "for {n} dager siden", today: "i dag", unseen: "ikke sett siden start · {n} dager", due: "full lading om ca. {n} dager, hvis ikke solen rekker det først", now: "neste billige lading går til 100 %", never: "lader uansett til 100 %" },
+  it: { t: "Ultima carica piena (100 %)", d: "{n} giorni fa", today: "oggi", unseen: "non vista dall'avvio · {n} giorni", due: "carica piena tra circa {n} giorni, a meno che il sole non arrivi prima", now: "la prossima carica economica va al 100 %", never: "carica comunque al 100 %" },
+};
+function fullRow(f) {
+  if (!f || f.days == null) return "";
+  const k = T_FULL[L] || T_FULL.en, n = Math.floor(f.days);
+  const when = f.unseen ? k.unseen.replace("{n}", n) : n < 1 ? k.today : k.d.replace("{n}", n);
+  const next = f.due == null ? k.never : f.due <= 0 ? k.now : k.due.replace("{n}", Math.ceil(f.due));
+  return `<div class="lrow"><span>${k.t}</span><b>${when}</b><em>${next}</em></div>`;
+}
 const T_CNT = {
   da: { t: "Mængde i batteriet", ok: "inverterens tællere", pw: "batteriets effekt", wait: "tællere tjekkes … {a} af {n}" },
   en: { t: "Amount in the battery", ok: "the inverter's counters", pw: "the battery's power", wait: "counters checked … {a} of {n}" }, pl: { t: "Energia w magazynie", ok: "liczniki falownika", pw: "moc magazynu", wait: "sprawdzanie liczników … {a} z {n}" },

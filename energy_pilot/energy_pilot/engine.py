@@ -173,6 +173,7 @@ def house_forecast(profile: dict[tuple[bool, int], float], hours: list[datetime]
 
 # ---------- battery plan ----------
 
+FULL_EVERY_D = 14  # days without a full battery before it may go to 100 % once (cell balancing)
 CARE = {"spare": 1.0, "balanced": 0.5, "most": 0.2}  # share of the battery's wear a move must pay for
 
 
@@ -1552,17 +1553,33 @@ class Engine:
     def grid_max_soc(self, kind: str) -> float:
         """How full the battery may be charged from the grid: as set, else 95 % (NMC 90 %). Every 14 days without a
         full battery (winter, little sun) it may go to 100 % once, so the battery balances its cells."""
+        limit = self.grid_max_soc_set(kind)
+        if limit < 100 and self.batt_learn.days_since_full() >= FULL_EVERY_D:
+            return 100.0
+        return limit
+
+    def full_info(self) -> dict[str, Any]:
+        """When the battery was last full, and in how many days it may be charged to 100 % once to balance its cells
+        (#229). No due date when it is charged to 100 % anyway."""
+        days = self.batt_learn.days_since_full()
+        due = None
+        try:
+            if self.grid_max_soc_set(self.battery_type()["type"]) < 100:
+                due = max(0.0, FULL_EVERY_D - days)
+        except Exception:  # noqa: BLE001 - only for the page
+            pass
+        return {"days": round(days, 1), "unseen": bool(self.batt_learn.s.get("full_unseen")), "due": None if due is None else round(due, 1)}
+
+    def grid_max_soc_set(self, kind: str) -> float:
+        """The grid charge limit without the balancing charge: as set, else 95 % (NMC 90 %)."""
         s = self.ov.settings
         limit = 90.0 if kind == "nmc" else 95.0
         try:
             set_to = float(s.get("battery_grid_max"))
         except (TypeError, ValueError):
             set_to = None
-        # 0 or anything at or below the minimum would stop all charging from the grid - a slip, not a wish: ignored.
         if set_to is not None and float(s.get("battery_min_soc") or 0) < set_to <= 100:
             limit = set_to
-        if limit < 100 and self.batt_learn.days_since_full() >= 14:
-            return 100.0
         return limit
 
     def power_tariff(self) -> dict[str, Any] | None:
@@ -2611,6 +2628,7 @@ class Engine:
                 "cycles": self.cycles.estimate() if hasattr(self, "cycles") else None,
                 "counters": self.batt_counters.info(),  # the battery's own kWh counters and whether they're trusted
                 "curve": self._curve_info(),
+                "full": self.full_info(),
                 "common": self._common_info(common),
                 "sky": self.sky.info(self.home()),
                 "trained": {"house": self.house_model.samples // 24, "sun": self.solar_model.days, "price": self.price_days}}

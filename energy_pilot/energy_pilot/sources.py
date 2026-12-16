@@ -336,6 +336,10 @@ TOU_PRESETS = {
     "sce_tou_d_4_9": {"name": "SCE TOU-D-4-9PM (US)", "default": 0.33, "currency": "USD",
                       "periods": [{"name": "On-peak", "price": 0.55, "from": "16:00", "to": "21:00", "days": "weekdays"},
                                   {"name": "Mid-peak", "price": 0.43, "from": "16:00", "to": "21:00", "days": "weekends"}]},
+    # EDF Tarif Bleu Heures Pleines / Heures Creuses: the 8 off-peak hours are set per meter (on the bill) - most often
+    # 22:00-06:00. Regulated prices from 1 Aug 2025, VAT included.
+    "fr_hphc": {"name": "EDF HP/HC (FR)", "default": 0.2700, "currency": "EUR",
+                "periods": [{"name": "Heures creuses", "price": 0.2068, "from": "22:00", "to": "06:00", "days": "all"}]},
     "economy7": {"name": "Economy 7 (UK)", "default": 0.29, "currency": "GBP",
                  "periods": [{"name": "Night", "price": 0.14, "from": "00:30", "to": "07:30", "days": "all"}]},
 }
