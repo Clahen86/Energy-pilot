@@ -1694,7 +1694,7 @@ function checksCard() {
   const val = (k, v) => typeof v === "string" ? v : k === "x" || k === "sell" || k === "worth" ? kr(v) : k === "seen" ? (v ? c.evYes : c.evNo) : num(v, 1);
   const text = (x) => Object.entries(x.vals || {}).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, val(k, v)), c[x.key] || x.key);
   return `<div class="card fade chkcard"><div class="eyebrow"><span>${c.title}</span></div>${list.map((x) => `<div class="chkrow ${x.level}">
-    <p>${esc(text(x))}</p><div class="chkbtns">${x.fix ? `<button class="link" data-fix='${esc(JSON.stringify(x.fix))}'>${(x.label && c[x.label]) || c.fix}</button>` : ""}
+    <p>${esc(text(x))}</p>${x.meters ? `<p style="opacity:.7;font-size:.9em;margin-top:4px">${Object.entries(x.meters).map(([r, n]) => `${esc(T.roles?.[r] || r)}: ${esc(n || "—")}`).join(" · ")}</p>` : ""}<div class="chkbtns">${x.fix ? `<button class="link" data-fix='${esc(JSON.stringify(x.fix))}'>${(x.label && c[x.label]) || c.fix}</button>` : ""}
     ${x.link ? `<a class="link" style="text-decoration:none" href="${esc(x.link)}" target="_blank" rel="noopener">${esc((c.getUse || "Get {use}").replace("{use}", x.vals?.use || ""))} ↗</a>` : ""}
     ${x.dismiss ? `<button class="link" data-fix='${esc(JSON.stringify(x.dismiss))}'>${x.key === "battery_twin" ? esc(TWOB[L] || TWOB.en) : x.link ? (c.notNow || c.no) : c.no}</button>` : ""}
     ${x.goto && !x.dismiss ? `<button class="link" data-goto="${x.goto}">${c.show}</button>` : ""}</div></div>`).join("")}${fixed}</div>`;

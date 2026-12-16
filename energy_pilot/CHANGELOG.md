@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.7 – 2026-12-16
+- OCPP chargers: the car's power is now the power the car takes. It could pick "Power Active Export", which is always 0, so the car's charging looked like the house using it, and the main fuse guard stopped the charge early (#235)
+- "The meters don't add up" now shows which sensors it means – sun, grid, house and battery – and a dash for one that isn't chosen (#235)
+- README: Fronius added to the brands
+
 ## 1.17.6 – 2026-12-16
 - Sungrow: hold now lets the sun charge the battery. It used Forced mode + Stop, which froze the battery, so the sun's surplus was sold. Hold is now self-consumption with the discharge limit at its minimum, as mkaiser's own "no battery discharge" scene. Forced mode + Stop is only used when you choose to sell the sun (#230)
 - Fronius GEN24/Tauro/Verto: a new profile for Home Assistant's own Fronius integration with "Inverter control via Modbus" turned on. Charges, holds, sells and runs normally through the battery charge and discharge limits and grid charging, in English and German (#186)

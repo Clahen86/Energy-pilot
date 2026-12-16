@@ -128,7 +128,7 @@ SMALL_CHARGED = r"(e_?)?bike|bicycle|cykel|fiets|fahrrad|velo(_|$)|scooter|mower
 # On a charger's own device, these aren't the car: myenergi's "Lock when plugged in" is a setting, not the plug; its grid
 # CTs (ct1-ct6, "power ct grid") and an Eddi's "internal load" measure the house or the water heater, not the car.
 CHARGER_NOT_PLUG = re.compile(r"lock_when|when_locked|lock_when_plugged", re.I)
-CHARGER_NOT_POWER = re.compile(r"_ct_?\d|power_ct|_grid(_|$)|internal_load|eddi", re.I)
+CHARGER_NOT_POWER = re.compile(r"_ct_?\d|power_ct|_grid(_|$)|internal_load|eddi|active_export|_offered|reactive", re.I)  # OCPP: export/offered are not what the car takes (#235)
 NOT_EV_POWER = re.compile(r"air_?con|klima|heat_?pump|varmepumpe|warmtepomp|w(?:ä|ae)rmepumpe|dryer|t(?:ø|oe)rretumbler|washer|"
                           r"washing|vaskemaskine|dishwasher|opvask|\boven\b|fridge|freezer|fryser|k(?:ø|oe)leskab|boiler|pool|sauna|"
                           r"dehumid|affugter|" + SMALL_CHARGED, re.I)

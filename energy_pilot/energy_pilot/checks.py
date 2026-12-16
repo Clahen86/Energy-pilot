@@ -198,7 +198,9 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     # 3d. The meters don't add up (sun + grid = house + battery) and no one sensor mends it (autofix.py): said plainly.
     bal = getattr(getattr(engine.ov, "autofix", None), "balance_state", None) or {}
     if bal.get("ok") is False and not bal.get("fix"):
-        out.append({"key": "balance_off", "level": "warn", "vals": {"p": round(100 * float(bal.get("off") or 0))}, "goto": "roles"})
+        out.append({"key": "balance_off", "level": "warn", "vals": {"p": round(100 * float(bal.get("off") or 0))}, "goto": "roles",
+                    "meters": {r: name(e) if (e := engine.ov.role(r)) else None  # which sensors it means (#235)
+                               for r in ("pv_power", "grid_power", "house_power", "battery_power")}})
     # 3e. The battery comes from an integration that can only read it (found in users' setups): said plainly, with the
     #     integration that can control it - or, for a battery another system already runs, that one controls it.
     plat = (reg.get(se) or {}).get("platform") if se else None
