@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.8 – 2026-12-16
+- Growatt MIN/MOD TL-XH through SolaX Modbus without VPP: a new profile that runs the battery through time slot 1 – Battery First holds (the sun still charges) and charges from the grid to the target, Load First is normal. Choose "Growatt TL-XH (SolaX Modbus)" under Inverter control (#234, #236)
+
 ## 1.17.7 – 2026-12-16
 - OCPP chargers: the car's power is now the power the car takes. It could pick "Power Active Export", which is always 0, so the car's charging looked like the house using it, and the main fuse guard stopped the charge early (#235)
 - "The meters don't add up" now shows which sensors it means – sun, grid, house and battery – and a dash for one that isn't chosen (#235)

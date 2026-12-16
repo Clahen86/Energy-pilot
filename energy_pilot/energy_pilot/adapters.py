@@ -1001,6 +1001,27 @@ PROFILES: dict[str, dict[str, Any]] = {
     },
     # Growatt through SolaX Modbus' Growatt plugin: VPP remote control (power in % of the rate, a timer in minutes that
     # runs out by itself). The non-persistent AC charge power (_2) spares the EEPROM.
+    # Growatt MIN/MOD TL-XH through SolaX Modbus (no VPP): its time slot 1 is set for the whole day and written with
+    # "Time 1 Update" - mode, active, begin and end are only kept in Home Assistant until the button sends them. Battery
+    # First without grid charging holds (the sun still charges), with it charges to "Charge Stop SOC from Grid".
+    # No selling: Grid First has no stop level here (#234/#236).
+    "solax_modbus_growatt_tou": {
+        "name": "Growatt TL-XH (SolaX Modbus)", "platform": "solax_modbus", "match": r"time_1_update",
+        "normal": [(r"select\..*allow_grid_charge$", "select", "Disabled"),
+                   (r"select\..*time_1_mode$", "select", "Load First"), (r"select\..*time_1_(active|enabled)$", "select", "Disabled"),
+                   (r"button\..*time_1_update$", "press", None)],
+        "hold": [(r"select\..*allow_grid_charge$", "select", "Disabled"),
+                 (r"time\..*time_1_begin$", "time", "00:00"), (r"time\..*time_1_end$", "time", "23:59"),
+                 (r"select\..*time_1_mode$", "select", "Battery First"), (r"select\..*time_1_(active|enabled)$", "select", "Enabled"),
+                 (r"button\..*time_1_update$", "press", None)],
+        "charge": [(r"number\..*charge_stop_soc_from_grid$", "number", "{target}"),
+                   (r"number\..*max_charge_power_from_grid$", "number", "{power_kw}"),
+                   (r"select\..*allow_grid_charge$", "select", "Enabled"),
+                   (r"time\..*time_1_begin$", "time", "00:00"), (r"time\..*time_1_end$", "time", "23:59"),
+                   (r"select\..*time_1_mode$", "select", "Battery First"), (r"select\..*time_1_(active|enabled)$", "select", "Enabled"),
+                   (r"button\..*time_1_update$", "press", None)],
+        "optional": [r"number\..*max_charge_power_from_grid$"],
+    },
     "solax_modbus_growatt": {
         "name": "Growatt (SolaX Modbus, VPP)", "platform": "solax_modbus", "match": r"vpp_remote_control",
         "reassert_s": 1500, "keepalive": True,
