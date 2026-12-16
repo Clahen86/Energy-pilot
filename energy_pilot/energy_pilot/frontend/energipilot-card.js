@@ -399,6 +399,9 @@ class EnergipilotCard extends HTMLElement {
       power: w.power ? ((x) => x == null ? null : x * (w.sign === -1 ? -1 : 1))(this._w(w.power)) : null })).filter((w) => w.soc != null || w.power != null);
     const watched = ws.length ? { name: ws.map((w) => w.name).filter(Boolean).join(", "), power: ws.reduce((a, w) => a + (w.power || 0), 0),
       soc: ws.some((w) => w.soc != null) ? ws.filter((w) => w.soc != null).reduce((a, w) => a + w.soc, 0) / ws.filter((w) => w.soc != null).length : null } : null;
+    // no house sensor (Energy Pilot works it out): from the balance, as the app does - a watched battery's charging
+    // is its own, not the house's (#119)
+    if (house == null && grid != null && (pv != null || batt != null)) house = Math.max(0, grid + (pv || 0) - (batt || 0) - (ev || 0) - (watched?.power || 0));
     return { gn, pv, sun, other: other == null ? null : Math.max(0, other), house, batt, soc, grid, ev, plug, watched, has: { pv: pv != null, battery: soc != null || batt != null, grid: grid != null, ev: !!(r.ev_power || r.ev_plug) } };
   }
   _sig() {

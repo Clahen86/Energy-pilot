@@ -179,3 +179,18 @@ def test_not_while_the_grid_direction_is_learned(monkeypatch):
     c.ov.f = {"soc": 50, "battery": 3000.0, "grid": 3500.0, "sun": 0.0, "grid_measured": True}
     run_minutes(c, monkeypatch, 15)
     assert outside.active(c.ov.settings, "battery") is None
+
+
+def test_a_restart_making_the_controls_unavailable_is_no_outside_change_145(monkeypatch):
+    async def fast(_):
+        return None
+    monkeypatch.setattr(C.asyncio, "sleep", fast)
+    c = ctl()
+    c._resync_ready = lambda *a, **k: False
+    asyncio.run(c.tick())
+    for st in ("unavailable", "unknown", "unavailable", "unavailable"):  # Home Assistant restarting, the GX reconnecting
+        c.ha.states["select.mode"] = {"state": st}
+        c.last["battery"]["t"] = time.time() - 120
+        asyncio.run(c.tick())
+    asyncio.run(c.outside_watch())
+    assert outside.active(c.ov.settings, "battery") is None

@@ -27,3 +27,14 @@ def test_a_matching_energy_pair_is_kept():
     eb = {"stat_energy_to": "sensor.a_total_charged_energy", "stat_energy_from": "sensor.a_total_discharged_energy"}
     states = {"sensor.a_total_charged_energy": KWH, "sensor.a_total_discharged_energy": KWH}
     assert candidates([], states, None, eb)["in"] == "sensor.a_total_charged_energy"
+
+
+def test_the_ev_chargers_total_is_never_the_batterys_in():
+    """#223: Huawei's SCharger has a "total charged energy" too - the pair comes from one device, the EMMA."""
+    ents = [{"entity_id": "sensor.batterijen_batterijpercentage", "device_id": "bat", "platform": "huawei_solar"},
+            {"entity_id": "sensor.charger_charger_total_charged_energy", "device_id": "chg", "platform": "huawei_solar"},
+            {"entity_id": "sensor.meterkast_emma_total_charged_energy", "device_id": "emma", "platform": "huawei_solar"},
+            {"entity_id": "sensor.meterkast_emma_total_discharged_energy", "device_id": "emma", "platform": "huawei_solar"}]
+    states = {e["entity_id"]: KWH for e in ents[1:]}
+    f = candidates(ents, states, "sensor.batterijen_batterijpercentage")
+    assert f["in"] == "sensor.meterkast_emma_total_charged_energy" and f["out"] == "sensor.meterkast_emma_total_discharged_energy"

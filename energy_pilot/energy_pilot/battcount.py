@@ -74,8 +74,11 @@ def candidates(entities: list[dict[str, Any]], states: dict[str, Any], soc_entit
     found = _inverter_pair(entities, states, lambda e: e.get("device_id") == dev)
     if not found and plat:
         # The battery's level on one device, its counters on another of the same integration (#223: Huawei's
-        # "Batteries" device has the level, the EMMA the totals)
-        found = _inverter_pair(entities, states, lambda e: e.get("platform") == plat)
+        # "Batteries" device has the level, the EMMA the totals). Both from one device: the integration's EV charger
+        # (Huawei's SCharger) has a "total charged energy" of its own, and nothing that discharges (#223).
+        devs = sorted({e.get("device_id") for e in entities if e.get("platform") == plat and e.get("device_id")})
+        pairs = [p for d in devs if (p := _inverter_pair(entities, states, lambda e, d=d: e.get("device_id") == d))]
+        found = sorted(pairs, key=lambda p: sum(p["daily"]))[0] if pairs else {}
     return found or mixed or {}
 
 

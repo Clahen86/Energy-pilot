@@ -6,6 +6,14 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.6 – 2026-12-16
+- Sungrow: hold now lets the sun charge the battery. It used Forced mode + Stop, which froze the battery, so the sun's surplus was sold. Hold is now self-consumption with the discharge limit at its minimum, as mkaiser's own "no battery discharge" scene. Forced mode + Stop is only used when you choose to sell the sun (#230)
+- Fronius GEN24/Tauro/Verto: a new profile for Home Assistant's own Fronius integration with "Inverter control via Modbus" turned on. Charges, holds, sells and runs normally through the battery charge and discharge limits and grid charging, in English and German (#186)
+- Sigenergy: the control mode is written once Remote EMS has made it appear. It was written straight after turning Remote EMS on, while still unavailable, and the self-test said "offline" (#189)
+- Victron: a Home Assistant restart no longer looks like something else steering the battery. Controls that are unavailable or unknown for a moment don't count as changed (#145)
+- Huawei: the battery's energy counters come from one device. The SCharger's own "total charged energy" was taken as the battery's, so the efficiency was never verified (#223)
+- Dashboard card: the House bubble shows the house's use when there is no house sensor, worked out as the app does, leaving a watched battery's charging out (#119)
+
 ## 1.17.5 – 2026-12-16
 - Battery: a new line "Last full (100 %)" under what Energy Pilot has learned shows how many days since the battery was last full, and when the next full charge to balance the cells is due (#229)
 - Price: a ready-made "EDF HP/HC (FR)" template under Own tariff, with the off-peak hours at 22:00–06:00 and EDF's regulated prices. Check the hours and prices on your bill (#228)

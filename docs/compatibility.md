@@ -29,6 +29,7 @@ Made from Energy Pilot's own inverter profiles (`training/compat.py`) – every 
 | 🧪 | Enphase IQ Battery (Envoy) | – | ✓ | ✓ | – |  |
 | 🧪 | Fox ESS (cloud) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Fox ESS (Modbus) | – | ✓ | ✓ | ✓ |  |
+| 🧪 | Fronius GEN24 (Modbus control) | fronius | ✓ | ✓ | ✓ |  |
 | 🧪 | GivEnergy (GivEnergy Local) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | GivEnergy (GivTCP) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | GoodWe EMS (experimental integration) | – | ✓ | ✓ | ✓ |  |

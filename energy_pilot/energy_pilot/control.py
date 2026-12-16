@@ -2388,7 +2388,10 @@ class Controller:
             # A value that held and then changed by itself is set again at once (at most once a minute) - the
             # inverter put back its default, or something else changed it.
             if not (changed or due or resync) and mode == "control" and prev.get("result") == "ok" and not prev.get("backoff") and time.time() - prev["t"] > 60:
-                moved = [c["data"]["entity_id"] for c in calls if self._matches(c) is False and not self._cur_waits(c)]
+                # (a control that is unavailable or unknown - Home Assistant restarting, the GX reconnecting - hasn't
+                # been changed by anyone: it comes back with the value it had, #145)
+                moved = [c["data"]["entity_id"] for c in calls if self._matches(c) is False and not self._cur_waits(c)
+                         and str((self.ha.states.get(c["data"].get("entity_id")) or {}).get("state")) not in ("unavailable", "unknown", "None", "")]
                 if moved:
                     now_t = time.time()
                     _LOGGER.info("%s changed back by itself - set again: %s", part, ", ".join(moved))
@@ -2726,6 +2729,8 @@ class Controller:
                     if (every := self._cur_every(c)):
                         self.__dict__.setdefault("_cur_wait", {})[c["data"]["entity_id"]] = time.time() + every
                     await asyncio.sleep(1.5)  # inverters take one change at a time
+                    if c.get("service") == "turn_on":
+                        await self._wait_unlocked(todo[todo.index(c) + 1:])
                 except Exception as err:  # noqa: BLE001
                     if singles:
                         if not await self._send_singles(singles):
@@ -2845,6 +2850,19 @@ class Controller:
             return abs(float(state) - float(want)) <= max(tol, 1e-6)
         except (TypeError, ValueError):
             return str(state) == str(want)
+
+    UNLOCK_WAIT_S = 60
+
+    async def _wait_unlocked(self, rest: list[dict[str, Any]]) -> None:
+        """A switch just turned on that makes the controls after it appear (Sigenergy's Remote EMS: its control mode is
+        unavailable until then, #189): wait, up to a minute, until they are there - a write to them before would fail."""
+        ents = [c["data"]["entity_id"] for c in rest if isinstance((c.get("data") or {}).get("entity_id"), str)
+                and c.get("domain") in ("select", "number") and (self.ha.states.get(c["data"]["entity_id"]) or {}).get("state") == "unavailable"]
+        if not ents:
+            return
+        end = time.time() + self.UNLOCK_WAIT_S
+        while time.time() < end and any((self.ha.states.get(e) or {}).get("state") == "unavailable" for e in ents):
+            await asyncio.sleep(2)
 
     def _undo_fix(self, part: str, intent: str | None, moved: list[str]) -> None:
         """A fix the self-test found, set back by the inverter to the profile's own option: the inverter won't keep it

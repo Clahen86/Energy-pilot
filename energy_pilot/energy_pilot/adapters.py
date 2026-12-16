@@ -36,6 +36,13 @@ _OUT = r"select\..*(output_(source_)?pri?ority|inverter_priority|source_priority
 _CHG = r"select\..*(charger?_(source_)?pri?ority|source_priority_charge|charge_source)" + _SFX
 _CUR = r"number\..*(mains|ac|utility|grid|line)_charg\w*_current(_limit)?" + _SFX
 
+# Fronius (Home Assistant's own integration, Modbus control): by the entity's id in English, or its translation key
+_FR_CH = r"number\..*(battery_charge_power_limit|tk_battery_charge_power_limit)$"
+_FR_DIS = r"number\..*(battery_discharge_power_limit|tk_battery_discharge_power_limit)$"
+_FR_CH_ON = r"switch\..*(battery_charge_power_limiting|tk_battery_charge_power_limit_enabled)$"
+_FR_DIS_ON = r"switch\..*(battery_discharge_power_limiting|tk_battery_discharge_power_limit_enabled)$"
+_FR_GRID = r"switch\..*(battery_grid_charging|tk_battery_grid_charging)$"
+
 # Sigenergy local Modbus: the Remote EMS switch itself ("Remote EMS (controlled by Home Assistant)") - not its "power
 # limit global enable" beside it - and the ESS limits under their old and new names
 _SOLIS_OVR = r"select\..*battery_control_override(_switch)?$"
@@ -555,12 +562,25 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"select\..*ems_mode.*$", "select", "Self-consumption mode (default)"),
                    (r"number\..*battery_max_discharge_power$", "number", "{max_power_w}"),
                    (r"number\..*battery_max_charge_power$", "number", "{max_charge_w}")],
-        "hold": [(r"select\..*ems_mode.*$", "select", "Forced mode"), (r"number\..*forced_charge_discharge_power.*$", "number", "0"),
-                 (r"select\..*battery_forced_charge_discharge.*$", "select", "Stop (default)")],
+        # Hold as mkaiser's own "Self-Consumption Mode (no battery discharge)" scene: self-consumption with the discharge
+        # limit at its least (10 W) - the battery still takes the sun's surplus, as the plan counts on (#230). Forced
+        # mode + Stop froze it, so the surplus was sold: that is the hold for selling the sun, and the hold when the
+        # discharge limit isn't there ("hold_without").
+        "hold": [(r"number\..*battery_max_discharge_power$", "number", "10"),
+                 (r"number\..*forced_charge_discharge_power.*$", "number", "0"),
+                 (r"select\..*battery_forced_charge_discharge.*$", "select", "Stop (default)"),
+                 (r"select\..*ems_mode.*$", "select", "Self-consumption mode (default)"),
+                 (r"number\..*battery_max_charge_power$", "number", "{max_charge_w}")],
+        "hold_without": (r"number\..*battery_max_discharge_power$",
+                         [(r"select\..*ems_mode.*$", "select", "Forced mode"), (r"number\..*forced_charge_discharge_power.*$", "number", "0"),
+                          (r"select\..*battery_forced_charge_discharge.*$", "select", "Stop (default)")]),
+        "hold_sun": [(r"select\..*ems_mode.*$", "select", "Forced mode"), (r"number\..*forced_charge_discharge_power.*$", "number", "0"),
+                     (r"select\..*battery_forced_charge_discharge.*$", "select", "Stop (default)")],
         "charge": [(r"select\..*ems_mode.*$", "select", "Forced mode"), (r"number\..*forced_charge_discharge_power.*$", "number", "{power_w}"),
                    (r"select\..*battery_forced_charge_discharge.*$", "select", "Forced charge")],
         # Selling from the battery (only when the user turns it on): checked in the integration's source.
-        "export": [(r"select\..*ems_mode.*$", "select", "Forced mode"),
+        "export": [(r"number\..*battery_max_discharge_power$", "number", "{max_power_w}"),  # not left at a hold's 10 W
+                   (r"select\..*ems_mode.*$", "select", "Forced mode"),
                    (r"number\..*forced_charge_discharge_power.*$", "number", "{power_w}"),
                    (r"select\..*battery_forced_charge_discharge.*$", "select", "Forced discharge")],
         "optional": [r"number\..*battery_max_discharge_power$", r"number\..*battery_max_charge_power$"],
@@ -1054,6 +1074,25 @@ PROFILES: dict[str, dict[str, Any]] = {
                  ("mqtt.publish", "service", {"topic": "homeassistant/sensor/voltronic", "payload": "POP00"})],
         "charge": [("mqtt.publish", "service", {"topic": "homeassistant/sensor/voltronic", "payload": "POP00"}),
                    ("mqtt.publish", "service", {"topic": "homeassistant/sensor/voltronic", "payload": "PCP02"})],
+    },
+    # Fronius GEN24/Tauro/Verto through Home Assistant's own Fronius integration, with "Inverter control via Modbus"
+    # turned on at the inverter (#186). Battery charge and discharge limits in % of the most it can (-100 … 100; a
+    # negative discharge limit forces a charge, a negative charge limit a discharge), each with its own switch, and a
+    # switch for charging from the grid. Both limits on: their sum must not go below 0 - so the other one is set to 100
+    # first. Normal is both at 100 with the switches on (off would hand over to the next in the inverter's own list).
+    "fronius": {
+        "name": "Fronius GEN24 (Modbus control)",
+        "match": r"tk_battery_discharge_power_limit|battery_discharge_power_limit$",
+        "source": "integration",
+        "platform": "fronius",
+        "normal": [(_FR_CH, "number", "100"), (_FR_DIS, "number", "100"), (_FR_CH_ON, "on", None), (_FR_DIS_ON, "on", None),
+                   (_FR_GRID, "off", None)],
+        "hold": [(_FR_CH, "number", "100"), (_FR_DIS, "number", "0"), (_FR_CH_ON, "on", None), (_FR_DIS_ON, "on", None),
+                 (_FR_GRID, "off", None)],
+        "charge": [(_FR_CH, "number", "100"), (_FR_DIS, "number", "-{rate}"), (_FR_CH_ON, "on", None), (_FR_DIS_ON, "on", None),
+                   (_FR_GRID, "on", None)],
+        "export": [(_FR_DIS, "number", "100"), (_FR_CH, "number", "-{rate}"), (_FR_DIS_ON, "on", None), (_FR_CH_ON, "on", None),
+                   (_FR_GRID, "off", None)],
     },
     # Zendure SolarFlow / Hyper through Zendure's own integration (Zendure-HA): its "Zendure Manager" - Operation and a
     # signed manual power (+ discharges, - charges). Needs the P1 meter set in the integration.
