@@ -882,16 +882,17 @@ def supplier_windows(states: dict[str, Any]) -> list[tuple[datetime, datetime, f
     return out
 
 
-def iog_cheap_now(states: dict[str, Any], now: datetime, ev_w: float, prices: dict | None = None) -> float | None:
+def iog_cheap_now(states: dict[str, Any], now: datetime, ev_w: float, prices: dict | None = None,
+                  settings: dict[str, Any] | None = None) -> float | None:
     """Intelligent Octopus Go: the car charging in Octopus' own slot now - the whole house is on the cheap rate then,
     though the price sensor often still shows the peak (#204). The cheap rate, or None. Known by Octopus' dispatching
     sensor (on, or now inside a planned dispatch); without that sensor, by a car the supplier runs taking power."""
     if ev_w < CAR_CHARGING_W:
         return None
-    from .control import supplier_runs_car
+    from .control import other_car_in, supplier_runs_car
 
-    if not supplier_runs_car(states):
-        return None
+    if not supplier_runs_car(states) or (settings is not None and other_car_in(settings, states)):
+        return None  # (another car than Octopus' charging: Energy Pilot's own charging, at the price there is - #252)
     disp = [s for e, s in states.items() if e.startswith("binary_sensor.") and "intelligent_dispatching" in e
             and (s or {}).get("state") not in ("unavailable", "unknown")]
     if disp:
@@ -2878,7 +2879,7 @@ class Engine:
                 self.see_dispatch(now, float(f.get("ev") or 0.0))
                 seen = self.__dict__.setdefault("_iog_charged", set())
                 bh = dispatch_peak(bh, win_all, now, float(f.get("ev") or 0.0), self.tz, seen)
-            if (iog := iog_cheap_now(self.ha.states, now, float(f.get("ev") or 0.0))) is not None:
+            if (iog := iog_cheap_now(self.ha.states, now, float(f.get("ev") or 0.0), settings=self.ov.settings)) is not None:
                 # the car charging in Octopus' slot now: the slot now is cheap for the whole house, the sensor's peak
                 # price or not (#204)
                 bh = [replace(h, price=min(h.price, iog)) if h.start <= now < h.start + timedelta(hours=h.length) else h for h in bh]

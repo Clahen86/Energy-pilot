@@ -138,16 +138,20 @@ PROFILES: dict[str, dict[str, Any]] = {
         + [(rf"number\..*program_{n}_soc$", "number", "{target}") for n in range(1, 7)]
         + [(rf"select\..*program_{n}_charging$", "select", "Grid") for n in range(1, 7)]
         + [(r"number\..*battery_grid_charging_current$", "number", "{charge_a}")],
-        # Selling from the battery (davidrapan/ha-solarman deye_hybrid): Work Mode "Export First" with its
-        # "Export Surplus Power", every programme down to the target.
+        # Selling from the battery (davidrapan/ha-solarman deye_hybrid): Work Mode "Export First", every programme
+        # down to the target. The battery's selling power is each programme's own "Power" (its discharge limit), and
+        # "Export Surplus Power" - the whole export, sun included - is opened to the export limit: a low battery
+        # setpoint there capped the sun's surplus as well (#190).
         "export": [(r"select\..*time_of_use$", "select", "Week"), (r"switch\..*battery_grid_charging$", "grid", None)]
         + [(rf"number\..*program_{n}_soc$", "number", "{target}") for n in range(1, 7)]
         + [(rf"select\..*program_{n}_charging$", "select", "Disabled") for n in range(1, 7)]
-        + [(r"number\..*export_surplus_power$", "number", "{power_w}"),
+        + [(rf"number\..*program_{n}_power$", "number", "{power_w}") for n in range(1, 7)]
+        + [(r"number\..*export_surplus_power$", "number", "{sell_cap_w}"),
            (r"select\..*(?<!energy_pattern_)work_mode$", "select", "Export First"),
            (PEAK_SHAVING, "off", None)],  # peak shaving on stops the selling (#156)
         # The owner's own work mode (Zero Export To CT …), export power and peak shaving are put back after selling.
-        "restore": [r"select\..*(?<!energy_pattern_)work_mode$", r"number\..*export_surplus_power$", PEAK_SHAVING],
+        "restore": [r"select\..*(?<!energy_pattern_)work_mode$", r"number\..*export_surplus_power$", PEAK_SHAVING]
+        + [rf"number\..*program_{n}_power$" for n in range(1, 7)],
         # The grid charge current is limited to the planned power while charging; the owner's own is put back after.
         "restore_charge": [r"number\..*battery_grid_charging_current$"],
         "optional": [r"number\..*battery_grid_charging_current$", PEAK_SHAVING],

@@ -851,7 +851,7 @@ def _ctx_defaults() -> dict[str, Any]:
 
     return {"grid_charge": True, "min_soc": 10, "soc": 50, "soc_floor": 50, "target": 50, "rate": 10, "power_w": TEST_W, "max_power_w": TEST_W,
             "max_charge_w": TEST_W, "power_kw": TEST_W / 1000, "max_charge_kw": TEST_W / 1000, "max_power_kw": TEST_W / 1000,
-            "export_w": 800, "house_w": 0, "device_id": "", "serial": "", "charge_a": 20,
+            "export_w": 800, "sell_cap_w": TEST_W, "house_w": 0, "device_id": "", "serial": "", "charge_a": 20,
             **adapters.alpha_windows(datetime.now())}
 
 
@@ -863,6 +863,7 @@ def _limit(ctx: dict[str, Any], soc: float | None) -> dict[str, Any]:
     for k, top in (("power_w", TEST_W), ("export_w", 800)):
         out[k] = min(top, cap) if cap > 0 else top
     out["power_kw"] = round(out["power_w"] / 1000, 2)
+    out["sell_cap_w"] = out["power_w"]  # the test sells little: the whole export held to it, as before
     if "charge_a" in out:
         out["charge_a"] = max(1, min(int(out["charge_a"] or 20), 20))
     if soc is not None:

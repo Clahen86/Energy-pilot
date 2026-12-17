@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.20 – 2026-12-17
+- Stop selling at negative prices: the owner's own setting is kept until the inverter shows it again - only rounds where it answers count, so a lost connection no longer leaves selling off (#190)
+- Deye (Solarman): the battery's selling power is set in the Time of Use programmes, the export limit stays open - selling from the battery no longer caps the sun's surplus (#190)
+- Intelligent Octopus Go: a second car that isn't Octopus' is charged by Energy Pilot again; only Octopus' own car is left to Octopus (#252)
+
 ## 1.17.19 – 2026-12-17
 - Zonneplan: its newer price format ("start_date", the price inside "amount") is read again - the coming prices were flat at the current one (#253)
 

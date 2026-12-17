@@ -382,7 +382,8 @@ class Curtail:
     async def _put_back(self, saved: dict[str, Any]) -> dict[str, Any]:
         """The owner's values back. Returns those not back yet: written, but only forgotten once the entity really
         shows the value (Home Assistant saying "done" while the inverter kept 0 isn't enough) - at most a few rounds
-        for one that never shows it (a write-only control)."""
+        for one that never shows it (a write-only control). Only rounds where the inverter answers count: while it's
+        offline or the write fails, the owner's value is kept until it can go back (#190)."""
         if "entity" in saved and "value" in saved and len(saved) == 2:
             saved = {saved["entity"]: saved["value"]}  # (an older version kept one)
         tries = dict(self.ov.settings.get("curtail_tries") or {})
@@ -391,12 +392,17 @@ class Curtail:
             if v is None or self._shows(e, v):
                 tries.pop(e, None)
                 continue  # back: done
-            tries[e] = tries.get(e, 0) + 1
-            if await self._set(e, str(v)):
-                _LOGGER.info("Selling allowed again - %s back to %s", e, v)
-                if self._shows(e, v):
-                    tries.pop(e, None)
-                    continue  # already seen back
+            if not e.startswith(HUAWEI) and (self.ha.states.get(e) or {}).get("state") in (None, "unknown", "unavailable"):
+                left[e] = v  # the inverter doesn't answer (connection lost): kept, not counted - written once it's back
+                continue
+            if not await self._set(e, str(v)):
+                left[e] = v  # refused or no connection: kept, not counted (#190: Solar Sell left off after 10 failures)
+                continue
+            _LOGGER.info("Selling allowed again - %s back to %s", e, v)
+            if self._shows(e, v):
+                tries.pop(e, None)
+                continue  # already seen back
+            tries[e] = tries.get(e, 0) + 1  # it answered and took the write, but doesn't show it (a write-only control)
             if tries[e] < PUT_BACK_TRIES:
                 left[e] = v
             else:

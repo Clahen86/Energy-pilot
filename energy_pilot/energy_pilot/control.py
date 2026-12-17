@@ -687,7 +687,8 @@ class Controller:
             return "outside"  # something else steers this battery: Energy Pilot only follows it (outside.py)
         if part == "generator" and not self.ov.role("generator_switch"):
             return "no_generator"
-        if part == "car" and supplier_runs_car(self.ha.states) and not self.ov.settings.get("supplier_car_ok"):
+        if part == "car" and supplier_runs_car(self.ha.states) and not self.ov.settings.get("supplier_car_ok") \
+                and not other_car_in(self.ov.settings, self.ha.states):
             return "supplier_car"  # Intelligent Octopus Go: Octopus (with the charger) charges the car in its own slots (#193)
         if part.startswith("car") and not self._can_drive(part):
             return "no_charger"
@@ -1752,6 +1753,8 @@ class Controller:
                 "rate": round(100 * charge_kw / ((bat.max_discharge_kw if intent == "export" else bat.max_charge_kw) or 1)), "power_w": round(charge_kw * 1000),
                 "max_power_w": round(bat.max_discharge_kw * 1000), "max_charge_w": round(bat.max_charge_kw * 1000),
                 "power_kw": round(charge_kw, 2), "max_charge_kw": round(bat.max_charge_kw, 2), "max_power_kw": round(bat.max_discharge_kw, 2), "export_w": export_w,
+                # the whole export's ceiling (sun + battery) where one setting caps both: the export limit, else the battery's
+                "sell_cap_w": int(bat.export_limit_kw * 1000) if bat.export_limit_kw else round(charge_kw * 1000),
                 "device_id": getattr(self, "battery_device", None) or "", "serial": getattr(self, "battery_serial", "") or "",
                 **self._windows(b, step)}}
             if any("{charge_a}" in str(self.profile_steps(p) or {}) for p in ["battery", *self.bat_parts()]):
@@ -3513,6 +3516,28 @@ def predbat_steers(states: dict[str, Any]) -> bool:
     """Predbat set to steer the battery (any mode but "Monitor") - it writes the inverter's controls back (#212)."""
     pm = str((states.get("select.predbat_mode") or {}).get("state") or "")
     return bool(pm) and pm.lower() not in ("monitor", "unavailable", "unknown")
+
+
+def other_car_in(settings: dict[str, Any], states: dict[str, Any]) -> bool:
+    """Intelligent Octopus Go knows one car (its level comes from the Octopus Energy integration). Another car of the
+    list surely in the charger - picked, or its own plug sensor on - is not Octopus' to charge: Energy Pilot charges it
+    itself, as before IOG was left alone (#252: the second car stopped charging at night)."""
+    from . import carlist
+
+    lst = carlist.cars(settings) or []
+
+    def octopus(c: dict[str, Any]) -> bool:
+        return str(c.get("soc") or "").startswith("sensor.octopus_energy_")
+
+    if len(lst) < 2 or not any(octopus(c) for c in lst):
+        return False  # one car, or no telling which is Octopus': all left to Octopus as before
+    car = carlist.car_in(settings, "car")
+    if car is None or octopus(car):
+        return False
+    if (settings.get("car_in_manual") or {}).get("car") or not (settings.get("car_in_unsure") or {}).get("car"):
+        return True
+    plug = car.get("plug")
+    return bool(plug) and (states.get(plug) or {}).get("state") == "on"
 
 
 def supplier_runs_car(states: dict[str, Any]) -> bool:

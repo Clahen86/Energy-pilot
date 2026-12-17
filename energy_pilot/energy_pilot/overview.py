@@ -300,7 +300,8 @@ class Overview:
         try:
             from .engine import iog_cheap_now
 
-            iog = iog_cheap_now(self.ha.states, datetime.now(ZoneInfo(self.ha.config.get("time_zone") or "UTC")), float(fl.get("ev") or 0.0))
+            iog = iog_cheap_now(self.ha.states, datetime.now(ZoneInfo(self.ha.config.get("time_zone") or "UTC")), float(fl.get("ev") or 0.0),
+                                settings=self.settings)
         except (AttributeError, TypeError, ValueError):
             return price
         return min(price, iog) if iog is not None else price
