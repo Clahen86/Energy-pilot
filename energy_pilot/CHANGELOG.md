@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.14 – 2026-12-17
+- "Something else is steering the battery" is only counted when a value Energy Pilot wrote first held and was then changed. A value the inverter never took (rounded, refused, its own limit) made it step aside on a Huawei that nothing else steered (#243)
+- When it steps aside, it notes which setting changed, what it wrote and what the setting showed - it's in the report (#243)
+- A charger's power meter that lags behind (a myenergi Zappi read through its cloud) showing 0 while the car still charges: the car's power is taken from the grid meter instead. The fuse guard took the car's own power for the house's and stopped it (#241)
+
 ## 1.17.13 – 2026-12-17
 - "Last full (100 %)" with more than one battery: each battery counts on its own, and it resets when every one of them has been at 99 % or more. Only their level together was seen, so one battery full and the other lower never counted (#192)
 - Settings: a hint under the battery's power: use its AC power (at the socket), not the DC value from its BMS - or the efficiency looks too good and the house's use too high (#192)

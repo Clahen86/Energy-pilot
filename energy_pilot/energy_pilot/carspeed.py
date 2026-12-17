@@ -25,6 +25,18 @@ MIN_A = 6
 MARGIN_W = 300  # start a little above, stop a little below the 6 A power - no switching on and off
 
 
+def car_draw(flow: dict[str, Any], s: dict[str, Any]) -> float:
+    """What the car takes now (W). A charger's own meter can lag behind (a myenergi Zappi read through its cloud):
+    it shows 0 while the grid meter still has the car in it, and the fuse guard took the car's own power for the
+    house's and stopped it (#241). While the car is told to charge and its meter says (almost) nothing, what the grid
+    has on top of the house and the battery's charging is taken as the car's - at most the charger's power."""
+    ev = max(0.0, float(flow.get("ev") or 0.0))
+    if not s.get("car_on") or ev >= 300 or flow.get("grid") is None or flow.get("house") is None:
+        return ev
+    rest = float(flow["grid"]) + float(flow.get("pv") or 0.0) - float(flow["house"]) - max(0.0, float(flow.get("battery") or 0.0))
+    return max(ev, min(rest, float(s.get("charger_kw") or 7.4) * 1000))
+
+
 def decide(flow: dict[str, Any], s: dict[str, Any], planned: bool, manual: bool, need_kwh: float,
            sun_was_on: bool) -> dict[str, Any]:
     """{"charge": bool, "current": A, "sun": bool, "why": str}."""
@@ -82,7 +94,7 @@ def decide(flow: dict[str, Any], s: dict[str, Any], planned: bool, manual: bool,
     # The main fuse: what the house and battery buy, plus the car, stays under the limit.
     limit = s.get("import_limit_kw")
     if charge and limit and s.get("ev_fuse_guard", True) and house is not None:
-        car_now = max(0.0, flow.get("ev") or 0.0)
+        car_now = car_draw(flow, s)
         grid = flow.get("grid")
         others = (grid - car_now) if grid is not None else (house + batt_in - (pv or 0.0))
         if car_first or why.startswith("planned"):
@@ -100,7 +112,7 @@ def decide(flow: dict[str, Any], s: dict[str, Any], planned: bool, manual: bool,
     # The main fuse per phase (phases.py): amps left on the busiest phase. The car's own current is in the meter's
     # reading already, so it comes back on top; on one phase it may be the busiest one, on three it is on all.
     if charge and s.get("phase_room_a") is not None:
-        car_now_a = max(0.0, flow.get("ev") or 0.0) / per_a
+        car_now_a = car_draw(flow, s) / per_a
         # "Car first": the battery's charging on the phases gives way too (taken as spread over three)
         batt_a = max(0.0, flow.get("battery") or 0.0) / (VOLT * 3) if (car_first or why.startswith("planned")) and (flow.get("grid") or 0) > 0 else 0.0
         fit = int(float(s["phase_room_a"]) + car_now_a + batt_a)
@@ -111,7 +123,7 @@ def decide(flow: dict[str, Any], s: dict[str, Any], planned: bool, manual: bool,
     # Power tariff: keep under the month's peak so far by turning down - but never stopping for it.
     peak = s.get("peak_kw")
     if charge and peak and not manual and house is not None:
-        car_now = max(0.0, flow.get("ev") or 0.0)
+        car_now = car_draw(flow, s)
         grid = flow.get("grid")
         others = (grid - car_now) if grid is not None else (house + batt_in - (pv or 0.0))
         fit = int((float(peak) * 1000 - others) // per_a)

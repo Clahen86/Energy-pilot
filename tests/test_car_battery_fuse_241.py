@@ -49,3 +49,11 @@ def test_battery_keeps_room_for_a_car_just_started():
 def test_car_that_never_starts_doesnt_keep_the_battery_waiting():
     it = _ctl(time.time() - 600).intents()["battery"]
     assert it["ctx"]["power_w"] == 10000
+
+
+def test_charger_meter_lagging_at_0_isnt_the_house():
+    # That night: the grid still had the car in it (7.5 kW), the Zappi's meter already said 0 - stopped for the fuse
+    flow = {"plug": True, "pv": 0, "house": 1800, "battery": 0, "grid": 9300, "ev": 0}
+    s = {**S, "phase_room_a": 25 - 9300 / 690, "car_on": True}
+    assert decide(flow, s, True, False, 20, False)["charge"]
+    assert decide(flow, {**s, "car_on": False}, True, False, 20, False)["why"] == "fuse"  # not told to charge: as before

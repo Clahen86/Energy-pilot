@@ -148,12 +148,29 @@ def test_changed_back_three_times_steps_aside(monkeypatch):
     monkeypatch.setattr(C.asyncio, "sleep", fast)
     c = ctl()
     asyncio.run(c.tick())
-    for _ in range(3):  # something else puts it back
+    for _ in range(3):  # it held, then something else puts it back
+        c.last["battery"]["t"] = time.time() - 120
+        asyncio.run(c.tick())  # held: seen as written
+        c.ha.states["select.mode"] = {"state": "Normal"}
+        asyncio.run(c.tick())
+    asyncio.run(c.outside_watch())
+    d = outside.active(c.ov.settings, "battery") or {}
+    assert d.get("why") == "settings"
+    assert d.get("what") == [{"e": "select.mode", "set": "Hold", "now": "Normal"}]  # shown in the report (#243)
+
+
+def test_never_taken_isnt_another_system_243(monkeypatch):
+    async def fast(_):
+        return None
+    monkeypatch.setattr(C.asyncio, "sleep", fast)
+    c = ctl()
+    asyncio.run(c.tick())
+    for _ in range(5):  # the inverter never shows what was written (rounded, refused): not someone else
         c.ha.states["select.mode"] = {"state": "Normal"}
         c.last["battery"]["t"] = time.time() - 120
         asyncio.run(c.tick())
     asyncio.run(c.outside_watch())
-    assert (outside.active(c.ov.settings, "battery") or {}).get("why") == "settings"
+    assert outside.active(c.ov.settings, "battery") is None
 
 
 def test_not_listened_to_while_unsure_or_busy():

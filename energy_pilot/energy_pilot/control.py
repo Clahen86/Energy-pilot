@@ -1819,6 +1819,7 @@ class Controller:
                 st["batt_sun_w"] = reserve  # only the sun can fill it: it gets the sun first (what it takes - battfull.py)
             st["phase_room_a"] = getattr(self.ov, "phase_room_a", lambda: None)()  # the main fuse per phase (carspeed.py)
             st["min_a"] = self.min_amps("car")
+            st["car_on"] = ((getattr(self, "last", None) or {}).get("car") or {}).get("intent") == "charge"  # told to charge (carspeed.car_draw)
             st.update(self._phase_settings("car", st))
             d = self._dwell("car", st["onoff"], self._cloud_grace(decide(f, st, hour in planned, manual, need, self._sun_on and self._short_ok("car")), st["onoff"]))
             self._sun_on, self.car_why = d["sun"], d["why"]
@@ -2410,6 +2411,11 @@ class Controller:
                 # been changed by anyone: it comes back with the value it had, #145)
                 moved = [c["data"]["entity_id"] for c in calls if self._matches(c) is False and not self._cur_waits(c)
                          and str((self.ha.states.get(c["data"].get("entity_id")) or {}).get("state")) not in ("unavailable", "unknown", "None", "")]
+                # The controls that showed what was written since the write: only a value that held and then changed
+                # can be another system's doing - one the inverter never took (rounded, refused, its own limit) isn't (#243)
+                held = set(prev.get("held") or [])
+                held |= {c["data"]["entity_id"] for c in calls if (c.get("data") or {}).get("entity_id") and self._matches(c) is True}
+                prev["held"] = sorted(held)
                 if moved:
                     now_t = time.time()
                     _LOGGER.info("%s changed back by itself - set again: %s", part, ", ".join(moved))
@@ -2420,8 +2426,14 @@ class Controller:
                     if moved and not ((adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("resets_itself") and self.is_battery(part)):
                         # (Victron puts its own defaults back - that isn't another system steering)
                         self.drift[part] = [d for d in self.drift.get(part, []) if now_t - d[0] < 3600] + [(now_t, e) for e in moved]
-                        if self.is_battery(part) and self._outside_listens(part, now_t) and self._outside_w().changed(part, now_t):
+                        other = [e for e in moved if e in held]
+                        if other and self.is_battery(part) and self._outside_listens(part, now_t) and self._outside_w().changed(part, now_t):
                             self._outside_hits[part] = "settings"  # stepped aside by the next minute's watch (outside_watch)
+                            # what was changed, for the report: the control, what Energy Pilot wrote, what it showed
+                            self.__dict__.setdefault("_outside_what", {})[part] = [
+                                {"e": e, "set": next((str((c.get("data") or {}).get("option", (c.get("data") or {}).get("value"))) for c in calls
+                                                      if (c.get("data") or {}).get("entity_id") == e), None),
+                                 "now": str((self.ha.states.get(e) or {}).get("state"))} for e in other]
                     # Set back over and over (an inverter that won't keep it): not written again every minute any more -
                     # only with the next change or the usual reassert (#161, a Modbus write a minute for hours)
                     many = [e for e in moved if sum(1 for _t, x in self.drift.get(part, []) if x == e) >= self.BACKOFF]
@@ -3226,6 +3238,8 @@ class Controller:
         await self._hand_back_now(part)  # left as the owner had it, never in a forced mode of ours
         cur = dict(self.ov.settings.get("outside_control") or {})
         cur[part] = {"since": now_t, "last": now_t, "why": why}
+        if what := (self.__dict__.get("_outside_what") or {}).pop(part, None):
+            cur[part]["what"] = what  # which setting changed, from what to what - shown in the report
         self.ov.save({"outside_control": cur})
         self._leaving_parts().discard(part)  # blocked now: nothing is written (blocked() says "outside")
         self.last.pop(part, None)
