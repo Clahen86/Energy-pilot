@@ -39,3 +39,12 @@ def test_cars_sharing_one_plug_sensor_tell_for_the_charger(tmp_path):
     assert Overview(HA(), tmp_path).flow()["plug"] is True
     HA.states["sensor.smartevse_car_connected"]["state"] = "unavailable"
     assert Overview(HA(), tmp_path).flow()["plug"] is True  # can't tell: the switch as before
+
+
+def test_monta_start_stop_is_offered():
+    # Monta's switch has no charging word in its name (#248 reports); its solar mode is not a start switch
+    reg = [{"entity_id": "switch.monta_ratio_start_stop", "device_id": "m"},
+           {"entity_id": "switch.monta_ratio_solar_mid_start_stop", "device_id": "m"}]
+    states = {e["entity_id"]: {"state": "on", "attributes": {}} for e in reg}
+    got = [o["entity_id"] for o in chargers.switch_options(reg, {}, states, [], set())]
+    assert got == ["switch.monta_ratio_start_stop"]

@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.16 – 2026-12-17
+- Monta: its start/stop switch is offered under Settings → Car - its name has no charging word, so it wasn't listed (#248)
+
 ## 1.17.15 – 2026-12-17
 - Settings check: the import limit that stops cheap charging has an "It's on purpose" button - for a limit from the contract, not the main fuse. Hidden until the limit is changed (#247)
 - Fox ESS cloud: the grid's "feedin_power" (no underscore) is found next to "grid_consumption_power", so selling is seen without a template of one's own (#246)
