@@ -408,7 +408,8 @@ async def main() -> None:
                     engine.rival.tick(now, f, price, sell, controller.mode("battery") == "shadow", b)
                 except Exception:  # noqa: BLE001
                     logging.getLogger("energy_pilot.rival").debug("Rival failed", exc_info=True)
-                engine.price_model.remember(prices, now)
+                if engine.price_model.remember(prices, now, overview.price_scale()):
+                    engine.mixer.state.pop("price", None)  # its errors were measured at the wrong scale
                 ev = overview.ev() or {}
                 engine.habits.see(now, f.get("plug"), ev.get("session_kwh"))
                 # each charger's real charge, measured beside the one Energy Pilot would make (for chargers in shadow)

@@ -34,6 +34,18 @@ def test_import_limit_that_blocks_cheap_charging():
     found = checks.run(engine({"import_limit_kw": 8}), h, b, p, 0.07)
     assert [c["key"] for c in found] == ["fuse_blocks"]
     assert found[0]["fix"] == {"import_limit_kw": None}
+    assert found[0]["dismiss"] == {"limit_ok": 8}
+
+
+def test_import_limit_on_purpose_stays_hidden_until_it_changes():
+    # A contract limit, not the fuse (#247): "It's on purpose" hides the note for that limit only.
+    b = Battery(capacity_kwh=32, max_charge_kw=8, max_discharge_kw=4, import_limit_kw=8, grid_charge=True)
+    h = night()
+    p = plan_battery(h, 20, b, end_value=0.07)
+    assert checks.run(engine({"import_limit_kw": 8, "limit_ok": 8}), h, b, p, 0.07) == []
+    b2 = Battery(capacity_kwh=32, max_charge_kw=8, max_discharge_kw=4, import_limit_kw=7, grid_charge=True)
+    p2 = plan_battery(h, 20, b2, end_value=0.07)
+    assert [c["key"] for c in checks.run(engine({"import_limit_kw": 7, "limit_ok": 8}), h, b2, p2, 0.07)] == ["fuse_blocks"]
 
 
 def test_house_bought_more_than_the_limit():

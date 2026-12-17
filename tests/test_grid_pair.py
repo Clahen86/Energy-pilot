@@ -21,6 +21,7 @@ def kw(v):
 def test_buying_less_selling():
     for buy, sell in (("sensor.foxess_grid_consumption_power", "sensor.foxess_feed_in_power"),
                       ("sensor.foxess_grid_consumption_power_2", "sensor.foxess_feed_in_power_2"),
+                      ("sensor.foxess_grid_consumption_power_2", "sensor.foxess_feedin_power_2"),  # Fox ESS cloud
                       ("sensor.import_power", "sensor.export_power"),
                       ("sensor.inv_grid_import_power", "sensor.inv_grid_export_power")):
         o = ov(buy, {buy: kw(0), sell: kw(1.6)})

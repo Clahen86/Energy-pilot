@@ -649,3 +649,15 @@ def test_a_hold_rewrites_its_floor_only_in_steps():
     assert steady(prev, {"intent": "normal", "ctx": {"soc": 63}}, True)["ctx"]["soc"] == 63
     assert steady(prev, {"intent": "hold", "ctx": {"soc": 63}})["ctx"]["soc"] == 63  # other profiles: as before
     assert adapters.PROFILES["solax_modbus"]["eeprom_floor"]
+
+
+def test_short_select_options_are_found_inside_the_profiles_one():
+    """A Sungrow integration with "stop"/"charge"/"discharge" where the profile writes "Stop (default)" (#244 reports)."""
+    from energy_pilot import control as C
+
+    e = "select.sh6_0rt_v112_battery_forced_charge_discharge"
+    ctl = C.Controller.__new__(C.Controller)
+    ctl.ha = type("H", (), {"states": {e: {"state": "stop", "attributes": {"options": ["stop", "charge", "discharge"]}}}})()
+    for want, got in (("Stop (default)", "stop"), ("Forced charge", "charge"), ("Forced discharge", "discharge"), ("Hold", "Hold")):
+        call = {"domain": "select", "service": "select_option", "data": {"entity_id": e, "option": want}}
+        assert ctl._clamp([call])[0]["data"]["option"] == got, want

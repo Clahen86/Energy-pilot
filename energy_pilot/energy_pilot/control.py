@@ -2239,7 +2239,13 @@ class Controller:
                 opts = ((self.ha.states.get(d.get("entity_id")) or {}).get("attributes") or {}).get("options") or []
                 if opts and d["option"] not in opts:
                     key = re.sub(r"[^a-z0-9]", "", str(d["option"]).lower())
-                    d["option"] = next((o for o in opts if re.sub(r"[^a-z0-9]", "", str(o).lower()) == key), d["option"])
+                    hit = next((o for o in opts if re.sub(r"[^a-z0-9]", "", str(o).lower()) == key), None)
+                    if hit is None:
+                        # Short names (a Sungrow integration's "stop"/"charge"/"discharge" for "Stop (default)"/
+                        # "Forced charge"/"Forced discharge", #244 reports): the longest option inside the profile's one.
+                        inside = [o for o in opts if len(k := re.sub(r"[^a-z0-9]", "", str(o).lower())) >= 4 and k in key]
+                        hit = max(inside, key=lambda o: len(re.sub(r"[^a-z0-9]", "", str(o).lower())), default=None)
+                    d["option"] = hit if hit is not None else d["option"]
             out.append(c)
         calls = out
         for c in calls:

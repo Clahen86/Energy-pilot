@@ -260,7 +260,7 @@ class Overview:
                 self.settings.setdefault("roles", {}).update({k: v for k, v in value.items() if k in ROLES})
             elif key in ("battery_kwh", "import_limit_kw", "fuse_a", "language", "setup_done", "style", "price_area", "tariff", "markup", "price_source", "tou", "vat", "battery_min_soc", "grid_charge",
                          "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_mult", "sell_mult", "sell_vat", "price_hourly", "transfer", "sell_bonus_pct", "sell_bonus_from", "sell_bonus_to", "sell_bonus_sun", "sl_buy", "sl_sell", "sl_grid", "be_sell", "solar_value", "ev_in_house", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
-                         "battery_export", "rival_from", "rival_skip", "bill_fixed_day", "battery_no_export_cheap", "scene_fx", "battery_wear", "battery_care", "battery_type", "battery_price", "fuse_ok", "fuse_peak_ok", "own_history", "things", "things_dismissed", "power_tariff_price", "power_tariff_kind", "power_tariff_hours", "power_tariff_cover", "power_tariff_area", "power_tariff_tiers", "power_tariff_source", "power_tariff_floor", "power_tariff_lookup", "power_tariff_price_off", "power_tariff_peaks", "power_tariff_ref", "power_tariff_checked", "battery_grid_max", "export_limit_kw", "agile_region", "restore_values", "hand_back_due", "owner_settings", "owner_pending", "battery_control_device",
+                         "battery_export", "rival_from", "rival_skip", "bill_fixed_day", "battery_no_export_cheap", "scene_fx", "battery_wear", "battery_care", "battery_type", "battery_price", "fuse_ok", "fuse_peak_ok", "limit_ok", "own_history", "things", "things_dismissed", "power_tariff_price", "power_tariff_kind", "power_tariff_hours", "power_tariff_cover", "power_tariff_area", "power_tariff_tiers", "power_tariff_source", "power_tariff_floor", "power_tariff_lookup", "power_tariff_price_off", "power_tariff_peaks", "power_tariff_ref", "power_tariff_checked", "battery_grid_max", "export_limit_kw", "agile_region", "restore_values", "hand_back_due", "owner_settings", "owner_pending", "battery_control_device",
                          "offgrid", "reserve_soc", "emergency_soc", "gen_stop_soc", "gen_charge_kw", "gen_min_run_h",
                          "quiet_gen_from", "quiet_gen_to", "battery_charge_kw", "battery_discharge_kw", "ev_mode", "charger_kw", "ev_need_kwh", "evcc_url", "evcc_smart", "battery_name", "follow_house",
                          "quiet_from", "quiet_to", "quiet_battery", "quiet_car",
@@ -519,7 +519,9 @@ class Overview:
             return None
         # (DSMR's P1 meter, #164 Energy-pilot: "Power consumption" and "Power production" - "energieverbruik" and
         # "energieproductie" in Dutch, "Bezug" and "Einspeisung" in German)
-        for buy, sell in (("grid_consumption", "feed_in"), ("consumption", "feed_in"), ("import", "export"),
+        # (Fox ESS cloud writes "feedin_power" without the underscore, #246 reports)
+        for buy, sell in (("grid_consumption", "feed_in"), ("grid_consumption", "feedin"), ("consumption", "feed_in"),
+                          ("consumption", "feedin"), ("import", "export"),
                           ("consumption", "production"), ("verbruik", "productie"), ("bezug", "einspeisung")):
             if buy in e and (other := e.replace(buy, sell, 1)) in self.ha.states:
                 return e, other
@@ -612,6 +614,15 @@ class Overview:
         src = self.settings.get("price_source")
         if name == "price" and self.settings.get("sl_buy"):
             return None  # the user's own Danish deal picked (Strømligning, stromligning.py): its prices win
+        if name == "price" and not (src == "tou" and self.settings.get("tou")):
+            from . import tempo
+
+            # EDF Tempo through its integration (Tarif EDF): the real price is the day's colour, never spot - taken
+            # by itself, and a Tempo sensor picked wins over "spot" too (#228 reports: picked, but spot was used).
+            # Another price sensor picked (or none) or an own tariff filled in: as chosen.
+            pick = (self.settings.get("roles") or {}).get("price", None)
+            if (pick is None or (isinstance(pick, str) and "tempo" in pick)) and (t := tempo.current(self.ha.states)):
+                return pick if pick in self.ha.states else t
         if name == "price" and (src == "spot" or (src == "tou" and self.settings.get("tou"))):
             return None  # the user picked Energy Pilot's own prices
         # ("Own tariff" tapped but never filled in: no prices at all - the chosen price sensor still counts. A user in
@@ -877,6 +888,14 @@ class Overview:
         from . import chargers
 
         plug = chargers.is_plugged((st.get(r["ev_plug"]) or {}).get("state")) if r["ev_plug"] else None
+        if plug is None:
+            # No plug sensor on the charger, but the cars all have the same one (SmartEVSE's "Car connected" set on
+            # each car, #245 reports): that one tells for the charger. Unknown/unavailable: as before.
+            own = {c.get("plug") for c in self.settings.get("cars") or [] if isinstance(c, dict)}
+            if len(own) == 1 and (e := own.pop()):
+                v = str((st.get(e) or {}).get("state") or "").strip().lower()
+                if v not in ("", "unknown", "unavailable", "none"):
+                    plug = chargers.is_plugged(v)
         if plug is None and self.settings.get("ev_switch"):
             plug = True  # a plain switch (a smart plug) can't tell whether a car is in: taken as plugged in, or it never turns on
 

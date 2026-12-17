@@ -167,16 +167,17 @@ class PriceModel:
         self.file = data_dir / "energy_pilot_prices.json"
         self.hist: dict[str, float] = {}
         self.made: dict[str, dict[str, float]] = {}  # forecasts made before the real prices: {hour: {simple, ml}}
+        self.scale: float | None = None  # the price scale the history was kept at
         try:
             d = json.loads(self.file.read_text())
-            self.hist, self.made = d.get("hist", {}), d.get("made", {})
+            self.hist, self.made, self.scale = d.get("hist", {}), d.get("made", {}), d.get("scale")
         except (OSError, ValueError):
             pass
         self.model: Any = None
 
     def save(self) -> None:
         try:
-            safefile.write_json(self.file, {"hist": self.hist, "made": self.made})
+            safefile.write_json(self.file, {"hist": self.hist, "made": self.made, "scale": self.scale})
         except OSError:
             pass
 
@@ -184,9 +185,24 @@ class PriceModel:
     def key(when: datetime) -> str:
         return when.strftime("%Y-%m-%dT%H")
 
-    def remember(self, prices: dict[datetime, float], now: datetime) -> None:
-        """Real prices, kept 120 days."""
-        changed = False
+    def remember(self, prices: dict[datetime, float], now: datetime, scale: float | None = None) -> bool:
+        """Real prices, kept 120 days. True when the history was thrown out: kept at another price scale (cents read as
+        euros before the scale was put right, #223 reports: "± 6.34 €/kWh" for weeks) - its errors must go too."""
+        changed = reset = False
+        if scale is not None and self.scale != scale:
+            if self.scale is not None:
+                reset = bool(self.hist or self.made)
+                self.hist, self.made = {}, {}
+            elif self.hist:
+                # Kept before the scale was written down: hours far off the rest were read at another scale
+                vals = sorted(abs(v) for v in self.hist.values())
+                mid = vals[len(vals) // 2]
+                odd = [k for k, v in self.hist.items() if mid > 0 and abs(v) > 20 * mid]
+                if odd:
+                    for k in odd:
+                        self.hist.pop(k)
+                    self.made, reset = {}, True
+            self.scale, changed = scale, True
         for when, p in prices.items():
             if when.minute == 0 or self.key(when) not in self.hist:
                 k = self.key(when)
@@ -196,6 +212,7 @@ class PriceModel:
             cut = self.key(now - timedelta(days=120))
             self.hist = {k: v for k, v in self.hist.items() if k >= cut}
             self.save()
+        return reset
 
     def _level(self, before: datetime) -> float | None:
         day = [v for k, v in self.hist.items() if self.key(before - timedelta(hours=24)) <= k < self.key(before)]

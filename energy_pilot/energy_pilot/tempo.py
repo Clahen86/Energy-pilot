@@ -31,6 +31,15 @@ def found(states: dict[str, dict]) -> bool:
     return bool(_colour(states, "today") and prices_by_colour(states))
 
 
+def current(states: dict[str, dict]) -> str | None:
+    """The integration's own "current Tempo price" sensor (Tarif EDF: "Tarif actuel tempo 6kVA TTC"), when the colours
+    and the six prices are there too - Energy Pilot then takes Tempo by itself (#228 reports: it ran on spot prices)."""
+    if not found(states):
+        return None
+    return next((e for e in sorted(states) if e.startswith("sensor.") and "tempo" in e
+                 and re.search(r"actuel|current", e) and not re.search(r"couleur|colou?r", e)), None)
+
+
 def prices_by_colour(states: dict[str, dict]) -> dict[tuple[str, str], float]:
     """{("blue", "off"): 0.13, ("red", "peak"): 0.75, …} from the six price sensors."""
     out = {}

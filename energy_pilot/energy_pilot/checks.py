@@ -106,14 +106,17 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     f = engine.ov.flow() or {}
 
     # 1. The import limit stops the battery charging in the cheap hours.
-    if b.import_limit_kw is not None and plan is not None and hours:
+    # "It's on purpose": a limit from the contract, not the fuse (#247) - hidden until the limit changes.
+    limit_ok = st.get("limit_ok")
+    if (b.import_limit_kw is not None and plan is not None and hours
+            and not (limit_ok is not None and abs(float(limit_ok) - b.import_limit_kw) < 0.01)):
         from dataclasses import replace
 
         free = plan_battery(hours, f["soc"], replace(b, import_limit_kw=None), end_value=end_value)
         lost = round(plan.cost - free.cost, 2)
         if lost > max(0.5, 0.02 * abs(plan.cost_without or 0)):
             out.append({"key": "fuse_blocks", "level": "warn", "vals": {"limit": b.import_limit_kw, "x": lost},
-                        "fix": {"import_limit_kw": None}, "goto": "grid"})
+                        "fix": {"import_limit_kw": None}, "dismiss": {"limit_ok": b.import_limit_kw}, "goto": "grid"})
     peak = engine.grid_peak.kw() if getattr(engine, "grid_peak", None) else None
     # "Not now": a peak the user knows about (another system charged at full power while Energy Pilot watched, #92)
     # is put aside - a higher one brings the note back.

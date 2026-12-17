@@ -6,6 +6,15 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.15 – 2026-12-17
+- Settings check: the import limit that stops cheap charging has an "It's on purpose" button - for a limit from the contract, not the main fuse. Hidden until the limit is changed (#247)
+- Fox ESS cloud: the grid's "feedin_power" (no underscore) is found next to "grid_consumption_power", so selling is seen without a template of one's own (#246)
+- A charger without a plug sensor of its own, where every car has the same one (SmartEVSE's "Car connected"): that one tells for the charger - it no longer counts as always plugged in, planning and starting the charger with no car (#245)
+- A select whose options are shorter than the profile's ("stop"/"charge"/"discharge" for "Stop (default)"/"Forced discharge", a Sungrow integration): the option inside the profile's one is used, so the inverter no longer refuses it (#244)
+- EDF Tempo: taken by itself when the Tarif EDF integration is there, and a Tempo price sensor picked wins over "Spot" - it was passed over, and the current price was the market's (#228)
+- The price forecast's history is started again when the price scale changes: hours saved in cents before the scale was put right showed "± 6.34 €/kWh" for weeks (#223)
+- The end value the nightly tuning learns can lower what a kWh left at the plan's end is worth, never lift it above refilling it - the plan bought from the grid only to keep it until the end (#223)
+
 ## 1.17.14 – 2026-12-17
 - "Something else is steering the battery" is only counted when a value Energy Pilot wrote first held and was then changed. A value the inverter never took (rounded, refused, its own limit) made it step aside on a Huawei that nothing else steered (#243)
 - When it steps aside, it notes which setting changed, what it wrote and what the setting showed - it's in the report (#243)

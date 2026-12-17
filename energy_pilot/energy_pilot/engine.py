@@ -2882,7 +2882,10 @@ class Engine:
                 # the car charging in Octopus' slot now: the slot now is cheap for the whole house, the sensor's peak
                 # price or not (#204)
                 bh = [replace(h, price=min(h.price, iog)) if h.start <= now < h.start + timedelta(hours=h.length) else h for h in bh]
-            end_value = min(end_price(bh, b) * end_f, use_value(bh, b))
+            # The learned factor may lower the end value, never lift it above filling it again: then buying only
+            # to keep the kWh until the plan's end looked worth it (#223 reports: 6 kWh bought at 0.29, held all day)
+            ep = end_price(bh, b)
+            end_value = min(ep * end_f, ep if b.grid_charge else ep * end_f, use_value(bh, b))
             p = plan_battery(bh, f["soc"], b, end_value=end_value)
             # A daily cap on paid feed-in (15 kWh a day, say): what is sold past it earns nothing - the best-paid
             # slots keep the pay, the plan is made again without pay in the rest.
