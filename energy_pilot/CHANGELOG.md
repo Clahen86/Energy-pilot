@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.21 – 2026-12-17
+- Only what your home has: sensors that aren't found or chosen are folded under "More sensors (optional)", the negative-price stop is hidden without solar, the power tariff row only shows where there is one (or once filled in)
+- Never hidden by mistake: battery settings stay with only a power sensor, and battery, car and solar settings stay while a chosen sensor is away
+- A small "Support" button under the savings once Energy Pilot has saved you something this month
+
 ## 1.17.20 – 2026-12-17
 - Stop selling at negative prices: the owner's own setting is kept until the inverter shows it again - only rounds where it answers count, so a lost connection no longer leaves selling off (#190)
 - Deye (Solarman): the battery's selling power is set in the Time of Use programmes, the export limit stays open - selling from the battery no longer caps the sun's surplus (#190)

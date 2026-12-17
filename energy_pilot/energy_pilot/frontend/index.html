@@ -260,6 +260,9 @@
   details.more { margin:4px 0 0 66px; } details.more summary { cursor:pointer; color:var(--faint); font-size:12.5px; }
   table { width:100%; border-collapse:collapse; font-size:12px; } td, th { text-align:left; padding:5px 4px; border-top:1px solid var(--line); word-break:break-word; color:var(--muted); } th { color:var(--faint); font-weight:600; }
   /* settings */
+  details.moreroles { margin-top:6px; } details.moreroles > summary { cursor:pointer; font-size:12.5px; color:var(--muted); padding:6px 0; list-style:none; }
+  details.moreroles > summary::-webkit-details-marker { display:none; } details.moreroles > summary::before { content:"＋ "; color:var(--faint); }
+  details.moreroles[open] > summary::before { content:"－ "; }
   .group { margin-top:6px; } .group h4 { margin:18px 0 4px; font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); display:flex; align-items:center; gap:8px; }
   .set { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
   .set span { flex:1; font-size:14px; }
@@ -316,6 +319,10 @@
   .stiles { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:10px; }
   .stile { background:var(--card2, rgba(127,127,127,.08)); border-radius:12px; padding:8px 10px; } .stile span { display:block; font-size:12px; color:var(--muted); }
   .stile b { font-size:17px; } .stile b.bad { color:var(--warn); }
+  .support { display:flex; justify-content:center; align-items:center; gap:10px; margin:12px 0 2px; font-size:12.5px; color:var(--faint); }
+  .support a { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:999px; border:1px solid var(--line2);
+    background:var(--surface2); color:var(--text); font-weight:550; text-decoration:none; transition:border-color .2s, transform .2s; }
+  .support a:hover { border-color:var(--accent); transform:translateY(-1px); } .support svg { color:#ff6b8a; }
   @media (max-width:420px) { .stiles { grid-template-columns:repeat(2,1fr); } }
   .set.compact { padding: 8px 0; flex-wrap: nowrap; } .set.compact > span:first-child { flex: 0 0 auto; max-width: 48%; } .set.compact .rl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .set.compact .cval { flex: 1 1 0; min-width: 0; text-align: right; color: var(--muted); font-size: 13.5px;
@@ -3308,6 +3315,14 @@ function splitLine(g) {
   const p = g.pilot && g.pilot.month ? (T_SPLIT_P[L] || T_SPLIT_P.en).replace("{x}", kr(g.pilot.month)) : "";
   return `<div class="muted" style="margin:4px 0 6px">${(T_SPLIT[L] || T_SPLIT.en).replace("{s}", kr(g.all.month - g.month)).replace("{b}", kr(g.month)).replace("{p}", p)}</div>`;
 }
+// A quiet thank-you under the savings, once Energy Pilot has saved something this month: free, a small button to Ko-fi.
+const SUPPORT = { da: ["Energy Pilot er gratis", "Støt"], en: ["Energy Pilot is free", "Support"], pl: ["Energy Pilot jest darmowy", "Wesprzyj"],
+  nl: ["Energy Pilot is gratis", "Steun"], de: ["Energy Pilot ist kostenlos", "Unterstützen"], sv: ["Energy Pilot är gratis", "Stöd"],
+  nb: ["Energipilot er gratis", "Støtt"], it: ["Energy Pilot è gratuito", "Sostieni"], fr: ["Energy Pilot est gratuit", "Soutenir"] };
+function supportLine() {
+  const [t, b] = SUPPORT[L] || SUPPORT.en;
+  return `<div class="support fade"><span>${esc(t)}</span><a href="https://ko-fi.com/clahen86" target="_blank" rel="noopener"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 5 6.4 5c2 0 3.3 1 4.1 2.3h3C14.3 6 15.6 5 17.6 5 21 5 23.1 8.4 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg>${esc(b)}</a></div>`;
+}
 function savedCard() {
   const g = data.ledger, k = T.ledger, S = T_SAV[L] || T_SAV.en;
   if (!g || !data.flow?.has?.battery) return "";
@@ -3326,7 +3341,7 @@ function savedCard() {
     ${data.engine?.retro ? `<div class="lrow"><span>${RTR.t}</span><b class="good">${kr(data.engine.retro.per_month)}</b><em>${RTR.h.replace("{n}", data.engine.retro.days)}</em></div>` : ""}
     ${g.pilot ? `<div class="lrow"><span>${S.pilot}</span><b class="${g.pilot.total < 0 ? "bad" : "good"}">${span(g.pilot.total, g.pilot.total_lo, g.pilot.total_hi)}</b><em>${S.pilotH.replace("{d}", kr(g.pilot.today)).replace("{m}", span(g.pilot.month, g.pilot.month_lo, g.pilot.month_hi))}</em></div>` : ""}
     ${g.avg_cost != null ? `<div class="lrow"><span>${k.inBattery}</span><b>${num(g.avg_source === "other" ? (g.battery_kwh ?? g.stored_kwh) : (g.stored_kwh ?? g.battery_kwh), 1)} kWh</b><em>${k.costs.replace("{p}", kr(g.avg_cost))}${g.avg_source === "other" ? " · " + k.fromOther : (g.est_kwh > 0.05 && k.estPart ? " · " + k.estPart.replace("{n}", num(g.est_kwh, 1)) : (g.measured === "counters" && k.byInverter ? " · " + k.byInverter : ""))}</em></div>` : ""}
-    <div class="muted" style="margin-top:6px">${view === "all" ? S.hint : k.hint}</div>${bill ? "</details>" : ""}</div>`;
+    <div class="muted" style="margin-top:6px">${view === "all" ? S.hint : k.hint}</div>${bill ? "</details>" : ""}</div>${(v.month || 0) > 0 ? supportLine() : ""}`;
 }
 const CAR_ART = `<svg class="pic" viewBox="0 0 240 90" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   <path d="M14 62c0-8 4-12 14-14l26-5 22-18c6-5 13-7 21-7h40c9 0 17 3 24 9l17 15 28 5c10 2 14 7 14 15v4c0 3-2 5-5 5h-11"/>
@@ -3635,7 +3650,7 @@ function blendRows() {
   };
   const car = b.car || {}, days = Object.values(car.leave || {}).filter(Boolean).length;
   return `<div class="eyebrow" style="margin:16px 0 6px"><span>${k.title}</span></div>
-    ${who(b.house, "house", "kWh/t")}${who(b.sun, "sun", "kWh/t")}${who(b.price, "price", SYM() + "/kWh")}
+    ${who(b.house, "house", "kWh/t")}${data.flow?.has?.pv === false ? "" : who(b.sun, "sun", "kWh/t")}${who(b.price, "price", SYM() + "/kWh")}
     ${b.battery.capacity ? `<div class="lrow"><span>${k.cap}</span><b>${num(b.battery.capacity, 1)} kWh</b><em>${k.capH}</em></div>` : ""}
     ${effRow(b)}${cntRow(b.counters)}${fullRow(b.full)}
     ${curveCard(b.curve)}
@@ -3784,8 +3799,8 @@ function learnCard() {
       : `<div class="muted">${k.first}</div>`}
     ${pvrCard(y)}
     <div class="eyebrow" style="margin:16px 0 6px"><span>${k.learned}</span></div>
-    <div class="lrow"><span>${k.biasCloudy}</span><b>${pct(l.solar_bias.cloudy)}</b><em></em></div>
-    <div class="lrow"><span>${k.biasClear}</span><b>${pct(l.solar_bias.clear)}</b><em></em></div>
+    ${data.flow?.has?.pv === false ? "" : `<div class="lrow"><span>${k.biasCloudy}</span><b>${pct(l.solar_bias.cloudy)}</b><em></em></div>
+    <div class="lrow"><span>${k.biasClear}</span><b>${pct(l.solar_bias.clear)}</b><em></em></div>`}
     <div class="lrow"><span>${k.margin}</span><b>${num(l.house_margin, 2)} kWh</b><em>${k.marginH}</em></div>
     <div class="lrow"><span>${k.endValue}</span><b>${pct(l.end_factor)}</b><em>${k.endValueH}</em></div>${tuneRow()}${blendRows()}</div>`;
 }
@@ -4649,6 +4664,19 @@ function roleList(r) {
   const c = (settings.settings.roles || {})[r];
   return Array.isArray(c) ? c : c ? [c] : [];
 }
+// The main sensor(s) of each part stay open even when missing (they are how a part is set up); the others, neither
+// found nor chosen, are folded under one "more sensors" line - never hidden, only out of the way (#190 feedback).
+const MAIN_ROLES = ["pv_power", "battery_soc", "battery_power", "grid_power", "ev_power", "ev_plug", "price"];
+const MORE_ROLES = { da: "Flere sensorer (valgfrit)", en: "More sensors (optional)", pl: "Więcej czujników (opcjonalnie)", nl: "Meer sensoren (optioneel)",
+  de: "Weitere Sensoren (optional)", sv: "Fler sensorer (valfritt)", nb: "Flere sensorer (valgfritt)", it: "Altri sensori (facoltativi)", fr: "Autres capteurs (facultatif)" };
+function roleIsSet(r) {
+  const raw = (settings.settings.roles || {})[r];
+  return !!settings.roles[r] || raw !== undefined && raw !== null && raw !== "__auto" || roleOpen.has(r) || !!roleAdd[r] || !!roleFind[r];
+}
+function groupRows(roles) {
+  const shown = roles.filter((r) => MAIN_ROLES.includes(r) || roleIsSet(r)), folded = roles.filter((r) => !shown.includes(r));
+  return roleRows(shown) + (folded.length ? `<details class="moreroles"><summary>${esc(MORE_ROLES[L] || MORE_ROLES.en)} · ${folded.length}</summary>${roleRows(folded)}</details>` : "");
+}
 function roleRows(roles) {
   const sensors = `<datalist id="ep-all">${(settings.all_sensors || []).map((c) => `<option value="${esc(c.entity_id)}">${esc(c.name)}</option>`).join("")}</datalist>`;
   return roles.map((r) => {
@@ -4890,7 +4918,12 @@ function styleView() {
   };
   const numIn = (key, ph, step = "0.1", unit = "") => `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="${step}" data-num="${key}" value="${v[key] ?? ""}" placeholder="${ph ?? ""}"><i>${unit}</i></span>`;
   const row = (title, hint, ctl) => `<div class="ctl"><div class="t"><b>${title}</b>${hint ? `<span>${hint}</span>` : ""}</div>${ctl}</div>`;
-  const hasBatt = !!settings.roles.battery_soc, hasCar = !!(settings.roles.ev_power || settings.roles.ev_plug);
+  // Present = found, chosen by the user (even while its sensor is away) or measured - so a section never vanishes just
+  // when a sensor is gone and needs fixing, nor for a battery with only a power sensor.
+  const picked = (r) => { const x = (settings.settings.roles || {})[r]; return !!(Array.isArray(x) ? x[0] : x) && x !== "__auto"; };
+  const hasBatt = !!(settings.roles.battery_soc || settings.roles.battery_power || picked("battery_soc") || picked("battery_power") || data?.flow?.has?.battery);
+  const hasSun = !!(settings.roles.pv_power || picked("pv_power") || data?.flow?.has?.pv);
+  const hasCar = !!(settings.roles.ev_power || settings.roles.ev_plug || picked("ev_power") || picked("ev_plug") || data?.flow?.has?.ev);
   // One card per thing, with its own icon - so it's clear what belongs to the house battery and what to the car.
   // Quiet hours of their own for the battery and the car (older settings: one shared period that was switched on).
   const quietRow = (what) => {
@@ -4948,8 +4981,8 @@ function styleView() {
       ${row(y.evSize || "Car battery", y.evSizeH || "", numIn("ev_battery_kwh", data?.ev?.car_kwh ?? 60, "0.1", "kWh"))}
       ${row(T.sw.t, T.sw.h, swPick("car", v.ev_switch || "", `data-text="ev_switch"`))}
       ${settings.roles.battery_soc ? row((CARNOB[L] || CARNOB.en).t + infoB("s_carnob"), (CARNOB[L] || CARNOB.en).h + (v.car_not_battery && control?.battery && control.battery.mode !== "control" ? `<br><em class="blk">⚠️ ${(CARNOB[L] || CARNOB.en).w.replace("{c}", T.modes.control).replace("{s}", T.modes.shadow)}</em>` : ""), tog("car_not_battery", false)) : ""}
-      ${adv("car", `${settings.roles.pv_power ? row(y.followSun + infoB("s_follow"), y.followSunH, tog("ev_follow_sun", true)) : ""}
-      ${settings.phase_ctl?.car && settings.roles.pv_power ? row((T_PH[L] || T_PH.en).t, (T_PH[L] || T_PH.en).h, tog("ev_phase_switch", false)) : ""}
+      ${adv("car", `${hasSun ? row(y.followSun + infoB("s_follow"), y.followSunH, tog("ev_follow_sun", true)) : ""}
+      ${settings.phase_ctl?.car && hasSun ? row((T_PH[L] || T_PH.en).t, (T_PH[L] || T_PH.en).h, tog("ev_phase_switch", false)) : ""}
       ${v.import_limit_kw ? row(y.fuseGuard, y.fuseGuardH.replace("{x}", num(v.import_limit_kw, 0)), tog("ev_fuse_guard", true)) : ""}
       ${settings.charger_switches?.evcc ? row((T_EVS[L] || T_EVS.en).t, (T_EVS[L] || T_EVS.en).h, tog("evcc_smart")) : ""}
       ${settings.charger_switches?.evcc && v.evcc_smart ? row(y.evccUrl || "evcc address", settings.charger_switches.evcc_api ? (y.evccUrlOk || "") : (y.evccUrlH || ""),
@@ -4959,7 +4992,7 @@ function styleView() {
         `<div class="seg mini">${[["auto", null], ["yes", true], ["no", false]].map(([k, val]) => `<button class="${(v.ev_in_house ?? null) === val ? "on" : ""}" data-evhouse="${k}">${y.evHouse[k]}</button>`).join("")}</div>`)}`)}
       ${chargerList(v, row)}${carList(v, row)}` : fromCharger(row, "main"))}
     ${thingsSection(v, row)}
-    ${settings.roles.pv_power ? section("bolt", (T_PANEL[L] || T_PANEL.en).t, (T_PANEL[L] || T_PANEL.en).h, panelsBody(), "panels") : ""}
+    ${hasSun ? section("bolt", (T_PANEL[L] || T_PANEL.en).t, (T_PANEL[L] || T_PANEL.en).h, panelsBody(), "panels") : ""}
     ${section("bolt", y.secPrice, y.secPriceH, `${row((T_TAR[L] || T_TAR.en).show, (T_TAR[L] || T_TAR.en).showH, tog("tariff_show", true))}${tarChoices && tarChoices.length ? row((T_TAR[L] || T_TAR.en).yours, (T_TAR[L] || T_TAR.en).yoursH,
       `<select class="tarsel" data-tarset="1" style="max-width:260px"><option value="">${(T_TAR[L] || T_TAR.en).none}</option>${tarOpts(tarChoices, v.tariff_current)}</select>`) : ""}${(v.price_hourly || (data?.plan?.hours || []).some((h) => (h.q || []).length > 2)) ? row((T_HOURLY[L] || T_HOURLY.en).t, (T_HOURLY[L] || T_HOURLY.en).h, tog("price_hourly")) : ""}${row(y.source, y.sourceH, `<div class="seg mini wide">${["auto", "spot", "tou"].map((m) => `<button class="${(v.price_source || "auto") === m ? "on" : ""}" data-psrc="${m}">${y.sources[m]}</button>`).join("")}</div>`)}
       ${v.price_source === "tou" ? touEditor(v) : ""}
@@ -4983,7 +5016,8 @@ function styleView() {
     ${section("grid", y.secGrid, y.secGridH, `${row(y.fuse, y.fuseH, numIn("import_limit_kw", 10, "1", "kW"))}
       ${settings.phase_meters ? row((T_FUSEPH[L] || T_FUSEPH.en).t, (T_FUSEPH[L] || T_FUSEPH.en).h, numIn("fuse_a", 25, "1", "A")) : ""}
       ${ptOffer()}
-      ${row(T.pt.title, ptHint() + ptStale(), numIn("power_tariff_price", "", "0.5", SYM() + "/kW"))}
+      ${!PT_NONE.includes(settings.country) || v.power_tariff_price || v.power_tariff_tiers?.length || settings.pt_offer || settings.pt_areas
+        ? row(T.pt.title, ptHint() + ptStale(), numIn("power_tariff_price", "", "0.5", SYM() + "/kW")) : ""}
       ${v.power_tariff_price || v.power_tariff_tiers?.length ? row(T.pt.kind, "", `<div class="seg mini">${["auto", "hour", "top3", "15min"].map((k) => `<button class="${(v.power_tariff_kind || "auto") === k ? "on" : ""}" data-ptkind="${k}">${T.pt.kinds[k]}</button>`).join("")}</div>`) + ptHours(v)
         + (hasBatt && Object.keys(v.power_tariff_hours || {}).length ? row((T_PTC[L] || T_PTC.en).t, (T_PTC[L] || T_PTC.en).h, tog("power_tariff_cover")) : "") : ""}
       ${adv("grid", `${v.sell && settings.roles.sell_price ? row(y.sellPrice, y.sellFromSensor, numIn("sell_price", "0.5", "0.05", SYM())) : ""}
@@ -5125,8 +5159,13 @@ function stormCard() {
 }
 function curtailCard_failed() { const t = settings?.curtail?.test; return !!(settings?.settings?.curtail?.on && t && !settings.curtail.testing && ["failed", "rejected"].includes(t.result)); }
 const curFailed = curtailCard_failed;
+// Countries where homes pay no power (peak kW) tariff: its row only shows there once one is typed in or offered.
+const PT_NONE = ["DK", "GB", "IE", "FR", "IT", "ES", "PT", "PL"];
 function curtailCard() {
   const k = CURT[L] || CURT.en, c = settings.settings.curtail || {}, info = settings.curtail || {}, cands = info.candidates || [];
+  // Stopping solar selling needs solar: hidden without any (found, chosen or measured) - unless it's already on
+  const pv = (settings.settings.roles || {}).pv_power;
+  if (!c.on && !settings.roles.pv_power && !(pv && pv !== "__auto") && !data?.flow?.has?.pv) return "";
   const cur = cands.find((x) => x.entity_id === c.entity), esc2 = (x) => String(x ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[m]);
   let val = "";
   if (cur && cur.entity_id.startsWith("number.")) val = `<input class="numin" data-cur-val inputmode="decimal" value="${esc2(c.value ?? 0)}" style="width:90px"> ${esc2(cur.unit || "")}`;
@@ -5278,7 +5317,7 @@ function batOneHead() {
 function settingsView() {
   if (!settings) return `<div class="card">…</div>`;
   return `${checksCard()}${styleView()}<div class="card fade" id="sec-roles"><div class="eyebrow"><span>${T.setTitle}</span><button class="link" data-redetect>${T.findAgain}</button></div><div class="muted">${T.setHint}</div>
-    ${Object.entries(GROUPS).map(([g, roles]) => `<div class="group"><h4>${icon(GROUPICON[g])}${T.groups[g]}</h4>${g === "battery" ? batOneHead() : ""}${roleRows(roles)}${g === "battery" ? moreBatRows() : ""}</div>`).join("")}
+    ${Object.entries(GROUPS).map(([g, roles]) => `<div class="group"><h4>${icon(GROUPICON[g])}${T.groups[g]}</h4>${g === "battery" ? batOneHead() : ""}${groupRows(roles)}${g === "battery" ? moreBatRows() : ""}</div>`).join("")}
     <button class="ghostbtn" data-setup>${T.runGuide}</button></div>${curtailCard()}${stormCard()}${appCard()}
     ${settings.night_update_ok ? `<div class="card fade"><div class="ctl"><div class="t"><b>${NU.t}</b><span>${NU.h}</span></div><button class="toggle ${(settings.settings.night_update ?? true) ? "on" : ""}" data-bool="night_update" data-def="true"></button></div></div>` : ""}
     <div class="card fade"><div class="ctl" style="margin-bottom:10px"><div class="t"><b>${TF.share}</b><span>${(T_SH[L] || T_SH.en).base}</span></div><button class="toggle ${(settings.settings.share_anonymous ?? true) ? "on" : ""}" data-bool="share_anonymous" data-def="true"></button></div>${(settings.settings.share_anonymous ?? true) ? `<div class="ctl" style="margin-bottom:10px"><div class="t"><b>${(T_SH[L] || T_SH.en).t}</b><span>${(T_SH[L] || T_SH.en).b} ${(T_SH[L] || T_SH.en).g.join(". ")}.</span></div><button class="toggle ${settings.settings.share_hours ? "on" : ""}" data-bool="share_hours" data-def="false"></button></div>${commonLines()}<div class="ctl" style="margin-bottom:10px"><div class="t"><b>${TF.full}</b><span>${TF.fullH}</span></div><button class="toggle ${settings.settings.share_full ? "on" : ""}" data-bool="share_full" data-def="false"></button></div>` : ""}</div><div id="ep-suggest"></div>`;
