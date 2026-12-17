@@ -347,7 +347,8 @@ class BatteryLearner:
         self.s.setdefault("out_pp", [])
         self.s.setdefault("seg", None)
 
-    def see(self, batt_w: float | None, soc: float | None, hours: float, capacity: float | None = None) -> None:
+    def see(self, batt_w: float | None, soc: float | None, hours: float, capacity: float | None = None,
+            packs: list[dict[str, Any]] | None = None) -> None:
         if batt_w is None or soc is None:
             return
         seg = self.s.get("seg")
@@ -365,7 +366,20 @@ class BatteryLearner:
         if seg:
             seg["kwh"] += abs(batt_w) / 1000 * hours
         self.s["seg"] = seg
-        if soc >= 99:
+        if packs and len(packs) > 1:
+            # More than one battery (#192): the level the plan sees is theirs together, and one battery full with the
+            # other lower never shows 99 %. Each counts on its own; it was full when every one of them has been since.
+            now = time.time()
+            seen = self.s.get("pack_full") if isinstance(self.s.get("pack_full"), dict) else {}
+            seen = {k: v for k, v in seen.items() if int(k) < len(packs)}
+            for i, p in enumerate(packs):
+                if isinstance(p, dict) and p.get("soc") is not None and float(p["soc"]) >= 99:
+                    seen[str(i)] = now
+            self.s["pack_full"] = seen
+            if len(seen) == len(packs) and min(seen.values()) > float(self.s.get("last_full") or 0):
+                self.s["last_full"] = min(seen.values())  # all balanced: from when the first of them was
+                self.s.pop("full_unseen", None)
+        elif soc >= 99:
             self.s["last_full"] = time.time()  # full: the cells have been balanced
             self.s.pop("full_unseen", None)
         if batt_w > 300:  # charging: how hard it charges at which level (most batteries slow down when nearly full)

@@ -3072,6 +3072,17 @@ const T_RIVAL = {
   it: { t: "Il tuo piano vs Energy Pilot", h: "Gli stessi giorni, consumi, sole e prezzi – il tuo controllo contro il piano di Energy Pilot", own: "Il tuo piano", ep: "Energy Pilot", better: "Energy Pilot avrebbe risparmiato {x}", worse: "Il tuo piano era più economico di {x}", same: "Altrettanto buono", days: "{n} giorni interi in ombra" },
 };
 // Leave a day out of the comparison (a setup day with wrong settings, #191) - and count it again
+// The battery's power: the AC side (at the socket), not the cells' DC side from the BMS - or the round trip comes out too
+// good and the house's use too high (#192)
+const T_BATT_AC = { da: "Brug batteriets AC-effekt (ved stikket), ikke DC-værdien fra BMS'en – ellers ser virkningsgraden for god ud.",
+  en: "Use the battery's AC power (at the socket), not the DC value from its BMS – or the efficiency looks too good.",
+  nl: "Gebruik het AC-vermogen van de batterij (aan het stopcontact), niet de DC-waarde van het BMS – anders lijkt het rendement te goed.",
+  de: "Nimm die AC-Leistung der Batterie (an der Steckdose), nicht den DC-Wert des BMS – sonst sieht der Wirkungsgrad zu gut aus.",
+  fr: "Utilisez la puissance AC de la batterie (côté prise), pas la valeur DC du BMS – sinon le rendement paraît trop bon.",
+  sv: "Använd batteriets AC-effekt (vid uttaget), inte DC-värdet från BMS:en – annars ser verkningsgraden för bra ut.",
+  nb: "Bruk batteriets AC-effekt (ved stikket), ikke DC-verdien fra BMS-en – ellers ser virkningsgraden for god ut.",
+  it: "Usa la potenza AC della batteria (alla presa), non il valore DC del BMS – altrimenti il rendimento sembra troppo buono.",
+  pl: "Użyj mocy AC magazynu (przy gniazdku), a nie wartości DC z BMS – inaczej sprawność wygląda zbyt dobrze." };
 const T_RSKIP = { da: ["Tæl ikke med", "Tæl med igen"], en: ["Leave this day out", "Count it again"], nl: ["Deze dag niet meetellen", "Weer meetellen"],
   de: ["Diesen Tag nicht zählen", "Wieder zählen"], fr: ["Ne pas compter ce jour", "Le compter à nouveau"], sv: ["Räkna inte med dagen", "Räkna med igen"],
   nb: ["Ikke tell med dagen", "Tell med igjen"], it: ["Non contare questo giorno", "Contalo di nuovo"], pl: ["Nie licz tego dnia", "Licz ponownie"] };
@@ -4662,7 +4673,8 @@ function roleRows(roles) {
       ${extra}${adding}</div>
       <div class="rolemore">${multi && (list.length || foundId) ? `<button class="link" data-roleadd="${r}">+ ${T.addArray}</button>` : ""}
         ${roleFind[r] ? `<input class="rolefind" list="ep-all" data-rolefind="${r}" placeholder="${T.findSensor}">`
-          : `<button class="link" data-rolesearch="${r}">${T.findOther}</button>`}</div></div>`;
+          : `<button class="link" data-rolesearch="${r}">${T.findOther}</button>`}</div>
+      ${r === "battery_power" ? `<p style="opacity:.7;font-size:.85em;margin:4px 0 0">${esc(T_BATT_AC[L] || T_BATT_AC.en)}</p>` : ""}</div>`;
   }).join("") + sensors;
 }
 function foundLine(p = control?.profile) {

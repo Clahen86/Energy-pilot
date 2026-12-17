@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.13 – 2026-12-17
+- "Last full (100 %)" with more than one battery: each battery counts on its own, and it resets when every one of them has been at 99 % or more. Only their level together was seen, so one battery full and the other lower never counted (#192)
+- Settings: a hint under the battery's power: use its AC power (at the socket), not the DC value from its BMS - or the efficiency looks too good and the house's use too high (#192)
+
 ## 1.17.12 – 2026-12-17
 - Car and house battery charging from the grid in the same hours: the battery now gives way to the car under the fuse. A car that can only be switched on or off (a Zappi) was stopped by the fuse guard, the battery took the room, and the car stopped and started all night (#241)
 - A car just told to charge gets its room kept for up to 3 minutes, so the battery doesn't fill the fuse before the car starts drawing (#241)
