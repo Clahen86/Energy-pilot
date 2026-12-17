@@ -62,6 +62,7 @@ def _chosen_device(p: dict, entities: list[dict]) -> tuple[str, str, list[str]] 
 
 _LOGGER = logging.getLogger(__name__)
 CUR_REFUSED_S = 15 * 60  # a charger current refused: tried again after this long (#162)
+CAR_START_S = 180  # a car told to charge has this long to start drawing: the battery keeps its room meanwhile (#241)
 REASSERT_S = 1800
 RETRY_FAILED_S = 300  # a battery write that failed: tried again after this long (#119)
 FLOOR_GAP = 2.0  # points under the minimum before the battery is charged back from the grid (#179)
@@ -1707,6 +1708,13 @@ class Controller:
                 # the house over the import limit (the main fuse, a contract's cap) while the battery charges. The
                 # charge gives way to what the house really uses now - the car's charging does the same (carspeed.py).
                 ev_apart = float(f.get("ev") or 0.0)  # flow() takes the car out of the house's sensor: always added
+                # A car just told to charge that isn't drawing yet: its room is kept for it, so the battery doesn't fill
+                # the fuse first and get the car stopped again (#241). Only for its first minutes - a full car that never
+                # starts doesn't keep the battery waiting.
+                car = (getattr(self, "last", None) or {}).get("car") or {}
+                if (self.mode("car") == "control" and car.get("intent") == "charge" and time.time() - float(car.get("t") or 0) < CAR_START_S
+                        and ev_apart < 500):
+                    ev_apart = max(ev_apart, float((getattr(self.ov, "settings", None) or {}).get("charger_kw") or 7.4) * 1000)
                 use_kw = max(0.0, float(f.get("house") or 0.0) + ev_apart - float(f.get("pv") or 0.0)) / 1000
                 room = bat.import_limit_kw - use_kw - 0.2  # a little margin for the next minute
                 if room < charge_kw:

@@ -1091,6 +1091,22 @@ def _temp_of(states: dict[str, Any], e: str | None) -> float | None:
 ACTION_KIND = {"discharge": "discharge", "charge_sun": "charge", "charge_grid": "grid", "hold": "hold", "export": "export"}
 
 
+def _no_connection(exc: BaseException) -> bool:
+    """The connection itself failed (no network, no name lookup, no answer in time) - not a site answering badly."""
+    import asyncio
+
+    try:
+        import aiohttp
+    except ImportError:  # pragma: no cover
+        aiohttp = None
+    if aiohttp is not None:
+        if isinstance(exc, aiohttp.ClientResponseError):
+            return False  # it answered: the internet works
+        if isinstance(exc, (aiohttp.ClientConnectionError, aiohttp.ServerTimeoutError)):
+            return True
+    return isinstance(exc, (asyncio.TimeoutError, TimeoutError, ConnectionError, OSError))
+
+
 class Engine:
     def __init__(self, ha: Any, overview: Any) -> None:
         from .sources import HouseModel
@@ -2039,8 +2055,8 @@ class Engine:
                 await self.weather.refresh()
                 if getattr(self.weather, "_at", None) != before:
                     self.net_ok()  # really fetched (it's kept an hour) - not just the kept copy
-            except Exception:  # noqa: BLE001
-                self.net_failed()
+            except Exception as exc:  # noqa: BLE001
+                self.net_failed("weather", exc)
         st = self.ov.settings
         country = (self.ha.config.get("country") or "").upper()
         from .sources import ZONES, tou_prices
@@ -2090,9 +2106,9 @@ class Engine:
                                                      self.ha.config.get("currency") or "EUR")
                 self._prices_at = time.time()
                 self.net_ok()
-            except Exception:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
                 _LOGGER.info("No spot prices from %s right now", "Energi Data Service" if str(area).startswith("DK") else "energy-charts.info")
-                self.net_failed()
+                self.net_failed("spot", exc)
         # Its own (learned) forecast is always made: it's used when no forecast in the home gives the sun hour by hour.
         if self.solar_factors and self.weather:
             start = datetime.now(self.tz).replace(minute=0, second=0, microsecond=0)
@@ -2131,24 +2147,37 @@ class Engine:
             self.sl_sell = await sl.sell_prices(self.ha.session, st["sl_sell"], grid, self.tz) if st.get("sl_sell") else {}
             self._sl_key, self._sl_at = key, now  # only after it worked: a failed fetch is tried again next round
             self.net_ok()
-        except Exception:  # noqa: BLE001 - the last prices stand; buying falls back to the own sum if there are none
+        except Exception as exc:  # noqa: BLE001 - the last prices stand; buying falls back to the own sum if there are none
             _LOGGER.info("No prices from Strømligning right now")
+            self.net_failed("stromligning", exc)
             if not getattr(self, "own_prices", None):
                 self.sl_buy_ok = False
 
     def net_ok(self) -> None:
         self.net_down_since = None
+        self.net_fail_srcs = set()
 
-    def net_failed(self) -> None:
+    def net_failed(self, source: str = "net", exc: BaseException | None = None) -> None:
         """A fetch from the internet failed (weather, prices): the first time is remembered - the plan then runs on
-        the last known prices, its own price guesses and the house's own history, and the user is told."""
+        the last known prices, its own price guesses and the house's own history, and the user is told.
+        Only when the connection itself failed (a site that answers with an error, or with something odd, means the
+        internet works), and only once two different sources failed with nothing fetched in between: one site down
+        or busy isn't "no internet" (#242)."""
+        if exc is not None and not _no_connection(exc):
+            return
         if getattr(self, "net_down_since", None) is None:
             self.net_down_since = time.time()
+        srcs = getattr(self, "net_fail_srcs", None)
+        if not isinstance(srcs, set):
+            srcs = self.net_fail_srcs = set()
+        srcs.add(source)
 
     def offline_for(self) -> float | None:
         """Seconds without internet (the weather and prices couldn't be fetched), or None."""
         t = getattr(self, "net_down_since", None)
-        return time.time() - t if t else None
+        if not t or len(getattr(self, "net_fail_srcs", None) or ()) < 2:
+            return None
+        return time.time() - t
 
     async def refresh_counters(self) -> None:
         """Which kWh counters the battery has: the Energy dashboard's battery first, then its inverter's own."""

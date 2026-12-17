@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.12 – 2026-12-17
+- Car and house battery charging from the grid in the same hours: the battery now gives way to the car under the fuse. A car that can only be switched on or off (a Zappi) was stopped by the fuse guard, the battery took the room, and the car stopped and started all night (#241)
+- A car just told to charge gets its room kept for up to 3 minutes, so the battery doesn't fill the fuse before the car starts drawing (#241)
+- "No internet" is only said when the connection itself fails for more than one source. One site that was down or busy for a moment (weather or spot prices) was enough before (#242)
+
 ## 1.17.11 – 2026-12-16
 - Sigenergy: the battery's charge and discharge limits are found by their newer names too ("Plant Max Charging/Discharging Limit", without "ESS"). They weren't found, so hold didn't set discharging to 0 (#239)
 - Self-test: a control that is unavailable for a moment (Sigenergy's Remote EMS after a mode change) is waited for, up to a minute, before the step is sent. It was called "offline" (#239)
