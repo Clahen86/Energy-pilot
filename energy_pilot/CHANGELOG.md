@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.19 – 2026-12-17
+- Zonneplan: its newer price format ("start_date", the price inside "amount") is read again - the coming prices were flat at the current one (#253)
+
 ## 1.17.18 – 2026-12-17
 - Spot prices: when energy-charts.info doesn't answer, they come from Nord Pool's own data (Nordic, Baltic, DE, NL, BE, AT, FR, PL) - no more empty prices after a restart while it's down (#251)
 

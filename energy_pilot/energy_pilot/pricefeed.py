@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 LIST_KEYS = ("prices", "raw_today", "raw_tomorrow", "today", "tomorrow", "forecast", "forecasts", "rates", "data", "prices_today",
              "prices_tomorrow")  # "forecasts": Amber, "rates": Octopus Energy
 TIME_KEYS = ("start", "startsAt", "starts_at", "hour", "time", "from", "start_time", "valid_from", "datetime", "timestamp",
-             "trading_datetime")  # "trading_datetime": Warden (New Zealand)
+             "trading_datetime", "start_date")  # "trading_datetime": Warden (New Zealand), "start_date": Zonneplan (#253)
 VALUE_KEYS = ("price", "value", "total", "price_inc_vat", "value_inc_vat", "price_ct_per_kwh", "per_kwh", "electricity_price")
 
 
@@ -68,6 +68,9 @@ def parse(attrs: dict[str, Any], tz: ZoneInfo, day0: datetime) -> dict[datetime,
                 continue
             start = _when(next((item[k] for k in TIME_KEYS if k in item), None), tz)
             value = next((item[k] for k in VALUE_KEYS if isinstance(item.get(k), (int, float))), None)
+            if value is None and isinstance(amt := (item.get("price_tax_included") or {}), dict) \
+                    and isinstance(amt.get("amount"), (int, float)):
+                value = amt["amount"] / 10_000_000  # Zonneplan's newer shape: {"amount": …} in tenths of a micro-euro (#253)
             if start is None or value is None or not math.isfinite(float(value)):
                 continue
             used = next((k for k in VALUE_KEYS if k in item), "")

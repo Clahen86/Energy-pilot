@@ -160,6 +160,10 @@ def test_more_price_integrations_formats():
     assert frank[DAY0] == 0.31
     zonneplan = parse({"forecast": [{"datetime": iso(T1), "electricity_price": 2512345}]}, TZ, DAY0)
     assert abs(zonneplan[T1] - 0.2512345) < 1e-9  # tenths of a micro-euro
+    # its newer shape (#253): "start_date" and the price inside {"amount": …}
+    newer = parse({"forecast": [{"start_date": iso(T1), "price_tax_included": {"amount": 3312229},
+                                 "price_tax_excluded": {"amount": 2203748}, "epex_price": 0.165}]}, TZ, DAY0)
+    assert abs(newer[T1] - 0.3312229) < 1e-9
     eds = parse({"raw_today": [{"hour": iso(DAY0), "price": 1.9}], "raw_tomorrow": [{"hour": iso(T1), "price": 1.7}]}, TZ, DAY0)
     assert eds[T1] == 1.7
 
