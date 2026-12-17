@@ -395,7 +395,7 @@ class SelfTest:
     async def _restore(self) -> None:
         saved = self.state.get("saved") or getattr(self, "_mem", None) or {}
         calls = self._restore_calls(saved)
-        result = await self.ctl._send(calls) if calls else "ok"
+        result = await self._put_back(calls)
         left = [c["data"]["entity_id"] for c in calls if self.ctl._matches(c) is False]
         left = [e for e in left if e not in self._followed() and not e.endswith("lock_state")]  # the unlock isn't kept
         # What is offline now (the charger's integration gone) goes back by itself once it returns (retry_pending).
@@ -405,6 +405,24 @@ class SelfTest:
         self._mem = {}
         self._save(saved={}, restored={"result": result, "left": [{"entity": e, "value": saved[e]} for e in left] + regs_left,
                                        "pending": pending or None, "pending_since": time.time() if pending else None})
+
+    async def _put_back(self, calls: list[dict[str, Any]]) -> str:
+        """Each setting back on its own, within its control's limits: a value the control won't take (SolaX' 6553.5,
+        the register's "not set") no longer keeps the ones after it from going back (#249 reports). The first
+        failure is the result."""
+        if not calls:
+            return "ok"
+        if hasattr(self.ctl, "_clamp"):
+            try:
+                calls[:] = self.ctl._clamp(calls)
+            except Exception:  # noqa: BLE001 - as they were
+                pass
+        result = "ok"
+        for c in calls:
+            r = await self.ctl._send([c])
+            if r != "ok" and result == "ok":
+                result = r
+        return result
 
     async def retry_pending(self) -> None:
         """Settings the test couldn't put back because their device was offline: put back as soon as it's online
