@@ -207,6 +207,36 @@ async def _rate(session: Any, currency: str) -> float:
     return float(_fx["rates"][currency])
 
 
+# Nord Pool's open day-ahead data (the zones it runs) - the second source when energy-charts.info doesn't answer.
+NORDPOOL = "https://dataportal-api.nordpoolgroup.com/api/DayAheadPrices"
+NORDPOOL_AREAS = {"SE1": "SE1", "SE2": "SE2", "SE3": "SE3", "SE4": "SE4", "NO1": "NO1", "NO2": "NO2", "NO3": "NO3",
+                  "NO4": "NO4", "NO5": "NO5", "FI": "FI", "EE": "EE", "LV": "LV", "LT": "LT", "DE-LU": "GER", "NL": "NL",
+                  "BE": "BE", "AT": "AT", "FR": "FR", "PL": "PL"}
+
+
+async def _nordpool(session: Any, area: str, day0: Any) -> tuple[list[int], list[float]]:
+    """(unix seconds, EUR/MWh) for today and tomorrow (once out) from Nord Pool - the shape energy-charts gives."""
+    code = NORDPOOL_AREAS[area]
+    rows: list[tuple[int, float]] = []
+    for day in (day0, day0 + timedelta(days=1)):
+        params = {"date": day.isoformat(), "market": "DayAhead", "deliveryArea": code, "currency": "EUR"}
+        async with session.get(NORDPOOL, params=params, timeout=30) as resp:
+            if resp.status == 204:
+                continue  # not out yet
+            resp.raise_for_status()
+            data = await resp.json()
+        for e in (data or {}).get("multiAreaEntries") or []:
+            v = (e.get("entryPerArea") or {}).get(code)
+            if v is None:
+                continue
+            t = datetime.fromisoformat(str(e["deliveryStart"]).replace("Z", "+00:00"))
+            rows.append((int(t.timestamp()), float(v)))
+    if not rows:
+        raise ValueError("no prices from Nord Pool")
+    rows.sort()
+    return [r[0] for r in rows], [r[1] for r in rows]
+
+
 async def fetch_prices(session: Any, area: str, tz: ZoneInfo, s: dict[str, Any], currency: str = "DKK") -> list[dict[str, Any]]:
     """[{start, end, price}] for today and tomorrow (as far as known), like Strømligning's "prices".
     Danish zones from Energi Data Service (in DKK), all others from energy-charts.info (EUR, converted)."""
@@ -214,11 +244,16 @@ async def fetch_prices(session: Any, area: str, tz: ZoneInfo, s: dict[str, Any],
         rate = await _rate(session, currency)
         day0 = datetime.now(tz).date()  # without dates it gives today only - tomorrow (out ~13:00) must be asked for
         params = {"bzn": area, "start": day0.isoformat(), "end": (day0 + timedelta(days=1)).isoformat()}
-        async with session.get(ENERGY_CHARTS, params=params, timeout=30) as resp:
-            resp.raise_for_status()
-            data = await resp.json()
+        try:
+            async with session.get(ENERGY_CHARTS, params=params, timeout=30) as resp:
+                resp.raise_for_status()
+                data = await resp.json()
+            times, prices = data.get("unix_seconds") or [], data.get("price") or []
+        except Exception:  # noqa: BLE001 - energy-charts down (#251: 503): Nord Pool's own open data, where it has the zone
+            if area not in NORDPOOL_AREAS:
+                raise
+            times, prices = await _nordpool(session, area, day0)
         out = []
-        times, prices = data.get("unix_seconds") or [], data.get("price") or []
         step = (times[1] - times[0]) if len(times) > 1 else 3600
         for ts, eur in zip(times, prices):
             if eur is None:

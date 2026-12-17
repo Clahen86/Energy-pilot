@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.17.18 – 2026-12-17
+- Spot prices: when energy-charts.info doesn't answer, they come from Nord Pool's own data (Nordic, Baltic, DE, NL, BE, AT, FR, PL) - no more empty prices after a restart while it's down (#251)
+
 ## 1.17.17 – 2026-12-17
 - Self-test: each setting is put back on its own and within its control's limits - one the control won't take (SolaX' 6553.5, the register's "not set") no longer keeps the rest from going back (#249)
 
