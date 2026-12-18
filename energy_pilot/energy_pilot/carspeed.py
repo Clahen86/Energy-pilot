@@ -46,7 +46,8 @@ def decide(flow: dict[str, Any], s: dict[str, Any], planned: bool, manual: bool,
     # A plain on/off switch (a Shelly, a smart plug): full power or nothing. A charger with fixed steps (8/10/13 A):
     # its lowest step - below it, it would still take that step and go over the fuse.
     lo = max_a if s.get("onoff") else min(max_a, max(MIN_A, int(s.get("min_a") or MIN_A)))
-    plug = bool(flow.get("plug"))
+    # "Charge now" isn't held back by a plug no sensor tells about (#256) - a charger with no car simply draws nothing
+    plug = bool(flow.get("plug")) or (manual and flow.get("plug") is None)
     if not plug or (need_kwh <= 0 and not manual):
         return {"charge": False, "current": max_a, "sun": False, "why": "no_need" if plug else "not_plugged", "phases": None}
     pv, house = flow.get("pv"), flow.get("house")

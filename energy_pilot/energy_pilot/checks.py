@@ -147,6 +147,15 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     if chosen is not None and seen is not None and bool(chosen) != bool(seen):
         out.append({"key": "ev_house", "level": "info", "vals": {"seen": bool(seen)}, "fix": {"ev_in_house": None}, "goto": "car"})
 
+    # 3b. The car is in control but nothing tells whether a car is plugged in: it is held off (#195) - said, not silent.
+    ctl = getattr(engine.ov, "controller", None)
+    try:
+        car_ctl = bool(ctl) and ctl.mode("car") == "control"
+    except Exception:  # noqa: BLE001
+        car_ctl = False
+    if car_ctl and engine.ov.role("ev_power") and f.get("plug") is None:
+        out.append({"key": "no_plug", "level": "warn", "vals": {}, "goto": "car"})
+
     # 3a. The price is a select (Peak / Off Peak): a name, not a price - the plan can't use it. The own tariff plan
     #     (the times and prices of each period) does the job.
     pe = engine.ov.role("price")

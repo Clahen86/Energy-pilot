@@ -131,6 +131,35 @@ def _bill(overview: Any, g: dict[str, Any], now: Any, country: str | None) -> di
         return None
 
 
+def _forecast(b: dict[str, Any]) -> list[dict[str, Any]]:
+    """The plan for the next 24 hours, slot by slot, for the companion's plan sensor (#119): the battery's level at the
+    start, and the average kW of the battery (+ charging), the grid (+ buying), the house and the sun."""
+    h = (b.get("slot_min") or 60) / 60
+    out = []
+    for s in (b.get("steps") or [])[: int(24 / h)]:
+        g, sun, house = float(s.get("grid") or 0.0), float(s.get("sun") or 0.0), float(s.get("house") or 0.0)
+        out.append({"t": s.get("t"), "soc": round(float(s["soc"]), 1) if s.get("soc") is not None else None,
+                    "battery_kw": round((g + sun - house) / h, 2), "grid_kw": round(g / h, 2), "house_kw": round(house / h, 2),
+                    "sun_kw": round(sun / h, 2), "price": s.get("price")})
+    return out
+
+
+def _role_values(overview: Any) -> dict[str, str]:
+    out = {}
+    for r, e in overview.roles().items():
+        st = overview.ha.states.get(e) if isinstance(e, str) else None
+        if not st:
+            continue
+        v, unit = str(st.get("state") or ""), str((st.get("attributes") or {}).get("unit_of_measurement") or "")
+        try:
+            x = float(v)
+            v = f"{x:.0f}" if abs(x) >= 100 or x == int(x) else f"{x:.1f}" if abs(x) >= 10 else f"{x:.2f}"
+        except ValueError:
+            v = v[:24]
+        out[r] = f"{v} {unit}".strip()
+    return out
+
+
 def _pt_areas(overview: Any, country: str, lat: Any, lon: Any) -> dict[str, Any] | None:
     """Flanders' areas for a house in Flanders: this year's fetched from the regulator, else the built-in ones."""
     from datetime import datetime as _d
@@ -422,7 +451,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         if eng and eng.result:
             b = eng.result.get("battery") or {}
             a = eng.agree
-            data["engine"] = {"saving": b.get("saving"), "now": b.get("now"), "capacity": b.get("capacity"),
+            data["engine"] = {"saving": b.get("saving"), "now": b.get("now"), "capacity": b.get("capacity"), "forecast": _forecast(b),
                               "agree": round(100 * a["same"] / a["checks"]) if a["checks"] else None, "checks": a["checks"],
                               "profile": bool(eng.profile), "car": eng.result.get("car"), "cars": eng.result.get("cars"), "things": eng.things.view(overview.settings, datetime.now(eng.tz)), "generator": eng.result.get("generator"), "sources": eng.sources_used(), "learning": eng.learning.summary(), "blend": eng.blend_info(), "retro": eng.retro_shown(),
                               "decision": overview.engine_decision(lang(req)), "selfcheck": _meterless_ask(overview, eng.follow.check()) + eng.checks + (overview.controller.watch_checks() if overview.controller else [])
@@ -495,6 +524,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "roles": overview.roles(), "capacity_guess": guess, "area_guess": area,
                                   "zones": ZONES.get(country, []), "tou_presets": __import__("energy_pilot.sources", fromlist=["TOU_PRESETS"]).TOU_PRESETS, "country": country, "currency": runner.ha.config.get("currency"), "bare_spot": overview.bare_spot(), "phase_meters": overview.phase_meters(), "night_update_ok": __import__("energy_pilot.nightupdate", fromlist=["possible"]).possible(),
                                   "sources": {r: overview.source(r) for r in overview.roles()},
+                                  # what each sensor in use reads now (#255): a wrong or stuck one is seen at once
+                                  "values": _role_values(overview),
                                   # the power tariff found for the house (Norway's steps; Flanders' areas) - offered, never set
                                   "pt_offer": (getattr(overview, "ptsource", None) and overview.ptsource.offer()) or None,
                                   "pt_areas": _pt_areas(overview, country, runner.ha.config.get("latitude"), runner.ha.config.get("longitude")),

@@ -79,3 +79,15 @@ def test_timer_want_keeps_the_written_window_while_it_may_not_move():
     assert c._timer_want({}, later, 60, T0 + timedelta(minutes=5), False)["ctx"]["start"] == "21:00"  # 5 min later: kept
     assert c._timer_want({}, later, 60, T0 + timedelta(minutes=45), False)["ctx"]["start"] == "22:00"
     assert c._timer_want({}, set(), 60, T0, False) is None  # nothing planned: nothing written
+
+
+def test_charge_now_written_once_not_moved_every_minute_255():
+    from energy_pilot.control import Controller
+
+    c = Controller.__new__(Controller)
+    c.car_timer = cartimer.find(BYD)
+    c.engine = None
+    first = c._timer_want({"need_kwh": 14}, set(), 60, T0 + timedelta(seconds=30), True)["ctx"]
+    assert first["start"] == "18:02"  # a little ahead: the car's timer starts when its time comes
+    for m in (1, 2, 3, 10, 60):
+        assert c._timer_want({"need_kwh": 14}, set(), 60, T0 + timedelta(minutes=m), True)["ctx"] == first

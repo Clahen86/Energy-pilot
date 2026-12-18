@@ -208,6 +208,14 @@ class Saving(PilotEntity, SensorEntity):
     def native_value(self):
         return (self.d.get("engine") or {}).get("saving")
 
+    # The plan slot by slot (t, soc, battery_kw, grid_kw, house_kw, sun_kw, price) for your own graphs - not kept in
+    # the history (it changes every few minutes)
+    _unrecorded_attributes = frozenset({"forecast"})
+
+    @property
+    def extra_state_attributes(self):
+        return {"forecast": (self.d.get("engine") or {}).get("forecast") or []}
+
 
 class Yesterday(PilotEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.MONETARY

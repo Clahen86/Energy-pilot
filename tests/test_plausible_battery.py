@@ -10,8 +10,9 @@ from energy_pilot.overview import Overview
 
 def test_the_first_reading_is_always_taken():
     mem = {}
-    assert batteries.screen_soc(mem, "b", 0.0, 10, 5, 1000.0) == 0.0  # nothing before it: the self-test, a new setup
+    assert batteries.screen_soc(mem, "b", 7.0, 10, 5, 1000.0) == 7.0  # nothing before it: the self-test, a new setup
     assert batteries.screen_soc(mem, "b", 3.0, 10, 5, 1010.0) == 3.0
+    # (only a first 0 waits: a link coming back reads 0 - #254)
 
 
 def test_a_jump_the_battery_cant_make_is_rejected():
@@ -87,3 +88,10 @@ def test_flow_rejects_an_extra_batterys_jump(tmp_path):
     st["sensor.v2_soc"] = _pct(0)
     f = ov.flow()
     assert f["soc"] == 50 and f["batteries"][1]["soc"] is None  # held for the plan, the pack itself unknown
+
+
+def test_solax_export_amount_is_not_put_back_173():
+    from energy_pilot.selftest import SelfTest
+
+    calls = SelfTest._restore_calls({"number.solax_inverter_grid_export_limit": "-181", "number.solax_inverter_battery_minimum_capacity": "10"})
+    assert [c["data"]["entity_id"] for c in calls] == ["number.solax_inverter_battery_minimum_capacity"]

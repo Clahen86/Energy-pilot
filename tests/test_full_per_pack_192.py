@@ -34,3 +34,12 @@ def test_one_battery_as_before():
 def test_hint_in_the_panel():
     html = (Path(__file__).parents[1] / "energy_pilot/energy_pilot/frontend/index.html").read_text()
     assert "T_BATT_AC" in html and 'r === "battery_power"' in html
+
+
+def test_each_battery_shown_on_its_own():
+    from energy_pilot.blend import BatteryLearner
+
+    b = BatteryLearner({})
+    b.see(500, 60, 0.01, packs=[{"soc": 100}, {"soc": 20}])
+    d = b.pack_days(2)
+    assert d[0] == {"days": 0.0, "unseen": False} and d[1]["unseen"] is True

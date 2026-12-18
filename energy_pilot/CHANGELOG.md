@@ -6,6 +6,19 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.18.0 – 2026-12-18
+- Chargers with a status list instead of a plug sensor are found and work: "free" means no car (TOPAC EVE01 via Shelly), OCPP's "Status Connector" can be picked as the plug, and a short "unavailable" keeps the last state for up to 15 minutes
+- "Charge now" is no longer blocked by a plug no sensor tells about, and "Things to check" says so when the car is in control without a plug sensor
+- A car charged by its own timer (BYD): the start time is written once, a couple of minutes ahead, instead of being moved to "now" every minute - so the car really starts
+- A car with no charger power sensor: its own "charging" sensor and the charger's set power keep the car out of the house's use, so the battery doesn't feed it
+- A battery level of 0 % read while the inverter's connection comes back is no longer taken as real
+- An early warning when the car charges slower than planned and won't be ready - not only at the end
+- Settings show what each chosen sensor reads right now, and a car's own charging power is offered first
+- Marstek Venus on the Local API without a Marstek meter: "Energy Pilot covers the house" runs it in passive mode with the power Energy Pilot works out
+- The plan sensor has a forecast attribute: level, battery, grid, house, sun and price for the next 24 hours, slot by slot
+- "Last full" shows each battery on its own
+- The self-test no longer reports SolaX Gen3's export amount as a setting it couldn't put back
+
 ## 1.17.22 – 2026-12-18
 - "Stop charging" on the car card while the car charges by plan: it stays stopped until the car is unplugged, or until "Resume the plan"
 - "Charge once" for the home battery (Settings → battery targets): a % and a time, filled in the cheapest hours before then

@@ -32,8 +32,35 @@ def is_plugged(state: Any) -> bool:
     s = str(state or "").strip().lower().replace(" ", "_")
     if s in _UNPLUGGED or "unplug" in s or "disconnect" in s or "not_connected" in s or "not_plug" in s or s.startswith("no_"):
         return False
+    if s == "free" or s.endswith("_free") or "_free_" in s or s.startswith("free_"):
+        return False  # TOPAC EVE01 (Shelly): "charger_free" / "charger_free_fault" = no car (#195)
     return s in ("on", "true", "1") or any(w in s for w in (
         "plug", "connect", "charg", "wait", "paus", "suspend", "prepar", "finish", "complete", "occupied", "ready", "car"))
+
+
+def state_plug(attrs: dict[str, Any]) -> bool:
+    """A charger's status list (an enum sensor) that tells when a car is in: its options name charging and hold both a
+    state with no car and one with a car - TOPAC EVE01's "charger_free" … "charger_charging" (#195)."""
+    opts = [str(o) for o in (attrs.get("options") or []) if o is not None]
+    return (attrs.get("device_class") == "enum" and any("charg" in o.lower() for o in opts)
+            and any(not is_plugged(o) for o in opts) and any(is_plugged(o) for o in opts))
+
+
+# A charger's status as plain text (OCPP's "Status Connector": Available, Preparing, Charging, SuspendedEV …, #256)
+_STATUS_NAME = re.compile(r"status|state", re.I)
+_STATUS_WORDS = ("available", "preparing", "charging", "suspendedev", "suspendedevse", "finishing", "faulted", "occupied",
+                 "charger_free", "charger_wait", "charger_charging", "plugged", "connected", "disconnected", "waiting")
+
+
+def text_plug(entity_id: str, st: dict[str, Any] | None) -> bool:
+    """A sensor with no unit, named status/state, that shows a charger's status now - usable as the plug."""
+    if not entity_id.startswith("sensor.") or not _STATUS_NAME.search(entity_id.split(".", 1)[1]):
+        return False
+    a = (st or {}).get("attributes") or {}
+    if a.get("unit_of_measurement") or a.get("device_class") not in (None, "enum"):
+        return False
+    v = str((st or {}).get("state") or "").strip().lower().replace(" ", "_")
+    return v in _STATUS_WORDS
 
 
 def extras(settings: dict[str, Any]) -> list[dict[str, Any]]:

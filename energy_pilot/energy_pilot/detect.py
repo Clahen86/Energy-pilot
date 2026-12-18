@@ -414,9 +414,18 @@ def charger_devices(entities: list[dict[str, Any]], devices: dict[str, Any], sta
     (Settings > Car) instead of sensor by sensor. Only what sits on the charger's own device: a plug sensor from the
     car's integration would hide the charger's controls. A device without both power and plug is no charger (evcc's
     site with the house's power)."""
+    from .chargers import state_plug, text_plug
+
     by_dev: dict[str, list[dict[str, Any]]] = {}
     for e in entities:
         if e.get("platform") in CHARGER_INTEGRATIONS and e.get("device_id") and not e.get("disabled_by"):
+            by_dev.setdefault(e["device_id"], []).append(e)
+    # Any other integration's device with a charger's status list (TOPAC EVE01 via Shelly, #195): a charger too
+    status_devs = {e["device_id"] for e in entities if e.get("device_id") and not e.get("disabled_by")
+                   and str(e.get("entity_id") or "").startswith("sensor.") and e.get("platform") not in CHARGER_INTEGRATIONS
+                   and state_plug((states.get(e["entity_id"]) or {}).get("attributes") or {})}
+    for e in entities:
+        if e.get("device_id") in status_devs and not e.get("disabled_by"):
             by_dev.setdefault(e["device_id"], []).append(e)
     out = []
     for dev_id, ents in by_dev.items():
@@ -428,6 +437,11 @@ def charger_devices(entities: list[dict[str, Any]], devices: dict[str, Any], sta
         power = next((x for x in powers if re.search(r"charg", x)), powers[0] if powers else None)
         plug = next((x for x in ids if x.startswith("binary_sensor.") and (a(x).get("device_class") == "plug" or CHARGER_PLUG.search(x))
                      and not CHARGER_NOT_PLUG.search(x)), None)
+        if plug is None:
+            plug = next((x for x in ids if x.startswith("sensor.") and state_plug(a(x))), None)
+        if plug is None:  # OCPP's status as text (#256): the connector's own first - the box's stays "Available"
+            texts = [x for x in ids if text_plug(x, states.get(x))]
+            plug = next((x for x in texts if "connector" in x), texts[0] if texts else None)
         if not power or not plug:
             continue
         session = next((x for x in ids if x.startswith("sensor.") and unit(x) in ("kwh", "wh") and CHARGER_SESSION.search(x)

@@ -1334,10 +1334,16 @@ class Controller:
         now = _time.time()
         for p in parts:
             new, prev = shares.get(p, 0.0), fol.get(p, 0.0)
-            if not follow.write_due(prev, new, now - at.get(p, 0.0)):
-                continue
             prof = adapters.PROFILES.get(self.profile_key(p) or "") or {}
-            calls = self._clamp(adapters.resolve([(prof["follow_power"], "number", "{power_w}")], self._pool(p), {"power_w": new}))
+            # a passive mode that runs out by itself (Marstek's Local API, 15 minutes): re-sent every 4 minutes
+            keep = bool(prof.get("follow_call")) and p in fol and now - at.get(p, 0.0) >= 240
+            if not follow.write_due(prev, new, now - at.get(p, 0.0)) and not keep and not (prof.get("follow_call") and p not in fol):
+                continue
+            if prof.get("follow_call"):
+                dev = (getattr(self, "battery_device", None) if p == "battery" else (self.bat_info.get(p) or {}).get("device")) or ""
+                calls = self._clamp(adapters.resolve(prof["follow_call"], self._pool(p), {"power_w": round(new), "device_id": dev}))
+            else:
+                calls = self._clamp(adapters.resolve([(prof["follow_power"], "number", "{power_w}")], self._pool(p), {"power_w": new}))
             if calls and await self._send(calls, part=None if test_part else p) == "ok":  # the test writes in shadow too
                 fol[p], at[p] = new, now
 
@@ -1868,8 +1874,16 @@ class Controller:
             except Exception:  # noqa: BLE001 - a rough length is enough for "charge now"
                 kw = 7.0
             kw = kw if kw > 0 else 7.0
-            start = now.replace(second=0, microsecond=0)
-            win = (start, start + timedelta(hours=max(1.0, need / kw if need else 4.0)))
+            try:
+                held = (datetime.fromisoformat(last["start"]), datetime.fromisoformat(last["end"])) if last.get("manual") else None
+            except (KeyError, TypeError, ValueError):
+                held = None
+            if held and held[0] - timedelta(minutes=5) <= now < held[1]:
+                win = held  # "charge now" written once: not moved to "now" every minute, or the car never starts (#255)
+            else:
+                # a minute or two ahead: the car's timer starts when its start time comes, not one already passed
+                start = now.replace(second=0, microsecond=0) + timedelta(minutes=2)
+                win = (start, start + timedelta(hours=max(1.0, need / kw if need else 4.0)))
         else:
             win = cartimer.window(sorted(planned), slot / 60)
         if win is None:
@@ -1877,7 +1891,9 @@ class Controller:
         if not cartimer.due(last or None, win[0], win[1], now) and last.get("start") and not manual:
             win = (datetime.fromisoformat(last["start"]), datetime.fromisoformat(last["end"]))
         elif last.get("start") != win[0].isoformat() or last.get("end") != win[1].isoformat():
-            last.update(start=win[0].isoformat(), end=win[1].isoformat(), t=now.timestamp())
+            if win[0] <= now:  # a window that has begun: the car's timer starts when its start time comes, not one passed (#254)
+                win = (now.replace(second=0, microsecond=0) + timedelta(minutes=2), win[1])
+            last.update(start=win[0].isoformat(), end=win[1].isoformat(), t=now.timestamp(), manual=manual)
         self.car_why = "car_timer"
         return {"intent": "timer", "ctx": {"start": win[0].strftime("%H:%M"), "end": win[1].strftime("%H:%M"),
                                            "from": win[0].isoformat(), "to": win[1].isoformat()}}
@@ -2175,7 +2191,7 @@ class Controller:
                 # Energy Pilot covers the house itself (follow.py): a forced discharge, its power set by follow_tick -
                 # while it already follows, the power it has is left alone (a 30-minute re-send would zero it)
                 prof = adapters.PROFILES.get(self.profile_key(part) or "") or {}
-                start = [s for s in prof["follow_start"] if not ((getattr(self, "_follow", None) or {}).get(part) and s[1] == "number")]
+                start = [s for s in prof["follow_start"] if not ((getattr(self, "_follow", None) or {}).get(part) and s[1] in ("number", "service"))]
                 return self._clamp(adapters.resolve(start, self._pool(part), want["ctx"], self.regs_for(part)))
             calls = self._clamp(adapters.resolve(steps.get(key) or steps.get("normal", []), self._pool(part), want["ctx"], self.regs_for(part)))
             return self._floor_from(part, self._fixed(part, want["intent"], calls))

@@ -389,6 +389,7 @@ class BatteryLearner:
             now = time.time()
             seen = self.s.get("pack_full") if isinstance(self.s.get("pack_full"), dict) else {}
             seen = {k: v for k, v in seen.items() if int(k) < len(packs)}
+            self.s.setdefault("pack_since", now)  # each battery's "not seen full since" counts from here
             for i, p in enumerate(packs):
                 if isinstance(p, dict) and p.get("soc") is not None and float(p["soc"]) >= 99:
                     seen[str(i)] = now
@@ -430,6 +431,13 @@ class BatteryLearner:
             self.s["last_full"] = time.time()
             self.s["full_unseen"] = True  # counted from when it started watching, not from a full battery seen
         return (time.time() - float(self.s["last_full"])) / 86400
+
+    def pack_days(self, n: int) -> list[dict[str, Any]]:
+        """Each battery's days since it was last at 99 % or more (#192) - "unseen" when not since it was first watched."""
+        seen = self.s.get("pack_full") if isinstance(self.s.get("pack_full"), dict) else {}
+        since, now = float(self.s.get("pack_since") or time.time()), time.time()
+        return [{"days": round((now - float(seen[str(i)])) / 86400, 1), "unseen": False} if str(i) in seen
+                else {"days": round((now - since) / 86400, 1), "unseen": True} for i in range(n)]
 
     def taper(self) -> tuple[tuple[float, float], ...]:
         """How much of its charge power the battery really takes near full, as (from level, share) - learned by

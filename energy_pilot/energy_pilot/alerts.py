@@ -96,7 +96,41 @@ class Alerts:
                     out.append((f"car:{ready.date()}:{ready.strftime('%H%M')}", "car", {"t": ready.strftime("%H:%M"), "k": f"{car['short_kwh']:.0f}"}))
             except (KeyError, TypeError, ValueError):
                 pass
+        elif ctl and ctl.mode("car") == "control" and (f := self.ov.flow() or {}).get("plug") and car.get("ready"):
+            # The plan counts on the charger's full power; a car that takes less (the charger's own load balancing, #241)
+            # would only show short at the end. Charging slower than planned for 10 minutes: what the planned slots
+            # still give at the speed it really charges - told now, not 10 minutes before it leaves.
+            try:
+                short = self._slow_short(eng, car, f, now)
+            except Exception:  # noqa: BLE001 - only a warning
+                short = None
+            if short is not None and short >= 1:
+                first = self.since.setdefault("carslow", t)
+                if t - first >= 600:
+                    ready = datetime.fromisoformat(car["ready"]).astimezone(now.tzinfo)
+                    out.append((f"car:{ready.date()}:{ready.strftime('%H%M')}", "car", {"t": ready.strftime("%H:%M"), "k": f"{short:.0f}"}))
+            else:
+                self.since.pop("carslow", None)
         return out
+
+    @staticmethod
+    def _slow_short(eng: Any, car: dict[str, Any], f: dict[str, Any], now: datetime) -> float | None:
+        """kWh short at leaving when the car keeps charging at the speed it does now - None when it charges as planned."""
+        from datetime import timedelta
+
+        from .engine import car_kw
+
+        kw, w = float(car_kw(eng)), float(f.get("ev") or 0.0)
+        if kw <= 0 or w < 500 or w >= kw * 850:
+            return None
+        ready = datetime.fromisoformat(car["ready"]).astimezone(now.tzinfo)
+        if not 0 < (ready - now).total_seconds() < 12 * 3600:
+            return None
+        slot = timedelta(minutes=int(car.get("slot_min") or 60))
+        hours = sum(max(0.0, (min(s + slot, ready) - max(s, now)).total_seconds() / 3600)
+                    for s in (datetime.fromisoformat(x).astimezone(now.tzinfo) for x in car.get("hours") or []))
+        need = float(car.get("need_kwh") or 0.0)
+        return round(need - hours * w / 1000, 1) if need > 0 else None
 
     async def tick(self, now: datetime) -> None:
         targets = [p for p in (self.ov.settings.get("alerts_to") or []) if isinstance(p, str)]

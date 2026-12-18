@@ -1185,6 +1185,10 @@ PROFILES: dict[str, dict[str, Any]] = {
         "hold": [("marstek_local_api.set_passive_mode", "service", {"device_id": "{device_id}", "power": 0, "duration": 900})],
         "charge": [("marstek_local_api.set_passive_mode", "service", {"device_id": "{device_id}", "power": "-{power_w}", "duration": 900})],
         "export": [("marstek_local_api.set_passive_mode", "service", {"device_id": "{device_id}", "power": "{power_w}", "duration": 900})],
+        # Without a Marstek meter (P1/CT) its Auto mode idles at 0 W (#119): with "Energy Pilot covers the house" on,
+        # normal is passive mode, its power following the house (follow.py) - re-sent before the 15 minutes run out
+        "follow_start": [("marstek_local_api.set_passive_mode", "service", {"device_id": "{device_id}", "power": 0, "duration": 900})],
+        "follow_call": [("marstek_local_api.set_passive_mode", "service", {"device_id": "{device_id}", "power": "{power_w}", "duration": 900})],
     },
     # HomeWizard Plug-In Battery through HA's own homewizard integration (P1 meter): one select on the meter steers
     # the battery group - "zero" (net zero, its own), "to_full" (charge from the grid now), "standby", and on newer

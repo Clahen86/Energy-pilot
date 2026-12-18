@@ -358,6 +358,8 @@ class SelfTest:
         for e, v in saved.items():
             if e.startswith("reg:") or (e.startswith("select.") and e.endswith("lock_state")):
                 continue
+            if e.startswith("number.") and e.endswith("grid_export_limit"):
+                continue  # SolaX Gen3's one-shot export amount (with its "grid export" button): no setting of the owner's (#173)
             d = e.split(".")[0]
             if d == "select":
                 calls.append({"domain": "select", "service": "select_option", "data": {"entity_id": e, "option": v}})

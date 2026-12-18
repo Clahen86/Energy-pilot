@@ -158,6 +158,18 @@ def screen_soc(mem: dict[str, Any], key: str, soc: float | None, kwh: Any, max_k
     if soc is None:
         return None
     last = mem.get(key)
+    zk = f"{key}:zero"
+    if soc <= 0 and (last is None or last["soc"] <= 0):
+        # A first level of 0 (the add-on started while a Victron GX / Modbus link was coming back, #254) is no level:
+        # unknown until it has said so for a while - never charged at full power from the grid on a 0 that isn't true.
+        since = mem.setdefault(zk, now)
+        if now - since < SOC_GRACE_S:
+            return None
+    else:
+        mem.pop(zk, None)
+    if last is not None and last["soc"] <= 0 < soc:
+        mem[key] = {"soc": soc, "t": now}  # back from 0: a level that comes back is taken at once
+        return soc
     if last is None or abs(soc - last["soc"]) <= JUMP_MARGIN or abs(soc - last["soc"]) <= soc_allowed(
             float(kwh() if callable(kwh) else kwh), max_kw, now - last["t"]):
         mem[key] = {"soc": soc, "t": now}

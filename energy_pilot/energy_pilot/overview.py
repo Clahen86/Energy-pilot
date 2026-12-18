@@ -210,6 +210,14 @@ def hourly_avg(prices: dict[datetime, float]) -> dict[datetime, float]:
     return {k: round(sum(b) / len(b), 5) for k, b in sorted(buckets.items())}
 
 
+from .detect import CAR_BRANDS as CAR_NAMES  # noqa: E402
+
+def chargers_text_plug(e: str, st: dict) -> bool:
+    from .chargers import text_plug
+
+    return text_plug(e, st)
+
+
 class Overview:
     def __init__(self, ha: Any, data_dir: Path) -> None:
         self.ha = ha
@@ -757,8 +765,8 @@ class Overview:
                     continue  # a battery's health is not its level (#152)
                 # A binary plug sensor, or a charger's status list (VEVOR, OCPP …) that says when the car is in.
                 if cls == "plug" and not ((domain == "binary_sensor" and dc in ("plug", "power", None))
-                                          or (domain == "sensor" and dc == "enum")):
-                    continue
+                                          or (domain == "sensor" and dc == "enum") or chargers_text_plug(e, s)):
+                    continue  # (OCPP's "Status Connector" is plain text, #256)
                 if cls == "energy" and not (dc == "energy" or (domain == "sensor" and not dc and unit in ("kwh", "wh"))):
                     continue
                 if cls == "temperature" and not (dc == "temperature" or (domain == "sensor" and not dc and unit in ("°c", "°f", "c", "f"))):
@@ -766,6 +774,9 @@ class Overview:
                 if name in ("price", "sell_price") and domain not in PRICE_DOMAINS:
                     continue  # "update.tibber_price_…" is named like a price but holds none
                 guess = e in spec["known"] or any(w in e for w in spec["words"])
+                if name == "ev_power" and not guess and domain == "sensor" and re.search(r"(battery|charg\w*)_power", e) \
+                        and CAR_NAMES.search(f"{e} {a.get('friendly_name') or ''}"):
+                    guess = True  # the car's own charging power (BYD's "battery power", #255): offered first, not picked by itself
                 if name == "ev_soc":
                     # Cars' levels first; other % sensors may still be picked by hand (a template, MQTT …).
                     guess = e in str((self.detected.get("_ev_soc_options") or {}).get("entity_id", "")).split()
@@ -888,7 +899,7 @@ class Overview:
         ev = self.scaled("ev_power", _watts(st.get(r["ev_power"])) if r["ev_power"] else None)
         from . import chargers
 
-        plug = chargers.is_plugged((st.get(r["ev_plug"]) or {}).get("state")) if r["ev_plug"] else None
+        plug = self._plug_now(r["ev_plug"], (st.get(r["ev_plug"]) or {}).get("state")) if r["ev_plug"] else None
         if plug is None:
             # No plug sensor on the charger, but the cars all have the same one (SmartEVSE's "Car connected" set on
             # each car, #245 reports): that one tells for the charger. Unknown/unavailable: as before.
@@ -903,7 +914,7 @@ class Overview:
         cars = [chargers.read(st, c, self.settings.get("plug_marks")) for c in chargers.live(self.settings)] or None
         if cars and any(c["power"] is not None for c in cars):
             ev = (ev or 0.0) + sum(c["power"] or 0.0 for c in cars)  # all the chargers: shown and taken out of the house together
-        ev_est, measured_grid_now = False, grid is not None
+        ev_est, measured_grid_now, from_car = False, grid is not None, False
         if r["ev_power"] and not cars and grid is not None and self._cloud_ev_stale(ev, (pv or 0) + grid - (batt or 0)):
             ev = 0.0
         if r["ev_power"] and plug and not cars and (ev or 0) < 200 and grid is not None and measured_grid_now:
@@ -911,8 +922,14 @@ class Overview:
             # charges (#107): the charger's own power is taken when the car says it charges and the house really uses it
             if (guess := self._ev_guess(st, r["ev_power"], (pv or 0) + grid - (batt or 0))) is not None:
                 ev, ev_est = guess, True
+        if not r["ev_power"] and r["ev_plug"] and plug and not cars and grid is not None:
+            # No charger power at all (an Alfen not in Home Assistant, #254): the car's own "charging" says it charges,
+            # and the charger's set power is what it takes - the car isn't counted as the house (nor fed by the battery)
+            if (guess := self._ev_from_car(st, r["ev_plug"], (pv or 0) + grid - (batt or 0))) is not None:
+                ev, ev_est, from_car = guess, True, True
         # Positive battery = charging (Growatt reports discharge as negative). Grid: positive = buying.
-        if house is not None and ev and self.engine and self.engine.ev_in_house():
+        if house is not None and ev and self.engine and (self.engine.ev_in_house()
+                                                         or (from_car and self.settings.get("ev_in_house") is None)):
             house = max(0.0, house - ev)  # the car is in the house's sensor: it is shown (and planned) on its own
         measured_grid = grid is not None  # from a meter, not worked out from the others below
         if grid is None and None not in (pv, house):
@@ -925,6 +942,27 @@ class Overview:
             "has": {"pv": pv is not None, "battery": soc is not None or batt is not None, "grid": grid is not None,
                     "ev": r["ev_power"] is not None or r["ev_plug"] is not None},
         }
+
+    def _ev_from_car(self, st: dict[str, Any], plug_e: str, used_w: float) -> float | None:
+        """The car's "charging" binary sensor on the same device as its plug sensor is on: the charger's set power (at
+        most what the house uses now). Else None."""
+        reg = (getattr(self.controller, "_ent_reg", None) or {}) if self.controller else {}
+        dev = (reg.get(plug_e) or {}).get("device_id")
+        if not dev:
+            return None
+        ch = next((x["entity_id"] for x in reg.values() if x.get("device_id") == dev and x["entity_id"].startswith("binary_sensor.")
+                   and x["entity_id"] != plug_e and re.search(r"(charging|opladen|laden|lader|lädt|charge|laddar)$",
+                                                               str(x.get("translation_key") or x["entity_id"]))
+                   and not re.search(r"plug|cable|stik|stekker|kabel|connected|lock|door|port|error|fault", x["entity_id"])), None)
+        if not ch or (st.get(ch) or {}).get("state") != "on":
+            return None
+        try:
+            kw = float(self.settings.get("charger_kw") or 0)
+        except (TypeError, ValueError):
+            return None
+        if kw <= 0 or used_w < kw * 600:
+            return None
+        return min(kw * 1000, used_w)
 
     def ev_cloud(self) -> str | None:
         """The car's power sensor comes from a car maker's cloud (MySkoda, Tesla …), not a charger on the wall: its
@@ -941,6 +979,22 @@ class Overview:
                     and re.search(r"charg(ing|e)_(state|status)$", str(x.get("translation_key") or x["entity_id"])):
                 return x["entity_id"]
         return ""
+
+    def _plug_now(self, entity: str, state: Any) -> bool:
+        """The plug sensor's answer - and while it drops out for a moment (OCPP mid-session, #256), the last one it gave,
+        for up to 15 minutes."""
+        import time as _time
+
+        from . import chargers
+
+        last = self.__dict__.setdefault("_plug_last", {})
+        v = str(state or "").strip().lower()
+        if v in ("", "unavailable", "unknown", "none"):
+            seen = last.get(entity)
+            return bool(seen and _time.time() - seen[1] < 900 and seen[0])
+        plugged = chargers.is_plugged(state)
+        last[entity] = (plugged, _time.time())
+        return plugged
 
     def _cloud_ev_stale(self, ev: float | None, used_w: float) -> bool:
         """A car maker's cloud lags the other way too: 5 kW minutes after the car stopped, more than the whole house

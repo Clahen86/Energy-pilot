@@ -1585,7 +1585,16 @@ class Engine:
                 due = max(0.0, FULL_EVERY_D - days)
         except Exception:  # noqa: BLE001 - only for the page
             pass
-        return {"days": round(days, 1), "unseen": bool(self.batt_learn.s.get("full_unseen")), "due": None if due is None else round(due, 1)}
+        out = {"days": round(days, 1), "unseen": bool(self.batt_learn.s.get("full_unseen")), "due": None if due is None else round(due, 1)}
+        try:
+            from . import batteries
+
+            n = 1 + len(batteries.extras(self.ov.settings))
+            if n > 1 and hasattr(self.batt_learn, "pack_days"):
+                out["packs"] = self.batt_learn.pack_days(n)  # each battery on its own (#192)
+        except Exception:  # noqa: BLE001 - only for the page
+            pass
+        return out
 
     def grid_max_soc_set(self, kind: str) -> float:
         """The grid charge limit without the balancing charge: as set, else 95 % (NMC 90 %)."""
