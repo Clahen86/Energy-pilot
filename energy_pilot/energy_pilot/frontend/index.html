@@ -3536,7 +3536,11 @@ function carCard(ev, f) {
       ${data.engine?.car?.waits ? `<div class="muted" style="margin:-4px 0 8px">${esc((RDAY[L] || RDAY.en).wait)}</div>` : ""}` : "",
     ev.soc_known ? evSocHtml(ev, true) : "",
     ev.cap != null && !ev.soc_known ? `<div class="evrow"><div class="t"><b>${T.atMost}</b><span>${T.xPerCharge}</span></div><div class="range"><input type="range" min="0" max="${ev.cap_max || 100}" step="1" value="${ev.cap}" data-ev="cap"><b id="capv" class="rtn">${num(ev.cap, 0)} kWh</b></div></div>` : ""].join("");
-  const btn = ev.manual != null ? `<button class="evnow ${ev.manual ? "on" : ""}" data-ev="manual" aria-label="${T.chargeNow}"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M13 2.5 5.5 13.5H12l-1 8 7.5-11H12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>${ev.manual ? esc(f.plug || charging ? C.stop : (C.stopWait || C.stop)) : T.chargeNow}</button>` : "";
+  const P = T_PAUSE[L] || T_PAUSE.en, stopIc = `<svg viewBox="0 0 24 24" width="16" height="16"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
+  // "Stop" while it charges by plan or sun (#241) - until it is unplugged, or the plan is resumed
+  const btn = ev.manual != null && !ev.manual && ev.paused ? `<div class="muted" style="margin:10px 0 0">${esc(P.paused)}</div><button class="evnow on" data-ev="pause" data-on="0">${esc(P.resume)}</button>`
+    : ev.manual != null && !ev.manual && charging ? `<button class="evnow on" data-ev="pause" data-on="1">${stopIc}${esc(P.stop)}</button>`
+    : ev.manual != null ? `<button class="evnow ${ev.manual ? "on" : ""}" data-ev="manual" aria-label="${T.chargeNow}"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M13 2.5 5.5 13.5H12l-1 8 7.5-11H12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>${ev.manual ? esc(f.plug || charging ? C.stop : (C.stopWait || C.stop)) : T.chargeNow}</button>` : "";
   return `<div class="card fade evcard"><div class="rthd"><svg viewBox="0 0 64 28" class="rti" style="color:var(--car);width:24px">${CAR_IC}</svg>${T.carTitle}${ev.session_kwh != null ? `<span class="r rtn" style="font-weight:500;color:var(--muted)">${num(ev.session_kwh, 1)} kWh ${T.session}</span>` : ""}</div>
     ${hero}${carShort(data?.engine?.car)}${flowLine}${graph}${sess}${today}<div class="rtsec" style="padding-top:4px">${rows}</div>${btn}</div>`;
 }
@@ -3694,12 +3698,29 @@ const T_AC = {
   nb: { grid: "målt på nettet · {n} målinger", wait: "måler … {a} av {n}", cyc: "hele ladinger og utladinger · {p} punkter", cycT: "Hele ladinger og utladinger", cycWait: "måler … {p} av {np} punkter, {d} av {nd} dager", cycNo: "ikke brukt: {why}", cycWhy: {"outside": "urealistisk tall", "spread": "målingene er uenige", "drift": "tallet har flyttet seg", "apart": "for langt fra sprangmålingen"} },
   it: { grid: "misurato sulla rete · {n} misurazioni", wait: "misurazione … {a} di {n}", cyc: "cariche e scariche complete · {p} punti", cycT: "Cariche e scariche complete", cycWait: "misurazione … {p} di {np} punti, {d} di {nd} giorni", cycNo: "non usato: {why}", cycWhy: {"outside": "valore non realistico", "spread": "le misure non concordano", "drift": "il valore si è spostato", "apart": "troppo lontano dalla misura a salti"} },
 };
+// The car's stop button while it charges by plan (#241)
+const T_PAUSE = {
+  da: { stop: "Stop opladningen", paused: "Stoppet – lader efter planen igen, når bilen sættes i næste gang", resume: "Fortsæt planen" },
+  en: { stop: "Stop charging", paused: "Stopped – follows the plan again the next time the car is plugged in", resume: "Resume the plan" },
+  pl: { stop: "Zatrzymaj ładowanie", paused: "Zatrzymane – wraca do planu przy następnym podłączeniu auta", resume: "Wróć do planu" },
+  de: { stop: "Laden stoppen", paused: "Gestoppt – folgt beim nächsten Einstecken wieder dem Plan", resume: "Plan fortsetzen" },
+  fr: { stop: "Arrêter la charge", paused: "Arrêtée – suit à nouveau le plan au prochain branchement", resume: "Reprendre le plan" },
+  nl: { stop: "Laden stoppen", paused: "Gestopt – volgt het plan weer zodra de auto opnieuw wordt aangesloten", resume: "Plan hervatten" },
+  sv: { stop: "Stoppa laddningen", paused: "Stoppad – följer planen igen nästa gång bilen kopplas in", resume: "Fortsätt planen" },
+  nb: { stop: "Stopp ladingen", paused: "Stoppet – følger planen igjen neste gang bilen kobles til", resume: "Fortsett planen" },
+  it: { stop: "Ferma la carica", paused: "Fermata – segue di nuovo il piano al prossimo collegamento", resume: "Riprendi il piano" },
+};
 // "Charge to X % by then" from an automation (the energy_pilot.charge_to action) - once
 const T_ONCE = {
-  da: { t: "Én gang: {s} % inden {d} kl. {t}" }, en: { t: "Once: {s} % by {d} {t}" }, pl: { t: "Jednorazowo: {s} % do {d} o {t}" }, de: { t: "Einmal: {s} % bis {d} {t} Uhr" },
-  fr: { t: "Une fois : {s} % avant {d} {t}" }, nl: { t: "Eén keer: {s} % vóór {d} {t}" }, sv: { t: "En gång: {s} % före {d} kl. {t}" },
-  nb: { t: "Én gang: {s} % før {d} kl. {t}" },
-  it: { t: "Una volta: {s} % entro {d} {t}" },
+  da: { t: "Én gang: {s} % inden {d} kl. {t}", add: "+ Lad én gang", by: "inden kl.", ok: "Lad" },
+  en: { t: "Once: {s} % by {d} {t}", add: "+ Charge once", by: "by", ok: "Charge" },
+  pl: { t: "Jednorazowo: {s} % do {d} o {t}", add: "+ Naładuj raz", by: "do", ok: "Ładuj" },
+  de: { t: "Einmal: {s} % bis {d} {t} Uhr", add: "+ Einmal laden", by: "bis", ok: "Laden" },
+  fr: { t: "Une fois : {s} % avant {d} {t}", add: "+ Charger une fois", by: "avant", ok: "Charger" },
+  nl: { t: "Eén keer: {s} % vóór {d} {t}", add: "+ Eén keer laden", by: "vóór", ok: "Laden" },
+  sv: { t: "En gång: {s} % före {d} kl. {t}", add: "+ Ladda en gång", by: "före kl.", ok: "Ladda" },
+  nb: { t: "Én gang: {s} % før {d} kl. {t}", add: "+ Lad én gang", by: "før kl.", ok: "Lad" },
+  it: { t: "Una volta: {s} % entro {d} {t}", add: "+ Carica una volta", by: "entro", ok: "Carica" },
 };
 // When the battery was last full, and when it may next be charged to 100 % once to balance its cells (#229)
 const T_FULL = {
@@ -4660,6 +4681,7 @@ function sourceLabel(src) {
 // Solar can be several arrays (and forecasts): they are added up.
 const MULTI = ["pv_power", "other_power", "solar_today", "solar_tomorrow", "extra_load", "extra_load_power"];
 let roleAdd = {}, roleFind = {}, roleOpen = new Set();
+let onceForm = false;  // "charge the battery once to X % by HH:MM" being filled in (#241)
 function roleList(r) {
   const c = (settings.settings.roles || {})[r];
   return Array.isArray(c) ? c : c ? [c] : [];
@@ -4935,7 +4957,9 @@ function styleView() {
     const ts = v.battery_targets || [];
     const once = (v.battery_once || []).filter((x) => new Date(x.at) > new Date()), o = T_ONCE[L] || T_ONCE.en;
     const onceHtml = once.map((x) => { const d = new Date(x.at); return `<span class="times2"><span>${o.t.replace("{s}", Math.round(x.soc)).replace("{d}", d.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "numeric" })).replace("{t}", d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }))}</span><button class="link" data-oncedel="${esc(x.at)}" aria-label="${T.btg.del}">✕</button></span>`; }).join("");
-    return row(T.btg.title + infoB("s_targets"), T.btg.hint, `<div class="btargets">${onceHtml}${ts.map((t, i) => `<span class="times2"><input type="time" data-btt="${i}" value="${esc(t.time || "")}"><span class="unitin"><input class="numin" type="number" inputmode="numeric" min="5" max="100" step="5" data-bts="${i}" value="${t.soc ?? ""}" placeholder="80"><i>%</i></span><button class="btsun${t.sun ? " on" : ""}" data-btsun="${i}" aria-pressed="${!!t.sun}" title="${esc(T.btg.sun || "Sun only")}" aria-label="${esc(T.btg.sun || "Sun only")}">☀️</button><button class="link" data-btdel="${i}" aria-label="${T.btg.del}">✕</button></span>`).join("")}<button class="link" data-btadd>${T.btg.add}</button></div>`);
+    return row(T.btg.title + infoB("s_targets"), T.btg.hint, `<div class="btargets">${onceHtml}${ts.map((t, i) => `<span class="times2"><input type="time" data-btt="${i}" value="${esc(t.time || "")}"><span class="unitin"><input class="numin" type="number" inputmode="numeric" min="5" max="100" step="5" data-bts="${i}" value="${t.soc ?? ""}" placeholder="80"><i>%</i></span><button class="btsun${t.sun ? " on" : ""}" data-btsun="${i}" aria-pressed="${!!t.sun}" title="${esc(T.btg.sun || "Sun only")}" aria-label="${esc(T.btg.sun || "Sun only")}">☀️</button><button class="link" data-btdel="${i}" aria-label="${T.btg.del}">✕</button></span>`).join("")}<button class="link" data-btadd>${T.btg.add}</button>${onceForm ? (() => { const d = new Date(Date.now() + 3 * 3600000); const tm = `${String(d.getHours()).padStart(2, "0")}:00`;
+      return `<span class="times2 onceform"><span class="unitin"><input class="numin" type="number" inputmode="numeric" min="5" max="100" step="5" data-oncesoc value="100"><i>%</i></span><span>${esc(o.by)}</span><input type="time" data-oncetime value="${tm}"><button class="link" data-onceok>${esc(o.ok)}</button></span>`; })()
+      : `<button class="link" data-onceadd>${esc(o.add)}</button>`}</div>`);
   };
   const SC = { battery: "var(--batt)", car: "var(--car)", bolt: "var(--sun)", grid: "var(--grid)", pause: "var(--muted)" };
   const adv = (id, body) => body.trim() ? `<details class="adv" data-adv="${id}" ${advOpen.has(id) ? "open" : ""}><summary>${T.chk.adv}</summary>${body}</details>` : "";
@@ -5577,6 +5601,14 @@ function wire() {
   document.querySelectorAll("[data-supcarok]").forEach((b) => b.onclick = () => saveSet({ supplier_car_ok: true }));
   document.querySelectorAll("[data-bool]").forEach((b) => b.onclick = () => { const cur = settings.settings[b.dataset.bool] ?? (b.dataset.def === "true"); saveSet({ [b.dataset.bool]: !cur }); });
   document.querySelectorAll("[data-num]").forEach((i) => i.onchange = () => saveSet({ [i.dataset.num]: i.value === "" ? null : Number(i.value.replace(",", ".")) }));
+  document.querySelector("[data-onceadd]")?.addEventListener("click", () => { onceForm = true; render(); });
+  document.querySelector("[data-onceok]")?.addEventListener("click", async () => {
+    const soc = Number(document.querySelector("[data-oncesoc]")?.value), time = document.querySelector("[data-oncetime]")?.value;
+    if (!(soc >= 5 && soc <= 100) || !time) return;
+    const r = await api("/api/charge_to", { soc, time });
+    if (r && !r.error) { onceForm = false; toast(r.warning || TT.saved, !r.warning); }
+    settings = await api("/api/settings"); await load(); render();
+  });
   document.querySelectorAll("[data-oncedel]").forEach((b) => b.onclick = async () => {
     await api("/api/charge_to", { remove: b.dataset.oncedel }); settings = await api("/api/settings"); await load(); render();
   });
@@ -5785,6 +5817,7 @@ function wire() {
     await load(); render();
   };
   $("[data-ev=manual]")?.addEventListener("click", async (e) => { const b = e.currentTarget, on = !b.classList.contains("on"); b.classList.toggle("on", on); await evSet({ manual: on }); });
+  $("[data-ev=pause]")?.addEventListener("click", (e) => evSet({ pause: e.currentTarget.dataset.on === "1" }));
   $("[data-ev=ready]")?.addEventListener("change", (e) => evSet({ ready: e.target.value ? e.target.value + ":00" : "" }));
   $("[data-ev=readyday]")?.addEventListener("change", (e) => evSet({ ready_day: e.target.value }));
   document.querySelectorAll("[data-evtarget]").forEach((b) => b.onclick = async () => { await api("/api/ev", { target: Number(b.dataset.evtarget), trip: false }); await load(); render(); });

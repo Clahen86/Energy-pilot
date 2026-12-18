@@ -194,7 +194,9 @@ async def end_charge_now(ov: Any, ha: Any, was: bool, was_extra: dict[int, bool]
     pe = ov.role("ev_plug")
     if was and pe and unplugged((states.get(pe) or {}).get("state")):
         if st.get("ev_ready_day"):
-            ov.save({"ev_ready_day": None})  # a later ready day is for one charge, like "charge now"
+            ov.save({"ev_ready_day": None})
+        if st.get("ev_pause"):
+            ov.save({"ev_pause": False})  # "stop" is for this charge: the next plug-in follows the plan  # a later ready day is for one charge, like "charge now"
         me = ov.role("ev_manual")
         if me:
             if (states.get(me) or {}).get("state") == "on":

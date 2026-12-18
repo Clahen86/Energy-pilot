@@ -694,6 +694,21 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                         overview.engine.run()
                     except Exception:  # noqa: BLE001
                         pass
+        if "pause" in body or body.get("manual"):
+            # "Stop" while the car charges by plan (#241): no charging - plan or sun - until it is unplugged (or the
+            # plan is resumed). "Charge now" ends it too.
+            overview.save({"ev_pause": bool(body.get("pause")) and not body.get("manual")})
+            if "pause" in body and "manual" not in body:
+                if overview.engine:
+                    try:
+                        overview.engine.run()
+                    except Exception:  # noqa: BLE001
+                        pass
+                if overview.controller:
+                    try:
+                        await overview.controller.tick(("car",))
+                    except Exception:  # noqa: BLE001 - the next round does it then
+                        logging.getLogger("energy_pilot.control").warning("Stop: could not tell the charger at once", exc_info=True)
         if "manual" in body:
             if ents.get("ev_manual"):
                 await runner.ha.call_service("input_boolean", "turn_on" if body["manual"] else "turn_off", {"entity_id": ents["ev_manual"]})

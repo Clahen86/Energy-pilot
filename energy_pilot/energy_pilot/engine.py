@@ -3007,6 +3007,8 @@ class Engine:
         ev, st = self.ov.ev(), self.ov.settings
         if ev is None or not f.get("plug") or self.supplier_car():
             return None
+        if ev.get("paused") and not ev.get("manual"):
+            return None  # stopped by hand until it is unplugged (#241)
         # What the user set wins; otherwise the car's learned habits (when it leaves, how much it takes).
         cap = float(ev.get("cap")) if (self.ov.role("ev_cap") or ev.get("car")) and ev.get("cap") else self.habits.need(float(ev.get("cap") or st.get("ev_need_kwh") or 20))
         need = cap - float(ev.get("session_kwh") or 0)

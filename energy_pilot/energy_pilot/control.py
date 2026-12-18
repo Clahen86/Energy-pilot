@@ -1811,6 +1811,8 @@ class Controller:
             # it ends when the car is unplugged. Only a full car stops it.
             if manual and ev.get("soc") is not None and ev["soc"] >= 100:
                 manual = False
+            if ev.get("paused") and not manual:
+                need, hour, planned = 0.0, None, set()  # stopped by hand (#241): not the plan, not the sun
             if not manual and ev.get("soc") is not None and ev["soc"] >= ev.get("target", 100):
                 if ev["soc"] < ev.get("sun_target", ev.get("target", 100)) and st.get("ev_follow_sun"):
                     need = 1.0  # the sun's surplus may fill it further (to its own limit) - no grid hours are planned for it
