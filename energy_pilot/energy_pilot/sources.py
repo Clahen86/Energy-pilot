@@ -214,11 +214,11 @@ NORDPOOL_AREAS = {"SE1": "SE1", "SE2": "SE2", "SE3": "SE3", "SE4": "SE4", "NO1":
                   "BE": "BE", "AT": "AT", "FR": "FR", "PL": "PL"}
 
 
-async def _nordpool(session: Any, area: str, day0: Any) -> tuple[list[int], list[float]]:
+async def _nordpool(session: Any, area: str, day0: Any, days: tuple[int, ...] = (0, 1)) -> tuple[list[int], list[float]]:
     """(unix seconds, EUR/MWh) for today and tomorrow (once out) from Nord Pool - the shape energy-charts gives."""
     code = NORDPOOL_AREAS[area]
     rows: list[tuple[int, float]] = []
-    for day in (day0, day0 + timedelta(days=1)):
+    for day in (day0 + timedelta(days=d) for d in days):
         params = {"date": day.isoformat(), "market": "DayAhead", "deliveryArea": code, "currency": "EUR"}
         async with session.get(NORDPOOL, params=params, timeout=30) as resp:
             if resp.status == 204:
@@ -253,11 +253,23 @@ async def fetch_prices(session: Any, area: str, tz: ZoneInfo, s: dict[str, Any],
             if area not in NORDPOOL_AREAS:
                 raise
             times, prices = await _nordpool(session, area, day0)
+        # energy-charts answered, but without tomorrow long after the auction (#196: NL on 18-12, Nord Pool had it):
+        # tomorrow from Nord Pool, where it has the zone.
+        tomorrow0 = int(datetime.combine(day0 + timedelta(days=1), datetime.min.time(), tz).timestamp())
+        if datetime.now(tz).hour >= 13 and area in NORDPOOL_AREAS and not any(t >= tomorrow0 for t in times):
+            try:
+                t2, p2 = await _nordpool(session, area, day0, (1,))
+                keep = [(t, p) for t, p in zip(times, prices) if t < tomorrow0]
+                times, prices = [t for t, _ in keep] + t2, [p for _, p in keep] + p2
+            except Exception:  # noqa: BLE001 - not out there either: tomorrow stays estimated
+                pass
         out = []
         step = (times[1] - times[0]) if len(times) > 1 else 3600
-        for ts, eur in zip(times, prices):
+        for i, (ts, eur) in enumerate(zip(times, prices)):
             if eur is None:
                 continue
+            if i + 1 < len(times) and 0 < times[i + 1] - ts <= 3600:
+                step = times[i + 1] - ts  # each its own length: today hourly and tomorrow (from Nord Pool) by quarter
             t = datetime.fromtimestamp(ts, tz)
             out.append({"start": t.isoformat(), "end": (t + timedelta(seconds=step)).isoformat(),
                         "price": consumer_price(eur * rate, t.hour, s, country_of(area)),

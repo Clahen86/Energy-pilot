@@ -5,6 +5,10 @@ from test_foreign_car_hold import _ctl
 def test_own_car_holds_with_the_choice():
     c = _ctl(11000, car_mode="control")
     c.ov.settings["car_not_battery"] = True
+    w = c.intents()["battery"]
+    # a battery whose discharge can be limited covers the house only (#259) - one that can't holds
+    assert w["intent"] == "normal" and w["ctx"]["max_power_w"] == 800 and c.car_house_only
+    c.ov.settings["inverter_profile"] = "marstek"
     assert c.intents()["battery"]["intent"] == "hold"
 
 

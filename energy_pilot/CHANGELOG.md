@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.19.0 – 2026-12-19
+- Tomorrow's prices outside Denmark: when energy-charts.info has no prices for tomorrow after 13:00, they are fetched from Nord Pool - so tomorrow isn't planned on estimates
+- A power tariff: a small reserve stays in the battery until the last of the hours it covers, so a house that uses a little more than forecast doesn't push the peak up
+- A car charged from the grid while the battery stays out of it (Victron, Huawei and others with one battery): the battery keeps covering the house, it no longer stands still while the car charges
+- Solinteg: the inverter's lowest level is read from its on-grid minimum, the peak shaving settings are no longer taken for it
+
 ## 1.18.0 – 2026-12-18
 - Chargers with a status list instead of a plug sensor are found and work: "free" means no car (TOPAC EVE01 via Shelly), OCPP's "Status Connector" can be picked as the plug, and a short "unavailable" keeps the last state for up to 15 minutes
 - "Charge now" is no longer blocked by a plug no sensor tells about, and "Things to check" says so when the car is in control without a plug sensor

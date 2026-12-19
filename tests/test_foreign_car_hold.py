@@ -72,3 +72,12 @@ def test_holds_with_no_plan_when_the_battery_level_is_gone():
     c.ov.flow = lambda: {"soc": None, "house": 400, "pv": 160, "ev": 3}
     c.car_hold = False
     assert "battery" not in c.intents() or c.intents()["battery"]["intent"] == "normal"
+
+
+def test_victron_covers_only_the_house_while_the_car_charges_259():
+    """#259: a battery whose discharge can be limited (Victron's inverter power limit) covers the house, not the car."""
+    c = _ctl(7400)
+    c.ov.settings = {"inverter_profile": "victron_ha", "car_not_battery": True}
+    w = c.intents()["battery"]
+    assert w["intent"] == "normal" and not c.car_hold and c.car_house_only
+    assert w["ctx"]["max_power_w"] == 800  # 600 W house + a little margin, in 100 W steps

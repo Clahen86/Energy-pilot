@@ -178,6 +178,7 @@ class Controller:
         self._phase_at: dict[str, float] = {}  # when each charger last changed between 1 and 3 phases
         self.car_why = ""
         self.car_hold = False  # the battery held for a car Energy Pilot doesn't control (intents)
+        self.car_house_only = False  # ... or covering only the house while that car charges (#259)
         self.lone_ok: dict[str, bool] = {}  # a charger's only switch may start it (found on its own device)
         self.chosen: dict[str, str] = {}  # the switch picked for a charger in the settings
         self.switch_options: list[dict[str, Any]] = []
@@ -1629,6 +1630,15 @@ class Controller:
             _LOGGER.info("A watched battery takes %.0f W - our batteries hold, not discharging into it", takes)
         return self._watch_take
 
+    def can_cap_house(self) -> bool:
+        """Its normal sets how much the battery may give (Victron's inverter power limit …), and only one battery: while a
+        car charges that the battery mustn't feed, it can still cover the house - limited to what the house uses."""
+        try:
+            steps = self.profile_steps() or {}
+        except Exception:  # noqa: BLE001
+            return False
+        return "{max_power_w}" in str(steps.get("normal") or "") and not self.bat_parts()
+
     def intents(self, letting_go: bool = False) -> dict[str, dict[str, Any]]:
         """letting_go: a hand-back with no plan yet (just after a start) still gets the battery's way back to normal."""
         res = (self.engine.result or {}) if self.engine else {}
@@ -1675,8 +1685,15 @@ class Controller:
             # plan never saw it coming, and the battery would empty itself into the car, its power meant for the house.
             # It holds while the car takes more than the sun gives; the plan's own car charging is planned with it.
             self.car_hold = intent == "normal" and self._foreign_car(f)
-            if self.car_hold:
+            house_cap = None
+            if (self.car_hold and (getattr(self.ov, "settings", None) or {}).get("car_not_battery") and self.can_cap_house()
+                    and f.get("house") is not None):
+                # It can still cover the house - not the car: its power limited to what the house uses now (#259)
+                house_cap = int(math.ceil((float(f["house"]) + 150) / 100) * 100)
+                self.car_hold = False
+            elif self.car_hold:
                 intent = "hold"
+            self.car_house_only = house_cap is not None  # (shown as "the car charges from the grid, the battery is the house's")
             # A battery another system steers (#119) giving power: ours never fill up from it - no charging from the
             # grid then, and on "normal" a hold while ours would take what it sends out (power going round in a circle)
             if intent in ("charge", "normal") and self._watched_gives(f, f.get("battery"), intent):
@@ -1757,8 +1774,10 @@ class Controller:
             out["battery"] = {"intent": intent, "ctx": {
                 "grid_charge": bool(bat.grid_charge), "min_soc": round(bat.min_soc), "soc": round(max(f["soc"] or bat.min_soc, bat.min_soc)), "soc_floor": int(max(f["soc"] or bat.min_soc, bat.min_soc)), "target": round(b.get("target") or step["soc"]),
                 "rate": round(100 * charge_kw / ((bat.max_discharge_kw if intent == "export" else bat.max_charge_kw) or 1)), "power_w": round(charge_kw * 1000),
-                "max_power_w": round(bat.max_discharge_kw * 1000), "max_charge_w": round(bat.max_charge_kw * 1000),
-                "power_kw": round(charge_kw, 2), "max_charge_kw": round(bat.max_charge_kw, 2), "max_power_kw": round(bat.max_discharge_kw, 2), "export_w": export_w,
+                "max_power_w": min(round(bat.max_discharge_kw * 1000), house_cap) if house_cap else round(bat.max_discharge_kw * 1000),
+                "max_charge_w": round(bat.max_charge_kw * 1000),
+                "power_kw": round(charge_kw, 2), "max_charge_kw": round(bat.max_charge_kw, 2),
+                "max_power_kw": round(min(bat.max_discharge_kw, house_cap / 1000) if house_cap else bat.max_discharge_kw, 2), "export_w": export_w,
                 # the whole export's ceiling (sun + battery) where one setting caps both: the export limit, else the battery's
                 "sell_cap_w": int(bat.export_limit_kw * 1000) if bat.export_limit_kw else round(charge_kw * 1000),
                 "device_id": getattr(self, "battery_device", None) or "", "serial": getattr(self, "battery_serial", "") or "",

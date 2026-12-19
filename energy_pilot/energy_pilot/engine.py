@@ -337,6 +337,35 @@ def sell_bonus(st: dict[str, Any], lat: float | None = None, lon: float | None =
 TARGET_PENALTY = 1000.0  # per % short of a target, times the dearest price: a target wins over any saving
 
 
+def peak_margin(hours: list[Hour], b: "Battery", soc: float | None, err_kwh: float | None, now: datetime) -> tuple:
+    """A small reserve over the minimum at the end of each run of hours the battery covers the house in (a power
+    tariff's 07-20 the user chose to cover), so a surprise late in it - two big appliances in the last hour - doesn't
+    empty it before 20:00 (#260). The plan keeps it; the battery may still use it down to the minimum when the house
+    needs more than forecast: it is kept until the run's last hour, which may use it. Its size: twice how much the
+    house's use usually misses the forecast in an hour, 3-10 % of the battery. ((time, %), …) for Battery.at - nothing
+    without such hours."""
+    if not b.cover or len(hours) < 2 or not b.capacity_kwh or soc is None:
+        return ()
+    pct = min(10.0, max(3.0, 2 * (err_kwh or 0.0) / b.capacity_kwh * 100))
+    if b.min_soc + pct >= b.max_soc:
+        return ()
+    out = []
+    for i, h in enumerate(hours):
+        if h.start not in b.cover or (i + 1 < len(hours) and hours[i + 1].start in b.cover):
+            continue
+        end = h.start + timedelta(hours=h.length)
+        first = i
+        while first > 0 and hours[first - 1].start in b.cover:
+            first -= 1
+        # kept until the last hour of the run starts - then it is free for what comes (else a surprise in the last hour
+        # would make the plan hold and buy in the dear hour instead); in the run and already inside it: used now
+        keep = max(hours[first].start, end - timedelta(hours=1))
+        if keep <= now or (hours[first].start <= now and soc < b.min_soc + pct):
+            continue
+        out.append((keep, round(b.min_soc + pct, 1)))
+    return tuple(out)
+
+
 def target_levels(hours: list[Hour], targets: tuple, at: tuple = (), pct_per_h: float | None = None,
                   cap: float = 100.0, sun_reach: Any = None) -> dict[int, float]:
     """Slot boundary (index i = before slot i, n = after the last) -> the least % the user wants there.
@@ -2870,7 +2899,12 @@ class Engine:
                         load[k] = max(load.get(k, 0.0), v)
                 if load:
                     bh = [replace(h, house=h.house + load.get(h.start, 0.0)) for h in hours]
-            if st.get("car_not_battery") and bh is not hours:
+            ctl_ = getattr(self.ov, "controller", None)
+            if st.get("car_not_battery") and bh is not hours and ctl_ is not None and getattr(ctl_, "can_cap_house", lambda: False)():
+                # The owner's choice (#145), on a battery that can be limited to the house (#259): it doesn't feed the
+                # car, but still covers the house - the car's charging is bought apart, outside the battery's plan
+                bh = [replace(c, house=h.house) for h, c in zip(hours, bh)]
+            elif st.get("car_not_battery") and bh is not hours:
                 # The owner's choice (#145): the battery doesn't discharge while the car charges - it takes the grid
                 b = replace(b, no_discharge=frozenset(h.start for h, c in zip(hours, bh) if c.house > h.house + 0.05))
             if st.get("battery_no_export_cheap"):
@@ -2896,6 +2930,12 @@ class Engine:
             # to keep the kWh until the plan's end looked worth it (#223 reports: 6 kWh bought at 0.29, held all day)
             ep = end_price(bh, b)
             end_value = min(ep * end_f, ep if b.grid_charge else ep * end_f, use_value(bh, b))
+            try:  # a small reserve at the end of each dear period, for a surprise late in it (#260)
+                err = (self.mixer.info("house") or {}).get("simple")
+                if (m := peak_margin(bh, b, f.get("soc"), err, now)):
+                    b = replace(b, at=tuple(b.at) + m)
+            except Exception:  # noqa: BLE001 - only a reserve: the plan as before
+                pass
             p = plan_battery(bh, f["soc"], b, end_value=end_value)
             # A daily cap on paid feed-in (15 kWh a day, say): what is sold past it earns nothing - the best-paid
             # slots keep the pay, the plan is made again without pay in the rest.

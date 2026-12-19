@@ -553,10 +553,11 @@ def house_history(engine: Any, st: dict[str, Any]) -> list[dict[str, Any]]:
 # The inverter's own lowest battery level: below it the inverter won't discharge, whatever is asked (Deye's
 # "Battery Low SOC" and "Shutdown SOC", Solis' over-discharge SOC, SolaX' "Selfuse Discharge Min SOC", Kostal's
 # "Battery minimum SoC limit" ...).
-FLOOR = re.compile(r"(^|_)min_soc|(low|minimum|shut_?down|cut_?off|over_?discharge|discharge_?min|min_?discharge|end_?of_?discharge)[a-z_]*soc|soc[a-z_]*(low|min|cut_?off|shut_?down)$", re.I)
+FLOOR = re.compile(r"(^|_)min_soc|(low|minimum|shut_?down|cut_?off|over_?discharge|discharge_?min|min_?discharge|end_?of_?discharge)[a-z_]*soc|soc[a-z_]*(low|min|cut_?off|shut_?down)$|soc_min_on_?grid$", re.I)
 RESTART = re.compile(r"restart[a-z_]*soc|soc[a-z_]*restart", re.I)
 # "charge_cutoff_soc" is where charging stops (Solinteg, #92) - the top, not the floor; "discharge_cutoff" still is one.
-NOT_FLOOR = re.compile(r"program_|time_point|energ(i|y)_?pilot|charg(e|ing)_(soc|start)|(?<!dis)charg(e|ing)_cut_?off|max", re.I)
+# Solinteg's "peak shaving minimum SOC" is only for its peak shaving - its floor is "battery SOC min on grid" (#258)
+NOT_FLOOR = re.compile(r"peak_?shav|program_|time_point|energ(i|y)_?pilot|charg(e|ing)_(soc|start)|(?<!dis)charg(e|ing)_cut_?off|max", re.I)
 
 
 def inverter_floors(states: dict[str, Any], entities: list[str], restart: bool = False) -> list[tuple[str, float]]:
