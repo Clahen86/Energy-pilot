@@ -1764,9 +1764,17 @@ def guess_profile(entities: list[str], platforms: set[str], model: str | None = 
             if p.get("models") and re.search(p["models"], model, re.I) and fits(p) and \
                     (any(re.search(p["match"], e) for e in entities) or key.split("_")[0] in platforms or any(key.startswith(x) for x in platforms if x)):
                 return key
-    for key, p in auto.items():  # one integration, several makes or generations (SolaX Modbus: Gen3, Growatt)
-        if p.get("platform") in platforms and fits(p) and not (model and p.get("models") and not re.search(p["models"], model, re.I)):
-            return key  # (a model that is another one's - a TL-XH through SolarAssistant - isn't taken for an SPH)
+    def gaps(p: dict) -> int:
+        """How many of the profile's own (not optional) controls aren't here: the one with fewest wins."""
+        steps = {i: p[i] for i in ("normal", "hold", "charge") if i in p}
+        return len(missing(check(steps, entities, p.get("optional"))))
+
+    # one integration, several makes or generations (SolaX Modbus: Gen3, Growatt) - the one that fits best, not just
+    # the first that half fits (#266: a Growatt with VPP controls took the TOU profile and missed "allow grid charge")
+    same = [key for key, p in auto.items() if p.get("platform") in platforms and fits(p)
+            and not (model and p.get("models") and not re.search(p["models"], model, re.I))]
+    if same:
+        return min(same, key=lambda k: gaps(auto[k]))  # (a TL-XH through SolarAssistant isn't taken for an SPH)
     for key, p in auto.items():
         # The integration's name only counts when its controls are there too: Solarman serves Deye and Sofar alike.
         if key in platforms and fits(p):

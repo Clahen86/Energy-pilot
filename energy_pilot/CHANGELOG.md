@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.21.2 – 2026-12-20
+- Fix: when several profiles fit the same integration, the one that has the most of its controls now wins - a Growatt with VPP controls on SolaX Modbus got the time-slot profile and missed "allow grid charge" (#266)
+
 ## 1.21.1 – 2026-12-20
 - Fix: the inverter's own charge and discharge limits (a Sungrow at 10600 W) were never remembered, so "back to normal" and the self-test still wrote the 3 kW guess. Now they're kept, and the self-test puts back exactly what the inverter had before it started (#265)
 
