@@ -644,6 +644,34 @@ class SelfTest:
             out += [(c, str(o)) for o in cands]
         return out[:MAX_TRIES]
 
+    def _own_limits_ctx(self) -> dict[str, Any]:
+        """The inverter's own charge/discharge limits as they stood just before the test (its snapshot): "back to
+        normal" writes those, never the plan's guess (#263/#265: a Sungrow at 10600 W was set to 3000). Noted for the
+        plan too."""
+        snap = getattr(self, "_mem", None) or self.state.get("saved") or {}
+        out: dict[str, Any] = {}
+        try:
+            limits = self.ctl._limit_numbers("battery")
+        except Exception:  # noqa: BLE001 - a controller without them
+            return out
+        seen = {}
+        for e, kind, kw in limits:
+            try:
+                v = float(snap.get(e))
+            except (TypeError, ValueError):
+                continue
+            if (v if kw else v / 1000) < 0.3:
+                continue  # a hold's tiny limit left from before isn't the battery's power
+            seen[e] = v
+            unit = "kw" if kw else "w"
+            out[f"max_{'charge' if kind == 'charge' else 'power'}_{unit}"] = round(v, 2) if kw else round(v)
+        if seen:
+            try:
+                self.ctl.note_own_limits_from(seen)
+            except Exception:  # noqa: BLE001 - only a note
+                pass
+        return out
+
     async def _battery(self) -> None:
         f = self.ov.flow()
         soc = f.get("soc")
@@ -653,6 +681,7 @@ class SelfTest:
             want = {"ctx": {}}
         ctx = {**_ctx_defaults(), **want["ctx"]}
         ctx = _limit(ctx, soc)
+        ctx.update(self._own_limits_ctx())
         steps = self.ctl.profile_steps("battery") or {}
         key = self.ctl.profile_key("battery") or ""
         wait_s = react.wait(WAIT_S["cloud" if key in CLOUD else "slow" if key in SLOW else "local"], self.ov.settings, react.key("battery", key))

@@ -1495,6 +1495,12 @@ class Controller:
         if changed:
             self.ov.save({"own_limits": own})
 
+    def note_own_limits_from(self, values: dict[str, float]) -> None:
+        """Limits read just before a self-test (the owner's own): kept like the ones noted while watching."""
+        own = dict(self.ov.settings.get("own_limits") or {})
+        if any(own.get(e) != v for e, v in values.items()):
+            self.ov.save({"own_limits": {**own, **values}})
+
     def own_limits_kw(self, part: str = "battery") -> tuple[float | None, float | None]:
         """(charge, discharge) kW the inverter itself was set to before Energy Pilot steered it - written down while
         it watched, else the owner's settings from the moment it took over. A hold's tiny limit is never one."""

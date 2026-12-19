@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.21.1 – 2026-12-20
+- Fix: the inverter's own charge and discharge limits (a Sungrow at 10600 W) were never remembered, so "back to normal" and the self-test still wrote the 3 kW guess. Now they're kept, and the self-test puts back exactly what the inverter had before it started (#265)
+
 ## 1.21.0 – 2026-12-20
 - Two cars that charge alike are told apart: the car whose own battery level starts to rise after it's plugged in is the one in the charger - not a car that was already charging somewhere else, and only as much as the charger really gave
 - While it isn't sure which car is plugged in, it asks the cars' integrations for a fresh level after 5 and 15 minutes (it never wakes a car)
