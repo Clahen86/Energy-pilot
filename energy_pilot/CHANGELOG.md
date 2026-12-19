@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.20.0 – 2026-12-19
+- When the battery's power isn't filled in, "back to normal" writes the inverter's own charge and discharge limits as you had them (a Sungrow at 10600 W) instead of a guess of 3 kW - Sungrow, Victron, Huawei, Sigen, GivEnergy, EcoFlow, Sofar and SolarEdge (#263)
+- Intelligent Octopus Go: a car charging is counted as Octopus' cheap slot even when its sensors in Home Assistant hear of it late - only a bump charge, smart charging turned off or the charger's own max charge is the peak rate (#259)
+- Tesla Powerwall: when the self-test moves the hold to Time-Based Control, it says the Tesla app's "can't get tariff" warning is expected (#261)
+
 ## 1.19.1 – 2026-12-19
 - After an update or restart in the middle of a charge, a setting changed just as Energy Pilot started (Growatt's grid charge switched off) is seen and written again - the battery no longer stays uncharged
 

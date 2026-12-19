@@ -22,9 +22,25 @@ def test_not_on_another_tariff():
     assert iog_cheap_now(st, NOW, 7485) is None
 
 
-def test_dispatch_sensor_decides_when_there():
+def test_a_late_dispatch_sensor_doesnt_decide():
+    # #259: Octopus' sensor often hears of a slot late - billed cheap; the car taking power is the slot
     off = {**RATE, "binary_sensor.octopus_energy_a_1_intelligent_dispatching": {"state": "off", "attributes": {"planned_dispatches": []}}}
-    assert iog_cheap_now(off, NOW, 7485) is None  # a bump charge at the peak price
+    assert iog_cheap_now(off, NOW, 7485) == 0.066
+
+
+def test_a_charge_octopus_doesnt_plan_is_peak():
+    for e, st in (("switch.octopus_energy_a_1_intelligent_bump_charge", "on"),
+                  ("switch.octopus_energy_a_1_intelligent_smart_charge", "off"),
+                  ("select.ohme_home_pro_charge_mode", "max_charge"),
+                  ("switch.ohme_home_pro_max_charge", "on")):
+        assert iog_cheap_now({**RATE, e: {"state": st}}, NOW, 7485) is None, e
+    calm = {**RATE, "switch.octopus_energy_a_1_intelligent_bump_charge": {"state": "off"},
+            "switch.octopus_energy_a_1_intelligent_smart_charge": {"state": "on"},
+            "select.ohme_home_pro_charge_mode": {"state": "smart_charge"}}
+    assert iog_cheap_now(calm, NOW, 7485) == 0.066
+
+
+def test_dispatch_sensor_on_or_planned_is_cheap():
     on = {**RATE, "binary_sensor.octopus_energy_a_1_intelligent_dispatching": {"state": "on", "attributes": {}}}
     assert iog_cheap_now(on, NOW, 7485) == 0.066
     planned = {**RATE, "binary_sensor.octopus_energy_a_1_intelligent_dispatching": {"state": "off", "attributes": {"planned_dispatches": [

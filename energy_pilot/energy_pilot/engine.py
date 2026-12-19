@@ -922,11 +922,12 @@ def iog_cheap_now(states: dict[str, Any], now: datetime, ev_w: float, prices: di
 
     if not supplier_runs_car(states) or (settings is not None and other_car_in(settings, states)):
         return None  # (another car than Octopus' charging: Energy Pilot's own charging, at the price there is - #252)
-    disp = [s for e, s in states.items() if e.startswith("binary_sensor.") and "intelligent_dispatching" in e
-            and (s or {}).get("state") not in ("unavailable", "unknown")]
-    if disp:
-        if not (any((s or {}).get("state") == "on" for s in disp) or any(a <= now < b for a, b, _k in supplier_windows(states))):
-            return None
+    # Octopus runs the charger on this tariff: a car taking power is its slot - even when its dispatching sensor in
+    # Home Assistant hasn't heard of it yet (it often learns of a slot late, or not at all: #259, billed at the cheap
+    # rate). Only a charge Octopus doesn't plan is at the peak: a bump charge, smart charging turned off, or the
+    # charger's own full-power charge.
+    if iog_peak_charge(states):
+        return None
     low = []
     for e, s in states.items():
         if e.startswith("sensor.octopus_energy_electricity_") and e.endswith("_current_rate"):
@@ -937,6 +938,24 @@ def iog_cheap_now(states: dict[str, Any], now: datetime, ev_w: float, prices: di
         near = [float(v) for k, v in prices.items() if isinstance(v, (int, float)) and abs((k - now).total_seconds()) < 86400]
         low = [min(near)] if near else []
     return min(low) if low else None
+
+
+def iog_peak_charge(states: dict[str, Any]) -> bool:
+    """A car charge on Intelligent Octopus Go that isn't Octopus' own slot (paid at the peak rate): Octopus' bump charge
+    on, its smart charging off, or the charger set to charge at full power by itself (an Ohme's "Max charge")."""
+    for e, s in states.items():
+        st = str((s or {}).get("state") or "").lower()
+        if st in ("", "unavailable", "unknown"):
+            continue
+        if e.startswith("switch.octopus_energy_") and e.endswith("_intelligent_bump_charge") and st == "on":
+            return True
+        if e.startswith("switch.octopus_energy_") and e.endswith("_intelligent_smart_charge") and st == "off":
+            return True
+        if e.startswith("select.ohme_") and e.endswith("_charge_mode") and st in ("max_charge", "max charge"):
+            return True
+        if e.startswith("switch.ohme_") and e.endswith("_max_charge") and st == "on":
+            return True
+    return False
 
 
 IOG_NIGHT = ((23, 30), (5, 30))  # Intelligent Go's own cheap night: cheap whatever the car does
@@ -1489,7 +1508,11 @@ class Engine:
             top = ctl.max_power_kw() if ctl is not None else None
         except Exception:  # no controller yet, or nothing found
             top = None
-        charge, discharge = batteries.main_kw(s, top)
+        try:
+            own = ctl.own_limits_kw() if ctl is not None else None
+        except Exception:  # noqa: BLE001
+            own = None
+        charge, discharge = batteries.main_kw(s, top, own)
         # A cold battery charges slower (learned from its own temperature): the plan counts on what it really takes.
         charge *= self.batt_learn.cold_share(self.battery_temp())
 

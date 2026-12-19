@@ -1444,6 +1444,49 @@ class Controller:
             steps["hold"] = p["hold_without"][1]  # its integration lacks the control the better hold needs
         return steps
 
+    def _limit_numbers(self, part: str = "battery") -> list[tuple[str, str, bool]]:
+        """The inverter's own charge and discharge limits a profile's normal step writes back at full power: (entity,
+        "charge"/"discharge", in kW)."""
+        out = []
+        pool = self._pool(part)
+        for pat, kind, v in (self.profile_steps(part) or {}).get("normal") or []:
+            m = re.fullmatch(r"\{max_(power|charge)_(w|kw)\}", str(v or ""))
+            if kind == "number" and m and (e := adapters._find(pat, pool)):
+                out.append((e, "charge" if m.group(1) == "charge" else "discharge", m.group(2) == "kw"))
+        return out
+
+    def note_own_limits(self, part: str = "battery") -> None:
+        """The inverter's own charge/discharge limits while Energy Pilot doesn't steer it (watching, or off) - so "back
+        to normal" writes what the owner had (a Sungrow at 10600 W) and never a guess of 3 kW when the battery's power
+        isn't filled in (#263). Never during a self-test or the half hour after it (its own values may still stand)."""
+        st = self.ov.settings.get("selftest") or {}
+        if (st.get("started") and not st.get("finished")) or time.time() - float(st.get("finished") or 0) < 1800:
+            return
+        own = dict(self.ov.settings.get("own_limits") or {})
+        changed = False
+        for e, _kind, kw in self._limit_numbers(part):
+            v = _num((self.ha.states.get(e) or {}).get("state"))
+            # (a limit held at almost nothing - a hold of the owner's own - isn't the battery's power: the last real one stays)
+            if v is not None and (v if kw else v / 1000) >= 0.3 and own.get(e) != v:
+                own[e], changed = v, True
+        if changed:
+            self.ov.save({"own_limits": own})
+
+    def own_limits_kw(self, part: str = "battery") -> tuple[float | None, float | None]:
+        """(charge, discharge) kW the inverter itself was set to before Energy Pilot steered it - written down while
+        it watched, else the owner's settings from the moment it took over. A hold's tiny limit is never one."""
+        own = dict((self.ov.settings.get("owner_settings") or {}).get(part, {}).get("values") or {})
+        own.update(self.ov.settings.get("own_limits") or {})
+        got: dict[str, float] = {}
+        for e, kind, kw in self._limit_numbers(part):
+            v = _num(own.get(e))
+            if v is None:
+                continue
+            v = v if kw else v / 1000
+            if v >= 0.3:
+                got[kind] = max(got.get(kind, 0.0), round(v, 2))
+        return got.get("charge"), got.get("discharge")
+
     def max_power_kw(self, part: str = "battery") -> float | None:
         """The most the inverter lets the battery charge or discharge, in kW - a profile's "max_power" sensor (Kostal
         works it out from the battery's voltage and current), the anchor's own device first. None: none found."""
@@ -2010,7 +2053,11 @@ class Controller:
 
         s = self.ov.settings
         more = batteries.extras(s)
-        c1, d1 = batteries.main_kw(s, self.max_power_kw())
+        try:
+            own = self.own_limits_kw()
+        except Exception:  # noqa: BLE001 - controls not found yet
+            own = None
+        c1, d1 = batteries.main_kw(s, self.max_power_kw(), own)
         cs = [c1] + [float(b.get("charge_kw") or 3) for b in more]
         ds = [d1] + [float(b.get("discharge_kw") or b.get("charge_kw") or 3) for b in more]
         packs = f.get("batteries") or []
@@ -2415,6 +2462,11 @@ class Controller:
             if parts is not None and part not in parts and not (part.startswith("car") and "car" in parts):
                 continue
             mode = self.mode(part)
+            if mode != "control" and self.is_battery(part):
+                try:
+                    self.note_own_limits(part)
+                except Exception:  # noqa: BLE001 - only a note
+                    _LOGGER.debug("own limits not noted", exc_info=True)
             if mode == "off":
                 continue
             if mode == "control" and part in (self.ov.settings.get("owner_pending") or []) and not self.axle_hold(part):

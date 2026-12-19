@@ -31,13 +31,17 @@ def watched(settings: dict[str, Any]) -> list[dict[str, Any]]:
     return [b for b in (settings.get("batteries") or []) if isinstance(b, dict) and b.get("watch") and (b.get("soc") or b.get("power"))]
 
 
-def main_kw(settings: dict[str, Any], top: float | None = None) -> tuple[float, float]:
+def main_kw(settings: dict[str, Any], top: float | None = None,
+            own: tuple[float | None, float | None] | None = None) -> tuple[float, float]:
     """(charge, discharge) kW of the main battery: as set, else what the inverter says it can (top, a Kostal's "Battery
-    Max Control Power"), else 3. Never above top - the inverter clamps to it anyway, and a value typed in watts
+    Max Control Power"), else the inverter's own charge/discharge limits as the owner had them (own - a Sungrow's
+    10600 W, #263), else 3. Never above top - the inverter clamps to it anyway, and a value typed in watts
     (11599.9 "kW") is caught that way too."""
+    own_c, own_d = own or (None, None)
     try:
-        charge = float(settings.get("battery_charge_kw") or top or 3)
-        discharge = float(settings.get("battery_discharge_kw") or settings.get("battery_charge_kw") or top or 3)
+        charge = float(settings.get("battery_charge_kw") or top or own_c or own_d or 3)
+        discharge = float(settings.get("battery_discharge_kw") or settings.get("battery_charge_kw") or top
+                          or own_d or own_c or 3)
     except (TypeError, ValueError):
         charge = discharge = float(top or 3)
     if top:
