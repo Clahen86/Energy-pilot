@@ -80,9 +80,17 @@ class HomeAssistant:
             reader = asyncio.create_task(self._read(ws))
             try:
                 self.config = await self.command({"type": "get_config"})
-                states = await self.command({"type": "get_states"})
-                self.states = {s["entity_id"]: s for s in states}
+                # Listening first, then the states: a change in between (the battery put back to normal by the
+                # stopping app a moment before) was lost - the control looked as it was and was never written again.
+                # A state that came in as an event after the snapshot was taken is the newer one and stays.
                 await self._subscribe("state_changed")
+                states = await self.command({"type": "get_states"})
+                live = self.states
+                snap = {s["entity_id"]: s for s in states}
+                for e, cur in live.items():
+                    if e in snap and str(cur.get("last_updated") or "") > str(snap[e].get("last_updated") or ""):
+                        snap[e] = cur
+                self.states = snap
                 for event in list(self._event_handlers):
                     await self._subscribe(event)
                 self.connects += 1

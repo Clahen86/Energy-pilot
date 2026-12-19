@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.19.1 – 2026-12-19
+- After an update or restart in the middle of a charge, a setting changed just as Energy Pilot started (Growatt's grid charge switched off) is seen and written again - the battery no longer stays uncharged
+
 ## 1.19.0 – 2026-12-19
 - Tomorrow's prices outside Denmark: when energy-charts.info has no prices for tomorrow after 13:00, they are fetched from Nord Pool - so tomorrow isn't planned on estimates
 - A power tariff: a small reserve stays in the battery until the last of the hours it covers, so a house that uses a little more than forecast doesn't push the peak up
