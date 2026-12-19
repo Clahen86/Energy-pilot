@@ -7,6 +7,8 @@ and charges "at most" kWh.
 Which car is in a charger ("car" = charger 1, "car2", "car3" …), settings["car_in"]:
 - picked by hand: it stays for that charge (settings["car_in_manual"]) and is forgotten when the car is unplugged;
 - else the car whose own plug sensor says it is plugged in - a car whose binary sensor says it isn't, isn't;
+- else the one car whose own battery level has started to rise since it was plugged in (its app says it charges) -
+  two cars that charge alike are told apart this way, as long as each has its level in Home Assistant;
 - else, when it can't tell, by what the car takes: each car's steady charging power is learned from charges where
   the car was sure (picked by hand or told by its own sensor). A car in the charger for a few minutes is taken for
   the car whose power matches - only when every car it could be has 3 charges behind it and they lie clearly apart
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 from statistics import median
 from typing import Any
+import time
 import uuid
 
 CAR_FIELDS = ("soc", "car_kwh", "target", "trip", "ready", "need_kwh")
@@ -92,16 +95,26 @@ class PowerWatch:
 
     def __init__(self) -> None:
         self.samples: dict[str, list[float]] = {}
+        self.kwh: dict[str, float] = {}  # what the charger has given this charge (kWh), from its power over time
+        self._t: dict[str, float] = {}
 
     def see(self, plugged: dict[str, bool], watts: dict[str, float | None]) -> dict[str, float]:
         """One round. Returns the steady kW of the charges that just ended (at least 10 samples)."""
         done = {}
+        now = time.monotonic()
         for part, plug in plugged.items():
             if plug:
                 w = watts.get(part)
+                last = self._t.get(part)
+                if w is not None and last is not None and w > 0:
+                    self.kwh[part] = self.kwh.get(part, 0.0) + w / 1000 * min(now - last, 600) / 3600
+                self._t[part] = now
                 if w is not None and w >= MIN_W:
                     self.samples.setdefault(part, []).append(w / 1000)
-            elif part in self.samples:
+                continue
+            self.kwh.pop(part, None)
+            self._t.pop(part, None)
+            if part in self.samples:
                 s = sorted(self.samples.pop(part))
                 if len(s) >= 10:
                     done[part] = round(s[int(0.9 * (len(s) - 1))], 2)  # the steady power, not the taper near full
@@ -127,8 +140,38 @@ def learn(settings: dict[str, Any], done: dict[str, float]) -> dict[str, Any] | 
     return {"cars": lst} if changed else None
 
 
+RISE_PCT = 1.0  # a car's level this much above where it was at the plug-in: that car is charging
+BEFORE_S = 1800  # a car whose level rose in the half hour before the plug-in charges somewhere else (at work)
+_SEEN: dict[str, list[tuple[float, float]]] = {}  # car id -> its last levels (time, %), kept while running
+
+
+def _remember(states: dict[str, Any], lst: list[dict[str, Any]], now: float) -> None:
+    for c in lst:
+        v = _soc(states, c)
+        if v is None:
+            continue
+        seen = _SEEN.setdefault(c["id"], [])
+        if not seen or seen[-1][1] != v:
+            seen.append((now, v))
+        del seen[:-20]
+
+
+def _rising_before(car_id: str, now: float) -> bool:
+    """Its level went up in the half hour before now: it was charging already - not in this charger."""
+    recent = [v for t, v in _SEEN.get(car_id, []) if now - t <= BEFORE_S]
+    return len(recent) >= 2 and recent[-1] - recent[0] >= RISE_PCT
+
+
+def _soc(states: dict[str, Any], car: dict[str, Any]) -> float | None:
+    try:
+        return float((states.get(car.get("soc") or "") or {}).get("state"))
+    except (TypeError, ValueError):
+        return None
+
+
 def assign(settings: dict[str, Any], states: dict[str, Any], plugged: dict[str, bool],
-           kw_now: dict[str, float | None] | None = None) -> dict[str, Any] | None:
+           kw_now: dict[str, float | None] | None = None, kwh_now: dict[str, float] | None = None,
+           at: float | None = None) -> dict[str, Any] | None:
     """Which car is in each charger now (plugged: charger part -> a car in it; kw_now: what it takes this charge).
     The settings to save, or None."""
     lst = cars(settings)
@@ -138,6 +181,9 @@ def assign(settings: dict[str, Any], states: dict[str, Any], plugged: dict[str, 
     was_sure = dict(settings.get("car_in_sure") or {})
     was_unsure = dict(settings.get("car_in_unsure") or {})
     now, man, sure_of, unsure = dict(was), dict(manual), dict(was_sure), dict(was_unsure)
+    at = time.time() if at is None else at
+    was_soc0 = {p: dict(v) for p, v in (settings.get("car_soc0") or {}).items()}
+    soc0 = {p: dict(v) for p, v in was_soc0.items()}
     say = {c["id"]: _plugged(states.get(c["plug"]), c["plug"]) if c.get("plug") else None for c in lst}
     taken: set[str] = set()
     for part in sorted(plugged, key=lambda p: (not man.get(p), p)):  # hand-picked first: their car is taken
@@ -145,16 +191,40 @@ def assign(settings: dict[str, Any], states: dict[str, Any], plugged: dict[str, 
             man.pop(part, None)  # unplugged: the next car is found again
             sure_of.pop(part, None)
             unsure.pop(part, None)
+            soc0.pop(part, None)
             continue
+        if part not in soc0 and not man.get(part):  # every car's level at the plug-in: the one that rises charges here
+            if levels := {c["id"]: v for c in lst if (v := _soc(states, c)) is not None}:
+                # (a car already charging somewhere else is left out: "x" marks it)
+                soc0[part] = {cid: ("x" if _rising_before(cid, at) else v) for cid, v in levels.items()}
         if man.get(part) and now.get(part):
             taken.add(now[part])
             unsure.pop(part, None)
             continue
         sure = [c["id"] for c in lst if say[c["id"]] is True and c["id"] not in taken]
         maybe = [c["id"] for c in lst if say[c["id"]] is not False and c["id"] not in taken]
+        cand = [c for c in (sure or maybe)]
+        given = (kwh_now or {}).get(part)
+
+        def risen(cid: str) -> bool:
+            start = soc0.get(part, {}).get(cid)
+            car = next(c for c in lst if c["id"] == cid)
+            v = _soc(states, car)
+            if not isinstance(start, (int, float)) or v is None or v - start < RISE_PCT:
+                return False
+            if given is None:
+                return True
+            # no more than the charger gave (with room for losses and a late reading): more came from somewhere else
+            return given >= 0.3 and (v - start) / 100 * float(car.get("car_kwh") or 60) <= given * 1.3 + 1.5
+
+        rose = [cid for cid in cand if risen(cid)]
         if len(sure) == 1:
             pick = sure[0]
             sure_of[part] = True  # told by the car itself: its power may be learned
+        elif len(rose) == 1 and len(cand) > 1:
+            pick = rose[0]
+            sure_of[part] = True  # its own level rose since the plug-in: that car charges here
+            unsure.pop(part, None)
         else:
             sure_of.pop(part, None)
             pick = by_power(lst, sure or maybe, (kw_now or {}).get(part))
@@ -172,9 +242,11 @@ def assign(settings: dict[str, Any], states: dict[str, Any], plugged: dict[str, 
             taken.add(pick)
     ids = {c["id"] for c in lst}
     now = {p: c for p, c in now.items() if c in ids}
-    if now == was and man == manual and sure_of == was_sure and unsure == was_unsure:
+    _remember(states, lst, at)  # after the plug-in snapshot: a car's rise before it is told apart from one after
+    soc0 = {p: v for p, v in soc0.items() if plugged.get(p)}
+    if now == was and man == manual and sure_of == was_sure and unsure == was_unsure and soc0 == was_soc0:
         return None
-    return {"car_in": now, "car_in_manual": man, "car_in_sure": sure_of, "car_in_unsure": unsure}
+    return {"car_in": now, "car_in_manual": man, "car_in_sure": sure_of, "car_in_unsure": unsure, "car_soc0": soc0}
 
 
 def pick(settings: dict[str, Any], part: str, car_id: str) -> dict[str, Any]:
@@ -196,3 +268,39 @@ def view(settings: dict[str, Any], part: str) -> dict[str, Any] | None:
     return {"id": car["id"], "name": car.get("name") or "", "manual": bool((settings.get("car_in_manual") or {}).get(part)),
             "unsure": bool((settings.get("car_in_unsure") or {}).get(part)) and not (settings.get("car_in_manual") or {}).get(part),
             "choices": [{"id": c["id"], "name": c.get("name") or ""} for c in cars(settings)]}
+
+
+REFRESH_AFTER_S = (300, 900)  # after the plug-in, ask the cars' integrations for a fresh level (never wakes a car)
+
+
+async def refresh_levels(ha: Any, settings: dict[str, Any], plugged: dict[str, bool], holder: Any,
+                         now: float | None = None) -> list[str]:
+    """While it isn't sure which car is in a charger, ask Home Assistant to update the cars' levels 5 and 15 minutes
+    after the plug-in - many car integrations then fetch the newest value from the car's cloud at once, instead of at
+    their next poll up to an hour later. homeassistant.update_entity only reads; it never wakes a car. The entities
+    asked for, or []."""
+    now = time.time() if now is None else now
+    lst = cars(settings)
+    due: dict[str, list[float]] = holder.__dict__.setdefault("_car_refresh", {})
+    asked: list[str] = []
+    if len(lst) < 2:
+        return asked
+    sure = {**(settings.get("car_in_sure") or {}), **(settings.get("car_in_manual") or {})}
+    for part, plug in plugged.items():
+        if not plug:
+            due.pop(part, None)
+            continue
+        if part not in due:
+            due[part] = [now + s for s in REFRESH_AFTER_S]
+            continue
+        if sure.get(part) or not due[part] or now < due[part][0]:
+            continue
+        due[part].pop(0)
+        ids = sorted({c["soc"] for c in lst if c.get("soc")})
+        if ids:
+            try:
+                await ha.call_service("homeassistant", "update_entity", {"entity_id": ids})
+                asked = ids
+            except Exception:  # noqa: BLE001 - an integration that can't be asked: its next poll then
+                pass
+    return asked

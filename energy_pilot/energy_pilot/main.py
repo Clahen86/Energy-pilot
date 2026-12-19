@@ -424,7 +424,9 @@ async def main() -> None:
                 done = watch.see(plugged, {"car": own, **{f"car{i + 2}": c.get("power") for i, c in enumerate(extra)}})
                 if done and carlist.cars(st) and (learned := carlist.learn(st, done)):
                     overview.save(learned)  # what each car takes, from charges where it was sure which car it was
-                if moved := carlist.assign(st, ha.states, plugged, {p: watch.now_kw(p) for p in plugged}):
+                await carlist.refresh_levels(ha, st, plugged, engine)  # a sleepy car's level asked for at 5 and 15 min
+                if moved := carlist.assign(st, ha.states, plugged, {p: watch.now_kw(p) for p in plugged},
+                                           {p: watch.kwh.get(p, 0.0) for p in plugged}):
                     overview.save(moved)
                     engine.run()  # another car: its level, target and ready time - a new plan now
                 own_w = None if f.get("ev") is None else f["ev"] - sum((c.get("power") or 0.0) for c in extra)

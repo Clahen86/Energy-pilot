@@ -1258,13 +1258,36 @@ class Controller:
             return
         need = [s[0] for steps in (p["normal"], p["hold"], p["charge"]) for s in steps
                 if s[1] not in ("service", "grid") and s[0] not in (p.get("optional") or [])]
-        if not need or any(adapters.hit(pat, e) for pat in need for e in ents):
+        if not need:
+            return
+        found = [pat for pat in need if any(adapters.hit(pat, e) for e in ents)]
+        if found:
+            if len(found) < len(need):
+                self._better_profile(chosen, ents)
             return
         # (with the profiles whose controls are in the inverter's registers: #60, a ZCS 3000SP kept on Sofar G3)
         guess = adapters.guess_profile(ents, {self.platforms.get("battery") or ""}, self.model, set(self.regs))
         if guess and guess != chosen:
             _LOGGER.warning("Profile %s finds none of its controls here - %s fits, and is used instead", chosen, guess)
             self.ov.save({"inverter_profile": guess}, "energy_pilot")
+
+    def _better_profile(self, chosen: str, ents: list[str]) -> None:
+        """A profile that finds only some of its controls, while another one finds them all (#146: a Zendure taken for
+        a Marstek, short of the RS485 switch): the one that fits is taken - but only when Energy Pilot picked the
+        first one itself. A person's own choice is left; the app suggests the better one instead (checks.custom_fits)."""
+        last = next((c for c in reversed(self.ov.settings.get("change_log") or []) if c.get("key") == "inverter_profile"), None)
+        if last is None or last.get("by") not in ("energy_pilot", "home_assistant"):
+            return  # chosen in the app (or not known who): a person's choice
+        guess = adapters.guess_profile(ents, {self.platforms.get("battery") or ""}, self.model, set(self.regs))
+        p = adapters.PROFILES.get(guess or "")
+        if not p or guess == chosen:
+            return
+        steps = {i: p[i] for i in ("normal", "hold", "charge") if i in p}
+        if adapters.missing(adapters.check(steps, ents, p.get("optional"), regs=(self.regs or {}).get(guess))):
+            return  # the other one isn't whole either
+        _LOGGER.warning("Profile %s misses some of its controls here - %s has them all, and is used instead", chosen, guess)
+        self.ov.save({"inverter_profile": guess, "profile_switched": {"from": chosen, "to": guess, "at": time.time()}},
+                     "energy_pilot")
 
     def follow_on(self, part: str) -> bool:
         """"Energy Pilot covers the house itself" (follow.py): turned on, this battery's profile can, and in control."""

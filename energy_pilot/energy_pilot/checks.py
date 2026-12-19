@@ -355,6 +355,11 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     out += read_only(engine, st)
     out += solaredge_storage(engine, st)
     out += custom_fits(engine, st)
+    sw = st.get("profile_switched") or {}
+    if sw.get("to") and time.time() - float(sw.get("at") or 0) < 7 * 86400 and st.get("inverter_profile") == sw["to"]:
+        names = {k: (adapters.PROFILES.get(sw.get(k) or "") or {}).get("name") or sw.get(k) for k in ("from", "to")}
+        out.append({"key": "profile_switched", "level": "info", "vals": names, "goto": "battery",
+                    "dismiss": {"profile_switched": {}}})
     out += alpha_period(engine)
     out += inverter_floor(engine, b)
     out += peak_shaving(engine, b)
@@ -507,8 +512,11 @@ def custom_fits(engine: Any, st: dict[str, Any]) -> list[dict[str, Any]]:
         if not mine or guess == chosen:
             return []
         own = [pat for i in ("normal", "hold", "charge") for pat, k, _v in mine.get(i, []) if k != "service"]
-        if not own or any(adapters.hit(pat, e) for pat in own for e in ents):
+        if not own:
             return []
+        mine_steps = {i: mine[i] for i in ("normal", "hold", "charge") if i in mine}
+        if not adapters.missing(adapters.check(mine_steps, ents, mine.get("optional"), regs=regs.get(chosen))):
+            return []  # the chosen one has all it needs: left as it is
     p = adapters.PROFILES.get(guess or "")
     tag = f"fits:{guess}"
     if not p or tag in (st.get("readonly_dismissed") or []):

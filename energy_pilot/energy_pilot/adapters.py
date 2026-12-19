@@ -669,6 +669,25 @@ PROFILES: dict[str, dict[str, Any]] = {
     },
     # Marstek Venus (ffunes/Marstek-Venus-Energy-Manager): its own loop off (manual mode), RS485 control on, then the
     # force mode ("None"/"stop", "Charge"/"charge" by version) with a power. Normal gives the battery back to it.
+    # Zendure SolarFlow (2400 AC, 4000 Mix Pro …) through a local integration with the same controls as a Marstek
+    # Venus - force mode, manual mode and set charge/discharge power - but no RS485 switch (#146: a 4000 Mix Pro took
+    # the Marstek profile and missed it; a 2400 AC took Zendure-HA's, whose controls it doesn't have)
+    "zendure_local": {
+        "name": "Zendure SolarFlow (local: force mode)",
+        "models": r"solar ?flow|zendure",
+        "match": r"zendure|solarflow",
+        "normal": [(r"select\..*force_mode$", "select", "re:^(none|stop|standby)$"), (r"switch\..*manual_mode$", "off", None)],
+        "hold": [(r"switch\..*manual_mode$", "on", None), (r"number\..*set_discharge_power$", "number", "0"),
+                 (r"select\..*force_mode$", "select", "re:^(none|stop|standby)$")],
+        "charge": [(r"switch\..*manual_mode$", "on", None), (r"number\..*set_charge_power$", "number", "{power_w}"),
+                   (r"select\..*force_mode$", "select", "re:^charge$")],
+        "export": [(r"switch\..*manual_mode$", "on", None), (r"number\..*set_discharge_power$", "number", "{power_w}"),
+                   (r"select\..*force_mode$", "select", "re:^discharge$")],
+        "optional": [r"switch\..*manual_mode$"],
+        "follow_start": [(r"switch\..*manual_mode$", "on", None), (r"number\..*set_discharge_power$", "number", "0"),
+                         (r"select\..*force_mode$", "select", "re:^discharge$")],
+        "follow_power": r"number\..*set_discharge_power$",
+    },
     "marstek_venus": {
         "name": "Marstek Venus",
         # Its battery power counts charging as minus: found by itself in three homes (#140 on GitHub) - the start

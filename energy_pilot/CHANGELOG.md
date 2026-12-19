@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.21.0 – 2026-12-20
+- Two cars that charge alike are told apart: the car whose own battery level starts to rise after it's plugged in is the one in the charger - not a car that was already charging somewhere else, and only as much as the charger really gave
+- While it isn't sure which car is plugged in, it asks the cars' integrations for a fresh level after 5 and 15 minutes (it never wakes a car)
+- New profile: Zendure SolarFlow (2400 AC, 4000 Mix Pro …) with local force-mode controls (#146)
+- A profile Energy Pilot picked itself that misses some controls is swapped for one that has them all, and the app says so; a profile you chose yourself is left, with the better one suggested
+
 ## 1.20.0 – 2026-12-19
 - When the battery's power isn't filled in, "back to normal" writes the inverter's own charge and discharge limits as you had them (a Sungrow at 10600 W) instead of a guess of 3 kW - Sungrow, Victron, Huawei, Sigen, GivEnergy, EcoFlow, Sofar and SolarEdge (#263)
 - Intelligent Octopus Go: a car charging is counted as Octopus' cheap slot even when its sensors in Home Assistant hear of it late - only a bump charge, smart charging turned off or the charger's own max charge is the peak rate (#259)
