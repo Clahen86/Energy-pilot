@@ -3251,10 +3251,20 @@ class Engine:
                 ready, mode = chargers.ready_at(c, now), c.get("mode")
             skip = {h.start for h in hours if h.start.hour in quiet}
             if st.get("chargers_one"):  # one charger at a time (#150): not the slots another charger's comparison has
+                # - only a faster charger's: the cheapest quarters go where they move the most kWh, the slower car
+                # around it, whichever was plugged in first (#274: the 3.7 kW Leaf sat in the middle of the 11 kW car)
                 skip |= {datetime.fromisoformat(t) for p, g in self.ghosts.s.items() if p != part
+                         and float((g.get("plan") or {}).get("kw") or 0) >= kw
                          for t in ((g.get("plan") or {}).get("hours") or [])}
             chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=mode == "solar", skip=skip)
             self.ghosts.set_plan(part, chosen, max(0.0, need), prices, kw, slot_min / 60)
+            if st.get("chargers_one") and chosen:
+                # A slower car planned before this one, in the same quarters: planned again around it next round
+                mine = {t.isoformat() for t in chosen}
+                for p2, g in self.ghosts.s.items():
+                    pl = g.get("plan") or {}
+                    if p2 != part and g.get("plug") and float(pl.get("kw") or 0) < kw and mine & set(pl.get("hours") or []):
+                        g["plan"] = None
 
     def _more_cars(self, hours: list[Hour], now: datetime, f: dict[str, Any], car_plan: dict[str, Any] | None,
                    slot_min: int) -> list[dict[str, Any]] | None:

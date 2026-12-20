@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.25.6 – 2026-12-20
+- Self-test: never tries other modes behind a Huawei EMMA, and never "third party dispatch", "fully fed to grid" or the like for any brand - a test had cut the battery off and stored a fix that would send everything to the grid; such a stored fix is never used (#278, #280)
+- Capacity tariff: over a peak the battery only covers what goes over it - the grid stays just under the month's peak, and the rest of the battery is kept for later (#279)
+- Two cars, one at a time: the faster charger gets the cheapest quarters in "Would charge", the slower car around it - whichever was plugged in first (#274)
+- Self-test: chargers read from a cloud (NexBlue, Easee, Zaptec …) get more time to show that they started (#277)
+
 ## 1.25.5 – 2026-12-20
 - SolPlanet: selling from the battery through calvinbui's Solplanet integration - one discharge slot from now at the planned power in "Custom mode", ending by itself after 2 hours (#277)
 

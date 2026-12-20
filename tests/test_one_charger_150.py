@@ -86,3 +86,35 @@ def test_shadow_comparison_has_no_overlap(monkeypatch):
         e._ghost_plans(hours, now, {"cars": [{"plug": True}]}, 60)
         got = {datetime.fromisoformat(t) for t in e.ghosts.part("car2")["plan"]["hours"]}
         assert bool(got & set(first)) is (not one)
+
+
+def test_the_faster_car_gets_the_cheapest_quarters(monkeypatch):
+    """#274: the 3.7 kW Leaf plugged in first took the cheapest hours; the 11 kW car gets them, the Leaf around it."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    from energy_pilot import chargers
+    from energy_pilot.engine import Engine, Hour
+    from energy_pilot.ghost import Ghosts
+
+    now = datetime(2026, 12, 9, 21, tzinfo=ZoneInfo("Europe/Copenhagen"))
+    hours = [Hour(now + timedelta(hours=i), 1.0 + (0.5 if i < 3 else 0.0) + 0.01 * i, 0.0, 0.5, 0.0) for i in range(12)]
+    c2 = {"power": "x", "charger_kw": 3.7}
+    monkeypatch.setattr(chargers, "live", lambda st: [c2])
+    monkeypatch.setattr(chargers, "need", lambda c, n: 3.7)
+    monkeypatch.setattr(chargers, "ready_at", lambda c, n: None)
+    e = Engine.__new__(Engine)
+    e.ov = SimpleNamespace(settings={"charger_kw": 11, "chargers": [c2], "chargers_one": True, "ev_need_kwh": 22}, controller=None,
+                           ev=lambda: {})
+    e.quiet_hours = lambda part: set()
+    e.ghosts = Ghosts({})
+    e.ghosts.part("car2").update(plug=True)
+    e.ghosts.set_plan("car2", [hours[3].start], 3.7, {}, 3.7, 1)  # the Leaf, first: the cheapest hour
+    e.ghosts.part("car").update(plug=True)
+    monkeypatch.setattr("energy_pilot.engine.car_kw", lambda self: 11.0)
+    e.habits = SimpleNamespace(need=lambda v: v)
+    e._ghost_plans(hours, now, {"cars": [{"plug": True}]}, 60)
+    car = {datetime.fromisoformat(t) for t in e.ghosts.part("car")["plan"]["hours"]}
+    assert hours[3].start in car  # the fast car takes the cheapest hour
+    leaf = {datetime.fromisoformat(t) for t in e.ghosts.part("car2")["plan"]["hours"]}
+    assert not leaf & car  # the Leaf planned again in the same round, around it

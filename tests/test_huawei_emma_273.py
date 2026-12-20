@@ -78,3 +78,22 @@ def test_without_an_emma_the_full_profile():
     calls = c.calls("battery", {"intent": "hold", "ctx": CTX})
     assert ("number", "set_value") in services(calls)
     assert adapters.PROFILES["huawei_solar"]["behind_emma"]["detect"]
+
+
+def test_the_self_test_never_tries_other_emma_modes():
+    """#278: a failed step tried the EMMA's "third_party_dispatch" - the battery was cut off."""
+    from energy_pilot.selftest import UNSAFE, SelfTest
+
+    assert UNSAFE.search("third_party_dispatch") and UNSAFE.search("fully_fed_to_grid")
+    t = SelfTest.__new__(SelfTest)
+    t.ctl = ctl()
+    calls = [{"domain": "select", "service": "select_option", "data": {"entity_id": "select.emma_ess_control_mode", "option": "time_of_use"}}]
+    assert t._alternatives(calls, "hold") == []
+
+
+def test_a_stored_fix_to_fully_fed_is_never_used():
+    """#280: the self-test "fixed" normal into "fully_fed_to_grid" and stored it - never used to steer."""
+    from energy_pilot.control import safe_shared_fix
+
+    assert not safe_shared_fix("normal", "maximum_self_consumption", "fully_fed_to_grid")
+    assert not safe_shared_fix("hold", "time_of_use", "third_party_dispatch")

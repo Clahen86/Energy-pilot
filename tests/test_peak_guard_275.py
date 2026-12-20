@@ -37,3 +37,11 @@ def test_the_reserve_is_kept_for_peaks():
     assert c._below_peak_reserve({"soc": 40}) is False
     c.ov.settings["peak_reserve"] = None
     assert c._below_peak_reserve({"soc": 20}) is False
+
+
+def test_only_what_goes_over_the_peak():
+    """#279: the battery covered the whole house - it only needs to keep the grid under the month's peak."""
+    c = _ctl(limit_kw=3.4)
+    assert c._peak_cap({"grid": 6000, "battery": 0}) == 3000  # 6.0 - 3.2 kW = 2.8 -> 3.0 kW (500 W steps)
+    assert c._peak_cap({"grid": 3200, "battery": -2800}) == 3000  # already giving: the same cap, no new write
+    assert c._peak_cap({"grid": 500, "battery": 0}) == 500  # the peak gone: the least

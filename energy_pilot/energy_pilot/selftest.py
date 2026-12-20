@@ -33,13 +33,16 @@ WAIT_S = {"local": 120, "slow": 300, "cloud": 600, "car": 180}  # a cloud (Alpha
 # Through a cloud a change can take minutes to show (Anker: about 5) - judged after 2 they failed though they worked.
 # Predbat gives every mode 5 minutes for the same reason ("cloud integrations can take minutes to report it").
 CLOUD = {"alphaess", "tesla", "ecoflow", "foxess", "growatt_server", "anker_solix", "ep_cube"}
+SLOW_CHARGERS = {"wallbox", "nexblue", "easee", "zaptec", "ohme", "myenergi", "monta", "defa_power", "chargeamps"}
 SLOW = {"luxpower", "luxpython", "solplanet"}  # local, but slow to act or read back: up to 2 minutes a step (#158, #277)
 READY_WAIT_S = 900  # an inverter waking up (a profile's "ready" sensor) gets this long before the clock starts
 WEEKDAY = re.compile(r"\b(mon|tues|wednes|thurs|fri|satur|sun)day\b", re.I)
 MAX_TRIES = 5  # other options tried for one step
 # Options never tried: they could take the house off the grid, wipe settings or stop the inverter.
 UNSAFE = re.compile(r"off.?grid|island|\beps\b|backup|calibrat|factory|reset|emergenc|maint|\btest|update|firmware|"
-                    r"shut.?down|power.?off|standby|forbid|disable|\boff\b|sleep|debug|service|external", re.I)  # (External EMS: dropped without a heartbeat, #161)
+                    r"shut.?down|power.?off|standby|forbid|disable|\boff\b|sleep|debug|service|external|"
+                    r"third.?party|dispatch|remote|fully.?fed|feed.?all", re.I)  # (External EMS: dropped without a heartbeat, #161;
+# Huawei EMMA's "third party dispatch" cut the battery off and left the inverter stuck in a forced charge, #278)
 
 
 def _norm(x: Any) -> str:
@@ -640,6 +643,8 @@ class SelfTest:
         from .control import safe_shared_fix
 
         out = []
+        if getattr(self.ctl, "behind_emma", lambda: None)():
+            return []  # behind a Huawei EMMA nothing else is tried: its modes hand the battery to other systems (#278)
         for c in calls:
             if c.get("service") != "select_option":
                 continue
@@ -798,7 +803,9 @@ class SelfTest:
         low = max(6, int(getattr(self.ctl, "min_amps", lambda _p: None)("car") or 6))
         car_plat = (getattr(self.ctl, "platforms", None) or {}).get("car")
         # Wallbox's cloud is read every 90 s per Wallbox set up: two of them and the whole usual wait is one reading
-        car_wait = react.wait(WAIT_S["car"] * (2 if car_plat == "wallbox" else 1), self.ov.settings, react.key("car", car_plat))
+        # (Wallbox, and chargers read from a cloud once a minute - NexBlue, #277: started, turned down and stopped,
+        # but the power came too late for the test)
+        car_wait = react.wait(WAIT_S["car"] * (2 if car_plat in SLOW_CHARGERS else 1), self.ov.settings, react.key("car", car_plat))
         for step, intent, amps in (("start", "charge", top), ("low", "charge", low), ("stop", "stop", top)):
             if self._stop:
                 return

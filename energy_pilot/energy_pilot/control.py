@@ -1762,6 +1762,22 @@ class Controller:
             return True
         return now < getattr(self, "_peak_until", 0.0)
 
+    PEAK_CAP_STEP_W = 500  # the battery's cap over a peak in steps: not a new write for every few watts
+
+    def _peak_cap(self, f: dict[str, Any]) -> int | None:
+        """Over a peak: the battery's power that keeps the grid just under the month's peak - what the house buys over
+        it now, plus what the battery already gives (in 500 W steps, up). None when not known."""
+        try:
+            limit_w = float(self.engine.power_tariff()["limit_kw"]) * 1000 - self.PEAK_MARGIN_W
+            grid, batt = f.get("grid"), f.get("battery")
+            if grid is None:
+                return None
+            gives = max(0.0, -float(batt or 0.0))  # (the battery's power: + charging, - giving)
+            need = float(grid) + gives - limit_w
+        except Exception:  # noqa: BLE001
+            return None
+        return max(self.PEAK_CAP_STEP_W, int(math.ceil(need / self.PEAK_CAP_STEP_W) * self.PEAK_CAP_STEP_W))
+
     def _below_peak_reserve(self, f: dict[str, Any]) -> bool:
         """The battery is at or under the level kept for peaks (a power tariff that counts now)."""
         if not getattr(self, "engine", None) or f.get("soc") is None:
@@ -1861,6 +1877,10 @@ class Controller:
             peak = not low and self._peak_guard(f)
             if intent in ("hold", "charge") and peak:
                 intent = "normal"
+                # Only what goes over the peak (#279): the battery's power capped at what keeps the grid just under
+                # it - the house still buys up to the peak, the battery's power is kept for the rest of the evening
+                if (cap := self._peak_cap(f)) is not None:
+                    house_cap = min(house_cap, cap) if house_cap else cap
             elif intent in ("normal", "export") and not peak and self._below_peak_reserve(f):
                 intent = "hold"  # the reserve for peaks is kept: only a peak may use it (the plan can't see under it)
             slot_h = (b.get("slot_min") or 60) / 60  # the step is one price slot (a quarter of an hour in Europe)
