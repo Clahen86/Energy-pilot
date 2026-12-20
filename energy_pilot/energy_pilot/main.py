@@ -274,6 +274,27 @@ async def main() -> None:
 
     night_update = NightUpdate(overview, ha)
 
+    async def run_peak() -> None:
+        """Every 10 seconds, with a power tariff: the house nearing the month's peak (a sauna, an oven) is met at once -
+        the battery covers it, not 5 minutes later at the plan's next round (#275: a 6 kW peak went to the grid)."""
+        await ha.connected.wait()
+        await asyncio.sleep(60)
+        while True:
+            try:
+                last = (controller.last.get("battery") or {}) if hasattr(controller, "last") else {}
+                if controller.mode("battery") == "control" and engine.power_tariff():
+                    near = controller._peak_guard(overview.flow() or {})
+                    if near and last.get("intent") in ("hold", "charge"):
+                        await controller.tick(("battery", *controller.bat_parts()))  # (normal now: the battery covers it)
+                    elif not near and last.get("intent") == "normal" and getattr(controller, "_peak_until", 0.0):
+                        controller._peak_until = 0.0
+                        await controller.tick(("battery", *controller.bat_parts()))  # the peak over: back to the plan
+            except Exception:  # noqa: BLE001
+                logging.getLogger("energy_pilot.engine").debug("Peak check failed", exc_info=True)
+            await asyncio.sleep(10)
+
+    asyncio.create_task(run_peak())
+
     async def run_keep() -> None:
         """Every minute: inverters that forget their settings (Victron) get them again on time (see Controller.keep)."""
         await ha.connected.wait()

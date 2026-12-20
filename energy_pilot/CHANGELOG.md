@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.25.4 – 2026-12-20
+- Capacity tariff: the peak is looked at every 10 seconds, not only at the plan's round every 5 minutes - a short peak (a sauna) is met by the battery at once (#275)
+
 ## 1.25.3 – 2026-12-20
 - Huawei behind an EMMA: charged and held by the EMMA's own TOU plan, as the Huawei integration says to - one charge period for the plan's charging block (today only, it ends by itself), hold with no period now, normal on "Maximum self consumption". The owner's own limits (the grid-charge cap, the cut-off) are kept and the sun may charge on top (#278). Should the integration refuse the TOU, a timed charge is used instead
 
