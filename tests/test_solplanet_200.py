@@ -26,3 +26,15 @@ def test_charge_calls():
 def test_offgrid_profile_not_taken_for_zendure():
     zendure = ["select.solarflow_ac_mode", "number.solarflow_charge_limit", "select.solarflow_output_source_priority"]
     assert guess_profile(zendure, {"zendure_ha"}) != "offgrid_esphome"
+
+
+def test_selling_by_custom_mode():
+    """#277: calvinbui's integration - one discharge slot from now at the planned power, in Custom mode."""
+    from datetime import datetime
+
+    ctx = {"device_id": "bat", "power_w": 2000, **adapters.alpha_windows(datetime(2026, 12, 21, 17, 40))}
+    calls = adapters.resolve(adapters.PROFILES["solplanet"]["export"], SP, ctx)
+    assert calls[0]["service"] == "replace_schedule_day"
+    assert calls[0]["data"] == {"device_id": "bat", "day": "Mon", "pout": 2000,
+                                "slots": [{"start_hour": 17, "start_minute": 30, "duration": 2, "mode": "discharge"}]}
+    assert calls[1]["data"]["entity_id"] == "select.solplanet_battery_work_mode"

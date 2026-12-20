@@ -543,6 +543,14 @@ PROFILES: dict[str, dict[str, Any]] = {
                  (r"select\..*work_mode$", "select", "re:self.?consumption")],
         "charge": [(r"number\..*soc_max$", "number", "100"), (r"number\..*soc_min$", "number", "{target_below_full}"),
                    (r"select\..*work_mode$", "select", "re:reserve")],
+        # Selling (calvinbui/home-assistant-solplanet, its wiki's "Export up to X watts" - confirmed at 1.4 kW out, #277):
+        # today's schedule replaced by one discharge slot from now (2 hours, it ends by itself) at the planned power,
+        # in "Custom mode" - not "Time of use mode", which never sent anything out. Only with that integration.
+        "export": [("solplanet.replace_schedule_day", "service", {"device_id": "{device_id}", "day": "{sp_day}", "pout": "{power_w}",
+                                                                  "slots": [{"start_hour": "{sp_h}", "start_minute": "{sp_m}",
+                                                                             "duration": "{sp_dur}", "mode": "discharge"}]}),
+                   (r"select\..*work_mode$", "select", "re:custom")],
+        "optional": ["solplanet.replace_schedule_day"],
     },
     # SolaX Gen4+ by remote control (SolaX Modbus "Mode 1", as Predbat does): the planned power is used, and hold
     # ("Enabled No Discharge") lets the sun charge. Its remotecontrol_* entities are off by default in the integration

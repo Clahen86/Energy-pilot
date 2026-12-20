@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.25.5 – 2026-12-20
+- SolPlanet: selling from the battery through calvinbui's Solplanet integration - one discharge slot from now at the planned power in "Custom mode", ending by itself after 2 hours (#277)
+
 ## 1.25.4 – 2026-12-20
 - Capacity tariff: the peak is looked at every 10 seconds, not only at the plan's round every 5 minutes - a short peak (a sauna) is met by the battery at once (#275)
 
