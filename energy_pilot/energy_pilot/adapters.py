@@ -503,6 +503,14 @@ PROFILES: dict[str, dict[str, Any]] = {
                    ("huawei_solar.forcible_discharge_soc", "service", {"device_id": "{device_id}", "target_soc": "{target}", "power": "{power_w}"})],
         "optional": [r"number\..*maximum_charging_power$", r"select\..*(?<!emma_)working_mode(_settings)?$",
                      r"switch\..*(charge_from_grid|storage_charge_from_grid_function)$", r"number\..*(grid_charge_cutoff_soc|storage_grid_charge_cutoff_state_of_charge)$", r"number\..*(grid_charge_maximum_power|storage_power_of_charge_from_grid)$"],
+        # Behind an EMMA the EMMA runs the battery: the integration lets through only "charge to a level" and "stop"
+        # (wlcrs/huawei_solar #1513, tested in "maximum self-consumption"). Writing the inverter's own working mode,
+        # limits or grid-charge settings beside it left the inverter stuck in a forcible charge until it was restarted
+        # (#269, #271, #273) - so nothing else, and no hold or selling: hold is the EMMA's own self-consumption.
+        "behind_emma": {"detect": r"^select\..*emma_ess_control_mode$", "mode_ok": r"maximi[sz]e.?self.?consum",
+                        "normal": [("huawei_solar.stop_forcible_charge", "service", {"device_id": "{device_id}"})],
+                        "hold": [("huawei_solar.stop_forcible_charge", "service", {"device_id": "{device_id}"})],
+                        "charge": [("huawei_solar.forcible_charge_soc", "service", {"device_id": "{device_id}", "target_soc": "{target}", "power": "{power_w}"})]},
     },
     # SolaX Gen4+ by remote control (SolaX Modbus "Mode 1", as Predbat does): the planned power is used, and hold
     # ("Enabled No Discharge") lets the sun charge. Its remotecontrol_* entities are off by default in the integration

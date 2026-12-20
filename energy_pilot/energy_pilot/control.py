@@ -1453,6 +1453,23 @@ class Controller:
         except AttributeError:  # (not set up yet)
             return False
 
+    def behind_emma(self) -> str | None:
+        """The battery profile's EMMA (Huawei): its ESS control mode entity, when the home has one - else None."""
+        p = adapters.PROFILES.get(self.profile_key("battery") or "") or {}
+        if not (emma := p.get("behind_emma")):
+            return None
+        states = getattr(getattr(self, "ha", None), "states", None) or {}
+        return next((e for e in sorted(states) if re.search(emma["detect"], e)), None)
+
+    def emma_mode_ok(self) -> bool:
+        """The EMMA is in the mode a forcible charge was tested in (maximum self-consumption) - or there is none."""
+        e = self.behind_emma()
+        if not e:
+            return True
+        p = adapters.PROFILES[self.profile_key("battery")]["behind_emma"]
+        st = (getattr(self.ha, "states", {}) or {}).get(e) or {}
+        return bool(re.search(p["mode_ok"], str(st.get("state") or ""), re.I))
+
     def profile_steps(self, part: str = "battery") -> dict[str, list] | None:
         key = self.profile_key(part)
         if key == "custom" and part == "battery":
@@ -1463,6 +1480,8 @@ class Controller:
         p = adapters.PROFILES.get(key or "")
         if not p:
             return None
+        if part == "battery" and self.behind_emma():
+            return {i: p["behind_emma"][i] for i in ("normal", "hold", "charge")}
         steps = {i: p[i] for i in ("normal", "hold", "hold_sun", "charge", "export", "normal_nocharge") if i in p}
         if p.get("hold_without") and not adapters._find(p["hold_without"][0], self._pool(part)):
             steps["hold"] = p["hold_without"][1]  # its integration lacks the control the better hold needs
@@ -2281,6 +2300,8 @@ class Controller:
                 key = "hold_sun"
             # Normal without charging (the other battery is emptying, _share): the profile's own way where its normal
             # has no charge limit to set to 0 (SolarEdge's self-consumption, #106).
+            if key == "charge" and part == "battery" and not self.emma_mode_ok():
+                key = "normal"  # a Huawei EMMA in another mode than maximum self-consumption: no forcible charge
             if key == "normal" and want["ctx"].get("no_charge") and steps.get("normal_nocharge"):
                 key = "normal_nocharge"
             if key == "normal" and self.follow_on(part):
@@ -2690,6 +2711,8 @@ class Controller:
         restart in between doesn't lose them."""
         prof = (adapters.PROFILES.get(self.profile_key(part) or "") or {}) if self.is_battery(part) else {}
         by_intent = {"export": prof.get("restore") or [], "charge": prof.get("restore_charge") or []}
+        if self.is_battery(part) and part == "battery" and self.behind_emma():
+            return []  # behind an EMMA nothing but the forcible charge is written: nothing to put back
         pats = by_intent["export"] + by_intent["charge"]
         if not pats:
             return []

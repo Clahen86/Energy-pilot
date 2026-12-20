@@ -705,6 +705,13 @@ class SelfTest:
                 bp = key == "goodwe" and not (_adapters().PROFILES.get(key, {}).get("grid_charge") is False)
                 self._result("battery", intent, "skipped", why="goodwe_bp" if bp else "no_grid_charge")  # it can't charge from the grid
                 continue
+            emma = self.ctl.behind_emma() if hasattr(self.ctl, "behind_emma") else None
+            if intent == "hold" and emma:
+                self._result("battery", intent, "skipped", why="emma")  # the EMMA's own self-consumption: no hold
+                continue
+            if intent == "charge" and emma and not self.ctl.emma_mode_ok():
+                self._result("battery", intent, "skipped", why="emma_mode")  # only tested in maximum self-consumption
+                continue
             # near full a battery tapers to a trickle (and a cold one takes little): no telling by its power then
             if intent == "charge" and soc is not None and soc >= 92:
                 self._result("battery", intent, "skipped", why="full")

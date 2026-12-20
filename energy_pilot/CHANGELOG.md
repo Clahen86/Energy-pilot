@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.23.0 – 2026-12-20
+- Huawei behind an EMMA: only "charge to a level" and "stop" are sent, as the Huawei integration supports - no working mode, limits or grid-charge settings beside the EMMA, which could leave the inverter stuck in a forced charge (#269, #271, #273). Hold is the EMMA's own self-consumption, selling from the battery is off, and the battery isn't charged unless the EMMA is on "Maximum self-consumption"
+- Feed-in price: the sensor list shows price sensors (also ENTSO-e/EPEX) and no longer power sensors (#275)
+- Two cars, one at a time: "Would charge" shows how long each car charges inside its window, so overlapping windows don't look like charging together (#274)
+
 ## 1.22.1 – 2026-12-20
 - New: Charge Amps chargers (Halo, Aura) through the Charge Amps integration - start, stop and set the current
 

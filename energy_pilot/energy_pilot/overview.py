@@ -773,7 +773,14 @@ class Overview:
                     continue
                 if name in ("price", "sell_price") and domain not in PRICE_DOMAINS:
                     continue  # "update.tibber_price_…" is named like a price but holds none
+                if name in ("price", "sell_price") and (dc in ("power", "energy", "current", "voltage")
+                                                         or unit in ("w", "kw", "mw", "wh", "kwh", "mwh", "a", "v", "%")):
+                    continue  # "grid export power" is named like a feed-in price but holds watts (#275)
                 guess = e in spec["known"] or any(w in e for w in spec["words"])
+                if name == "sell_price" and not guess and domain == "sensor" and (dc == "monetary" or "/kwh" in unit
+                                                                                  or "/mwh" in unit):
+                    rows.append({"entity_id": e, "name": a.get("friendly_name") or e, "guess": False})
+                    continue  # every price sensor can be the feed-in price (an ENTSO-e/Nord Pool one too), none picked by itself
                 if name == "ev_power" and not guess and domain == "sensor" and re.search(r"(battery|charg\w*)_power", e) \
                         and CAR_NAMES.search(f"{e} {a.get('friendly_name') or ''}"):
                     guess = True  # the car's own charging power (BYD's "battery power", #255): offered first, not picked by itself
