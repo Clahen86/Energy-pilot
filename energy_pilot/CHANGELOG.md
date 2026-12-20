@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.21.3 – 2026-12-20
+- Fix: a charger or inverter set up and tested right away failed with "no controls" - the self-test now looks for the controls first (#267)
+
 ## 1.21.2 – 2026-12-20
 - Fix: when several profiles fit the same integration, the one that has the most of its controls now wins - a Growatt with VPP controls on SolaX Modbus got the time-slot profile and missed "allow grid charge" (#266)
 

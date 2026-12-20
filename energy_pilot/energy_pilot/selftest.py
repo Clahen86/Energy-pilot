@@ -258,6 +258,14 @@ class SelfTest:
     async def _run(self, parts: list[str]) -> None:
         self.ctl.testing = set(parts)
         try:
+            # A charger or inverter chosen a moment ago (#267: a Zappi set up and tested at once): its controls are
+            # looked for first, so the test doesn't fail on "no controls" before the next round finds them
+            ents = getattr(self.ctl, "entities", None) or {}
+            if any(not ents.get(p) for p in parts) and hasattr(self.ctl, "discover"):
+                try:
+                    await self.ctl.discover()
+                except Exception:  # noqa: BLE001 - tested with what there is
+                    pass
             snap = self._snapshot(parts)
             snap.update(await self._reg_snapshot(parts))
             self._mem = snap  # kept here too: put back even if the file can't hold it
