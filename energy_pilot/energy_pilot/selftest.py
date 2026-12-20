@@ -692,7 +692,8 @@ class SelfTest:
         ctx.update(self._own_limits_ctx())
         steps = self.ctl.profile_steps("battery") or {}
         key = self.ctl.profile_key("battery") or ""
-        wait_s = react.wait(WAIT_S["cloud" if key in CLOUD else "slow" if key in SLOW else "local"], self.ov.settings, react.key("battery", key))
+        slow = key in SLOW or bool(getattr(self.ctl, "behind_emma", lambda: None)())  # (the EMMA's 3-minute charge must run out)
+        wait_s = react.wait(WAIT_S["cloud" if key in CLOUD else "slow" if slow else "local"], self.ov.settings, react.key("battery", key))
         plan = ["hold", "charge"]
         if steps.get("export") and self.ov.settings.get("battery_export"):
             plan.append("export")
@@ -920,6 +921,8 @@ def _limit(ctx: dict[str, Any], soc: float | None) -> dict[str, Any]:
     out["sell_cap_w"] = out["power_w"]  # the test sells little: the whole export held to it, as before
     if "charge_a" in out:
         out["charge_a"] = max(1, min(int(out["charge_a"] or 20), 20))
+    if out.get("emma_min"):
+        out["emma_min"] = 3  # behind a Huawei EMMA: a 3-minute charge, ended by the inverter's own timer within the test (#278)
     if soc is not None:
         out["soc"] = round(soc)
         out["soc_floor"] = int(soc)

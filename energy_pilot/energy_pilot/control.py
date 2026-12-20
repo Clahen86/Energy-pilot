@@ -61,6 +61,7 @@ def _chosen_device(p: dict, entities: list[dict]) -> tuple[str, str, list[str]] 
 
 
 _LOGGER = logging.getLogger(__name__)
+EMMA_CHARGE_MIN = 20  # a charge behind a Huawei EMMA runs this long and is renewed while the plan charges (#278)
 CUR_REFUSED_S = 15 * 60  # a charger current refused: tried again after this long (#162)
 CAR_START_S = 180  # a car told to charge has this long to start drawing: the battery keeps its room meanwhile (#241)
 REASSERT_S = 1800
@@ -863,6 +864,9 @@ class Controller:
                     bdev = next(((by_id.get(e) or {}).get("device_id") for pat in (r"button\..*stop_forcible_charge$", r"number\..*maximum_discharging_power$")
                                  for e in sorted(found) if re.search(pat, e) and (by_id.get(e) or {}).get("device_id")), None)
                     self.battery_device = bdev or dev
+                    # The EMMA's own device: its TOU periods are set on it (the fallback charge behind an EMMA)
+                    self.emma_device = next(((by_id.get(e) or {}).get("device_id") for e in sorted(by_id)
+                                             if re.search(r"^select\..*emma_ess_control_mode$", e)), None)
                 d = (devices or {}).get(dev or "") if "devices" in dir() else None
                 self.battery_serial = (d or {}).get("serial_number") or ""  # Alpha ESS wants the serial
 
@@ -1464,8 +1468,8 @@ class Controller:
     def emma_mode_ok(self) -> bool:
         """The EMMA is in the mode a forcible charge was tested in (maximum self-consumption) - or there is none."""
         e = self.behind_emma()
-        if not e:
-            return True
+        if not e or self.ov.settings.get("emma_tou"):
+            return True  # (charging by the EMMA's TOU sets its mode itself - and back after)
         p = adapters.PROFILES[self.profile_key("battery")]["behind_emma"]
         st = (getattr(self.ha, "states", {}) or {}).get(e) or {}
         return bool(re.search(p["mode_ok"], str(st.get("state") or ""), re.I))
@@ -1481,7 +1485,9 @@ class Controller:
         if not p:
             return None
         if part == "battery" and self.behind_emma():
-            return {i: p["behind_emma"][i] for i in ("normal", "hold", "charge")}
+            emma = p["behind_emma"]
+            tou = bool(self.ov.settings.get("emma_tou"))  # the timed charge was refused: the EMMA's TOU instead
+            return {"normal": emma["normal"], "hold": emma["hold"], "charge": emma["charge_tou" if tou else "charge"]}
         steps = {i: p[i] for i in ("normal", "hold", "hold_sun", "charge", "export", "normal_nocharge") if i in p}
         if p.get("hold_without") and not adapters._find(p["hold_without"][0], self._pool(part)):
             steps["hold"] = p["hold_without"][1]  # its integration lacks the control the better hold needs
@@ -1912,6 +1918,7 @@ class Controller:
                         charge_kw = min(charge_kw, max(0.5, (net + bat.export_limit_kw * 1000) / 1000))
                         export_w = min(export_w, int(bat.export_limit_kw * 1000))
             out["battery"] = {"intent": intent, "ctx": {
+                "emma_min": EMMA_CHARGE_MIN, "emma_device": getattr(self, "emma_device", None) or "",
                 "grid_charge": bool(bat.grid_charge), "min_soc": round(bat.min_soc), "soc": round(max(f["soc"] or bat.min_soc, bat.min_soc)), "soc_floor": int(max(f["soc"] or bat.min_soc, bat.min_soc)), "target": round(b.get("target") or step["soc"]),
                 "rate": round(100 * charge_kw / ((bat.max_discharge_kw if intent == "export" else bat.max_charge_kw) or 1)), "power_w": round(charge_kw * 1000),
                 "max_power_w": min(round(bat.max_discharge_kw * 1000), house_cap) if house_cap else round(bat.max_discharge_kw * 1000),
@@ -2848,7 +2855,10 @@ class Controller:
         return bool(prof.get("resets_itself") or prof.get("keepalive"))
 
     def _prof(self, part: str) -> dict[str, Any]:
-        return (adapters.PROFILES.get(self.profile_key(part) or "") or {}) if self.is_battery(part) else {}
+        p = (adapters.PROFILES.get(self.profile_key(part) or "") or {}) if self.is_battery(part) else {}
+        if part == "battery" and p.get("behind_emma") and self.behind_emma():
+            return {**p, "reassert_s": p["behind_emma"]["reassert_s"]}  # the timed charge renewed before it runs out
+        return p
 
     def _note_resent(self, part: str, why: str) -> None:
         """The log lists changes only; a value sent again is counted on the change it repeats (seen in diagnostics)."""
@@ -2974,6 +2984,11 @@ class Controller:
                         continue
                     _LOGGER.warning("Control call %s.%s failed: %s", c["domain"], c["service"], err)
                     self.last_send_error = f"{c['domain']}.{c['service']}: {err}"[:300]
+                    if c.get("domain") == "huawei_solar" and c.get("service") == "forcible_charge" and self.behind_emma() \
+                            and not self.ov.settings.get("emma_tou"):
+                        # A newer Huawei integration blocks the timed charge behind an EMMA: the EMMA's own TOU from now on
+                        _LOGGER.warning("The timed charge was refused behind the EMMA - charging by the EMMA's TOU periods instead")
+                        self.ov.save({"emma_tou": True})
                     raised.append(c)
                     if self._car_current(c):
                         # A charger refusing its current limit (Zaptec, #162): tried again in 15 minutes - started and

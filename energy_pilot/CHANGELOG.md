@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.25.2 – 2026-12-20
+- Huawei behind an EMMA: the battery charges for 20 minutes at a time, renewed while the plan charges - the inverter's own timer ends it, also when the EMMA doesn't take "stop" (#278). Should a newer Huawei integration refuse it, Energy Pilot charges by the EMMA's own TOU periods instead. The self-test charges for 3 minutes and waits for it to end
+
 ## 1.25.1 – 2026-12-20
 - SolPlanet: charging by "Reserve power mode" with the battery's SOC min at the target, using only the battery's own settings - the schedule services aren't in every version of the integration, and the self-test went looking on the inverter's device (#277)
 

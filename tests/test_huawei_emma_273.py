@@ -25,7 +25,7 @@ def ctl(mode="maximum_self_consumption", reg=EMMA):
     return c
 
 
-CTX = {"device_id": "bat", "target": 60, "power_w": 1000, "max_power_w": 5000, "max_charge_w": 5000}
+CTX = {"device_id": "bat", "target": 60, "power_w": 1000, "max_power_w": 5000, "max_charge_w": 5000, "emma_min": 20, "emma_device": "emma"}
 
 
 def services(calls):
@@ -35,9 +35,12 @@ def services(calls):
 def test_behind_an_emma_only_charge_and_stop():
     c = ctl()
     assert c.behind_emma() == "select.emma_ess_control_mode"
-    assert services(c.calls("battery", {"intent": "charge", "ctx": CTX})) == [("huawei_solar", "forcible_charge_soc")]
+    charge = c.calls("battery", {"intent": "charge", "ctx": CTX})
+    assert services(charge) == [("huawei_solar", "forcible_charge")]  # timed: the inverter ends it itself (#278)
+    assert charge[0]["data"] == {"device_id": "bat", "duration": 20, "power": 1000}
     for intent in ("normal", "hold", "export"):
-        assert services(c.calls("battery", {"intent": intent, "ctx": CTX})) == [("huawei_solar", "stop_forcible_charge")]
+        assert services(c.calls("battery", {"intent": intent, "ctx": CTX}))[0] == ("huawei_solar", "stop_forcible_charge")
+    assert c._prof("battery")["reassert_s"] == 600
     assert "export" not in c.profile_steps()
     assert c._restore("battery", "charge") == []
 
@@ -51,7 +54,7 @@ def test_the_emmas_own_word_for_self_consumption():
 def test_emma_in_another_mode_gets_no_charge():
     c = ctl(mode="time_of_use_luna2000")
     assert not c.emma_mode_ok()
-    assert services(c.calls("battery", {"intent": "charge", "ctx": CTX})) == [("huawei_solar", "stop_forcible_charge")]
+    assert services(c.calls("battery", {"intent": "charge", "ctx": CTX}))[0] == ("huawei_solar", "stop_forcible_charge")
 
 
 def test_without_an_emma_the_full_profile():
@@ -60,3 +63,11 @@ def test_without_an_emma_the_full_profile():
     calls = c.calls("battery", {"intent": "hold", "ctx": CTX})
     assert ("number", "set_value") in services(calls)
     assert adapters.PROFILES["huawei_solar"]["behind_emma"]["detect"]
+
+
+def test_refused_timed_charge_goes_to_the_emmas_tou():
+    c = ctl()
+    c.ov.settings["emma_tou"] = True
+    calls = c.calls("battery", {"intent": "charge", "ctx": CTX})
+    assert services(calls)[0] == ("huawei_solar", "set_tou_periods")
+    assert calls[0]["data"]["device_id"] == "emma" and calls[0]["data"]["periods"].endswith("/1234567/+")
