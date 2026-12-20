@@ -707,8 +707,8 @@ class SelfTest:
                 self._result("battery", intent, "skipped", why="goodwe_bp" if bp else "no_grid_charge")  # it can't charge from the grid
                 continue
             emma = self.ctl.behind_emma() if hasattr(self.ctl, "behind_emma") else None
-            if intent == "hold" and emma:
-                self._result("battery", intent, "skipped", why="emma")  # the EMMA's own self-consumption: no hold
+            if intent == "hold" and emma and self.ov.settings.get("emma_force"):
+                self._result("battery", intent, "skipped", why="emma")  # a timed charge only: the EMMA's own self-consumption
                 continue
             if intent == "charge" and emma and not self.ctl.emma_mode_ok():
                 self._result("battery", intent, "skipped", why="emma_mode")  # only tested in maximum self-consumption

@@ -17,7 +17,8 @@ EMMA = REG + [{"entity_id": "select.emma_ess_control_mode", "platform": "huawei_
 def ctl(mode="maximum_self_consumption", reg=EMMA):
     states = {e["entity_id"]: {"state": "1"} for e in reg}
     if any(e["entity_id"] == "select.emma_ess_control_mode" for e in reg):
-        states["select.emma_ess_control_mode"] = {"state": mode}
+        states["select.emma_ess_control_mode"] = {"state": mode, "attributes": {"options": [
+            "fully_fed_to_grid", "maximum_self_consumption", "third_party_dispatch", "time_of_use"]}}
     c = Controller(HA(states, reg), OV({"battery_soc": "sensor.batteries_state_of_capacity",
                                         "battery_power": "sensor.batteries_charge_discharge_power"},
                                        {"inverter_profile": "huawei_solar"}), None)
@@ -32,17 +33,30 @@ def services(calls):
     return [(c["domain"], c["service"]) for c in calls]
 
 
-def test_behind_an_emma_only_charge_and_stop():
+def test_behind_an_emma_by_its_tou_plan():
+    """#278: the EMMA's own TOU - charge over the plan's block, hold with no period now, normal back to self-consumption."""
     c = ctl()
     assert c.behind_emma() == "select.emma_ess_control_mode"
-    charge = c.calls("battery", {"intent": "charge", "ctx": CTX})
-    assert services(charge) == [("huawei_solar", "forcible_charge")]  # timed: the inverter ends it itself (#278)
-    assert charge[0]["data"] == {"device_id": "bat", "duration": 20, "power": 1000}
-    for intent in ("normal", "hold", "export"):
-        assert services(c.calls("battery", {"intent": intent, "ctx": CTX}))[0] == ("huawei_solar", "stop_forcible_charge")
-    assert c._prof("battery")["reassert_s"] == 600
+    ctx = {**CTX, "lease_from": "01:45", "lease_to": "05:30"}
+    charge = c.calls("battery", {"intent": "charge", "ctx": ctx})
+    assert services(charge)[0] == ("huawei_solar", "set_tou_periods")
+    assert charge[0]["data"]["device_id"] == "emma" and charge[0]["data"]["periods"].startswith("01:45-05:30/")
+    assert charge[0]["data"]["periods"].endswith("/+") and len(charge[0]["data"]["periods"].split("/")[1]) == 1  # today only
+    hold = c.calls("battery", {"intent": "hold", "ctx": ctx})
+    assert hold[0]["data"]["periods"].startswith("00:00-00:01/")
+    assert services(c.calls("battery", {"intent": "normal", "ctx": ctx})) == [("select", "select_option")]
+    assert charge[-1]["data"]["option"] == "time_of_use"
     assert "export" not in c.profile_steps()
     assert c._restore("battery", "charge") == []
+
+
+def test_tou_refused_goes_to_a_timed_charge():
+    c = ctl()
+    c.ov.settings["emma_force"] = True
+    charge = c.calls("battery", {"intent": "charge", "ctx": CTX})
+    assert services(charge) == [("huawei_solar", "forcible_charge")]
+    assert charge[0]["data"] == {"device_id": "bat", "duration": 20, "power": 1000}
+    assert c._prof("battery")["reassert_s"] == 600
 
 
 def test_the_emmas_own_word_for_self_consumption():
@@ -51,10 +65,11 @@ def test_the_emmas_own_word_for_self_consumption():
     assert ctl(mode="Maximum self consumption").emma_mode_ok()
 
 
-def test_emma_in_another_mode_gets_no_charge():
+def test_emma_in_another_mode_charges_by_tou_anyway():
     c = ctl(mode="time_of_use_luna2000")
+    assert c.emma_mode_ok()  # by TOU Energy Pilot sets the mode itself
+    c.ov.settings["emma_force"] = True
     assert not c.emma_mode_ok()
-    assert services(c.calls("battery", {"intent": "charge", "ctx": CTX}))[0] == ("huawei_solar", "stop_forcible_charge")
 
 
 def test_without_an_emma_the_full_profile():
@@ -63,11 +78,3 @@ def test_without_an_emma_the_full_profile():
     calls = c.calls("battery", {"intent": "hold", "ctx": CTX})
     assert ("number", "set_value") in services(calls)
     assert adapters.PROFILES["huawei_solar"]["behind_emma"]["detect"]
-
-
-def test_refused_timed_charge_goes_to_the_emmas_tou():
-    c = ctl()
-    c.ov.settings["emma_tou"] = True
-    calls = c.calls("battery", {"intent": "charge", "ctx": CTX})
-    assert services(calls)[0] == ("huawei_solar", "set_tou_periods")
-    assert calls[0]["data"]["device_id"] == "emma" and calls[0]["data"]["periods"].endswith("/1234567/+")

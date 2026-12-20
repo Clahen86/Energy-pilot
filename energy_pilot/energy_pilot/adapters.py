@@ -508,18 +508,23 @@ PROFILES: dict[str, dict[str, Any]] = {
         # limits or grid-charge settings beside it left the inverter stuck in a forcible charge until it was restarted
         # (#269, #271, #273) - so nothing else, and no hold or selling: hold is the EMMA's own self-consumption.
         "behind_emma": {"detect": r"^select\..*emma_ess_control_mode$", "mode_ok": r"max\w*.?self.?consum",
-                        "reassert_s": 600,  # the timed charge is renewed every 10 minutes while the plan charges
-                        # A charge for a few minutes at a time (as the owner's own automation): the inverter's own
-                        # timer ends it - "stop" wasn't obeyed behind an EMMA (#278). Renewed while the plan charges.
-                        "charge": [("huawei_solar.forcible_charge", "service", {"device_id": "{device_id}", "duration": "{emma_min}", "power": "{power_w}"})],
-                        # Refused (a newer integration blocks it behind an EMMA): the EMMA's own TOU, the way the
-                        # integration supports - one charge period from now, so it ends by itself too
-                        "charge_tou": [("huawei_solar.set_tou_periods", "service", {"device_id": "{emma_device}", "periods": "{tou_now}"}),
-                                       (r"^select\..*emma_ess_control_mode$", "select", "re:time.?of.?use")],
-                        "normal": [("huawei_solar.stop_forcible_charge", "service", {"device_id": "{device_id}"}),
-                                   (r"^select\..*emma_ess_control_mode$", "select", "re:max\w*.?self.?consum")],
-                        "hold": [("huawei_solar.stop_forcible_charge", "service", {"device_id": "{device_id}"}),
-                                 (r"^select\..*emma_ess_control_mode$", "select", "re:max\w*.?self.?consum")]},
+                        # By the EMMA's own TOU plan, as the Huawei integration says to behind an EMMA (#278): it keeps
+                        # the owner's limits (the grid-charge cap, the 95 % cut-off) and lets the sun charge on top. One
+                        # charge period for the plan's charging block, today only - written once, and it ends by
+                        # itself. Hold: TOU with no period now - the battery keeps its power, only the sun charges it
+                        # (a 1-minute period at midnight, as TOU needs one). Normal: maximum self-consumption.
+                        "charge": [("huawei_solar.set_tou_periods", "service", {"device_id": "{emma_device}", "periods": "{tou_charge}"}),
+                                   (r"^select\..*emma_ess_control_mode$", "select", "re:time.?of.?use")],
+                        "hold": [("huawei_solar.set_tou_periods", "service", {"device_id": "{emma_device}", "periods": "{tou_hold}"}),
+                                 (r"^select\..*emma_ess_control_mode$", "select", "re:time.?of.?use")],
+                        "normal": [(r"^select\..*emma_ess_control_mode$", "select", "re:max\w*.?self.?consum")],
+                        # The TOU refused (an older integration without it for the EMMA): a timed charge instead, 20
+                        # minutes at a time and renewed - the inverter's own timer ends it ("stop" isn't obeyed, #278)
+                        "force": {"reassert_s": 600,
+                                  "charge": [("huawei_solar.forcible_charge", "service", {"device_id": "{device_id}", "duration": "{emma_min}", "power": "{power_w}"})],
+                                  "hold": [("huawei_solar.stop_forcible_charge", "service", {"device_id": "{device_id}"})],
+                                  "normal": [("huawei_solar.stop_forcible_charge", "service", {"device_id": "{device_id}"}),
+                                             (r"^select\..*emma_ess_control_mode$", "select", "re:max\w*.?self.?consum")]}},
     },
     # SolPlanet / AISWEI (zbigniewmotyka/home-assistant-solplanet, local API): by the battery's own entities only - the
     # schedule services aren't in every version (#277: "solplanet.set_schedule_slot" missing, and the self-test went
@@ -1744,14 +1749,15 @@ def resolve(steps: list, entities: list[str], ctx: dict[str, Any], regs: dict[st
     regs: a control without an entity is written to the inverter's register instead (registers.py)."""
     from . import registers
 
-    if ctx.get("emma_min") and "tou_now" not in ctx:
-        # One TOU charge period on the EMMA: from now for the charge's minutes, inside the day (#278)
-        from datetime import datetime as _dt, timedelta as _td
+    if ctx.get("emma_device") and "tou_charge" not in ctx:
+        # The EMMA's TOU periods (#278): today's weekday only (1 = Monday), so nothing repeats tomorrow. The charge
+        # runs over the plan's block (the lease: it ends by itself), the hold has only a minute at midnight.
+        from datetime import datetime as _dt
 
-        n = _dt.now()
-        end = n + _td(minutes=int(ctx["emma_min"]))
-        to = "24:00" if end.date() != n.date() else end.strftime("%H:%M")
-        ctx = {**ctx, "tou_now": f"{n.strftime('%H:%M')}-{to}/1234567/+"}
+        d = _dt.now().isoweekday()
+        a, z = ctx.get("lease_from") or _dt.now().strftime("%H:%M"), ctx.get("lease_to") or "23:59"
+        z = "24:00" if z in ("23:59", "00:00") else z
+        ctx = {**ctx, "tou_charge": f"{a}-{z}/{d}/+", "tou_hold": f"00:00-00:01/{d}/+"}
     if "target" in ctx and "target_below_full" not in ctx:
         try:  # a level that must stay under another set to 100 (SolPlanet's SOC min under its SOC max, #277)
             ctx = {**ctx, "target_below_full": min(99, round(float(ctx["target"])))}

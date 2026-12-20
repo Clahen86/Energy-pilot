@@ -1468,8 +1468,8 @@ class Controller:
     def emma_mode_ok(self) -> bool:
         """The EMMA is in the mode a forcible charge was tested in (maximum self-consumption) - or there is none."""
         e = self.behind_emma()
-        if not e or self.ov.settings.get("emma_tou"):
-            return True  # (charging by the EMMA's TOU sets its mode itself - and back after)
+        if not e or not self.ov.settings.get("emma_force"):
+            return True  # (by the EMMA's TOU, Energy Pilot sets the EMMA's mode itself - and back after)
         p = adapters.PROFILES[self.profile_key("battery")]["behind_emma"]
         st = (getattr(self.ha, "states", {}) or {}).get(e) or {}
         return bool(re.search(p["mode_ok"], str(st.get("state") or ""), re.I))
@@ -1486,8 +1486,8 @@ class Controller:
             return None
         if part == "battery" and self.behind_emma():
             emma = p["behind_emma"]
-            tou = bool(self.ov.settings.get("emma_tou"))  # the timed charge was refused: the EMMA's TOU instead
-            return {"normal": emma["normal"], "hold": emma["hold"], "charge": emma["charge_tou" if tou else "charge"]}
+            src = emma["force"] if self.ov.settings.get("emma_force") else emma  # the TOU refused: the timed charge
+            return {i: src[i] for i in ("normal", "hold", "charge")}
         steps = {i: p[i] for i in ("normal", "hold", "hold_sun", "charge", "export", "normal_nocharge") if i in p}
         if p.get("hold_without") and not adapters._find(p["hold_without"][0], self._pool(part)):
             steps["hold"] = p["hold_without"][1]  # its integration lacks the control the better hold needs
@@ -2856,8 +2856,8 @@ class Controller:
 
     def _prof(self, part: str) -> dict[str, Any]:
         p = (adapters.PROFILES.get(self.profile_key(part) or "") or {}) if self.is_battery(part) else {}
-        if part == "battery" and p.get("behind_emma") and self.behind_emma():
-            return {**p, "reassert_s": p["behind_emma"]["reassert_s"]}  # the timed charge renewed before it runs out
+        if part == "battery" and p.get("behind_emma") and self.behind_emma() and self.ov.settings.get("emma_force"):
+            return {**p, "reassert_s": p["behind_emma"]["force"]["reassert_s"]}  # the timed charge renewed before it ends
         return p
 
     def _note_resent(self, part: str, why: str) -> None:
@@ -2984,11 +2984,11 @@ class Controller:
                         continue
                     _LOGGER.warning("Control call %s.%s failed: %s", c["domain"], c["service"], err)
                     self.last_send_error = f"{c['domain']}.{c['service']}: {err}"[:300]
-                    if c.get("domain") == "huawei_solar" and c.get("service") == "forcible_charge" and self.behind_emma() \
-                            and not self.ov.settings.get("emma_tou"):
-                        # A newer Huawei integration blocks the timed charge behind an EMMA: the EMMA's own TOU from now on
-                        _LOGGER.warning("The timed charge was refused behind the EMMA - charging by the EMMA's TOU periods instead")
-                        self.ov.save({"emma_tou": True})
+                    if c.get("domain") == "huawei_solar" and c.get("service") == "set_tou_periods" and self.behind_emma() \
+                            and not self.ov.settings.get("emma_force"):
+                        # This integration won't set the EMMA's TOU: a timed charge from now on (ended by the inverter)
+                        _LOGGER.warning("The EMMA's TOU periods were refused - charging by a timed charge instead")
+                        self.ov.save({"emma_force": True})
                     raised.append(c)
                     if self._car_current(c):
                         # A charger refusing its current limit (Zaptec, #162): tried again in 15 minutes - started and

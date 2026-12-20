@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.25.3 – 2026-12-20
+- Huawei behind an EMMA: charged and held by the EMMA's own TOU plan, as the Huawei integration says to - one charge period for the plan's charging block (today only, it ends by itself), hold with no period now, normal on "Maximum self consumption". The owner's own limits (the grid-charge cap, the cut-off) are kept and the sun may charge on top (#278). Should the integration refuse the TOU, a timed charge is used instead
+
 ## 1.25.2 – 2026-12-20
 - Huawei behind an EMMA: the battery charges for 20 minutes at a time, renewed while the plan charges - the inverter's own timer ends it, also when the EMMA doesn't take "stop" (#278). Should a newer Huawei integration refuse it, Energy Pilot charges by the EMMA's own TOU periods instead. The self-test charges for 3 minutes and waits for it to end
 
