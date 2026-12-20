@@ -661,3 +661,10 @@ def test_short_select_options_are_found_inside_the_profiles_one():
     for want, got in (("Stop (default)", "stop"), ("Forced charge", "charge"), ("Forced discharge", "discharge"), ("Hold", "Hold")):
         call = {"domain": "select", "service": "select_option", "data": {"entity_id": e, "option": want}}
         assert ctl._clamp([call])[0]["data"]["option"] == got, want
+
+
+def test_charge_amps_halo():
+    calls = adapters.charger_calls("charge", [], "chargeamps", 10)
+    assert calls == [{"domain": "chargeamps", "service": "set_max_current", "data": {"max_current": 10}},
+                     {"domain": "chargeamps", "service": "enable", "data": {}}]
+    assert adapters.charger_calls("stop", [], "chargeamps", 0) == [{"domain": "chargeamps", "service": "disable", "data": {}}]

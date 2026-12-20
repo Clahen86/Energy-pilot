@@ -24,7 +24,7 @@ PRICE = ("stromligning", "nordpool", "energidataservice", "tibber", "octopus_ene
 SOLAR_FORECAST = ("solcast_solar", "forecast_solar", "open_meteo_solar_forecast", "solarman_forecast")
 CHARGERS = ("keba", "easee", "zaptec", "goecharger", "goecharger_api2", "goecharger_mqtt", "go_e", "goe_charger", "wallbox", "ocpp", "ohme", "myenergi", "hypervolt_charger",
             "tesla_wall_connector", "evse_wifi", "openevse", "peblar", "alfen_wallbox", "v2c",
-            "defa_power", "evnex", "tuya_ev_charger")
+            "defa_power", "evnex", "tuya_ev_charger", "chargeamps")
 INVERTERS = ("growatt_server", "huawei_solar", "solaredge", "solaredge_modbus_multi", "victron", "victron_ble", "givenergy",
              "givenergy_local", "sungrow", "solax", "solax_modbus", "foxess", "foxess_modbus", "sofar", "fronius",
              "enphase_envoy", "goodwe", "sma", "deye", "solarman", "sunsynk", "growatt_local", "huawei_solar_modbus", "anker_solix", "ha_ecoflow_official")

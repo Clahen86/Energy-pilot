@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.22.1 – 2026-12-20
+- New: Charge Amps chargers (Halo, Aura) through the Charge Amps integration - start, stop and set the current
+
 ## 1.22.0 – 2026-12-20
 - New: Ferroamp EnergyHub (through the ha-ferroamp integration) - charge, discharge, hold and back to normal
 - Huawei: the battery commands always go to the Batteries device, also when another device (the EMMA) is picked as the control device (#270)

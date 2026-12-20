@@ -1479,6 +1479,10 @@ CHARGER_SERVICES = {
     # Sigenergy's AC charger (sigen): start/stop buttons by the integration's own keys (the DC charger's have the same names)
     "sigen": {"onoff": True, "charge": [(r"^button\.tk_ac_charger_start$", "press", None)],
               "stop": [(r"^button\.tk_ac_charger_stop$", "press", None)]},
+    # Charge Amps (kirei/hass-chargeamps, Halo and Aura): the max current (6-32 A), then enable; disable stops
+    "chargeamps": {"charge": [("chargeamps.set_max_current", "service", {"max_current": "{current}"}),
+                              ("chargeamps.enable", "service", {})],
+                   "stop": [("chargeamps.disable", "service", {})]},
     # DEFA Power: the connector's maximum current, then Start; Stop
     "defa_power": {"charge": [(r"^number\..*(?:current_limit|defa_power_ampere)$", "number", "{current}"),
                               (r"^button\..*start_charging$", "press", None)],
