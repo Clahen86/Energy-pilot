@@ -85,7 +85,8 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
         return False  # a threshold or a target is not the car's level (#168)
     if role == "ev_plug" and CHARGER_NOT_PLUG.search(entity_id):
         return False  # myenergi's "lock when plugged in" is a setting
-    if role == "ev_power" and platform not in CHARGERS and re.search(r"solar|photovolt|inverter|(^|_)pv(_|$|\d)|_scb_", text, re.I):
+    if role == "ev_power" and platform not in CHARGERS and re.search(r"solar|photovolt|inverter|(^|_)pv(_|$|\d)|_scb_", text, re.I) \
+            and not re.search(r"[ad]c_charger", entity_id):  # (Sigenergy's chargers sit on its inverter: "…_inverter_dc_charger_output_power")
         return False  # Kostal's solar power ("scb") was taken for the car charger's
     if role == "house_power" and NOT_HOUSE.search(entity_id):
         return False  # Fox ESS's "grid consumption power" is what comes from the grid, not what the house uses

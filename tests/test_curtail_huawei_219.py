@@ -37,3 +37,12 @@ def test_suggested_and_set_through_the_service():
     asyncio.run(cu._set("huawei_solar:inv1", "reset"))
     assert ha.calls[-1][1] == "reset_maximum_feed_grid_power"
     assert any(c["entity_id"] == "huawei_solar:inv1" for c in cu.status()["candidates"])
+
+
+def test_inverter_named_in_another_language():
+    """#275: Dutch entity names - "sensor.omvormer_ingangsvermogen" - found by the integration's own key."""
+    reg = [{"entity_id": "sensor.batterijen_laad_ontlaad_vermogen", "platform": "huawei_solar", "device_id": "bat",
+            "translation_key": "charge_discharge_power", "unique_id": "HV1_storage_charge_discharge_power"},
+           {"entity_id": "sensor.omvormer_ingangsvermogen", "platform": "huawei_solar", "device_id": "inv",
+            "translation_key": "input_power", "unique_id": "HV1_input_power"}]
+    assert C.huawei_inverter(reg) == "inv"

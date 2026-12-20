@@ -1731,6 +1731,46 @@ class Controller:
             return False
         return "{max_power_w}" in str(steps.get("normal") or "") and not self.bat_parts()
 
+    PEAK_MARGIN_W = 200  # under the month's peak by this much: the battery steps in before the peak is passed
+    PEAK_HOLD_S = 180  # and keeps covering the house this long after, so a peak that comes and goes isn't chased
+
+    def _peak_guard(self, f: dict[str, Any], now: float | None = None) -> bool:
+        """The house buys near or above the month's peak (a power tariff, while it counts): the battery covers it."""
+        now = time.time() if now is None else now
+        if not getattr(self, "engine", None):
+            return False
+        try:
+            from .powertariff import counts
+
+            pt = self.engine.power_tariff()
+            if not pt or not counts(dict(self.ov.settings), datetime.now(self.engine.tz)):
+                return False
+            limit_w = float(pt["limit_kw"]) * 1000
+        except Exception:  # noqa: BLE001 - no tariff to keep under
+            return False
+        grid = f.get("grid")
+        if grid is not None and float(grid) > limit_w - self.PEAK_MARGIN_W:
+            if not getattr(self, "_peak_until", 0.0) or now >= self._peak_until:
+                _LOGGER.info("Buying %.1f kW, the month's peak is %.1f kW: the battery covers the house", float(grid) / 1000, limit_w / 1000)
+            self._peak_until = now + self.PEAK_HOLD_S
+            return True
+        return now < getattr(self, "_peak_until", 0.0)
+
+    def _below_peak_reserve(self, f: dict[str, Any]) -> bool:
+        """The battery is at or under the level kept for peaks (a power tariff that counts now)."""
+        if not getattr(self, "engine", None) or f.get("soc") is None:
+            return False
+        try:
+            from .engine import peak_reserve
+            from .powertariff import counts
+
+            pr = peak_reserve(self.ov.settings)
+            if not pr or not self.engine.power_tariff() or not counts(dict(self.ov.settings), datetime.now(self.engine.tz)):
+                return False
+        except Exception:  # noqa: BLE001
+            return False
+        return float(f["soc"]) <= pr
+
     def intents(self, letting_go: bool = False) -> dict[str, dict[str, Any]]:
         """letting_go: a hand-back with no plan yet (just after a start) still gets the battery's way back to normal."""
         res = (self.engine.result or {}) if self.engine else {}
@@ -1809,6 +1849,14 @@ class Controller:
                 intent = "charge"
                 step = {**step, "soc": bat.min_soc + 2}
                 b = {**b, "target": bat.min_soc + 2}
+            # A power tariff (Belgium's capacity tariff): a peak above the month's highest so far - a sauna, an oven -
+            # is never left to the grid while the battery holds or charges. It runs as normal at once and covers the
+            # house, for a few minutes after the peak has gone (#275: hold kept it from shaving a 6 kW peak).
+            peak = not low and self._peak_guard(f)
+            if intent in ("hold", "charge") and peak:
+                intent = "normal"
+            elif intent in ("normal", "export") and not peak and self._below_peak_reserve(f):
+                intent = "hold"  # the reserve for peaks is kept: only a peak may use it (the plan can't see under it)
             slot_h = (b.get("slot_min") or 60) / 60  # the step is one price slot (a quarter of an hour in Europe)
             # The time left of the slot: the battery is to reach the step's level by its end, so the power follows
             # what is really left - not the whole slot (that left the battery above the plan when the house used less).

@@ -14,7 +14,7 @@ EMMA = REG + [{"entity_id": "select.emma_ess_control_mode", "platform": "huawei_
               {"entity_id": "number.batteries_grid_charge_cutoff_soc", "platform": "huawei_solar", "device_id": "bat"}]
 
 
-def ctl(mode="maximise_self_consumption", reg=EMMA):
+def ctl(mode="maximum_self_consumption", reg=EMMA):
     states = {e["entity_id"]: {"state": "1"} for e in reg}
     if any(e["entity_id"] == "select.emma_ess_control_mode" for e in reg):
         states["select.emma_ess_control_mode"] = {"state": mode}
@@ -40,6 +40,12 @@ def test_behind_an_emma_only_charge_and_stop():
         assert services(c.calls("battery", {"intent": intent, "ctx": CTX})) == [("huawei_solar", "stop_forcible_charge")]
     assert "export" not in c.profile_steps()
     assert c._restore("battery", "charge") == []
+
+
+def test_the_emmas_own_word_for_self_consumption():
+    """#273: the integration's option is "maximum_self_consumption" - not the inverter's "maximise_…"."""
+    assert ctl(mode="maximum_self_consumption").emma_mode_ok()
+    assert ctl(mode="Maximum self consumption").emma_mode_ok()
 
 
 def test_emma_in_another_mode_gets_no_charge():

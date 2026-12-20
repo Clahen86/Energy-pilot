@@ -2647,7 +2647,7 @@ function home() {
   const parts = {
     flow: `<div class="card flow fade${design() ? " design" : ""}" id="flowcard">${design() ? "" : sceneSvg()}<div id="flow">${flowSvg(f)}</div></div>`,
     status: `${dec ? `<div class="card status fade" style="--c:${DECCOL[dec.kind]}"><div class="dotc">${icon(DECICON[dec.kind])}</div>
-      <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(empty ? (RT[L] || RT.en).empty : dec.text)}</h2><p>${esc(reason)}</p>${(() => { const w = blk || empty ? "" : whyNum(d.why_now || nowHour(d), d); return w ? `<p class="muted">${esc(w)}</p>` : ""; })()}${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}${nextLine(d)}
+      <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(empty ? (RT[L] || RT.en).empty : dec.text)}</h2><p>${esc(reason)}</p>${(() => { const w = blk || empty || dec.key === "AT_MIN" ? "" : whyNum(d.why_now || nowHour(d), d); return w ? `<p class="muted">${esc(w)}</p>` : ""; })()}${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}${nextLine(d)}
       ${dec.other ? `<p class="muted">${esc(T.otherSays.replace("{x}", dec.other.text.toLowerCase()))}</p>` : ""}
       ${dec.reason ? `<details><summary>${T.why}</summary>${esc(dec.reason)}</details>` : ""}</div></div>` : ""}`,
     ask: askCard(),
@@ -5064,7 +5064,8 @@ function styleView() {
       ${!PT_NONE.includes(settings.country) || v.power_tariff_price || v.power_tariff_tiers?.length || settings.pt_offer || settings.pt_areas
         ? row(T.pt.title, ptHint() + ptStale(), numIn("power_tariff_price", "", "0.5", SYM() + "/kW")) : ""}
       ${v.power_tariff_price || v.power_tariff_tiers?.length ? row(T.pt.kind, "", `<div class="seg mini">${["auto", "hour", "top3", "15min"].map((k) => `<button class="${(v.power_tariff_kind || "auto") === k ? "on" : ""}" data-ptkind="${k}">${T.pt.kinds[k]}</button>`).join("")}</div>`) + ptHours(v)
-        + (hasBatt && Object.keys(v.power_tariff_hours || {}).length ? row((T_PTC[L] || T_PTC.en).t, (T_PTC[L] || T_PTC.en).h, tog("power_tariff_cover")) : "") : ""}
+        + (hasBatt && Object.keys(v.power_tariff_hours || {}).length ? row((T_PTC[L] || T_PTC.en).t, (T_PTC[L] || T_PTC.en).h, tog("power_tariff_cover")) : "")
+        + (hasBatt ? row((T_PTR[L] || T_PTR.en).t, (T_PTR[L] || T_PTR.en).h, numIn("peak_reserve", "", "5", "%")) : "") : ""}
       ${adv("grid", `${v.sell && settings.roles.sell_price ? row(y.sellPrice, y.sellFromSensor, numIn("sell_price", "0.5", "0.05", SYM())) : ""}
       ${v.sell ? row(y.sellFee, y.sellFeeH, numIn("sell_fee", "0", "0.01", SYM())) : ""}
       ${row(y.gsign, settings.grid_sign_found === -1 ? y.gsignRev : settings.grid_sign_found === 1 ? y.gsignNorm : y.gsignUnknown,
@@ -5255,6 +5256,17 @@ const T_PTO = {
   it: { companyH2: "Scegli distributore e fusibile. ✓ = il distributore pubblica i propri prezzi, aggiornati da soli; gli altri vengono dalla nostra lista. Non c'è? Inseriscilo qui sotto.", stale: "Il prezzo è del {d} – verificalo in bolletta", company: "Il tuo distributore", companyH: "Scegli il distributore e prezzo e ore vengono compilati (verificato {d}). Non è in elenco? Inseriscilo qui sotto.", other: "Altro / inserisci", find: "Trova gli scaglioni del distributore", findH: "Invia una volta la posizione approssimativa della casa (circa 1 km) a NVE per trovare il distributore e i suoi scaglioni.", findB: "Trova", found: "Trovato per la tua casa: {n}", using: "Scaglioni di potenza di {n}", perMonth: " al mese", use: "Usali", remove: "Rimuovi", area: "La tua zona di rete (Fluvius)", areaH: "Scegli la tua zona e il prezzo viene compilato ({y}). Sotto 2,5 kW è gratis." },
 };
 // Power tariff: the battery covers the house in the high-tariff hours instead of waiting (only with those hours set)
+const T_PTR = {
+  da: { t: "Reserve til peaks", h: "Planen bruger aldrig batteriet under dette niveau – resten gemmes til at tage toppe (sauna, ovn), når huset nærmer sig månedens peak. Tomt = ingen reserve" },
+  en: { t: "Reserve for peaks", h: "The plan never uses the battery below this level – the rest is kept to shave peaks (a sauna, an oven) when the house nears the month's peak. Empty = no reserve" },
+  de: { t: "Reserve für Spitzen", h: "Der Plan nutzt die Batterie nie unter diesem Stand – der Rest bleibt, um Spitzen (Sauna, Ofen) zu kappen, wenn das Haus an die Monatsspitze kommt. Leer = keine Reserve" },
+  fr: { t: "Réserve pour les pointes", h: "Le plan n'utilise jamais la batterie sous ce niveau – le reste sert à écrêter les pointes (sauna, four) quand la maison approche la pointe du mois. Vide = pas de réserve" },
+  nl: { t: "Reserve voor pieken", h: "Het plan gebruikt de batterij nooit onder dit niveau – de rest blijft om pieken (sauna, oven) af te vlakken als het huis de maandpiek nadert. Leeg = geen reserve" },
+  sv: { t: "Reserv för toppar", h: "Planen använder aldrig batteriet under den här nivån – resten sparas för att kapa toppar (bastu, ugn) när huset närmar sig månadens topp. Tomt = ingen reserv" },
+  nb: { t: "Reserve for topper", h: "Planen bruker aldri batteriet under dette nivået – resten spares til å kappe topper (badstue, ovn) når huset nærmer seg månedens topp. Tomt = ingen reserve" },
+  it: { t: "Riserva per i picchi", h: "Il piano non usa mai la batteria sotto questo livello – il resto serve a tagliare i picchi (sauna, forno) quando la casa si avvicina al picco del mese. Vuoto = nessuna riserva" },
+  pl: { t: "Rezerwa na szczyty", h: "Plan nigdy nie korzysta z magazynu poniżej tego poziomu – reszta służy do ścinania szczytów (sauna, piekarnik), gdy dom zbliża się do miesięcznego szczytu. Puste = bez rezerwy" },
+};
 const T_PTC = {
   da: { t: "Batteriet dækker huset i højlasttimerne", h: "Planen holder ikke på batteriet og lader ikke fra nettet i de timer – solen må stadig lade. Er batteriet tomt, køber huset." },
   en: { t: "Cover the house from the battery in the high-tariff hours", h: "The plan doesn't keep the battery waiting or charge it from the grid in those hours – the sun may still charge it. If the battery is empty, the house buys." }, pl: { t: "Zasilaj dom z magazynu w godzinach droższej taryfy", h: "W tych godzinach plan nie wstrzymuje rozładowania ani nie ładuje magazynu z sieci – fotowoltaika nadal może go ładować. Jeśli magazyn jest pusty, dom pobiera prąd z sieci." },

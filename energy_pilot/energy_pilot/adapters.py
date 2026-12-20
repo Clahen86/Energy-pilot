@@ -507,7 +507,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         # (wlcrs/huawei_solar #1513, tested in "maximum self-consumption"). Writing the inverter's own working mode,
         # limits or grid-charge settings beside it left the inverter stuck in a forcible charge until it was restarted
         # (#269, #271, #273) - so nothing else, and no hold or selling: hold is the EMMA's own self-consumption.
-        "behind_emma": {"detect": r"^select\..*emma_ess_control_mode$", "mode_ok": r"maximi[sz]e.?self.?consum",
+        "behind_emma": {"detect": r"^select\..*emma_ess_control_mode$", "mode_ok": r"max\w*.?self.?consum",
                         "normal": [("huawei_solar.stop_forcible_charge", "service", {"device_id": "{device_id}"})],
                         "hold": [("huawei_solar.stop_forcible_charge", "service", {"device_id": "{device_id}"})],
                         "charge": [("huawei_solar.forcible_charge_soc", "service", {"device_id": "{device_id}", "target_soc": "{target}", "power": "{power_w}"})]},
@@ -1513,8 +1513,9 @@ CHARGER_SERVICES = {
     "deye_evse": {"charge": [(r"^number\..*charging_power_limit$", "number", "{watts}")],
                   "stop": [(r"^number\..*charging_power_limit$", "number", "0")]},
     # Sigenergy's AC charger (sigen): start/stop buttons by the integration's own keys (the DC charger's have the same names)
-    "sigen": {"onoff": True, "charge": [(r"^button\.tk_ac_charger_start$", "press", None)],
-              "stop": [(r"^button\.tk_ac_charger_stop$", "press", None)]},
+    # (any device name - the first home's was "TK"; the DC charger's buttons too: the one on the car's charger device)
+    "sigen": {"onoff": True, "charge": [(r"^button\..*(?<![a-z])ac_charger_start$", "press", None), (r"^button\..*dc_charger_start$", "press", None)],
+              "stop": [(r"^button\..*(?<![a-z])ac_charger_stop$", "press", None), (r"^button\..*dc_charger_stop$", "press", None)]},
     # Charge Amps (kirei/hass-chargeamps, Halo and Aura): the max current (6-32 A), then enable; disable stops
     "chargeamps": {"charge": [("chargeamps.set_max_current", "service", {"max_current": "{current}"}),
                               ("chargeamps.enable", "service", {})],

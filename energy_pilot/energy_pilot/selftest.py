@@ -33,7 +33,7 @@ WAIT_S = {"local": 120, "slow": 300, "cloud": 600, "car": 180}  # a cloud (Alpha
 # Through a cloud a change can take minutes to show (Anker: about 5) - judged after 2 they failed though they worked.
 # Predbat gives every mode 5 minutes for the same reason ("cloud integrations can take minutes to report it").
 CLOUD = {"alphaess", "tesla", "ecoflow", "foxess", "growatt_server", "anker_solix", "ep_cube"}
-SLOW = {"luxpower", "luxpython"}  # local, but slow to read back its settings: up to 2 minutes a step (#158)
+SLOW = {"luxpower", "luxpython", "solplanet"}  # local, but slow to act or read back: up to 2 minutes a step (#158, #277)
 READY_WAIT_S = 900  # an inverter waking up (a profile's "ready" sensor) gets this long before the clock starts
 WEEKDAY = re.compile(r"\b(mon|tues|wednes|thurs|fri|satur|sun)day\b", re.I)
 MAX_TRIES = 5  # other options tried for one step
@@ -842,8 +842,16 @@ class SelfTest:
         reg = getattr(self.ctl, "_ent_reg", None) or {}
         devs = {(reg.get(e) or {}).get("device_id") for e in (getattr(self.ctl, "entities", None) or {}).get("car", [])} - {None}
         states = getattr(getattr(self.ctl, "ha", None), "states", None) or {}
+        from .detect import CAR_PLATFORMS, CHARGERS
+
+        def charger_lock(eid: str, r: dict) -> bool:
+            # The charger's own lock (Wallbox's "Locked/unlocked") - never the car's doors on the same device (a Polestar
+            # whose "charging" switch is the car's: its door lock read as a locked charger, #274)
+            plat = r.get("platform")
+            return plat not in CAR_PLATFORMS and (plat in CHARGERS or bool(re.search(r"charg|lader|wallbox|evse", eid)))
+
         return any(eid.startswith("lock.") and r.get("device_id") in devs and (states.get(eid) or {}).get("state") == "locked"
-                   for eid, r in reg.items())
+                   and charger_lock(eid, r) for eid, r in reg.items())
 
     # ---------- the report ----------
     def report_url(self) -> str | None:

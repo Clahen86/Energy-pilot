@@ -33,9 +33,19 @@ def test_resume_is_sent_when_forced_though_the_switch_says_on():
 
 
 def test_a_locked_charger_is_told():
-    reg = {"switch.wb_pause_resume": {"device_id": "wb"}, "lock.wb_lock": {"device_id": "wb"}, "lock.front_door": {"device_id": "door"}}
+    reg = {"switch.wb_pause_resume": {"device_id": "wb"}, "lock.wb_lock": {"device_id": "wb", "platform": "wallbox"},
+           "lock.front_door": {"device_id": "door"}}
     t = SelfTest.__new__(SelfTest)
     t.ctl = _ctl({"lock.wb_lock": {"state": "locked"}, "lock.front_door": {"state": "locked"}}, reg, ["switch.wb_pause_resume"])
     assert t._charger_locked() is True
     t.ctl = _ctl({"lock.wb_lock": {"state": "unlocked"}, "lock.front_door": {"state": "locked"}}, reg, ["switch.wb_pause_resume"])
     assert t._charger_locked() is False  # the front door isn't the charger
+
+
+def test_the_cars_door_lock_is_not_a_locked_charger():
+    """#274: the Polestar's own "charging" switch and its door lock on the same device - not a locked charger."""
+    reg = {"switch.garage_polestar_4_suv_charging": {"device_id": "car", "platform": "polestar_api"},
+           "lock.garage_polestar_4_suv_doors": {"device_id": "car", "platform": "polestar_api"}}
+    t = SelfTest.__new__(SelfTest)
+    t.ctl = _ctl({"lock.garage_polestar_4_suv_doors": {"state": "locked"}}, reg, ["switch.garage_polestar_4_suv_charging"])
+    assert t._charger_locked() is False

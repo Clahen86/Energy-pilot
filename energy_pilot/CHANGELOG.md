@@ -6,6 +6,16 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.25.0 – 2026-12-20
+- Capacity tariff: when the house nears the month's peak (a sauna, an oven), the battery steps in at once and covers the house, also while the plan holds or charges it - and for a few minutes after (#275)
+- New "Reserve for peaks": the plan never uses the battery below it, so there is always power left to shave a peak (#275)
+- Huawei behind an EMMA: the EMMA's "Maximum self consumption" is recognised, so the self-test charges from the grid again (#273)
+- Stop selling at negative prices: a Huawei inverter is found also with entity names in another language (#275)
+- Holidays: days when the house used almost nothing are left out of what the house forecast learns, so the first week back isn't planned too low
+- Sigenergy: the DC charger is supported, and the AC charger works whatever the device is called
+- Self-test: a car's door lock is no longer taken for a locked charger (#274), and SolPlanet gets more time per step (#277)
+- A battery at its minimum says so, instead of "Saving the power for later" (#119)
+
 ## 1.24.0 – 2026-12-20
 - Belgium: pick your dynamic supply deal from the VREG list - Energy Pilot uses its own formula on the market price, with your transport and levies on top (#275)
 - An EPEX Spot price sensor is taken as the bare market price: transport, levies, VAT and the market price factor are now added to it, as with Energy Pilot's own spot prices - before, the buy price looked too cheap (#275)

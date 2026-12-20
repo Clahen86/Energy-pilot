@@ -450,6 +450,46 @@ HURDLE_FREE_Q = 0.25
 CHEAP_HURDLE = 0.03
 
 
+AWAY_SHARE = 0.45  # a day using less than this share of a normal day's power: nobody was home
+AWAY_RUN = 2  # ... two such days in a row or more (a holiday, not one quiet Sunday)
+
+
+def without_away_days(rows: list[tuple[datetime, float]], tz: Any) -> list[tuple[datetime, float]]:
+    """The house's hours without the days nobody was home (a holiday): they taught the forecast a house that uses
+    almost nothing, and the first week back was planned too low. Found from the use itself - no trackers needed;
+    the forecast for days away comes from away.py (the people in Home Assistant, or a calendar)."""
+    days: dict[Any, float] = {}
+    count: dict[Any, int] = {}
+    for t, kw in rows:
+        d = t.astimezone(tz).date() if t.tzinfo else t.date()
+        days[d] = days.get(d, 0.0) + (kw or 0.0)
+        count[d] = count.get(d, 0) + 1
+    full = sorted(d for d, n in count.items() if n >= 20)  # whole days only
+    if len(full) < 10:
+        return rows
+    normal = median(days[d] for d in full)
+    low = {d for d in full if days[d] < normal * AWAY_SHARE}
+    away = set()
+    for d in sorted(low):
+        run = [d]
+        while (n := run[-1] + timedelta(days=1)) in low:
+            run.append(n)
+        if len(run) >= AWAY_RUN:
+            away.update(run)
+    if not away or len(full) - len(away) < 7:
+        return rows  # (most days "away": that is how this house is - kept)
+    return [(t, kw) for t, kw in rows if (t.astimezone(tz).date() if t.tzinfo else t.date()) not in away]
+
+
+def peak_reserve(settings: dict[str, Any]) -> float | None:
+    """The battery's level kept back for peak shaving (a power tariff), in % - None when not set or not sane."""
+    try:
+        v = float(settings.get("peak_reserve") or 0)
+    except (TypeError, ValueError):
+        return None
+    return v if 0 < v <= 90 else None
+
+
 def plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: float | None = None, step_pct: float | None = None) -> Plan:
     """The cheapest way through the hours, starting at soc_now (%).
 
@@ -1990,6 +2030,7 @@ class Engine:
                     rows = evsplit.subtract(rows, list((await self._all_cars(60)).items()))  # the cars are planned on their own
             rows = await self._minus_extra(rows, 60)  # the heat pump too, when it has its own meter
         rows = self._without_boosts(rows)
+        rows = without_away_days(rows, self.tz)
         if rows:
             self.house_rows = {t: kw for t, kw in rows}  # this home's own hours - the shared model's level (sharedmodel.py)
             self.profile = house_profile(rows, now)
@@ -2972,6 +3013,10 @@ class Engine:
                     b = replace(b, at=tuple(b.at) + m)
             except Exception:  # noqa: BLE001 - only a reserve: the plan as before
                 pass
+            if b.peak_kw is not None and (pr := peak_reserve(self.ov.settings)) and pr > b.min_soc:
+                # A reserve kept for the peaks (#275): the plan never uses the battery below it - only the live peak
+                # guard does (control._peak_guard runs the battery as normal, down to its own minimum)
+                b = replace(b, min_soc=pr)
             p = plan_battery(bh, f["soc"], b, end_value=end_value)
             # A daily cap on paid feed-in (15 kWh a day, say): what is sold past it earns nothing - the best-paid
             # slots keep the pay, the plan is made again without pay in the rest.

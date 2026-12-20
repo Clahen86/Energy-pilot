@@ -38,8 +38,11 @@ def huawei_inverter(registry: list[dict[str, Any]] | None) -> str | None:
     """The Huawei inverter's device (its input or active power sensor) - the one the export services act on."""
     for e in registry or []:
         eid = e.get("entity_id") or ""
-        if e.get("platform") == "huawei_solar" and e.get("device_id") and re.search(r"^sensor\..*(input_power|active_power)$", eid) \
-                and not re.search(r"meter|batter|grid_", eid):
+        # By its name, or - with the entity named in another language ("sensor.omvormer_ingangsvermogen", #275) - by
+        # the integration's own key for it
+        keys = f"{eid} {e.get('translation_key') or ''} {e.get('unique_id') or ''}"
+        if e.get("platform") == "huawei_solar" and e.get("device_id") and eid.startswith("sensor.") \
+                and re.search(r"(input_power|active_power)(\s|$)", keys) and not re.search(r"meter|batter|grid_", keys):
             return e["device_id"]
     return None
 
