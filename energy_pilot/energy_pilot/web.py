@@ -550,6 +550,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "follow_ok": any(bool((__import__("energy_pilot.adapters", fromlist=["PROFILES"]).PROFILES.get(overview.controller.profile_key(p) or "") or {}).get("follow_start"))
                                                    for p in ("battery", *overview.controller.bat_parts())) if getattr(overview, "controller", None) else False,
                                   "be_catalog": __import__("energy_pilot.vreg", fromlist=["catalog"]).catalog(getattr(overview.engine, "be_deals", None) or {}) if overview.engine and getattr(overview.engine, "be_deals", None) else None,
+                                  "be_buy_catalog": __import__("energy_pilot.vreg", fromlist=["catalog"]).catalog(getattr(overview.engine, "be_buy_deals", None) or {}) if overview.engine and getattr(overview.engine, "be_buy_deals", None) else None,
                                   "curtail": overview.curtail.status() if getattr(overview, "curtail", None) else None})
 
     def car_plugs() -> list:
@@ -677,7 +678,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                 await overview.controller.discover()  # the chosen switch - or a charger picked by its sensors - is used at once
             except Exception:  # noqa: BLE001
                 pass
-        if overview.engine and set(body) & {"tariff", "transfer", "markup", "vat", "price_area", "price_source", "price_mult"}:
+        if overview.engine and set(body) & {"tariff", "transfer", "markup", "vat", "price_area", "price_source", "price_mult", "be_buy"}:
             overview.engine._prices_at = 0.0  # the own spot prices are fetched again with the new taxes and area
         if overview.engine and set(body) - {"saved_view", "grid_gln"}:  # only what the card shows: no new plan
             try:

@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.24.0 – 2026-12-20
+- Belgium: pick your dynamic supply deal from the VREG list - Energy Pilot uses its own formula on the market price, with your transport and levies on top (#275)
+- An EPEX Spot price sensor is taken as the bare market price: transport, levies, VAT and the market price factor are now added to it, as with Energy Pilot's own spot prices - before, the buy price looked too cheap (#275)
+- New: SolPlanet / AISWEI through the Solplanet integration - charging and selling by the battery's own schedule, hold by its minimum level (#198)
+- Zendure and SolPlanet homes are no longer given the off-grid inverter profile by mistake (#200)
+
 ## 1.23.0 – 2026-12-20
 - Huawei behind an EMMA: only "charge to a level" and "stop" are sent, as the Huawei integration supports - no working mode, limits or grid-charge settings beside the EMMA, which could leave the inverter stuck in a forced charge (#269, #271, #273). Hold is the EMMA's own self-consumption, selling from the battery is off, and the battery isn't charged unless the EMMA is on "Maximum self-consumption"
 - Feed-in price: the sensor list shows price sensors (also ENTSO-e/EPEX) and no longer power sensors (#275)

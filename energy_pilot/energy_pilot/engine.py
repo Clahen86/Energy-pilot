@@ -2146,11 +2146,24 @@ class Engine:
         if country == "BE" and self.ha.session is not None and time.time() - getattr(self, "_be_at", 0.0) > 86400:
             from . import vreg
 
-            self._be_at = time.time()  # the Flemish regulator's list of feed-in deals, once a day (vreg.py)
+            self._be_at = time.time()  # the Flemish regulator's list of feed-in and supply deals, once a day (vreg.py)
             try:
-                self.be_deals = await vreg.fetch(self.ha.session)
+                self.be_deals, self.be_buy_deals = await vreg.fetch_both(self.ha.session)
             except Exception:  # noqa: BLE001 - the last list stands
                 _LOGGER.info("No deals from the Flemish energy platform right now")
+        if country == "BE":
+            from . import vreg
+
+            # The supply deal picked: its factor and fixed part on the market price, used where the price is made
+            # (sources.consumer_price, a bare spot sensor) - kept with the deal's id, so a pick shows at once
+            want = st.get("be_buy")
+            terms = vreg.buy_terms((getattr(self, "be_buy_deals", None) or {}).get(str(want or ""))) if want else None
+            if want and terms is None and (st.get("be_buy_terms") or {}).get("id") == want:
+                terms = {k: v for k, v in st["be_buy_terms"].items() if k != "id"}  # the list not fetched yet: the last terms
+            new_terms = {**terms, "id": want} if terms else None
+            if new_terms != st.get("be_buy_terms"):
+                st["be_buy_terms"] = new_terms
+                self._prices_at = 0.0
         if not self.ov.role("price") and use_tou and st.get("tou"):
             self.own_prices = tou_prices(st["tou"], self.tz)  # the user's own tariff plan
         elif st.get("sl_buy") and country == "DK" and getattr(self, "sl_buy_ok", False):

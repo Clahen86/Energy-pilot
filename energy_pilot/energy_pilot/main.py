@@ -345,7 +345,7 @@ async def main() -> None:
                         overview.selftest.night_check(now)  # only if the user said yes to testing by itself
                     except Exception:  # noqa: BLE001
                         logging.getLogger("energy_pilot.selftest").debug("Night check failed", exc_info=True)
-                prices, _ = collect(ha.states, overview.role("price"), engine.own_prices or [], tz, engine.service_prices or [], overview.price_scale(),
+                prices, _ = collect(ha.states, overview.role("price"), engine.own_prices or [], tz, engine.service_prices or [], overview.price_scale() * overview.spot_factor(),
                                      *overview.spot_extra())
                 past = [k for k in prices if k <= now]
                 price = prices[max(past)] if past else None

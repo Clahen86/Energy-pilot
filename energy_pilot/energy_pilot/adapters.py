@@ -512,6 +512,33 @@ PROFILES: dict[str, dict[str, Any]] = {
                         "hold": [("huawei_solar.stop_forcible_charge", "service", {"device_id": "{device_id}"})],
                         "charge": [("huawei_solar.forcible_charge_soc", "service", {"device_id": "{device_id}", "target_soc": "{target}", "power": "{power_w}"})]},
     },
+    # SolPlanet / AISWEI (zbigniewmotyka/home-assistant-solplanet, local API): charging and selling by the battery's
+    # own schedule in "Custom mode" - one 2-hour slot from now, written again every half hour, so a stop of Energy
+    # Pilot leaves nothing standing for long. Hold: self-consumption with the battery's "SOC min" at its level now.
+    "solplanet": {
+        "name": "SolPlanet / AISWEI (local API)",
+        "match": r"schedule_input_power|schedule_output_power",
+        "platform": "solplanet",
+        "source": "integration",
+        "reassert_s": 1800,
+        "normal": [(r"select\..*work_mode$", "select", "re:self.?consumption"),
+                   (r"number\..*soc_min$", "number", "{min_soc}"),
+                   ("solplanet.clear_schedule", "service", {"device_id": "{device_id}", "day": "all"})],
+        "hold": [(r"select\..*work_mode$", "select", "re:self.?consumption"),
+                 (r"number\..*soc_min$", "number", "{soc_floor}"),
+                 ("solplanet.clear_schedule", "service", {"device_id": "{device_id}", "day": "all"})],
+        "charge": [(r"number\..*schedule_input_power$", "number", "{power_w}"),
+                   ("solplanet.clear_schedule", "service", {"device_id": "{device_id}", "day": "all"}),
+                   ("solplanet.set_schedule_slot", "service", {"device_id": "{device_id}", "day": "{sp_day}", "start_hour": "{sp_h}",
+                                                               "start_minute": "{sp_m}", "duration": "{sp_dur}", "mode": "charge"}),
+                   (r"select\..*work_mode$", "select", "re:custom")],
+        "export": [(r"number\..*schedule_output_power$", "number", "{power_w}"),
+                   ("solplanet.clear_schedule", "service", {"device_id": "{device_id}", "day": "all"}),
+                   ("solplanet.set_schedule_slot", "service", {"device_id": "{device_id}", "day": "{sp_day}", "start_hour": "{sp_h}",
+                                                               "start_minute": "{sp_m}", "duration": "{sp_dur}", "mode": "discharge"}),
+                   (r"select\..*work_mode$", "select", "re:custom")],
+        "optional": [r"number\..*soc_min$"],
+    },
     # SolaX Gen4+ by remote control (SolaX Modbus "Mode 1", as Predbat does): the planned power is used, and hold
     # ("Enabled No Discharge") lets the sun charge. Its remotecontrol_* entities are off by default in the integration
     # (enable them first). Picked by hand: the Manual Mode profile below passes the self-test in real use.
@@ -1110,6 +1137,7 @@ PROFILES: dict[str, dict[str, Any]] = {
     # the grid charges too. They can't feed the grid: no export. No stop level of their own - EP ends a charge.
     "offgrid_esphome": {
         "name": "Off-grid inverter (Growatt SPF / SRNE / Voltronic, ESPHome)",
+        "not_for": ("zendure_ha", "zendure_local", "solplanet"),  # their words half fit it, their controls don't (#200)
         "match": r"output_(source_)?pri?ority|inverter_priority|charge_source|charger?_(source_)?pri?ority|source_priority_(output|charge)|srne|spf|axpert|pipsolar|voltronic",
         "normal": [(_CHG, "select", "re:only"), (_OUT, "select", r"re:sbu|battery.?first|sol\w*\W+batt\w*\W+util")],
         "hold": [(_CHG, "select", "re:only"), (_OUT, "select", r"re:^(uti|line|utility|sub)|sol\w*\W+util\w*\W+batt")],
@@ -1597,6 +1625,13 @@ def alpha_windows(now: Any, start: Any = None, end: Any = None) -> dict[str, str
     lease = {"lease_from": hm(ls), "lease_to": hm(e) if e.date() == q.date() else "23:59"}
     for k in ("lease_from", "lease_to"):  # as numbers too (Fox ESS's cloud scheduler takes hour and minute apart)
         lease[k + "_h"], lease[k + "_m"] = (int(x) for x in lease[k].split(":"))
+    # SolPlanet's schedule: a slot starts on the hour or half hour, lasts 1-4 whole hours and stays inside the day -
+    # 2 hours from the half hour now, so it runs out by itself (its own day names: "Tus", "Wen")
+    sh, sm = q.hour, 30 if q.minute >= 30 else 0
+    sdur = min(2, 24 - sh - (1 if sm else 0))
+    if sdur < 1:
+        sm, sdur = 0, 1
+    lease.update(sp_day=("Mon", "Tus", "Wen", "Thu", "Fri", "Sat", "Sun")[q.weekday()], sp_h=sh, sp_m=sm, sp_dur=sdur)
     return {**win, **lease,
             "park_c_from": hm(q + timedelta(hours=12)), "park_c_to": hm(q + timedelta(hours=12, minutes=15)),
             "park_d_from": hm(q + timedelta(hours=12, minutes=30)), "park_d_to": hm(q + timedelta(hours=12, minutes=45)),
@@ -1808,6 +1843,8 @@ def guess_profile(entities: list[str], platforms: set[str], model: str | None = 
         if key in platforms and fits(p):
             return key
     for key, p in auto.items():
+        if set(p.get("not_for") or ()) & platforms:
+            continue  # never guessed beside these integrations (#200: off-grid ESPHome for Zendure and SolPlanet)
         hits = [s for steps in (p["normal"], p["hold"], p["charge"]) for s in steps if s[1] != "service"]
         if any(hit(p["match"], e) for e in entities) and \
                 sum(1 for pat, _k, _v in hits if any(hit(pat, e) for e in entities)) >= max(1, len(hits) // 2):

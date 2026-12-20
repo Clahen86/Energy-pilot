@@ -32,7 +32,9 @@ def _known() -> tuple[set[str], set[str]]:
         never = set(detect.CAR_PLATFORMS) | set(detect.NOT_HOME_BATTERY)
     except Exception:  # noqa: BLE001 - the report still comes, only less tidy
         profiles, never = set(), set()
-    never |= {"aarlo", "blink", "skoda", "byd_vehicle", "gwm_ora", "myskoda", "ha_washdata", "netatmo", "cardata"}
+    never |= {"aarlo", "blink", "skoda", "byd_vehicle", "gwm_ora", "myskoda", "ha_washdata", "netatmo", "cardata",
+              # solar forecasts: a battery "level" of their own, never an inverter (#199)
+              "helios_forecast", "solcast_solar", "forecast_solar", "open_meteo_solar_forecast", "solar_forecast_ml"}
     return profiles, never - profiles
 
 
@@ -84,6 +86,8 @@ def drafts(setups: list[dict]) -> list[dict]:
         ranked = sorted(((len(h), k) for k, h in ents[plat].items()), key=lambda x: (-x[0], x[1]))
         common = [(n, u, unit, c) for c, (n, u, unit) in ranked if c >= 2][:40] \
             or [(n, u, unit, c) for c, (n, u, unit) in ranked][:25]  # (none shared: what one home has)
+        if not common:
+            continue  # nothing of its own to control or read: no draft to make (#199)
         lines = "\n".join(f"| `{n}` | {u} | {unit} | {c} |" for n, u, unit, c in common)
         out.append({"title": f"⚡ Profile draft: {plat} ({len(hs)} homes without a profile)",
                     "body": f"{len(hs)} installations use the integration `{plat}` and Energy Pilot has no profile for it.\n\n"

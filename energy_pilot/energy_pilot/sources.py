@@ -177,8 +177,14 @@ def consumer_price(spot_mwh: float, hour: int, s: dict[str, Any], country: str |
         tariff = {"low": 0.0, "high": 0.0, "peak": 0.0, **(s.get("tariff") or {})}
         tr = transfer_at(s, hour, country)  # day/night transfer - else the old three fields (kept for who has them)
         extra = (tr if tr is not None else tariff[TARIFF_HOURS[hour]]) + float(s.get("markup", 0.0))
-        # Belgian dynamic deals pay a factor on the market price ("EPEX x 1.12 + taxes", #172 on GitHub)
-        spot_mwh *= _factor(s.get("price_mult"))
+        # Belgian dynamic deals pay a factor on the market price ("EPEX x 1.12 + taxes", #172 on GitHub) - the picked
+        # supply deal's own formula when there is one (VREG, vreg.buy_terms)
+        terms = s.get("be_buy_terms") if country == "BE" else None
+        if terms:
+            spot_mwh *= _factor(terms.get("mult"))
+            extra += float(terms.get("add") or 0.0)
+        else:
+            spot_mwh *= _factor(s.get("price_mult"))
     return round((spot_mwh / 1000 + extra) * (1 + vat), 4)
 
 

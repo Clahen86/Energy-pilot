@@ -267,7 +267,7 @@ class Overview:
             if key == "roles":
                 self.settings.setdefault("roles", {}).update({k: v for k, v in value.items() if k in ROLES})
             elif key in ("battery_kwh", "import_limit_kw", "fuse_a", "language", "setup_done", "style", "price_area", "tariff", "markup", "price_source", "tou", "vat", "battery_min_soc", "grid_charge",
-                         "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_mult", "sell_mult", "sell_vat", "price_hourly", "transfer", "sell_bonus_pct", "sell_bonus_from", "sell_bonus_to", "sell_bonus_sun", "sl_buy", "sl_sell", "sl_grid", "be_sell", "solar_value", "ev_in_house", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
+                         "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_mult", "sell_mult", "sell_vat", "price_hourly", "transfer", "sell_bonus_pct", "sell_bonus_from", "sell_bonus_to", "sell_bonus_sun", "sl_buy", "sl_sell", "sl_grid", "be_sell", "be_buy", "solar_value", "ev_in_house", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
                          "battery_export", "rival_from", "rival_skip", "bill_fixed_day", "battery_no_export_cheap", "scene_fx", "battery_wear", "battery_care", "battery_type", "battery_price", "fuse_ok", "fuse_peak_ok", "limit_ok", "own_history", "things", "things_dismissed", "power_tariff_price", "power_tariff_kind", "power_tariff_hours", "power_tariff_cover", "power_tariff_area", "power_tariff_tiers", "power_tariff_source", "power_tariff_floor", "power_tariff_lookup", "power_tariff_price_off", "power_tariff_peaks", "power_tariff_ref", "power_tariff_checked", "battery_grid_max", "export_limit_kw", "agile_region", "restore_values", "hand_back_due", "owner_settings", "owner_pending", "battery_control_device",
                          "offgrid", "reserve_soc", "emergency_soc", "gen_stop_soc", "gen_charge_kw", "gen_min_run_h",
                          "quiet_gen_from", "quiet_gen_to", "battery_charge_kw", "battery_discharge_kw", "ev_mode", "charger_kw", "ev_need_kwh", "evcc_url", "evcc_smart", "battery_name", "follow_house",
@@ -318,7 +318,7 @@ class Overview:
         """An event entity (Octopus' current day rates) has no number as its state: the slot now from its rates."""
         from .pricefeed import now_price
 
-        return now_price(self.ha.states, self.role("price"), ZoneInfo(self.ha.config.get("time_zone") or "UTC"), self.price_scale(),
+        return now_price(self.ha.states, self.role("price"), ZoneInfo(self.ha.config.get("time_zone") or "UTC"), self.price_scale() * self.spot_factor(),
                          *self.spot_extra())
 
     def grid_sign(self) -> int:
@@ -430,7 +430,10 @@ class Overview:
             return False
         reg = getattr(getattr(self, "controller", None), "_ent_reg", None) or {}
         attrs = (self.ha.states.get(e) or {}).get("attributes") or {}
-        return (reg.get(e) or {}).get("platform") == "nordpool" and "raw_today" not in attrs
+        plat = (reg.get(e) or {}).get("platform")
+        if plat == "epex_spot":
+            return "net" not in e  # EPEX Spot's market price (its "net price" has the user's own surcharges, #275)
+        return plat == "nordpool" and "raw_today" not in attrs
 
     def spot_extra(self) -> tuple[Any, float]:
         """(added per kWh, VAT) for a bare spot price sensor - nothing for any other. With a day/night transfer price
@@ -443,6 +446,8 @@ class Overview:
         try:
             add = float(self.settings.get("markup") or 0.0)
             vat = float(self.settings.get("vat", VAT.get(country, 0.2)))
+            if country == "BE" and (terms := self.settings.get("be_buy_terms")):
+                add += float(terms.get("add") or 0.0)  # the supply deal's fixed part (its factor: price_scale)
         except (TypeError, ValueError):
             return 0.0, 0.0
         if country != "DK" and transfer_at(self.settings, 12, country) is not None:
@@ -454,6 +459,17 @@ class Overview:
     def price_scale(self) -> float:
         """1, or 0.01 when the price sensor gives øre/cents (found by autofix.py)."""
         return float(self.settings.get("price_scale") or 1.0)
+
+    def spot_factor(self) -> float:
+        """On a bare spot price sensor outside Denmark: the factor on the market price (a Belgian deal's "EPEX x 1.12",
+        or the supply deal picked, #275) - 1 for any other price. Apart from price_scale, so a new deal doesn't throw
+        away the price history kept at its scale (blend.remember)."""
+        if not self.bare_spot():
+            return 1.0
+        from .sources import _factor
+
+        terms = self.settings.get("be_buy_terms") if str(self.ha.config.get("country") or "").upper() == "BE" else None
+        return _factor(terms.get("mult")) if terms else _factor(self.settings.get("price_mult"))
 
     def scaled(self, role: str, v: float | None) -> float | None:
         """A sensor read the right way: a battery level given as 0-1, or kW without saying so (autofix.py)."""
@@ -1181,7 +1197,7 @@ class Overview:
 
         prices, self.price_info = collect(self.ha.states, self.role("price"),
                                           (self.engine.own_prices if self.engine else []) or [], tz,
-                                          (self.engine.service_prices if self.engine else []) or [], self.price_scale(),
+                                          (self.engine.service_prices if self.engine else []) or [], self.price_scale() * self.spot_factor(),
                                           *self.spot_extra())
         if self.settings.get("price_hourly"):
             prices = hourly_avg(prices)  # the supplier bills each hour at its quarters' average (#118: Budget Energie)

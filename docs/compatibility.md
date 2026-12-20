@@ -62,6 +62,7 @@ Made from Energy Pilot's own inverter profiles (`training/compat.py`) – every 
 | 🧪 | Solis (Solis Modbus) | – | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Solis before FB00 (SolaX Modbus) | – | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Solis FB00+ (SolaX Modbus) | – | ✓ | ✓ | ✓ |  |
+| 🧪 | SolPlanet / AISWEI (local API) | solplanet | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Sungrow (Modbus) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Sungrow (sungrow-hass) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Tesla Powerwall (Teslemetry / Fleet) | – | ✓ | ✓ | – | steered through another system |

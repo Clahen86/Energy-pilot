@@ -27,7 +27,7 @@ CHARGERS = ("keba", "easee", "zaptec", "goecharger", "goecharger_api2", "goechar
             "defa_power", "evnex", "tuya_ev_charger", "chargeamps")
 INVERTERS = ("growatt_server", "huawei_solar", "solaredge", "solaredge_modbus_multi", "victron", "victron_ble", "givenergy",
              "givenergy_local", "sungrow", "solax", "solax_modbus", "foxess", "foxess_modbus", "sofar", "fronius",
-             "enphase_envoy", "goodwe", "sma", "deye", "solarman", "sunsynk", "growatt_local", "huawei_solar_modbus", "anker_solix", "ha_ecoflow_official")
+             "enphase_envoy", "goodwe", "sma", "deye", "solarman", "sunsynk", "growatt_local", "huawei_solar_modbus", "anker_solix", "ha_ecoflow_official", "solplanet")
 # Platforms whose "battery" is a phone's or a sensor's, never a home battery.
 NOT_HOME_BATTERY = ("mobile_app", "zha", "matter", "mqtt_room", "ble_monitor", "bthome", "switchbot", "homekit_controller",
                     "eufy_security", "roborock", "ecovacs", "xiaomi_ble", "tado", "netatmo", "nest", "ring", "hue",
