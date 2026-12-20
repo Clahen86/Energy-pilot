@@ -12,20 +12,15 @@ def test_solplanet_is_guessed():
     assert guess_profile(SP, {"solplanet"}) == "solplanet"
 
 
-def test_solplanet_slot_stays_inside_the_day():
-    w = adapters.alpha_windows(datetime(2026, 12, 21, 14, 40))
-    assert (w["sp_day"], w["sp_h"], w["sp_m"], w["sp_dur"]) == ("Mon", 14, 30, 2)
-    w = adapters.alpha_windows(datetime(2026, 12, 22, 23, 40))
-    assert (w["sp_day"], w["sp_h"], w["sp_m"], w["sp_dur"]) == ("Tus", 23, 0, 1)
-    w = adapters.alpha_windows(datetime(2026, 12, 22, 22, 50))
-    assert (w["sp_h"], w["sp_m"], w["sp_dur"]) == (22, 30, 1)
-
-
 def test_charge_calls():
-    ctx = {"device_id": "dev", "power_w": 2000, **adapters.alpha_windows(datetime(2026, 12, 21, 3, 5))}
+    """#277: Reserve power mode with SOC min at the target and SOC max above it - no schedule services needed."""
+    ctx = {"target": 80, "min_soc": 10, "soc_floor": 55}
     calls = adapters.resolve(adapters.PROFILES["solplanet"]["charge"], SP, ctx)
-    slot = next(c for c in calls if c["service"] == "set_schedule_slot")
-    assert slot["data"] == {"device_id": "dev", "day": "Mon", "start_hour": 3, "start_minute": 0, "duration": 2, "mode": "charge"}
+    assert [(c["data"]["entity_id"], c["data"].get("value", c["data"].get("option"))) for c in calls] == [
+        ("number.solplanet_battery_soc_max", 100), ("number.solplanet_battery_soc_min", 80),
+        ("select.solplanet_battery_work_mode", "re:reserve")]
+    assert all(c["domain"] != "solplanet" for steps in ("normal", "hold", "charge") for c in adapters.resolve(adapters.PROFILES["solplanet"][steps], SP, ctx))
+    assert adapters.resolve(adapters.PROFILES["solplanet"]["charge"], SP, {**ctx, "target": 100})[1]["data"]["value"] == 99
 
 
 def test_offgrid_profile_not_taken_for_zendure():

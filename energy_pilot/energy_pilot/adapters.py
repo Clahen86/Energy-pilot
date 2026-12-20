@@ -512,32 +512,23 @@ PROFILES: dict[str, dict[str, Any]] = {
                         "hold": [("huawei_solar.stop_forcible_charge", "service", {"device_id": "{device_id}"})],
                         "charge": [("huawei_solar.forcible_charge_soc", "service", {"device_id": "{device_id}", "target_soc": "{target}", "power": "{power_w}"})]},
     },
-    # SolPlanet / AISWEI (zbigniewmotyka/home-assistant-solplanet, local API): charging and selling by the battery's
-    # own schedule in "Custom mode" - one 2-hour slot from now, written again every half hour, so a stop of Energy
-    # Pilot leaves nothing standing for long. Hold: self-consumption with the battery's "SOC min" at its level now.
+    # SolPlanet / AISWEI (zbigniewmotyka/home-assistant-solplanet, local API): by the battery's own entities only - the
+    # schedule services aren't in every version (#277: "solplanet.set_schedule_slot" missing, and the self-test went
+    # to the inverter's device looking for it). Charge: "Reserve power mode" holds the battery at its "SOC min" and
+    # charges it there from the grid - SOC min at the target, SOC max above it (it must stay higher), as the owner's
+    # own working script did. Hold: self-consumption with SOC min at its level now. Normal: SOC min back to the minimum.
     "solplanet": {
         "name": "SolPlanet / AISWEI (local API)",
-        "match": r"schedule_input_power|schedule_output_power",
+        "match": r"schedule_input_power|schedule_output_power|ai_hb",
         "platform": "solplanet",
         "source": "integration",
         "reassert_s": 1800,
-        "normal": [(r"select\..*work_mode$", "select", "re:self.?consumption"),
-                   (r"number\..*soc_min$", "number", "{min_soc}"),
-                   ("solplanet.clear_schedule", "service", {"device_id": "{device_id}", "day": "all"})],
-        "hold": [(r"select\..*work_mode$", "select", "re:self.?consumption"),
-                 (r"number\..*soc_min$", "number", "{soc_floor}"),
-                 ("solplanet.clear_schedule", "service", {"device_id": "{device_id}", "day": "all"})],
-        "charge": [(r"number\..*schedule_input_power$", "number", "{power_w}"),
-                   ("solplanet.clear_schedule", "service", {"device_id": "{device_id}", "day": "all"}),
-                   ("solplanet.set_schedule_slot", "service", {"device_id": "{device_id}", "day": "{sp_day}", "start_hour": "{sp_h}",
-                                                               "start_minute": "{sp_m}", "duration": "{sp_dur}", "mode": "charge"}),
-                   (r"select\..*work_mode$", "select", "re:custom")],
-        "export": [(r"number\..*schedule_output_power$", "number", "{power_w}"),
-                   ("solplanet.clear_schedule", "service", {"device_id": "{device_id}", "day": "all"}),
-                   ("solplanet.set_schedule_slot", "service", {"device_id": "{device_id}", "day": "{sp_day}", "start_hour": "{sp_h}",
-                                                               "start_minute": "{sp_m}", "duration": "{sp_dur}", "mode": "discharge"}),
-                   (r"select\..*work_mode$", "select", "re:custom")],
-        "optional": [r"number\..*soc_min$"],
+        "normal": [(r"number\..*soc_min$", "number", "{min_soc}"), (r"number\..*soc_max$", "number", "100"),
+                   (r"select\..*work_mode$", "select", "re:self.?consumption")],
+        "hold": [(r"number\..*soc_max$", "number", "100"), (r"number\..*soc_min$", "number", "{soc_floor}"),
+                 (r"select\..*work_mode$", "select", "re:self.?consumption")],
+        "charge": [(r"number\..*soc_max$", "number", "100"), (r"number\..*soc_min$", "number", "{target_below_full}"),
+                   (r"select\..*work_mode$", "select", "re:reserve")],
     },
     # SolaX Gen4+ by remote control (SolaX Modbus "Mode 1", as Predbat does): the planned power is used, and hold
     # ("Enabled No Discharge") lets the sun charge. Its remotecontrol_* entities are off by default in the integration
@@ -1744,6 +1735,11 @@ def resolve(steps: list, entities: list[str], ctx: dict[str, Any], regs: dict[st
     regs: a control without an entity is written to the inverter's register instead (registers.py)."""
     from . import registers
 
+    if "target" in ctx and "target_below_full" not in ctx:
+        try:  # a level that must stay under another set to 100 (SolPlanet's SOC min under its SOC max, #277)
+            ctx = {**ctx, "target_below_full": min(99, round(float(ctx["target"])))}
+        except (TypeError, ValueError):
+            pass
     calls = []
     for pattern, kind, value in steps:
         if kind == "service":

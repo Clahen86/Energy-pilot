@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.25.1 – 2026-12-20
+- SolPlanet: charging by "Reserve power mode" with the battery's SOC min at the target, using only the battery's own settings - the schedule services aren't in every version of the integration, and the self-test went looking on the inverter's device (#277)
+
 ## 1.25.0 – 2026-12-20
 - Capacity tariff: when the house nears the month's peak (a sauna, an oven), the battery steps in at once and covers the house, also while the plan holds or charges it - and for a few minutes after (#275)
 - New "Reserve for peaks": the plan never uses the battery below it, so there is always power left to shave a peak (#275)
