@@ -35,3 +35,22 @@ def test_forcible_services_go_to_the_batteries_device():
     asyncio.run(c.discover())
     assert "number.batteries_maximum_discharging_power" in c.entities["battery"]
     assert c.battery_device == "bat"
+
+
+def test_the_emma_picked_by_hand_still_sends_to_the_batteries_device():
+    """#270: the EMMA chosen as the control device - Huawei refused "stop forcible charge" sent to it."""
+    reg = REG + [{"entity_id": "select.emma_working_mode", "platform": "huawei_solar", "device_id": "emma"}]
+
+    class HA2(HA):
+        async def command(self, msg):
+            if msg["type"] == "config/device_registry/list":
+                return [{"id": "bat", "name": "Batteries", "via_device_id": "emma"}, {"id": "inv", "name": "Inverter", "via_device_id": "emma"},
+                        {"id": "emma", "name": "EMMA"}]
+            return await super().command(msg)
+
+    c = Controller(HA2({e["entity_id"]: {"state": "1"} for e in reg}, reg),
+                   OV({"battery_soc": "sensor.batteries_state_of_capacity",
+                       "battery_power": "sensor.batteries_charge_discharge_power"},
+                      {"inverter_profile": "huawei_solar", "battery_control_device": "emma"}), None)
+    asyncio.run(c.discover())
+    assert c.battery_device == "bat"

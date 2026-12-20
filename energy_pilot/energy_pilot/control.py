@@ -854,7 +854,8 @@ class Controller:
                 self.car_timer = cartimer.find(found) if plain else None
             if part == "battery":
                 self.battery_device = dev  # for services that want the device (Huawei, GivEnergy)
-                if plat == "huawei_solar" and not self.ov.settings.get("battery_control_device"):
+                # (also with a device picked by hand - #270: the EMMA picked, and Huawei refused "stop forcible charge")
+                if plat == "huawei_solar":
                     # Huawei's forcible services want the Batteries device - the level may come from the EMMA or the
                     # inverter (#223: "Could not retrieve Huawei Solar device"): the device of its battery controls
                     # (#225: the battery's numbers can sit on the Inverter device - its "stop forcible charge" button

@@ -24,14 +24,14 @@ PRICE_DOMAINS = ("sensor", "input_number", "number", "event")
 GUARDED_ROLES = ("battery_soc", "battery_power", "grid_power", "house_power", "pv_power")
 
 ROLES: dict[str, dict[str, Any]] = {
-    "pv_power": {"known": ["sensor.growatt_sph_pv_power"], "class": "power", "words": ["pv_power", "solar_power", "sol_effekt", "pv"]},
+    "pv_power": {"known": ["sensor.growatt_sph_pv_power", "sensor.ferroamp_solar_power"], "class": "power", "words": ["pv_power", "solar_power", "sol_effekt", "pv"]},
     # Other power made on the spot that can't be switched (a small wind turbine, water): in the flow and the balance,
     # never in the solar forecast or what the panels are learned from. Only when chosen.
     "other_power": {"known": [], "class": "power", "words": []},
-    "house_power": {"known": ["sensor.husets_forbrug_uden_bil"], "class": "power", "words": ["house", "hus", "load", "forbrug", "consumption"]},
-    "battery_power": {"known": ["sensor.growatt_sph_battery_power"], "class": "power", "words": ["battery_power", "batteri_effekt"]},
-    "battery_soc": {"known": ["sensor.growatt_sph_battery_state_of_charge"], "class": "battery", "words": ["state_of_charge", "soc", "battery_level"]},
-    "grid_power": {"known": ["sensor.growatt_sph_grid_power"], "class": "power", "words": ["grid_power", "net_effekt", "grid"]},
+    "house_power": {"known": ["sensor.husets_forbrug_uden_bil", "sensor.ferroamp_consumption_power"], "class": "power", "words": ["house", "hus", "load", "forbrug", "consumption"]},
+    "battery_power": {"known": ["sensor.growatt_sph_battery_power", "sensor.ferroamp_battery_power"], "class": "power", "words": ["battery_power", "batteri_effekt"]},
+    "battery_soc": {"known": ["sensor.growatt_sph_battery_state_of_charge", "sensor.ferroamp_system_state_of_charge"], "class": "battery", "words": ["state_of_charge", "soc", "battery_level"]},
+    "grid_power": {"known": ["sensor.growatt_sph_grid_power", "sensor.ferroamp_grid_power"], "class": "power", "words": ["grid_power", "net_effekt", "grid"]},
     "ev_power": {"known": ["sensor.keba_p30_charging_power"], "class": "power", "words": ["charging_power", "ladeeffekt", "wallbox", "charger"]},
     "ev_plug": {"known": ["binary_sensor.keba_p30_plug"], "class": "plug", "words": ["plug", "stik", "plugged"]},
     "ev_session": {"known": ["sensor.keba_p30_session_energy"], "class": "energy", "words": ["session_energy"]},
@@ -86,7 +86,7 @@ DECISIONS = {
         "FREE_HOLD": ("Gemmer strømmen til senere", "hold"), "FREE_EXPORT": ("Sælger strøm fra batteriet", "export"), "HOLD": ("Gemmer strømmen til senere", "hold"),
         "SELL_SUN": ("Sælger solen – det giver mere end at gemme den", "export"),
         "NOOP": ("Alt kører som planlagt", "hold"),
-        "CAR_HELP": ("Batteriet hjælper bilen – det fyldes igen, før huset får brug for det", "discharge"), "CAR_GRID": ("Bilen lader fra nettet – batteriet gemmes til huset", "hold"),
+        "CAR_HELP": ("Batteriet hjælper bilen – det fyldes igen, før huset får brug for det", "discharge"), "CAR_GRID": ("Bilen lader fra nettet – batteriet gemmes til huset", "hold"), "CAR_SUN": ("Bilen lader med sol – batteriet gemmes til huset", "hold"),
     },
     "en": {
         "FREE_DISCHARGE": ("The battery powers the house", "discharge"), "DISCHARGE": ("The battery powers the house", "discharge"),
@@ -95,7 +95,7 @@ DECISIONS = {
         "FREE_HOLD": ("Saving the power for later", "hold"), "FREE_EXPORT": ("Selling power from the battery", "export"), "HOLD": ("Saving the power for later", "hold"),
         "SELL_SUN": ("Selling the sun – it pays more than storing it", "export"),
         "NOOP": ("Everything runs as planned", "hold"),
-        "CAR_HELP": ("The battery helps the car – it fills up again before the house needs it", "discharge"), "CAR_GRID": ("The car charges from the grid – the battery is kept for the house", "hold"),
+        "CAR_HELP": ("The battery helps the car – it fills up again before the house needs it", "discharge"), "CAR_GRID": ("The car charges from the grid – the battery is kept for the house", "hold"), "CAR_SUN": ("The car charges from the sun – the battery is kept for the house", "hold"),
     },
     "de": {
         "FREE_DISCHARGE": ("Die Batterie versorgt das Haus", "discharge"), "DISCHARGE": ("Die Batterie versorgt das Haus", "discharge"),
@@ -104,7 +104,7 @@ DECISIONS = {
         "FREE_HOLD": ("Hebt den Strom für später auf", "hold"), "FREE_EXPORT": ("Verkauft Strom aus der Batterie", "export"), "HOLD": ("Hebt den Strom für später auf", "hold"),
         "SELL_SUN": ("Verkauft die Sonne – das bringt mehr als speichern", "export"),
         "NOOP": ("Alles läuft nach Plan", "hold"),
-        "CAR_HELP": ("Die Batterie hilft dem Auto – sie wird wieder voll, bevor das Haus sie braucht", "discharge"), "CAR_GRID": ("Das Auto lädt aus dem Netz – die Batterie bleibt fürs Haus", "hold"),
+        "CAR_HELP": ("Die Batterie hilft dem Auto – sie wird wieder voll, bevor das Haus sie braucht", "discharge"), "CAR_GRID": ("Das Auto lädt aus dem Netz – die Batterie bleibt fürs Haus", "hold"), "CAR_SUN": ("Das Auto lädt mit Sonne – die Batterie bleibt fürs Haus", "hold"),
     },
     "fr": {
         "FREE_DISCHARGE": ("La batterie alimente la maison", "discharge"), "DISCHARGE": ("La batterie alimente la maison", "discharge"),
@@ -113,7 +113,7 @@ DECISIONS = {
         "FREE_HOLD": ("Garde l'énergie pour plus tard", "hold"), "FREE_EXPORT": ("Vend l'énergie de la batterie", "export"), "HOLD": ("Garde l'énergie pour plus tard", "hold"),
         "SELL_SUN": ("Vend le soleil – plus rentable que le stocker", "export"),
         "NOOP": ("Tout se déroule comme prévu", "hold"),
-        "CAR_HELP": ("La batterie aide la voiture – elle se remplit avant que la maison en ait besoin", "discharge"), "CAR_GRID": ("La voiture charge sur le réseau – la batterie est gardée pour la maison", "hold"),
+        "CAR_HELP": ("La batterie aide la voiture – elle se remplit avant que la maison en ait besoin", "discharge"), "CAR_GRID": ("La voiture charge sur le réseau – la batterie est gardée pour la maison", "hold"), "CAR_SUN": ("La voiture charge au soleil – la batterie est gardée pour la maison", "hold"),
     },
     "nl": {
         "FREE_DISCHARGE": ("De batterij voedt het huis", "discharge"), "DISCHARGE": ("De batterij voedt het huis", "discharge"),
@@ -122,7 +122,7 @@ DECISIONS = {
         "FREE_HOLD": ("Bewaart de stroom voor later", "hold"), "FREE_EXPORT": ("Verkoopt stroom uit de batterij", "export"), "HOLD": ("Bewaart de stroom voor later", "hold"),
         "SELL_SUN": ("Verkoopt de zon – dat levert meer op dan opslaan", "export"),
         "NOOP": ("Alles loopt volgens plan", "hold"),
-        "CAR_HELP": ("De batterij helpt de auto – hij is weer vol voordat het huis hem nodig heeft", "discharge"), "CAR_GRID": ("De auto laadt van het net – de batterij blijft voor het huis", "hold"),
+        "CAR_HELP": ("De batterij helpt de auto – hij is weer vol voordat het huis hem nodig heeft", "discharge"), "CAR_GRID": ("De auto laadt van het net – de batterij blijft voor het huis", "hold"), "CAR_SUN": ("De auto laadt op zon – de batterij blijft voor het huis", "hold"),
     },
     "sv": {
         "FREE_DISCHARGE": ("Batteriet försörjer huset", "discharge"), "DISCHARGE": ("Batteriet försörjer huset", "discharge"),
@@ -131,7 +131,7 @@ DECISIONS = {
         "FREE_HOLD": ("Sparar strömmen till senare", "hold"), "FREE_EXPORT": ("Säljer ström från batteriet", "export"), "HOLD": ("Sparar strömmen till senare", "hold"),
         "SELL_SUN": ("Säljer solen – det ger mer än att spara den", "export"),
         "NOOP": ("Allt går som planerat", "hold"),
-        "CAR_HELP": ("Batteriet hjälper bilen – det fylls igen innan huset behöver det", "discharge"), "CAR_GRID": ("Bilen laddar från nätet – batteriet sparas till huset", "hold"),
+        "CAR_HELP": ("Batteriet hjälper bilen – det fylls igen innan huset behöver det", "discharge"), "CAR_GRID": ("Bilen laddar från nätet – batteriet sparas till huset", "hold"), "CAR_SUN": ("Bilen laddar med sol – batteriet sparas till huset", "hold"),
     },
     "nb": {
         "FREE_DISCHARGE": ("Batteriet forsyner huset", "discharge"), "DISCHARGE": ("Batteriet forsyner huset", "discharge"),
@@ -140,7 +140,7 @@ DECISIONS = {
         "FREE_HOLD": ("Sparer strømmen til senere", "hold"), "FREE_EXPORT": ("Selger strøm fra batteriet", "export"), "HOLD": ("Sparer strømmen til senere", "hold"),
         "SELL_SUN": ("Selger solen – det gir mer enn å lagre den", "export"),
         "NOOP": ("Alt går som planlagt", "hold"),
-        "CAR_HELP": ("Batteriet hjelper bilen – det fylles igjen før huset trenger det", "discharge"), "CAR_GRID": ("Bilen lader fra nettet – batteriet spares til huset", "hold"),
+        "CAR_HELP": ("Batteriet hjelper bilen – det fylles igjen før huset trenger det", "discharge"), "CAR_GRID": ("Bilen lader fra nettet – batteriet spares til huset", "hold"), "CAR_SUN": ("Bilen lader med sol – batteriet spares til huset", "hold"),
     },
     "it": {
         "FREE_DISCHARGE": ("La batteria alimenta la casa", "discharge"), "DISCHARGE": ("La batteria alimenta la casa", "discharge"),
@@ -149,7 +149,7 @@ DECISIONS = {
         "FREE_HOLD": ("Tiene l'energia da parte per dopo", "hold"), "FREE_EXPORT": ("Vende energia dalla batteria", "export"), "HOLD": ("Tiene l'energia da parte per dopo", "hold"),
         "SELL_SUN": ("Vende il sole – rende più che accumularlo", "export"),
         "NOOP": ("Tutto procede secondo il piano", "hold"),
-        "CAR_HELP": ("La batteria aiuta l'auto – si riempie di nuovo prima che serva alla casa", "discharge"), "CAR_GRID": ("L'auto si carica dalla rete – la batteria resta per la casa", "hold"),
+        "CAR_HELP": ("La batteria aiuta l'auto – si riempie di nuovo prima che serva alla casa", "discharge"), "CAR_GRID": ("L'auto si carica dalla rete – la batteria resta per la casa", "hold"), "CAR_SUN": ("L'auto si carica col sole – la batteria resta per la casa", "hold"),
     },
     "pl": {
         "FREE_DISCHARGE": ("Magazyn zasila dom", "discharge"), "DISCHARGE": ("Magazyn zasila dom", "discharge"),
@@ -158,7 +158,7 @@ DECISIONS = {
         "FREE_HOLD": ("Oszczędzanie energii na później", "hold"), "FREE_EXPORT": ("Sprzedaż energii z magazynu", "export"), "HOLD": ("Oszczędzanie energii na później", "hold"),
         "SELL_SUN": ("Sprzedaż energii słonecznej – opłaca się bardziej niż magazynowanie", "export"),
         "NOOP": ("Wszystko działa zgodnie z planem", "hold"),
-        "CAR_HELP": ("Magazyn pomaga samochodowi – naładuje się znowu, zanim dom będzie jej potrzebował", "discharge"), "CAR_GRID": ("Samochód ładuje się z sieci – magazyn zostaje dla domu", "hold"),
+        "CAR_HELP": ("Magazyn pomaga samochodowi – naładuje się znowu, zanim dom będzie jej potrzebował", "discharge"), "CAR_GRID": ("Samochód ładuje się z sieci – magazyn zostaje dla domu", "hold"), "CAR_SUN": ("Samochód ładuje się ze słońca – magazyn zostaje dla domu", "hold"),
     },
 }
 
@@ -1028,6 +1028,12 @@ class Overview:
             key = "CAR_GRID"  # a charger Energy Pilot doesn't control: the battery is kept for the house (control.intents)
         elif ((self.flow() or {}).get("ev") or 0) > 1000 and key in ("FREE_DISCHARGE", "FREE_HOLD"):
             key = "CAR_HELP" if key == "FREE_DISCHARGE" else "CAR_GRID"  # the car charging: what the battery does for it
+        if key == "CAR_GRID":
+            # #268: the car on the sun ("Sun only", 3.8 kW of sun) was said to charge from the grid
+            f = self.flow() or {}
+            ev, grid = f.get("ev") or 0, f.get("grid") or 0
+            if ev > 1000 and grid < ev * 0.3:
+                key = "CAR_SUN"
         text, kind = DECISIONS.get(lang, DECISIONS["en"]).get(key) or DECISIONS["en"][key]
         notes = NOTES.get(lang, NOTES["en"])
         return {"key": key, "text": text, "kind": kind, "reason": None, "target": b["target"], "plan": [], "engine": True,

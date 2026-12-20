@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.22.0 – 2026-12-20
+- New: Ferroamp EnergyHub (through the ha-ferroamp integration) - charge, discharge, hold and back to normal
+- Huawei: the battery commands always go to the Batteries device, also when another device (the EMMA) is picked as the control device (#270)
+- The headline says "The car charges from the sun" when the sun covers the car, not "from the grid" (#268)
+- Settings check: no "no sale price" note when your sale deal brings its own prices (Strømligning, the Belgian deals, your own tariff plan)
+
 ## 1.21.3 – 2026-12-20
 - Fix: a charger or inverter set up and tested right away failed with "no controls" - the self-test now looks for the controls first (#267)
 

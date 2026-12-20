@@ -858,6 +858,22 @@ PROFILES: dict[str, dict[str, Any]] = {
     },
     # E3DC (torbennehmer/hacs-e3dc): one action with the mode - 0 normal, 1 idle, 4 charge from the grid, 2 discharge.
     # The integration repeats it every 10 s until normal is set again.
+    # Ferroamp EnergyHub (HACS ha-ferroamp, over Ferroamp's MQTT ExtAPI - their support turns it on) - checked in its
+    # source: sensors only, steered by three actions: ferroamp.charge / ferroamp.discharge (power in W for the whole
+    # system, no target or time - held until the next command) and ferroamp.autocharge (back to the system's own
+    # self-consumption). One command at a time: a new one too soon is refused ("Other transaction in progress"),
+    # so it is sent again later like any other. Hold = a charge of 0 W (no own hold; the sun isn't stored while held).
+    "ferroamp": {
+        "name": "Ferroamp EnergyHub",
+        "match": r"ferroamp",
+        "platform": "ferroamp",
+        "source": "integration",
+        "reassert_s": 1800,
+        "normal": [("ferroamp.autocharge", "service", {})],
+        "hold": [("ferroamp.charge", "service", {"power": 0})],
+        "charge": [("ferroamp.charge", "service", {"power": "{power_w}"})],
+        "export": [("ferroamp.discharge", "service", {"power": "{power_w}"})],
+    },
     "e3dc_rscp": {
         "name": "E3DC (RSCP)",
         "match": r"e3dc",

@@ -27,6 +27,7 @@ Made from Energy Pilot's own inverter profiles (`training/compat.py`) – every 
 | 🧪 | EcoFlow STREAM (EcoFlow's local integration) | ha_ecoflow_official | ✓ | ✓ | ✓ |  |
 | 🧪 | EG4 (EG4 Web Monitor) | eg4_web_monitor | ✓ | ✓ | ✓ | hold up to 90 % |
 | 🧪 | Enphase IQ Battery (Envoy) | – | ✓ | ✓ | – |  |
+| 🧪 | Ferroamp EnergyHub | ferroamp | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Fox ESS (cloud) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Fox ESS (Modbus) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Fronius GEN24 (Modbus control) | fronius | ✓ | ✓ | ✓ |  |

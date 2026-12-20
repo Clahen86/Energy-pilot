@@ -274,8 +274,12 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
 
     # Selling, but no feed-in price at all (0 all day) while the market prices are here: many dynamic deals (the
     # Netherlands …) pay just that - one tap follows it (#96).
+    # A sale deal that brings its own prices (Strømligning, the Belgian deals, the own tariff plan) is a price too
+    # (#Facebook, Energi Fyn Produktion via Strømligning).
+    deal_prices = getattr(engine, "sell_prices", None)
     suggest = bool(st.get("sell") and not st.get("sell_price") and not st.get("sell_market") and not engine.ov.role("sell_price")
-                   and hasattr(engine, "market_spot") and engine.market_spot())
+                   and hasattr(engine, "market_spot") and engine.market_spot()
+                   and not (callable(deal_prices) and deal_prices()))
     if suggest:
         out.append({"key": "sell_market_suggest", "level": "info", "vals": {}, "fix": {"sell_market": True}, "goto": "prio"})
 
