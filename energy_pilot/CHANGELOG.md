@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.30.0 – 2026-12-21
+- Wide screens: on the Now page the house spans two columns with the first cards beside it, and the rest continue underneath over the whole width - no more one narrow column of cards next to an empty one (#119, #296)
+
 ## 1.29.1 – 2026-12-21
 - Huawei: the power meter counts selling as plus - without a house sensor, buying showed as selling (#203)
 - SolPlanet: selling sets the lowest level down to what may be sold first - after a hold or a charge the battery wasn't allowed to discharge at all (#293)

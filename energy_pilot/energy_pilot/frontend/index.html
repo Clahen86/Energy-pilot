@@ -489,9 +489,12 @@
   @media (min-width:1050px) {
     main:has(.home-layout) { max-width:1552px; padding:26px 28px 100px; }
     main:has(.home-layout) > .top { padding-bottom:20px; }
-    .home-layout { grid-template-columns:minmax(0,1.95fr) minmax(0,1fr); gap:22px; }
-    .home-cards { grid-template-columns:minmax(0,1fr); }
-    .home-cards > :is(.metrics,.infow:has(.metrics)) { grid-row:auto; }
+    /* the house over two columns, the first cards beside it, the rest on under it over the whole width (#119: one
+       narrow column of cards beside an empty one) */
+    .home-layout { grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-flow:row dense; gap:22px; }
+    .home-scene { grid-column:1/3; grid-row:1/span 3; }
+    .home-cards { display:contents; }
+    .home-cards > :is(.metrics,.infow:has(.metrics)) { grid-row:auto; grid-column:3; }
     .home-cards .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
 </style>
