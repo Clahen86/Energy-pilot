@@ -16,6 +16,7 @@ from aiohttp import web
 from . import batteries as batteries_mod
 from .ha import HomeAssistant
 from .cards import Cards
+from .chargers import live as chargers_live
 from .control import Controller
 from .engine import Engine
 from .overview import Overview
@@ -470,6 +471,8 @@ async def main() -> None:
                                   engine.ghosts.sun_to_car(own_w, f.get("pv"), f.get("grid"), f.get("battery")), sell)
                 for i, c in enumerate(extra):
                     engine.ghosts.see(f"car{i + 2}", now, c.get("plug"), c.get("power"), price, 30)
+                for i, (c, x) in enumerate(zip(chargers_live(st), extra)):  # what each charger really gives (#274)
+                    engine.charger_power(c, f"car{i + 2}").see(x.get("plug"), x.get("power"))
                 car1 = carlist.car_in(st, "car")
                 if car1 is None:  # with more cars on one charger the size is each car's own, not learned as one
                     if controller is not None and hasattr(controller, "car_model"):

@@ -788,6 +788,13 @@ def inverter_limits(min_soc: float, grid_max: float, low: float | None, high: fl
     return lo, hi, min(grid_max, hi)
 
 
+def extra_kw(engine: Any, c: dict[str, Any], part: str) -> float:
+    """What the plan counts on another charger to give: as set (7.4 kW if not), never more than it was seen to."""
+    if hasattr(engine, "extra_kw"):
+        return engine.extra_kw(c, part)
+    return float(c.get("charger_kw") or 7.4)
+
+
 def car_kw(engine: Any) -> float:
     """What the plan counts on the (first) car to take in an hour: the charger's power as set, capped at what the
     car was seen to take (evsoc.charger_kw)."""
@@ -1658,6 +1665,23 @@ class Engine:
         """What the plan counts on the (first) car to take in an hour: the charger's power, capped at what the car was
         seen to take (see evsoc.charger_kw). Steering the charger keeps the charger's own."""
         return car_kw(self)
+
+    def charger_power(self, c: dict[str, Any], part: str) -> Any:
+        from .evsoc import PowerSeen
+
+        key = str(c.get("power") or c.get("plug") or c.get("switch") or part)  # the charger's own entity: stays put
+        seen = self.__dict__.setdefault("_charger_power", {})
+        if key not in seen:
+            learning = getattr(self, "learning", None)
+            state = learning.state if learning is not None else self.__dict__.setdefault("_kw_state", {})
+            seen[key] = PowerSeen(state, key)
+        return seen[key]
+
+    def extra_kw(self, c: dict[str, Any], part: str) -> float:
+        """What the plan counts on another charger to give: as set (7.4 kW if not), never more than it was seen to."""
+        from .evsoc import charger_kw
+
+        return charger_kw({"charger_kw": c.get("charger_kw")}, self.charger_power(c, part).kw())
 
     def grid_max_soc(self, kind: str) -> float:
         """How full the battery may be charged from the grid: as set, else 95 % (NMC 90 %). Every 14 days without a
@@ -3134,10 +3158,10 @@ class Engine:
                     first[t] = first.get(t, 0.0) + car_kw(self)
         from . import chargers
 
-        for c, p in zip(chargers.extras(st), result.get("cars") or []):
+        for i, (c, p) in enumerate(zip(chargers.extras(st), result.get("cars") or [])):
             for x in p.get("hours") or []:
                 t = datetime.fromisoformat(x)
-                load[t] = load.get(t, 0.0) + float(c.get("charger_kw") or 7.4)
+                load[t] = load.get(t, 0.0) + extra_kw(self, c, f"car{i + 2}")
         left = {}
         for h in hours:
             s = steps.get(h.start)
@@ -3274,8 +3298,8 @@ class Engine:
                     ready += timedelta(days=1) if ready <= now else timedelta(0)
                 mode = st.get("ev_mode")
             else:
-                kw = float(c.get("charger_kw") or 7.4)
-                need = self.ghosts.need(part, float(c.get("need_kwh") or 20))
+                kw = extra_kw(self, c, part)
+                need = self.ghosts.need(part, chargers.at_most(c))
                 now_c = extra_now[int(part[3:]) - 2] if len(extra_now) > int(part[3:]) - 2 else {}
                 if now_c.get("soc") is not None:
                     need = chargers.need(c, now_c)
@@ -3316,7 +3340,7 @@ class Engine:
         out: list[dict[str, Any] | None] = [None] * len(cars)
 
         def wants(c: dict[str, Any], now_c: dict[str, Any]) -> tuple[float, float, datetime | None]:
-            kw = float(c.get("charger_kw") or 7.4)
+            kw = extra_kw(self, c, f"car{more.index(c) + 2}")
             need = chargers.need(c, now_c)
             if c.get("now"):
                 return kw, need, now + timedelta(hours=need / kw + 0.25)  # charge now: straight away, whatever the price
@@ -3339,7 +3363,7 @@ class Engine:
 
         for i in sorted(range(len(cars)), key=order):
             c, now_c = cars[i]
-            kw = float(c.get("charger_kw") or 7.4)
+            kw = extra_kw(self, c, f"car{i + 2}")
             entry = {"name": c.get("name") or "", "plug": bool(now_c.get("plug")), "hours": [], "need_kwh": 0.0, "slot_min": slot_min}
             out[i] = entry
             if now_c.get("plug"):

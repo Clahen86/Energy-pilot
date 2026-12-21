@@ -219,6 +219,7 @@ def chargers_text_plug(e: str, st: dict) -> bool:
     return text_plug(e, st)
 
 
+
 class Overview:
     def __init__(self, ha: Any, data_dir: Path) -> None:
         self.ha = ha
@@ -1372,7 +1373,9 @@ class Overview:
         ctl = getattr(self, "controller", None)
         running = (lambda part: ctl.mode(part) == "control") if ctl else (lambda part: False)
         cars = [(res.get("car"), self.engine.charger_kw() if self.engine and hasattr(self.engine, "charger_kw") else float(self.settings.get("charger_kw") or 7.4), "car")]
-        cars += [(c, float(x.get("charger_kw") or 7.4), f"car{i + 2}") for i, (c, x) in enumerate(zip(res.get("cars") or [], chargers.extras(self.settings)))]
+        kw_of = (lambda x, part: self.engine.extra_kw(x, part)) if self.engine and hasattr(self.engine, "extra_kw") \
+            else (lambda x, part: float(x.get("charger_kw") or 7.4))
+        cars += [(c, kw_of(x, f"car{i + 2}"), f"car{i + 2}") for i, (c, x) in enumerate(zip(res.get("cars") or [], chargers.extras(self.settings)))]
         # A charger in shadow: the charge Energy Pilot would have made (kept from when the car was plugged in), drawn
         # apart from real plans - to compare with what charges the car today, not as something that will happen.
         ghosts = (getattr(self.engine, "ghosts", None).s if self.engine and getattr(self.engine, "ghosts", None) else {})
@@ -1449,12 +1452,13 @@ class Overview:
                 "ready": (car.get("ready") or "") if car else (self.settings.get("ev_ready_own") or self._ready_hm(val("ev_ready")))
                 if r["ev_ready"] and not str(r["ev_ready"]).startswith("input_datetime.") else self._ready_hm(val("ev_ready")) if r["ev_ready"]
                 else (self.settings.get("ev_ready") or ""),
-                "cap": (car.get("need_kwh") or 20) if car else _num(st.get(r["ev_cap"])) if r["ev_cap"] and str(r["ev_cap"]).startswith("input_number.")
+                "cap": chargers.at_most(car) if car else _num(st.get(r["ev_cap"])) if r["ev_cap"] and str(r["ev_cap"]).startswith("input_number.")
                 else (self.settings.get("ev_need_kwh") if r["ev_cap"] is None or self.settings.get("ev_need_kwh") is not None else _num(st.get(r["ev_cap"]))),
                 "car": carlist.view(self.settings, "car"),
                 "paused": bool(self.settings.get("ev_pause")),  # stopped by hand until unplugged (#241)
                 "ready_day": self.settings.get("ev_ready_day") or "",  # a later day (#152): "2026-12-11"
-                "cap_max": ((st.get(r["ev_cap"]) or {}).get("attributes") or {}).get("max") if r["ev_cap"] else None,
+                "cap_max": chargers.size_kwh(car) if chargers.size_kwh(car) else
+                ((st.get(r["ev_cap"]) or {}).get("attributes") or {}).get("max") if r["ev_cap"] else None,
                 "session_kwh": chargers.session(st, r["ev_session"], r["ev_plug"],
                                                 (self.settings.get("plug_marks") or {}).get(r["ev_plug"] or "")),
                 **self._ev_soc(), "charge": self._ev_charge(), "today": self._ev_today(),
@@ -1482,8 +1486,11 @@ class Overview:
                         "session_kwh": n.get("session_kwh"), "soc": n.get("soc"), "soc_known": soc_known,
                         "target": chargers.target(c), "everyday": chargers.target({**c, "trip": False}), "trip": bool(c.get("trip")),
                         "car_kwh": chargers.car_kwh(c) if soc_known else None,
-                        "manual": bool(c.get("now")), "ready": c.get("ready") or "", "cap": c.get("need_kwh") or 20,
-                        "mode": c.get("mode") or "cheapest", "charger_kw": float(c.get("charger_kw") or 7.4),
+                        "manual": bool(c.get("now")), "ready": c.get("ready") or "", "cap": chargers.at_most(c),
+                        "cap_max": chargers.size_kwh(c),
+                        "mode": c.get("mode") or "cheapest",
+                        "charger_kw": self.engine.extra_kw(c, f"car{i + 2}") if self.engine and hasattr(self.engine, "extra_kw")
+                        else float(c.get("charger_kw") or 7.4),
                         "hours": p.get("hours") or [], "need_kwh": p.get("need_kwh"), "car": view(self.settings, f"car{i + 2}"),
                         # this charge and today's, like the first car's card (#274)
                         "charge": self._ev_charge(f"car{i + 2}"), "today": self._ev_today(f"car{i + 2}")})

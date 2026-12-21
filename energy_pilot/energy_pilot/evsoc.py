@@ -88,6 +88,31 @@ def num(state: dict[str, Any] | None) -> float | None:
     return v if 0 <= v <= 100 else None
 
 
+class PowerSeen:
+    """What a charger really gives, learned like the first car's (CarSize._see_power): a 3.7 kW Leaf behind a
+    charger set to nothing was planned at 7.4 kW and got too few quarters (#274)."""
+
+    def __init__(self, state: dict[str, Any], key: str) -> None:
+        self.state, self.key = state, key
+        self._kw: list[float] = []
+
+    def see(self, plug: bool | None, power_w: float | None) -> None:
+        if plug and power_w is not None and power_w >= 1000:
+            self._kw.append(power_w / 1000)
+            return
+        if plug:
+            return
+        if len(self._kw) >= 10:
+            k = sorted(self._kw)[int(0.9 * (len(self._kw) - 1))]
+            seen = self.state.setdefault("charger_kw_seen", {})
+            seen[self.key] = (seen.get(self.key) or [])[-5:] + [round(k, 1)]
+        self._kw = []
+
+    def kw(self) -> float | None:
+        seen = (self.state.get("charger_kw_seen") or {}).get(self.key) or []
+        return max(seen) if seen else None
+
+
 class CarSize:
     """The car's battery size, learned: during a charge, kWh from the charger against the rise in %."""
 

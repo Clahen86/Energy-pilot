@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.31.0 – 2026-12-21
+- Wide screens: the cards on the Now page flow into the free space like a dashboard, each only as tall as it needs - no more big gaps under the house picture, and the Support button stays with the bill card (#119, #296)
+- A car without a level sensor: "At most per charge" is never more than the car's battery - a 60 kWh car with the slider at 100 waited for 100 kWh and wasn't ready in time (#297)
+- Extra chargers learn what they really give from their power meter, like the first one - a 3.7 kW car behind a charger with no power set was planned at 7.4 kW and got too few quarters (#274)
+
 ## 1.30.0 – 2026-12-21
 - Wide screens: on the Now page the house spans two columns with the first cards beside it, and the rest continue underneath over the whole width - no more one narrow column of cards next to an empty one (#119, #296)
 

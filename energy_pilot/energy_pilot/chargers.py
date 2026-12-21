@@ -141,6 +141,23 @@ def target(c: dict[str, Any]) -> int:
     return _target({"ev_trip": c.get("trip"), "ev_target": c.get("target")})
 
 
+def size_kwh(c: dict[str, Any] | None) -> float | None:
+    """The car's battery as the user gave it (None: not given)."""
+    try:
+        v = float((c or {}).get("car_kwh") or 0)
+    except (TypeError, ValueError):
+        return None
+    return v if 2 <= v <= 220 else None
+
+
+def at_most(c: dict[str, Any]) -> float:
+    """"At most per charge" for a car that can't tell how full it is: never more than its battery holds
+    (an ID.3 of 60 kWh with the slider at 100 waited for 100 kWh and wasn't ready in time, #297)."""
+    need = float(c.get("need_kwh") or 20)
+    size = size_kwh(c)
+    return min(need, size) if size else need
+
+
 def car_kwh(c: dict[str, Any]) -> float:
     from .evsoc import DEFAULT_KWH
 
@@ -158,7 +175,7 @@ def need(c: dict[str, Any], now_c: dict[str, Any]) -> float:
 
     if now_c.get("soc") is not None:
         return need_kwh(now_c["soc"], target(c), car_kwh(c))
-    return max(0.0, float(c.get("need_kwh") or 20) - float(now_c.get("session_kwh") or 0))
+    return max(0.0, at_most(c) - float(now_c.get("session_kwh") or 0))
 
 
 def ready_at(c: dict[str, Any], now: datetime) -> datetime | None:
