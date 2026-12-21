@@ -29,6 +29,9 @@ from typing import Any
 
 # step: (pattern on the entity id, service, value). Service: "select" | "number" | "on" | "off" | "press" | "<domain>.<service>"
 
+# Growatt's "Allow Grid Charge" through SolaX Modbus: its entity id is "charger_switch" on newer versions (#282)
+_GW_GRID = r"select\..*(allow_grid_charge|charger_switch)$"
+
 # Off-grid inverters through ESPHome (Growatt SPF, SRNE HF, Voltronic/MPP via esphome-pipsolar, Effekta): every config
 # names its priority selects its own way ("Output Prority" spelled so, "_0xe204" register suffixes) - tested on 7.
 _SFX = r"(_0x[0-9a-f]+)?(_\d)?$"
@@ -517,14 +520,14 @@ PROFILES: dict[str, dict[str, Any]] = {
                                    (r"^select\..*emma_ess_control_mode$", "select", "re:time.?of.?use")],
                         "hold": [("huawei_solar.set_tou_periods", "service", {"device_id": "{emma_device}", "periods": "{tou_hold}"}),
                                  (r"^select\..*emma_ess_control_mode$", "select", "re:time.?of.?use")],
-                        "normal": [(r"^select\..*emma_ess_control_mode$", "select", "re:max\w*.?self.?consum")],
+                        "normal": [(r"^select\..*emma_ess_control_mode$", "select", r"re:max\w*.?self.?consum")],
                         # The TOU refused (an older integration without it for the EMMA): a timed charge instead, 20
                         # minutes at a time and renewed - the inverter's own timer ends it ("stop" isn't obeyed, #278)
                         "force": {"reassert_s": 600,
                                   "charge": [("huawei_solar.forcible_charge", "service", {"device_id": "{device_id}", "duration": "{emma_min}", "power": "{power_w}"})],
                                   "hold": [("huawei_solar.stop_forcible_charge", "service", {"device_id": "{device_id}"})],
                                   "normal": [("huawei_solar.stop_forcible_charge", "service", {"device_id": "{device_id}"}),
-                                             (r"^select\..*emma_ess_control_mode$", "select", "re:max\w*.?self.?consum")]}},
+                                             (r"^select\..*emma_ess_control_mode$", "select", r"re:max\w*.?self.?consum")]}},
     },
     # SolPlanet / AISWEI (zbigniewmotyka/home-assistant-solplanet, local API): by the battery's own entities only - the
     # schedule services aren't in every version (#277: "solplanet.set_schedule_slot" missing, and the self-test went
@@ -546,7 +549,9 @@ PROFILES: dict[str, dict[str, Any]] = {
         # Selling (calvinbui/home-assistant-solplanet, its wiki's "Export up to X watts" - confirmed at 1.4 kW out, #277):
         # today's schedule replaced by one discharge slot from now (2 hours, it ends by itself) at the planned power,
         # in "Custom mode" - not "Time of use mode", which never sent anything out. Only with that integration.
-        "export": [("solplanet.replace_schedule_day", "service", {"device_id": "{device_id}", "day": "{sp_day}", "pout": "{power_w}",
+        # Sent to its schedule sensor (binary_sensor.*_schedule_configured), the target the service is made for - the
+        # device wasn't enough (#277, the owner's own script)
+        "export": [("solplanet.replace_schedule_day", "service", {"entity_id": "{sp_sensor}", "day": "{sp_day}", "pout": "{power_w}",
                                                                   "slots": [{"start_hour": "{sp_h}", "start_minute": "{sp_m}",
                                                                              "duration": "{sp_dur}", "mode": "discharge"}]}),
                    (r"select\..*work_mode$", "select", "re:custom")],
@@ -1095,20 +1100,23 @@ PROFILES: dict[str, dict[str, Any]] = {
     # No selling: Grid First has no stop level here (#234/#236).
     "solax_modbus_growatt_tou": {
         "name": "Growatt TL-XH (SolaX Modbus)", "platform": "solax_modbus", "match": r"time_1_update",
-        "normal": [(r"select\..*allow_grid_charge$", "select", "Disabled"),
+        "normal": [(_GW_GRID, "select", "Disabled"),
                    (r"select\..*time_1_mode$", "select", "Load First"), (r"select\..*time_1_(active|enabled)$", "select", "Disabled"),
                    (r"button\..*time_1_update$", "press", None)],
-        "hold": [(r"select\..*allow_grid_charge$", "select", "Disabled"),
+        "hold": [(_GW_GRID, "select", "Disabled"),
                  (r"time\..*time_1_begin$", "time", "00:00"), (r"time\..*time_1_end$", "time", "23:59"),
                  (r"select\..*time_1_mode$", "select", "Battery First"), (r"select\..*time_1_(active|enabled)$", "select", "Enabled"),
                  (r"button\..*time_1_update$", "press", None)],
         "charge": [(r"number\..*charge_stop_soc_from_grid$", "number", "{target}"),
                    (r"number\..*max_charge_power_from_grid$", "number", "{power_kw}"),
-                   (r"select\..*allow_grid_charge$", "select", "Enabled"),
+                   (_GW_GRID, "select", "Enabled"),
                    (r"time\..*time_1_begin$", "time", "00:00"), (r"time\..*time_1_end$", "time", "23:59"),
                    (r"select\..*time_1_mode$", "select", "Battery First"), (r"select\..*time_1_(active|enabled)$", "select", "Enabled"),
                    (r"button\..*time_1_update$", "press", None)],
         "optional": [r"number\..*max_charge_power_from_grid$"],
+        # Refused on some firmware (Modbus exception 0x01 on register 3312, #282): left out from then on - Energy
+        # Pilot ends the charge at the target itself
+        "may_refuse": [r"number\..*charge_stop_soc_from_grid$"],
     },
     "solax_modbus_growatt": {
         "name": "Growatt (SolaX Modbus, VPP)", "platform": "solax_modbus", "match": r"vpp_remote_control",

@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.26.0 – 2026-12-21
+- Car and charger: "Relay in front of the charger" - a charger powered through a relay or contactor (a Shelly) gets its power first; Energy Pilot waits until the charger is online, then sets the current and starts it. When it stops, the charger is stopped and then the relay turned off (#274)
+- Growatt TL-XH (SolaX Modbus): its "Allow Grid Charge" is found under its newer name, and a "charge stop SOC" the inverter refuses is left out - Energy Pilot ends the charge at the target itself. The time slot profile is now picked over VPP controls that don't answer (#282)
+- SolPlanet: selling is sent to the schedule sensor, the way the integration's own guide does it (#277)
+- Settings open at once and read everything side by side - on a small machine it took 4-5 seconds before anything happened. Saving shows at once that it is working (#216)
+
 ## 1.25.6 – 2026-12-20
 - Self-test: never tries other modes behind a Huawei EMMA, and never "third party dispatch", "fully fed to grid" or the like for any brand - a test had cut the battery off and stored a fix that would send everything to the grid; such a stored fix is never used (#278, #280)
 - Capacity tariff: over a peak the battery only covers what goes over it - the grid stays just under the month's peak, and the rest of the battery is kept for later (#279)

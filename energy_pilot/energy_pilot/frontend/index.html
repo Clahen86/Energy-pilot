@@ -1631,6 +1631,24 @@ const T_EVS = {
   nb: { t: "La evcc selv følge solen", h: "Mellom Energy Pilots egne ladetimer står evcc på \u00absmart\u00bb og gir selv bilen soloverskuddet. Energy Pilot lader bare i de planlagte timene og slår av når det lønner seg mer å selge solen. Merk: evccs egne planer kan da også kjøpe fra nettet", rest: "evcc styrer selv (smart)" },
   it: { t: "Lascia che evcc segua il sole", h: "Tra le ore di carica di Energy Pilot evcc resta su \u201csmart\u201d e dà da sé all'auto il surplus solare. Energy Pilot carica solo nelle ore previste e spegne quando vendere il sole rende di più. Nota: i piani di evcc possono allora anche comprare dalla rete", rest: "evcc decide da sé (smart)" },
 };
+// A relay that powers the charger (a contactor): on before it starts, off after it stops (#274)
+const T_RLY = {
+  da: { t: "Relæ foran laderen", h: "Hvis laderen får strøm gennem et relæ (fx en Shelly): tændes før opladning, slukkes efter. Energy Pilot venter, til laderen er online", none: "Intet relæ" },
+  en: { t: "Relay in front of the charger", h: "If the charger is powered through a relay (e.g. a Shelly): turned on before charging, off after. Energy Pilot waits until the charger is online", none: "No relay" },
+  de: { t: "Relais vor der Wallbox", h: "Wenn die Wallbox über ein Relais Strom bekommt (z. B. ein Shelly): vor dem Laden an, danach aus. Energy Pilot wartet, bis die Wallbox online ist", none: "Kein Relais" },
+  fr: { t: "Relais devant la borne", h: "Si la borne est alimentée par un relais (ex. un Shelly) : allumé avant la charge, éteint après. Energy Pilot attend que la borne soit en ligne", none: "Pas de relais" },
+  nl: { t: "Relais voor de laadpaal", h: "Als de laadpaal stroom krijgt via een relais (bijv. een Shelly): aan vóór het laden, uit erna. Energy Pilot wacht tot de laadpaal online is", none: "Geen relais" },
+  sv: { t: "Relä före laddboxen", h: "Om laddboxen får ström via ett relä (t.ex. en Shelly): på före laddning, av efteråt. Energy Pilot väntar tills laddboxen är online", none: "Inget relä" },
+  nb: { t: "Relé foran laderen", h: "Hvis laderen får strøm gjennom et relé (f.eks. en Shelly): slås på før lading, av etterpå. Energy Pilot venter til laderen er online", none: "Ingen relé" },
+  pl: { t: "Przekaźnik przed ładowarką", h: "Jeśli ładowarka jest zasilana przez przekaźnik (np. Shelly): włączany przed ładowaniem, wyłączany po. Energy Pilot czeka, aż ładowarka będzie online", none: "Brak przekaźnika" },
+  it: { t: "Relè davanti al caricatore", h: "Se il caricatore è alimentato tramite un relè (es. uno Shelly): acceso prima della carica, spento dopo. Energy Pilot attende che il caricatore sia online", none: "Nessun relè" },
+};
+function relayPick(row, cur, attr) {
+  const R = T_RLY[L] || T_RLY.en, opts = settings.charger_switches?.options || [];
+  if (!opts.length && !cur) return "";
+  return row(R.t, R.h, `<select ${attr}><option value="">${R.none}</option>${opts.map((o) =>
+    `<option value="${esc(o.entity_id)}" ${cur === o.entity_id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`);
+}
 const T_FOL = {
   da: { t: "Energy Pilot dækker selv huset", h: "Til batterier uden egen måler (fx Marstek uden CT eller P1-læser): i de normale timer giver Energy Pilot batteriet husets køb fra nettet som afladning, højst hvert 10. sekund og blidt. Kræver at nettets effekt er valgt under Sensorer" },
   en: { t: "Energy Pilot covers the house itself", h: "For batteries without their own meter (e.g. a Marstek without CT or P1 reader): in the normal hours Energy Pilot gives the battery what the house buys from the grid as its discharge, at most every 10 seconds and gently. Needs the grid power picked under Sensors" }, pl: { t: "Energy Pilot sam pokrywa zużycie domu", h: "Dla magazynów bez własnego licznika (np. Marstek bez przekładnika CT lub czytnika P1): w zwykłych godzinach Energy Pilot stopniowo dostosowuje moc rozładowania do poboru domu z sieci, najwyżej raz na 10 sekund. W sekcji Czujniki wybierz czujnik mocy sieci" },
@@ -4821,6 +4839,7 @@ function chargerList(v, row) {
       ${x.soc ? row(T.y.size, "", `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="1" data-chgn="${i}:car_kwh" value="${x.car_kwh ?? ""}" placeholder="60"><i>kWh</i></span>`) : ""}
       ${row(T.y.charger, T.y.chargerH, `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="0.1" data-chgn="${i}:charger_kw" value="${x.charger_kw ?? ""}" placeholder="7.4"><i>kW</i></span>`)}
       ${row(T.sw.t, T.sw.h, swPick(`car${i + 2}`, x.switch || "", `data-chg="${i}:switch"`))}
+      ${relayPick(row, x.relay || "", `data-chg="${i}:relay"`)}
       <button class="link" data-chgdel="${i}">${c.remove}</button></div>`).join("")}
     ${list.length ? (() => { const o = ONECHG[L] || ONECHG.en, on = !!v.chargers_one; return `<div class="ctl" style="margin-top:12px"><div class="t"><b>${o.t}</b><span>${o.h}</span></div><button class="toggle ${on ? "on" : ""}" data-bool="chargers_one" data-def="false"></button></div>`; })() : ""}
     <button class="ghostbtn" data-chgadd>${c.add}</button>`;
@@ -5024,6 +5043,7 @@ function styleView() {
       ${row(y.charger, data?.ev?.charge_kw_seen ? (y.chargerSeen || "The car was seen taking {x} kW").replace("{x}", num(data.ev.charge_kw_seen, 1)) : y.chargerH, numIn("charger_kw", 7.4, "0.1", "kW"))}
       ${row(y.evSize || "Car battery", y.evSizeH || "", numIn("ev_battery_kwh", data?.ev?.car_kwh ?? 60, "0.1", "kWh"))}
       ${row(T.sw.t, T.sw.h, swPick("car", v.ev_switch || "", `data-text="ev_switch"`))}
+      ${relayPick(row, v.ev_relay || "", `data-text="ev_relay"`)}
       ${settings.roles.battery_soc ? row((CARNOB[L] || CARNOB.en).t + infoB("s_carnob"), (CARNOB[L] || CARNOB.en).h + (v.car_not_battery && control?.battery && control.battery.mode !== "control" ? `<br><em class="blk">⚠️ ${(CARNOB[L] || CARNOB.en).w.replace("{c}", T.modes.control).replace("{s}", T.modes.shadow)}</em>` : ""), tog("car_not_battery", false)) : ""}
       ${adv("car", `${hasSun ? row(y.followSun + infoB("s_follow"), y.followSunH, tog("ev_follow_sun", true)) : ""}
       ${settings.phase_ctl?.car && hasSun ? row((T_PH[L] || T_PH.en).t, (T_PH[L] || T_PH.en).h, tog("ev_phase_switch", false)) : ""}
@@ -5372,7 +5392,7 @@ function batOneHead() {
   return (s.batteries || []).length ? `<h4 class="bathead">${T.bat.n.replace("{n}", 1)}${s.battery_name ? ` · ${esc(s.battery_name)}` : ""}</h4>` : "";
 }
 function settingsView() {
-  if (!settings) return `<div class="card">…</div>`;
+  if (!settings) return `<div class="card"><div class="muted">${esc(TT.loading)}</div></div>`;  // shown at once on a slow machine (#216)
   return `${checksCard()}${styleView()}<div class="card fade" id="sec-roles"><div class="eyebrow"><span>${T.setTitle}</span><button class="link" data-redetect>${T.findAgain}</button></div><div class="muted">${T.setHint}</div>
     ${Object.entries(GROUPS).map(([g, roles]) => `<div class="group"><h4>${icon(GROUPICON[g])}${T.groups[g]}</h4>${g === "battery" ? batOneHead() : ""}${groupRows(roles)}${g === "battery" ? moreBatRows() : ""}</div>`).join("")}
     <button class="ghostbtn" data-setup>${T.runGuide}</button></div>${curtailCard()}${stormCard()}${appCard()}
@@ -5536,7 +5556,15 @@ function wire() {
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = async () => {
     tab = b.dataset.tab; localStorage.setItem("ep_tab", tab);
     if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control").catch(() => control); selftest = await api("/api/selftest").catch(() => null); setupChk = await api("/api/setupcheck").catch(() => setupChk); }
-    if (tab === "settings") { settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); tarChoices = (await api("/api/tariffs").catch(() => ({}))).choices || null; }
+    if (tab === "settings") {
+      // The page at once (what was read last time, or "Loading …"), then the three answers side by side - not one
+      // after another: 4-5 s on a small machine before anything moved (#216)
+      render(); window.scrollTo(0, 0);
+      const [s, c, t] = await Promise.all([api("/api/settings"), api("/api/control").catch(() => control), api("/api/tariffs").catch(() => ({}))]);
+      settings = s; control = c; tarChoices = (t || {}).choices || null;
+      if (tab === "settings") render();
+      return;
+    }
     render(); window.scrollTo(0, 0);
   });
   document.querySelectorAll("[data-pvr-k]").forEach((b) => b.onclick = () => { pvrKind = b.dataset.pvrK; pvrHour = null; render(); });
@@ -5608,7 +5636,8 @@ function wire() {
     if (!(settings.all_sensors || []).some((c) => c.entity_id === v)) return;
     saveRole(r, MULTI.includes(r) && roleAdd[r] ? [...new Set([...base(r), v])] : v);
   });
-  const saveSet = async (obj) => { const r = await api("/api/settings", obj); if (r && !r.error) toast(TT.saved); settings = await api("/api/settings"); await load(); render(); };
+  // "Saved" as soon as it is, then the page read again with the status beside it - not one after the other (#216)
+  const saveSet = async (obj) => { toast("⏳ " + TT.loading); const r = await api("/api/settings", obj); if (r && !r.error) toast(TT.saved); [settings] = await Promise.all([api("/api/settings"), load()]); render(); };
   const cs = (ch) => saveSet({ curtail: { ...(settings.settings.curtail || {}), ...ch } });
   document.querySelector("[data-cur-on]")?.addEventListener("click", () => { const c = settings.settings.curtail || {}, sg = settings.curtail?.suggest;
     cs(!c.on && !c.entity && sg ? { on: true, ...sg } : { on: !c.on }); });  // turned on: chosen from the brand at once

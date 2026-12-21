@@ -6,7 +6,14 @@ ENTS = ['button.growatt2_active_power_not_limited', 'button.growatt2_reactive_po
 
 
 def test_the_profile_that_fits_whole_wins():
-    assert a.guess_profile(ENTS, {"solax_modbus"}, "growatt2 Inverter") == "solax_modbus_growatt"
+    """#282: its "Allow Grid Charge" is "charger_switch" - the time slot profile fits whole, and its VPP controls
+    (left from an older firmware, "unknown") never moved the battery."""
+    assert a.guess_profile(ENTS, {"solax_modbus"}, "growatt2 Inverter") == "solax_modbus_growatt_tou"
+
+
+def test_vpp_only_takes_the_vpp_profile():
+    vpp = [e for e in ENTS if "time_" not in e and "charger_switch" not in e and "from_grid" not in e]
+    assert a.guess_profile(vpp, {"solax_modbus"}, "growatt2 Inverter") == "solax_modbus_growatt"
 
 
 def test_a_tl_xh_with_allow_grid_charge_keeps_the_tou_profile():

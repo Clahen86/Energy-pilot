@@ -182,6 +182,7 @@ class Controller:
         self.car_house_only = False  # ... or covering only the house while that car charges (#259)
         self.lone_ok: dict[str, bool] = {}  # a charger's only switch may start it (found on its own device)
         self.chosen: dict[str, str] = {}  # the switch picked for a charger in the settings
+        self.relays: dict[str, str] = {}  # a relay that powers a charger (its contactor): on before it starts, off after it stops
         self.switch_options: list[dict[str, Any]] = []
         self._devices: dict[str, dict[str, Any]] = {}
         self.registry: list[dict[str, Any]] = []
@@ -936,6 +937,9 @@ class Controller:
                 skip.add(d)
         self.switch_options = chargers.switch_options(entities, self._devices, self.ha.states, [a for a in anchors if a], skip)
         chosen = {"car": self.ov.settings.get("ev_switch")} | {p: c.get("switch") for p, c in zip(self.car_parts(), more)}
+        # A relay in front of the charger (#274: a Shelly on a contactor, the go-e behind it only online once powered)
+        relays = {"car": self.ov.settings.get("ev_relay")} | {p: c.get("relay") for p, c in zip(self.car_parts(), more)}
+        self.relays = {p: r for p, r in relays.items() if isinstance(r, str) and r in by_id and r != chosen.get(p)}
         self.chosen = {}
         for part, sw in chosen.items():
             reg = by_id.get(sw or "")
@@ -1489,6 +1493,9 @@ class Controller:
             src = emma["force"] if self.ov.settings.get("emma_force") else emma  # the TOU refused: the timed charge
             return {i: src[i] for i in ("normal", "hold", "charge")}
         steps = {i: p[i] for i in ("normal", "hold", "hold_sun", "charge", "export", "normal_nocharge") if i in p}
+        gone = set((getattr(self.ov, "settings", None) or {}).get("refused_steps") or []) & set(p.get("may_refuse") or [])
+        if part == "battery" and gone:  # a control this inverter refused (#282): left out, the rest still steers
+            steps = {i: [s for s in v if s[0] not in gone] for i, v in steps.items()}
         if p.get("hold_without") and not adapters._find(p["hold_without"][0], self._pool(part)):
             steps["hold"] = p["hold_without"][1]  # its integration lacks the control the better hold needs
         return steps
@@ -1952,6 +1959,10 @@ class Controller:
             if any("{charge_a}" in str(self.profile_steps(p) or {}) for p in ["battery", *self.bat_parts()]):
                 # Deye limits charging from the grid by a current: the planned power over the battery's voltage.
                 out["battery"]["ctx"]["charge_a"] = max(1, round(charge_kw * 1000 / self._battery_volt()))
+            if "{sp_sensor}" in str(self.profile_steps() or {}):
+                # SolPlanet's schedule services work on this sensor (#277). None found: the call fails loudly, and
+                # "Custom mode" after it is never sent alone.
+                out["battery"]["ctx"]["sp_sensor"] = self._schedule_sensor() or ""
             if "{house_w}" in str(self.profile_steps() or {}):
                 # Only for profiles that use it (EcoFlow), rounded - so others aren't re-sent at every small change.
                 out["battery"]["ctx"]["house_w"] = int(round((f.get("house") or 0.0) / 50) * 50)
@@ -2361,6 +2372,23 @@ class Controller:
         return [{"domain": "select", "service": "select_option", "data": {"entity_id": pc["entity"], "option": pc[str(ph)]}}]
 
     def calls(self, part: str, want: dict[str, Any]) -> list[dict[str, Any]]:
+        out = self._calls(part, want)
+        relay = (getattr(self, "relays", None) or {}).get(part) if part.startswith("car") else None
+        if not relay:
+            return out
+        dom = relay.split(".")[0]
+        if want.get("intent") == "charge":
+            # Power first: the charger behind it comes online, then is set and started (_send waits for it)
+            return [{"domain": dom, "service": "turn_on", "data": {"entity_id": relay}}] + out
+        if want.get("intent") == "stop":
+            # The charger stopped while it is still there, then its power off; a charger already gone (no power)
+            # can't be written - the relay off is all it takes
+            live = [c for c in out if (self.ha.states.get(str((c.get("data") or {}).get("entity_id"))) or {}).get("state")
+                    not in ("unavailable",)]
+            return live + [{"domain": dom, "service": "turn_off", "data": {"entity_id": relay}}]
+        return out
+
+    def _calls(self, part: str, want: dict[str, Any]) -> list[dict[str, Any]]:
         if part == "generator":
             e = self.ov.role("generator_switch")
             if not e:
@@ -2874,6 +2902,23 @@ class Controller:
         remote-control timer only starts over on a write (Solis, SolarEdge)."""
         return bool(prof.get("resets_itself") or prof.get("keepalive"))
 
+    def _schedule_sensor(self) -> str | None:
+        """SolPlanet's schedule sensor (calvinbui's integration): the battery's own first, else any."""
+        reg = getattr(self, "_ent_reg", None) or {}
+        dev = getattr(self, "battery_device", None)
+        cands = sorted(e for e in self.ha.states if re.match(r"binary_sensor\..*schedule_configured$", e))
+        own = [e for e in cands if dev and (reg.get(e) or {}).get("device_id") == dev]
+        return (own or cands or [None])[0]
+
+    def _may_refuse(self, c: dict[str, Any]) -> str | None:
+        """The battery profile's pattern for a control it may do without when the inverter refuses it."""
+        e = str((c.get("data") or {}).get("entity_id") or "")
+        try:
+            pats = (adapters.PROFILES.get(self.profile_key("battery") or "") or {}).get("may_refuse") or []
+        except (KeyError, AttributeError):
+            return None  # no battery found (a charger only)
+        return next((pt for pt in pats if adapters.hit(pt, e)), None)
+
     def _prof(self, part: str) -> dict[str, Any]:
         p = (adapters.PROFILES.get(self.profile_key(part) or "") or {}) if self.is_battery(part) else {}
         if part == "battery" and p.get("behind_emma") and self.behind_emma() and self.ov.settings.get("emma_force"):
@@ -2970,6 +3015,7 @@ class Controller:
         self.last_split = False
         self.last_confirm = None
         sent: list[dict[str, Any]] = []
+        was_off = {r: (self.ha.states.get(r) or {}).get("state") != "on" for r in (getattr(self, "relays", None) or {}).values()}
         for attempt in range(2):
             raised = []
             for c in list(todo):
@@ -2989,6 +3035,8 @@ class Controller:
                         self.__dict__.setdefault("_cur_wait", {})[c["data"]["entity_id"]] = time.time() + every
                     await asyncio.sleep(1.5)  # inverters take one change at a time
                     if c.get("service") == "turn_on":
+                        if c["data"].get("entity_id") in (getattr(self, "relays", None) or {}).values() and was_off.get(c["data"]["entity_id"]):
+                            await asyncio.sleep(self.RELAY_BOOT_S)  # the charger behind it starts up and connects (#274)
                         await self._wait_unlocked(todo[todo.index(c) + 1:])
                 except Exception as err:  # noqa: BLE001
                     if singles:
@@ -3004,6 +3052,15 @@ class Controller:
                         continue
                     _LOGGER.warning("Control call %s.%s failed: %s", c["domain"], c["service"], err)
                     self.last_send_error = f"{c['domain']}.{c['service']}: {err}"[:300]
+                    if (pat := self._may_refuse(c)):
+                        # A control the profile may do without, refused by this inverter (#282): left out from now
+                        # on, and the rest of the command still goes
+                        _LOGGER.warning("%s was refused - left out from now on", c["data"].get("entity_id"))
+                        self.ov.save({"refused_steps": sorted({*(self.ov.settings.get("refused_steps") or []), pat})})
+                        todo.remove(c)
+                        calls = [x for x in calls if x is not c]
+                        self.last_send_error = None
+                        continue
                     if c.get("domain") == "huawei_solar" and c.get("service") == "set_tou_periods" and self.behind_emma() \
                             and not self.ov.settings.get("emma_force"):
                         # This integration won't set the EMMA's TOU: a timed charge from now on (ended by the inverter)
@@ -3116,6 +3173,7 @@ class Controller:
             return str(state) == str(want)
 
     UNLOCK_WAIT_S = 60
+    RELAY_BOOT_S = 10  # a charger powered by a relay: online in Home Assistant about 10 s after (#274's go-e)
 
     async def _wait_unlocked(self, rest: list[dict[str, Any]]) -> None:
         """A switch just turned on that makes the controls after it appear (Sigenergy's Remote EMS: its control mode is
@@ -3132,6 +3190,9 @@ class Controller:
         """Controls about to be written that are unavailable right now: wait, up to a minute, for them to come back -
         Sigenergy's Remote EMS switch drops away for a moment after a mode change, and the self-test's next step called
         it "offline" (#239). Gone for good: on after the minute, and judged as before."""
+        if any(c.get("service") == "turn_on" and (c.get("data") or {}).get("entity_id") in (getattr(self, "relays", None) or {}).values()
+               for c in calls):
+            return  # a charger behind a relay is away until the relay powers it: that is waited for after it (_send)
         ents = [c["data"]["entity_id"] for c in calls if isinstance((c.get("data") or {}).get("entity_id"), str)
                 and (self.ha.states.get(c["data"]["entity_id"]) or {}).get("state") == "unavailable"]
         end = time.time() + self.UNLOCK_WAIT_S
