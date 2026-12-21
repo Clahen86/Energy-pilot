@@ -1636,7 +1636,10 @@ CHARGER_SERVICES = {
     # Handed back as Eco+ when Energy Pilot lets go: "Stopped" would end the zappi's own solar diversion (Predbat)
     "myenergi": {"onoff": True,
                  "charge": [(r"select\..*charge_mode$", "select", "Fast")], "stop": [(r"select\..*charge_mode$", "select", "Stopped")],
-                 "hand_back": [(r"select\..*charge_mode$", "select", "re:^eco\\+")]},
+                 "hand_back": [(r"select\..*charge_mode$", "select", "re:^eco\\+")],
+                 # "Sun only": its own Eco+, which charges on the surplus alone - Fast took the full 7 kW and bought
+                 # (or emptied the house battery for) whatever the sun didn't give (#268)
+                 "sun": [(r"select\..*charge_mode$", "select", "re:^eco\\+")]},
 }
 
 
@@ -2042,6 +2045,13 @@ def charger_hand_back(platform: str | None, entities: list[str]) -> list[dict[st
     """What gives the charger back to its own planning when Energy Pilot lets go (evcc: its "smart" mode). Most
     chargers have none: they are left as they are."""
     steps = (CHARGER_SERVICES.get(platform or "") or {}).get("hand_back")
+    return resolve(steps, entities, {}) if steps else []
+
+
+def charger_sun(platform: str | None, entities: list[str]) -> list[dict[str, Any]]:
+    """The charger's own surplus-only mode, for "Sun only" (a Zappi's Eco+): [] when it has none - Energy Pilot follows
+    the sun for it itself then."""
+    steps = (CHARGER_SERVICES.get(platform or "") or {}).get("sun")
     return resolve(steps, entities, {}) if steps else []
 
 

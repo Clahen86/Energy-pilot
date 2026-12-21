@@ -887,6 +887,11 @@ def add_once(items: list | None, soc: float, at: datetime, now: datetime) -> lis
 
 # ---------- car plan ----------
 
+def sun_car_kw(h: Hour, kw: float) -> float:
+    """What the car takes in a slot on "Sun only": the sun's surplus over the house, at most the charger's power."""
+    return min(kw, max(0.0, (h.sun - h.house) / h.length)) if h.length else 0.0
+
+
 def car_load(hours: list[Hour], planned: set | frozenset, kw: float, now_w: float, need_kwh: float,
              now: datetime) -> dict[datetime, float]:
     """kWh the car takes in each slot - for the battery plan, which then weighs slot by slot whether the battery helps
@@ -3024,6 +3029,10 @@ class Engine:
                 else:
                     load = car_load(hours, ((pre or {}).get("set") or set()) if ours else set(), car_kw(self),
                                     float(f.get("ev") or 0.0), need, now)
+                if ours and st.get("ev_mode") == "solar" and not (self.ov.ev() or {}).get("manual"):
+                    # "Sun only": the car takes the surplus and nothing more - the battery plan never sees it buy (#268)
+                    by = {h.start: h for h in hours}
+                    load = {t: min(v, max(0.0, by[t].sun - by[t].house)) for t, v in load.items() if t in by}
                 if not ours and (win := supplier_windows(self.ha.states)):
                     # The supplier's own planned charging (Octopus Intelligent): in the plan before it starts, so the
                     # battery isn't planned to cover the house - and then the car - through it.
@@ -3236,6 +3245,8 @@ class Engine:
             from . import evccsun
 
             kw_of = lambda h: evccsun.slot_kw(h, evcc, kw)  # noqa: E731 - evcc on "smart" takes its share of the sun
+        elif st.get("ev_mode") == "solar" and not ev.get("manual"):
+            kw_of = lambda h: sun_car_kw(h, kw)  # noqa: E731 - "Sun only": the surplus, never bought (#268)
         # A car charged by its own timer (cartimer.py): one unbroken window, the only kind its timer can take
         one_run = bool(getattr(getattr(self.ov, "controller", None), "car_timer", None))
         chosen = None

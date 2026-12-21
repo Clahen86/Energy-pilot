@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.32.0 – 2026-12-22
+- Quarter-hour prices: Energy Pilot asks once on the Now page whether your supplier bills per quarter hour or per hour, so the plan weighs the price you really pay - a home billed by the hour saw the battery held in a quarter that was worth using (#297)
+- "Sun only" with a myenergi Zappi: the charger is put on Eco+ and charges on the surplus alone - it was switched to Fast, which took the full power and bought the rest or emptied the house battery (#268)
+- "Sun only": the plan counts only the sun's surplus for the car, never a purchase (#268)
+
 ## 1.31.1 – 2026-12-22
 - Sofar (Solarman): the grid power and the battery's minimum and maximum are written together in one Modbus block - a Sofar G3 refuses them one by one and fell back to Self Use (#298)
 - Own profile: an input_number or input_select is set to its value - it was sent "turn on", which does nothing (#298)

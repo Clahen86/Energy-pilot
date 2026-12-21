@@ -2116,14 +2116,19 @@ class Controller:
                 st["batt_sun_w"] = reserve  # only the sun can fill it: it gets the sun first (what it takes - battfull.py)
             st["phase_room_a"] = getattr(self.ov, "phase_room_a", lambda: None)()  # the main fuse per phase (carspeed.py)
             st["min_a"] = self.min_amps("car")
-            st["car_on"] = ((getattr(self, "last", None) or {}).get("car") or {}).get("intent") == "charge"  # told to charge (carspeed.car_draw)
+            st["car_on"] = ((getattr(self, "last", None) or {}).get("car") or {}).get("intent") in ("charge", "sun")  # told to charge (carspeed.car_draw)
             st.update(self._phase_settings("car", st))
             d = self._dwell("car", st["onoff"], self._cloud_grace(decide(f, st, hour in planned, manual, need, self._sun_on and self._short_ok("car")), st["onoff"]))
             self._sun_on, self.car_why = d["sun"], d["why"]
             self._short_seen("car", d)
             self._phase_seen("car", st, d.get("phases"))
             intent = "charge" if d["charge"] else "stop"
-            if rests and d["charge"] and not manual and car.get("smart_now"):
+            if st.get("ev_mode") == "solar" and not manual and d["why"] not in ("not_plugged", "no_need", "fuse") \
+                    and adapters.charger_sun(getattr(self, "platforms", {}).get("car"), getattr(self, "entities", {}).get("car", [])):
+                # "Sun only" with a charger that has its own surplus mode (a Zappi's Eco+): left in it while the car
+                # needs power - it follows the sun better than switching full power on and off, and never buys (#268)
+                intent, self.car_why = "sun", "own_sun"
+            elif rests and d["charge"] and not manual and car.get("smart_now"):
                 # A planned slot with sun enough for evcc: it charges on the surplus by itself - "now" would buy the rest
                 intent, self.car_why = "rest", "own_plan_sun"
             elif rests and not d["charge"] and d["why"] != "fuse":
@@ -2466,7 +2471,7 @@ class Controller:
         if not relay:
             return out
         dom = relay.split(".")[0]
-        if want.get("intent") == "charge":
+        if want.get("intent") in ("charge", "sun"):
             # Power first: the charger behind it comes online, then is set and started (_send waits for it)
             return [{"domain": dom, "service": "turn_on", "data": {"entity_id": relay}}] + out
         if want.get("intent") == "stop":
@@ -2520,6 +2525,8 @@ class Controller:
             return cartimer.calls(tm, datetime.fromisoformat(want["ctx"]["from"]), datetime.fromisoformat(want["ctx"]["to"]), self.ha.states)
         if want["intent"] == "rest":  # its own sun-following mode (evcc "smart")
             return self._clamp(adapters.charger_rest(self.platforms.get("car"), self.entities.get("car", [])))
+        if want["intent"] == "sun":  # "Sun only": its own surplus mode (a Zappi's Eco+)
+            return self._clamp(adapters.charger_sun(self.platforms.get("car"), self.entities.get("car", [])))
         calls = self._clamp(adapters.charger_calls(
             want["intent"], self.entities["car"], self.platforms["car"], want["ctx"]["current"],
             getattr(self, "car_device", None), self.ha.states, switch=self.auto_switch("car"), chosen=self.chosen.get("car"),

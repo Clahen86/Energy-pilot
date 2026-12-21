@@ -2692,7 +2692,7 @@ function home() {
     cheapest: `${d.plan && d.plan.cheapest && d.plan.cheapest.length ? `<div class="card fade"><div class="eyebrow"><span>${T.cheapest}</span><button class="link" data-tab="plan">${(T_SEEPLAN[L] || T_SEEPLAN.en)} →</button></div>
       <div class="chips">${d.plan.cheapest.map((t) => cheapChip(t, d.plan)).join("")}</div></div>` : ""}`,
   };
-  return `${whatsNewCard()}${updateCard()}${autoUpdCard()}${testNudge()}${trialCard()}${rivalCard()}${arranged(parts)}`;
+  return `${whatsNewCard()}${updateCard()}${autoUpdCard()}${testNudge()}${hourlyAsk()}${trialCard()}${rivalCard()}${arranged(parts)}`;
 }
 // Your own order of the cards on the front page (and the ones you'd rather not see): "Arrange cards" at the bottom
 // gives each card ↑/↓ and an eye. Kept in Energy Pilot (settings.home_cards), so it is the same on every phone. A
@@ -4403,6 +4403,28 @@ function fixedLines() {
   return `<div class="fixblock"><div class="eyebrow" style="margin-top:6px"><span>${TF.fixedTitle}</span></div>${fx.map((x) => `<div class="fixrow"><p>🔧 ${esc((TF.what[x.what] || x.what)
     .replace("{from}", x.from).replace("{to}", x.to).replace("{role}", role(x.key)).replace("{intent}", ((T_TEST[L] || T_TEST.en).steps[x.intent] || x.intent || "")))}</p>${x.key.startsWith("community|") ? "" : `<button class="stundo" data-fixok="${esc(x.key)}">${TF.ok}</button>`}<button class="stundo" data-fixundo="${esc(x.key)}">${TF.undo}</button></div>`).join("")}</div>`;
 }
+// Quarter-hour prices, but many suppliers still bill each hour at its quarters' average: asked once, so the plan
+// weighs the right price (#297 - a Danish home billed by the hour saw the battery held in a quarter worth using)
+const T_HOURASK = {
+  da: { t: "Hvordan afregner dit elselskab?", h: "Markedet har kvarterspriser, men mange elselskaber bruger stadig timens gennemsnit. Se på din elregning eller spørg dit elselskab.", q: "Pr. kvarter", hr: "Pr. time", later: "Ved ikke" },
+  en: { t: "How does your supplier bill you?", h: "The market has quarter-hour prices, but many suppliers still use the hour's average. Check your bill or ask your supplier.", q: "Per quarter hour", hr: "Per hour", later: "Not sure" },
+  de: { t: "Wie rechnet dein Stromanbieter ab?", h: "Der Markt hat Viertelstundenpreise, aber viele Anbieter rechnen noch mit dem Stundenmittel ab. Schau auf deine Rechnung oder frag deinen Anbieter.", q: "Pro Viertelstunde", hr: "Pro Stunde", later: "Weiß nicht" },
+  fr: { t: "Comment votre fournisseur facture-t-il ?", h: "Le marché a des prix au quart d'heure, mais beaucoup de fournisseurs utilisent encore la moyenne de l'heure. Regardez votre facture ou demandez à votre fournisseur.", q: "Au quart d'heure", hr: "À l'heure", later: "Je ne sais pas" },
+  nl: { t: "Hoe rekent je leverancier af?", h: "De markt heeft kwartierprijzen, maar veel leveranciers rekenen nog met het uurgemiddelde. Kijk op je rekening of vraag het je leverancier.", q: "Per kwartier", hr: "Per uur", later: "Weet ik niet" },
+  sv: { t: "Hur debiterar ditt elbolag?", h: "Marknaden har kvartspriser, men många elbolag använder fortfarande timmens snitt. Titta på din faktura eller fråga ditt elbolag.", q: "Per kvart", hr: "Per timme", later: "Vet inte" },
+  nb: { t: "Hvordan fakturerer strømselskapet ditt?", h: "Markedet har kvarterspriser, men mange strømselskaper bruker fortsatt timens snitt. Se på regningen eller spør strømselskapet.", q: "Per kvarter", hr: "Per time", later: "Vet ikke" },
+  pl: { t: "Jak rozlicza Cię sprzedawca prądu?", h: "Rynek ma ceny kwadransowe, ale wielu sprzedawców nadal stosuje średnią godzinową. Sprawdź rachunek lub zapytaj sprzedawcę.", q: "Za kwadrans", hr: "Za godzinę", later: "Nie wiem" },
+  it: { t: "Come ti fattura il tuo fornitore?", h: "Il mercato ha prezzi al quarto d'ora, ma molti fornitori usano ancora la media dell'ora. Guarda la bolletta o chiedi al fornitore.", q: "Al quarto d'ora", hr: "All'ora", later: "Non so" },
+};
+function hourlyAsk() {
+  const s = (settings?.settings || data.settings || {});
+  const asked = s.price_hourly_asked;  // true: answered; a time: "not sure" - asked again after it
+  if (s.price_hourly || asked === true || (typeof asked === "number" && Date.now() / 1000 < asked)) return "";
+  if (!(data?.plan?.hours || []).some((h) => (h.q || []).length > 2)) return "";  // hourly prices anyway: nothing to ask
+  const k = T_HOURASK[L] || T_HOURASK.en;
+  return `<div class="card fade stcard nudge"><div class="sthead"><span class="stic">?</span><div><b>${esc(k.t)}</b><span>${esc(k.h)}</span></div></div>
+    <div class="row2"><button class="stgo" data-hourask="q">${esc(k.q)}</button><button class="stgo" data-hourask="h">${esc(k.hr)}</button><button class="ghostbtn" data-hourask="later">${esc(k.later)}</button></div></div>`;
+}
 function testNudge() {
   const t = data?.engine?.tested;
   if (!t) return "";
@@ -4416,6 +4438,12 @@ function testNudge() {
 function wireFix() {
   document.querySelectorAll("[data-fixundo]").forEach((b) => b.onclick = async () => { await api("/api/autofix", { undo: b.dataset.fixundo }); await load(); render(); });
   document.querySelectorAll("[data-fixok]").forEach((b) => b.onclick = async () => { await api("/api/autofix", { seen: b.dataset.fixok }); await load(); render(); });
+  document.querySelectorAll("[data-hourask]").forEach((b) => b.onclick = async () => {
+    const a = b.dataset.hourask;
+    // "Not sure": asked again in a week (the quarter prices stay meanwhile)
+    const v = a === "later" ? { price_hourly_asked: Math.floor(Date.now() / 1000) + 7 * 86400 } : { price_hourly: a === "h", price_hourly_asked: true };
+    await api("/api/settings", v); settings = await api("/api/settings").catch(() => settings); await load(); render();
+  });
   $("[data-testskip]")?.addEventListener("click", async () => { await api("/api/settings", { test_skipped: Math.floor(Date.now() / 1000) }); await load(); render(); });
   $(".billmore")?.addEventListener("toggle", (e) => { billMore = e.target.open; });
   const gridSet = async (gln) => { if (!gln) return; await api("/api/settings", { grid_gln: gln }); await load(); render(true); };
