@@ -549,13 +549,15 @@ PROFILES: dict[str, dict[str, Any]] = {
         # Selling (calvinbui/home-assistant-solplanet, its wiki's "Export up to X watts" - confirmed at 1.4 kW out, #277):
         # today's schedule replaced by one discharge slot from now (2 hours, it ends by itself) at the planned power,
         # in "Custom mode" - not "Time of use mode", which never sent anything out. Only with that integration.
-        # Sent to its schedule sensor (binary_sensor.*_schedule_configured), the target the service is made for - the
-        # device wasn't enough (#277, the owner's own script)
-        "export": [("solplanet.replace_schedule_day", "service", {"entity_id": "{sp_sensor}", "day": "{sp_day}", "pout": "{power_w}",
-                                                                  "slots": [{"start_hour": "{sp_h}", "start_minute": "{sp_m}",
-                                                                             "duration": "{sp_dur}", "mode": "discharge"}]}),
+        # Sent to its schedule sensor (binary_sensor.*_schedule_configured), the target the service is made for. In the
+        # owner's own working order (#277): the old schedule cleared, "Schedule Output Power" set, the discharge slot,
+        # and "Custom mode" last - one discharge slot with "pout" alone sold nothing in the self-test.
+        "export": [("solplanet.clear_schedule", "service", {"entity_id": "{sp_sensor}", "day": "all"}),
+                   (r"number\..*schedule_output_power$", "number", "{power_w}"),
+                   ("solplanet.set_schedule_slots", "service", {"entity_id": "{sp_sensor}", "day": "{sp_day}", "start_hour": "{sp_h}",
+                                                               "start_minute": "{sp_m}", "duration": "{sp_dur}", "mode": "discharge"}),
                    (r"select\..*work_mode$", "select", "re:custom")],
-        "optional": ["solplanet.replace_schedule_day"],
+        "optional": ["solplanet.clear_schedule", "solplanet.set_schedule_slots"],
     },
     # SolaX Gen4+ by remote control (SolaX Modbus "Mode 1", as Predbat does): the planned power is used, and hold
     # ("Enabled No Discharge") lets the sun charge. Its remotecontrol_* entities are off by default in the integration

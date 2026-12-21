@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.27.0 – 2026-12-21
+- Two cars: each car's card has its own name (the car's, e.g. "Polestar 4") and its own charging graph with only its own quarters, and the Plan shows which car charges in each hour and when (#274)
+- Capacity tariff: a grid charge is turned down to stay just under the month's peak - it no longer goes over it and gets answered by discharging, so the charge is steady. After a peak the battery stops covering the house as soon as it is clearly back under (#279)
+- SolPlanet: selling in the owner's own working order - the schedule cleared, Schedule Output Power set, the discharge slot, then Custom mode (#277)
+- Self-test: says so when "Sell from the battery" is off instead of leaving the step out, and NexBlue gets the longer wait also when its switch is chosen by hand (#277)
+
 ## 1.26.0 – 2026-12-21
 - Car and charger: "Relay in front of the charger" - a charger powered through a relay or contactor (a Shelly) gets its power first; Energy Pilot waits until the charger is online, then sets the current and starts it. When it stops, the charger is stopped and then the relay turned off (#274)
 - Growatt TL-XH (SolaX Modbus): its "Allow Grid Charge" is found under its newer name, and a "charge stop SOC" the inverter refuses is left out - Energy Pilot ends the charge at the target itself. The time slot profile is now picked over VPP controls that don't answer (#282)

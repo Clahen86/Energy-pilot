@@ -34,9 +34,11 @@ def test_selling_by_custom_mode():
 
     ctx = {"sp_sensor": "binary_sensor.ai_hb_g2_series_schedule_configured", "power_w": 2000,
            **adapters.alpha_windows(datetime(2026, 12, 21, 17, 40))}
-    calls = adapters.resolve(adapters.PROFILES["solplanet"]["export"], SP, ctx)
-    assert calls[0]["service"] == "replace_schedule_day"
-    # to its schedule sensor, as the owner's own script did - not the device (#277)
-    assert calls[0]["data"] == {"entity_id": "binary_sensor.ai_hb_g2_series_schedule_configured", "day": "Mon", "pout": 2000,
-                                "slots": [{"start_hour": 17, "start_minute": 30, "duration": 2, "mode": "discharge"}]}
-    assert calls[1]["data"]["entity_id"] == "select.solplanet_battery_work_mode"
+    calls = adapters.resolve(adapters.PROFILES["solplanet"]["export"], SP + ["number.solplanet_battery_schedule_output_power"], ctx)
+    # in the owner's own working order (#277): cleared, output power, the slot, Custom mode last
+    assert [c["service"] for c in calls] == ["clear_schedule", "set_value", "set_schedule_slots", "select_option"]
+    sensor = "binary_sensor.ai_hb_g2_series_schedule_configured"
+    assert calls[0]["data"] == {"entity_id": sensor, "day": "all"}
+    assert calls[1]["data"] == {"entity_id": "number.solplanet_battery_schedule_output_power", "value": 2000}
+    assert calls[2]["data"] == {"entity_id": sensor, "day": "Mon", "start_hour": 17, "start_minute": 30, "duration": 2, "mode": "discharge"}
+    assert calls[3]["data"]["entity_id"] == "select.solplanet_battery_work_mode"

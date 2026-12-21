@@ -1746,28 +1746,63 @@ class Controller:
 
     PEAK_MARGIN_W = 200  # under the month's peak by this much: the battery steps in before the peak is passed
     PEAK_HOLD_S = 180  # and keeps covering the house this long after, so a peak that comes and goes isn't chased
+    PEAK_RELEASE_W = 1000  # ... unless the house is this far under the peak again: back to the plan at once (#279)
+    PEAK_MIN_S = 30  # (at the earliest this long after the peak was last seen)
 
-    def _peak_guard(self, f: dict[str, Any], now: float | None = None) -> bool:
-        """The house buys near or above the month's peak (a power tariff, while it counts): the battery covers it."""
-        now = time.time() if now is None else now
+    def _peak_limit_w(self) -> float | None:
+        """The month's peak in W while a power tariff counts now, else None."""
         if not getattr(self, "engine", None):
-            return False
+            return None
         try:
             from .powertariff import counts
 
             pt = self.engine.power_tariff()
             if not pt or not counts(dict(self.ov.settings), datetime.now(self.engine.tz)):
-                return False
-            limit_w = float(pt["limit_kw"]) * 1000
+                return None
+            return float(pt["limit_kw"]) * 1000
         except Exception:  # noqa: BLE001 - no tariff to keep under
-            return False
+            return None
+
+    @staticmethod
+    def _peak_draw(f: dict[str, Any]) -> float | None:
+        """What the house buys without the battery: the meter less the battery's charging, plus what it gives. A charge
+        that takes the meter near the peak is no house peak - it is turned down, not answered by discharging (#279)."""
         grid = f.get("grid")
-        if grid is not None and float(grid) > limit_w - self.PEAK_MARGIN_W:
+        if grid is None:
+            return None
+        return float(grid) - float(f.get("battery") or 0.0)  # (the battery's power: + charging, - giving)
+
+    def _peak_guard(self, f: dict[str, Any], now: float | None = None) -> bool:
+        """The house buys near or above the month's peak (a power tariff, while it counts): the battery covers it."""
+        now = time.time() if now is None else now
+        if (limit_w := self._peak_limit_w()) is None:
+            return False
+        draw = self._peak_draw(f)
+        if draw is not None and draw > limit_w - self.PEAK_MARGIN_W:
             if not getattr(self, "_peak_until", 0.0) or now >= self._peak_until:
-                _LOGGER.info("Buying %.1f kW, the month's peak is %.1f kW: the battery covers the house", float(grid) / 1000, limit_w / 1000)
+                _LOGGER.info("Buying %.1f kW, the month's peak is %.1f kW: the battery covers the house", draw / 1000, limit_w / 1000)
             self._peak_until = now + self.PEAK_HOLD_S
+            self._peak_seen = now
             return True
-        return now < getattr(self, "_peak_until", 0.0)
+        until = getattr(self, "_peak_until", 0.0)
+        if (now < until and draw is not None and draw < limit_w - self.PEAK_MARGIN_W - self.PEAK_RELEASE_W
+                and now - getattr(self, "_peak_seen", 0.0) >= self.PEAK_MIN_S):
+            self._peak_until = now  # the house well under the peak again: the battery stops covering it (#279)
+            return False
+        return now < until
+
+    def _peak_charge_room_w(self, f: dict[str, Any]) -> float | None:
+        """Charging under a power tariff: what the battery may take before the meter reaches the month's peak (#279:
+        a charge over the peak set off the guard, which discharged, and the charge came in bursts). None: no limit."""
+        if (limit_w := self._peak_limit_w()) is None or (draw := self._peak_draw(f)) is None:
+            return None
+        return limit_w - self.PEAK_MARGIN_W - draw
+
+    def _peak_charge_over(self, f: dict[str, Any]) -> bool:
+        """The meter over the peak's margin while the battery charges: its power is turned down at once."""
+        if (limit_w := self._peak_limit_w()) is None or f.get("grid") is None:
+            return False
+        return float(f["grid"]) > limit_w - self.PEAK_MARGIN_W
 
     PEAK_CAP_STEP_W = 500  # the battery's cap over a peak in steps: not a new write for every few watts
 
@@ -1932,6 +1967,12 @@ class Controller:
                         intent, charge_kw = "hold", 0.5
                     else:
                         charge_kw = math.floor(fit_kw * 10) / 10
+            if intent == "charge" and (room_w := self._peak_charge_room_w(f)) is not None and room_w / 1000 < charge_kw:
+                # A power tariff: the charge stays under the month's peak - slower and steady, not over it (#279)
+                if room_w < 300:
+                    intent, charge_kw = "hold", 0.5
+                else:
+                    charge_kw = math.floor(room_w / 100) / 10
             export_w = 0
             if intent == "export":  # the battery's discharge power: the house's share and what is sold
                 charge_kw = min(bat.max_discharge_kw, max(0.5, ((f["soc"] or 0) - step["soc"]) / 100 * bat.capacity_kwh / left_h))

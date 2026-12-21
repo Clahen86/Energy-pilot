@@ -283,11 +283,14 @@ async def main() -> None:
             try:
                 last = (controller.last.get("battery") or {}) if hasattr(controller, "last") else {}
                 if controller.mode("battery") == "control" and engine.power_tariff():
-                    near = controller._peak_guard(overview.flow() or {})
+                    fl = overview.flow() or {}
+                    near = controller._peak_guard(fl)
                     if near and last.get("intent") in ("hold", "charge", "normal"):
                         # (normal now: the battery covers what goes over the peak - its cap follows the house; a round
                         # writes only when the cap has moved a step)
                         await controller.tick(("battery", *controller.bat_parts()))
+                    elif not near and last.get("intent") == "charge" and controller._peak_charge_over(fl):
+                        await controller.tick(("battery", *controller.bat_parts()))  # a charge over the peak: turned down (#279)
                     elif not near and last.get("intent") == "normal" and getattr(controller, "_peak_until", 0.0):
                         controller._peak_until = 0.0
                         await controller.tick(("battery", *controller.bat_parts()))  # the peak over: back to the plan

@@ -17,8 +17,8 @@ def test_peak_lets_the_battery_cover_the_house():
     c = _ctl()
     assert c._peak_guard({"grid": 1200}, now=1000) is False
     assert c._peak_guard({"grid": 4000}, now=1000) is True
-    assert c._peak_guard({"grid": 800}, now=1100) is True  # still covering, a few minutes after
-    assert c._peak_guard({"grid": 800}, now=1000 + c.PEAK_HOLD_S + 1) is False
+    assert c._peak_guard({"grid": 2000}, now=1100) is True  # still covering, a few minutes after
+    assert c._peak_guard({"grid": 2000}, now=1000 + c.PEAK_HOLD_S + 1) is False
 
 
 def test_no_tariff_no_guard():
@@ -45,3 +45,21 @@ def test_only_what_goes_over_the_peak():
     assert c._peak_cap({"grid": 6000, "battery": 0}) == 3000  # 6.0 - 3.2 kW = 2.8 -> 3.0 kW (500 W steps)
     assert c._peak_cap({"grid": 3200, "battery": -2800}) == 3000  # already giving: the same cap, no new write
     assert c._peak_cap({"grid": 500, "battery": 0}) == 500  # the peak gone: the least
+
+
+def test_a_charge_is_no_house_peak():
+    """#279: charging took the meter over the peak, the guard discharged, the charge came in bursts."""
+    c = _ctl(limit_kw=2.5)
+    assert c._peak_guard({"grid": 3500, "battery": 2500}, now=1000) is False  # the house buys 1.0 kW: no peak
+    assert c._peak_charge_room_w({"grid": 3500, "battery": 2500}) == 1300  # 2.3 kW - 1.0 kW
+    assert c._peak_charge_over({"grid": 3500}) is True
+    assert c._peak_charge_over({"grid": 2000}) is False
+
+
+def test_the_guard_lets_go_once_the_house_is_well_under():
+    """#279: after the peak the battery went on covering the house for a few minutes."""
+    c = _ctl(limit_kw=2.5)
+    assert c._peak_guard({"grid": 2300, "battery": -2000}, now=1000) is True  # the house 4.3 kW, covered
+    assert c._peak_guard({"grid": 900, "battery": 0}, now=1010) is True  # under, but only just seen
+    assert c._peak_guard({"grid": 900, "battery": 0}, now=1040) is False  # well under: back to the plan
+    assert c._peak_until == 1040  # (truthy: the peak loop hands back to the plan)

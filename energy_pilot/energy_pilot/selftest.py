@@ -33,7 +33,7 @@ WAIT_S = {"local": 120, "slow": 300, "cloud": 600, "car": 180}  # a cloud (Alpha
 # Through a cloud a change can take minutes to show (Anker: about 5) - judged after 2 they failed though they worked.
 # Predbat gives every mode 5 minutes for the same reason ("cloud integrations can take minutes to report it").
 CLOUD = {"alphaess", "tesla", "ecoflow", "foxess", "growatt_server", "anker_solix", "ep_cube"}
-SLOW_CHARGERS = {"wallbox", "nexblue", "easee", "zaptec", "ohme", "myenergi", "monta", "defa_power", "chargeamps"}
+SLOW_CHARGERS = {"wallbox", "nexblue", "nexblue_hass", "easee", "zaptec", "ohme", "myenergi", "monta", "defa_power", "chargeamps"}
 SLOW = {"luxpower", "luxpython", "solplanet"}  # local, but slow to act or read back: up to 2 minutes a step (#158, #277)
 READY_WAIT_S = 900  # an inverter waking up (a profile's "ready" sensor) gets this long before the clock starts
 WEEKDAY = re.compile(r"\b(mon|tues|wednes|thurs|fri|satur|sun)day\b", re.I)
@@ -700,7 +700,7 @@ class SelfTest:
         slow = key in SLOW or bool(getattr(self.ctl, "behind_emma", lambda: None)())  # (the EMMA's 3-minute charge must run out)
         wait_s = react.wait(WAIT_S["cloud" if key in CLOUD else "slow" if slow else "local"], self.ov.settings, react.key("battery", key))
         plan = ["hold", "charge"]
-        if steps.get("export") and self.ov.settings.get("battery_export"):
+        if steps.get("export"):
             plan.append("export")
         plan.append("normal")
         base = {"battery": f.get("battery"), "grid": f.get("grid"), "min_soc": ctx.get("min_soc")}
@@ -726,6 +726,9 @@ class SelfTest:
             top = _adapters().PROFILES.get(key, {}).get("hold_max")
             if intent == "hold" and top and soc is not None and soc > top:
                 self._result("battery", intent, "skipped", why="full")
+                continue
+            if intent == "export" and not self.ov.settings.get("battery_export"):
+                self._result("battery", intent, "skipped", why="export_off")  # said, not left out without a word (#277)
                 continue
             min_soc = float(ctx.get("min_soc") or 10)
             if intent == "export" and soc is not None and soc <= min_soc + 5:
@@ -805,7 +808,12 @@ class SelfTest:
         # Wallbox's cloud is read every 90 s per Wallbox set up: two of them and the whole usual wait is one reading
         # (Wallbox, and chargers read from a cloud once a minute - NexBlue, #277: started, turned down and stopped,
         # but the power came too late for the test)
-        car_wait = react.wait(WAIT_S["car"] * (2 if car_plat in SLOW_CHARGERS else 1), self.ov.settings, react.key("car", car_plat))
+        # A switch chosen by hand has no charger profile (platform None): its own integration tells a slow one (#277:
+        # NexBlue's switch picked under Control got the short wait)
+        sw = (getattr(self.ctl, "chosen", None) or {}).get("car")
+        sw_plat = ((getattr(self.ctl, "_ent_reg", None) or {}).get(sw or "") or {}).get("platform")
+        slow_car = car_plat in SLOW_CHARGERS or sw_plat in SLOW_CHARGERS
+        car_wait = react.wait(WAIT_S["car"] * (2 if slow_car else 1), self.ov.settings, react.key("car", car_plat))
         for step, intent, amps in (("start", "charge", top), ("low", "charge", low), ("stop", "stop", top)):
             if self._stop:
                 return
