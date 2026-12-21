@@ -11,15 +11,21 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
+_LOCK = threading.Lock()  # the plan runs in a thread (#216): one writer of a file at a time
 
 
 def write(path: Path, text: str, backup: bool = False) -> None:
     """The whole text, or the file as it was. backup: the file before (when it is whole) is kept as <name>.bak."""
-    path = Path(path)
+    with _LOCK:
+        _write(Path(path), text, backup)
+
+
+def _write(path: Path, text: str, backup: bool) -> None:
     tmp = path.with_name(f".{path.name}.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)

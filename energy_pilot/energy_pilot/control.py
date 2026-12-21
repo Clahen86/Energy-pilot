@@ -2007,6 +2007,12 @@ class Controller:
             if "{house_w}" in str(self.profile_steps() or {}):
                 # Only for profiles that use it (EcoFlow), rounded - so others aren't re-sent at every small change.
                 out["battery"]["ctx"]["house_w"] = int(round((f.get("house") or 0.0) / 50) * 50)
+            if "{out_w}" in str(self.profile_steps() or {}):
+                # SolPlanet's "Schedule Output Power" is the inverter's whole output, not the sale: the house's use is
+                # added, or a 1 kW sale with an 800 W house sells 200 W (#287). Up to whole 500 W, so the schedule isn't
+                # written again at every small change; never over what the battery can give.
+                ctx_b = out["battery"]["ctx"]
+                ctx_b["out_w"] = out_w(f.get("house"), ctx_b.get("power_w"), bat.max_discharge_kw * 1000)
             # The plan holds while the sun has a surplus it sells: the battery mustn't fill up with it anyway (a plain
             # hold still takes the sun). Only inverters whose hold sets the charge limit can do this.
             if intent == "hold" and sells_sun:
@@ -3837,6 +3843,13 @@ def charger_anchor(by_id: dict[str, Any], ents: list[str | None]) -> str | None:
     on_dev = [e for e in ents if (by_id.get(e) or {}).get("device_id")]
     own = [e for e in on_dev if (by_id.get(e) or {}).get("platform") in CHARGER_INTEGRATIONS]
     return (own or on_dev or ents or [None])[0]
+
+
+def out_w(house: Any, power_w: Any, cap_w: Any = None) -> int:
+    """The inverter's whole output for a sale of power_w with the house using house: rounded up to 500 W, at most
+    cap_w (#287)."""
+    w = math.ceil((max(float(house or 0), 0.0) + max(float(power_w or 0), 0.0)) / 500) * 500
+    return int(min(w, float(cap_w)) if cap_w else w)
 
 
 def predbat_steers(states: dict[str, Any]) -> bool:

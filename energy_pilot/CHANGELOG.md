@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.28.0 – 2026-12-21
+- Faster on small machines: the plan is worked out in the background, so Settings, the companion and the controls answer at once. Saving a setting answers straight away, and Settings opens faster (#216)
+- Two cars: every car gets the same big card - its level in the ring, today's charging and price, "Ready at" and the "Charge now" button. Without a car picked, the main card takes its name from the car its level comes from (#274)
+- SolPlanet: selling sets Schedule Output Power to the house's use plus the sale, so the sale reaches the grid (#287)
+- Self-test: when the battery discharges but the inverter sells nothing, the selling step stops after one try instead of trying five other modes for half an hour (#287)
+
 ## 1.27.0 – 2026-12-21
 - Two cars: each car's card has its own name (the car's, e.g. "Polestar 4") and its own charging graph with only its own quarters, and the Plan shows which car charges in each hour and when (#274)
 - Capacity tariff: a grid charge is turned down to stay just under the month's peak - it no longer goes over it and gets answered by discharging, so the charge is steady. After a peak the battery stops covering the house as soon as it is clearly back under (#279)

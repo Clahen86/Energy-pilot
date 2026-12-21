@@ -32,7 +32,7 @@ def test_selling_by_custom_mode():
     """#277: calvinbui's integration - one discharge slot from now at the planned power, in Custom mode."""
     from datetime import datetime
 
-    ctx = {"sp_sensor": "binary_sensor.ai_hb_g2_series_schedule_configured", "power_w": 2000,
+    ctx = {"sp_sensor": "binary_sensor.ai_hb_g2_series_schedule_configured", "power_w": 1000, "out_w": 2000,
            **adapters.alpha_windows(datetime(2026, 12, 21, 17, 40))}
     calls = adapters.resolve(adapters.PROFILES["solplanet"]["export"], SP + ["number.solplanet_battery_schedule_output_power"], ctx)
     # in the owner's own working order (#277): cleared, output power, the slot, Custom mode last

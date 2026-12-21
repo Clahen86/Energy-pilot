@@ -547,6 +547,11 @@ class SelfTest:
             self.ov.save({"battery_sign": None})
             if self._stop:
                 return
+        # The battery already discharged but nothing was sold: the control worked, selling is limited in the inverter
+        # (zero export). Said at once - other modes would only take 5 more minutes each and tell no more (#287).
+        if part == "battery" and intent == "export" and not reg_refused and ok is False and _discharged_only(f):
+            self._result(part, intent, "skipped", why="export_limited", seen={k: f.get(k) for k in ("battery", "grid")})
+            return
         # Not right: try the control's other options, one at a time.
         for c, opt in ([] if reg_refused else self._alternatives(calls, intent)):
             if self._stop:
@@ -603,9 +608,7 @@ class SelfTest:
             return
         # (Or the grid at about zero with a house using power and no sun to speak of: only the battery can be covering
         # it - Solis shows its battery power with the wrong sign while forced to discharge, #127.)
-        covers = bool(f) and f.get("grid") is not None and (f.get("house") or 0) >= 300 \
-            and abs(f["grid"]) <= 150 and (f.get("pv") or 0) < (f.get("house") or 0) / 2
-        if part == "battery" and intent == "export" and why == "no_reaction" and f and ((f.get("battery") or 0) <= -300 or covers):
+        if part == "battery" and intent == "export" and why == "no_reaction" and _discharged_only(f):
             # The battery discharged but nothing was sold: an export limit in the inverter (zero export) or a house
             # using it all - the control worked, selling is just limited here (#61). Not a fault.
             self._result(part, intent, "skipped", why="export_limited", seen={k: f.get(k) for k in ("battery", "grid") if f})
@@ -695,6 +698,8 @@ class SelfTest:
         ctx = {**_ctx_defaults(), **want["ctx"]}
         ctx = _limit(ctx, soc)
         ctx.update(self._own_limits_ctx())
+        from .control import out_w
+        ctx["out_w"] = out_w(f.get("house"), ctx.get("power_w"))  # the house plus the test's sale (SolPlanet, #287)
         steps = self.ctl.profile_steps("battery") or {}
         key = self.ctl.profile_key("battery") or ""
         slow = key in SLOW or bool(getattr(self.ctl, "behind_emma", lambda: None)())  # (the EMMA's 3-minute charge must run out)
@@ -899,6 +904,16 @@ class SelfTest:
         return f"{REPO}?title={quote(title)}&labels=test-result&body={quote(body)}"
 
 
+def _discharged_only(f: dict[str, Any] | None) -> bool:
+    """The battery gave power (or the grid sat at about zero under a house with no real sun: only the battery can be
+    covering it, Solis #127) - but nothing went out to the grid."""
+    if not f:
+        return False
+    covers = f.get("grid") is not None and (f.get("house") or 0) >= 300 \
+        and abs(f["grid"]) <= 150 and (f.get("pv") or 0) < (f.get("house") or 0) / 2
+    return (f.get("battery") or 0) <= -300 or covers
+
+
 def _meterless(ctl: Any, f: dict[str, Any]) -> bool:
     """A battery that can follow the house itself (follow.py) stood at about 0 W on "normal" while the house bought:
     perhaps it has no meter of its own. Only a question to the user - a metered one in its app's manual mode does the same."""
@@ -921,7 +936,7 @@ def _ctx_defaults() -> dict[str, Any]:
 
     return {"grid_charge": True, "min_soc": 10, "soc": 50, "soc_floor": 50, "target": 50, "rate": 10, "power_w": TEST_W, "max_power_w": TEST_W,
             "max_charge_w": TEST_W, "power_kw": TEST_W / 1000, "max_charge_kw": TEST_W / 1000, "max_power_kw": TEST_W / 1000,
-            "export_w": 800, "sell_cap_w": TEST_W, "house_w": 0, "device_id": "", "serial": "", "charge_a": 20,
+            "export_w": 800, "sell_cap_w": TEST_W, "house_w": 0, "out_w": TEST_W, "device_id": "", "serial": "", "charge_a": 20,
             **adapters.alpha_windows(datetime.now())}
 
 

@@ -57,3 +57,22 @@ def test_battery_covering_house_with_wrong_sign_is_export_limited():
 def test_grid_at_zero_with_a_quiet_house_is_still_a_fault():
     a, k = _export_step({"battery": 0, "grid": 0, "pv": 0, "house": 120})
     assert a[2] == "failed" and k["why"] == "no_reaction"
+
+
+def test_export_limited_tries_no_other_modes():
+    # #287 SolPlanet: the battery gave 682 W to the house, nothing sold - five other modes x 5 min told no more
+    ctl, ov = Ctl({"select.sp_work_mode": {"state": "Custom mode"}}), Ov()
+    ov.battery_sign = lambda: 1
+    t = SelfTest(ctl, ov)
+    out, tried = [], []
+    t._result = lambda *a, **k: out.append((a, k))
+    t._save = lambda **k: None
+    t._alternatives = lambda calls, intent="": tried.append(1) or [(calls[0], "Time of use mode")]
+    t._offline = lambda e: False
+
+    async def watch(check, wait_s, base):
+        return False, {"battery": -682, "grid": 0, "pv": 112, "house": 794}
+    t._watch = watch
+    calls = [{"domain": "select", "service": "select_option", "data": {"entity_id": "select.sp_work_mode", "option": "Custom mode"}}]
+    asyncio.run(t._step("battery", "export", calls, None, 1, {}))
+    assert out[-1][1]["why"] == "export_limited" and not tried

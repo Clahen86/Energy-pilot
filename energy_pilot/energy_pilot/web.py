@@ -511,7 +511,26 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             out[part] = pc["entity"] if pc else None
         return out
 
+    slow: dict[str, tuple[float, int, Any]] = {}
+
+    def once_a_minute(key: str, fn: Any) -> Any:
+        """The lists that read every entity in Home Assistant (thousands in a big home): made at most once a minute, and
+        again after a setting changed - opening Settings took seconds on a small machine (#216)."""
+        now, ver = time.monotonic(), getattr(overview, "_ver", 0)
+        hit = slow.get(key)
+        if hit and now - hit[0] < 60 and hit[1] == ver:
+            return hit[2]
+        val = fn()
+        slow[key] = (now, ver, val)
+        return val
+
     async def get_settings(_req: web.Request) -> web.Response:
+        from .timing import measure
+
+        with measure("settings_answer"):
+            return _settings_answer(_req)
+
+    def _settings_answer(_req: web.Request) -> web.Response:
         guess = overview.engine._guess_capacity() if overview.engine else None
         from .sources import ZONES, price_area
 
@@ -531,10 +550,10 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "pt_areas": _pt_areas(overview, country, runner.ha.config.get("latitude"), runner.ha.config.get("longitude")),
                                   "pt_companies": _pt_companies(overview) if country == "SE" else None,
                                   "phones": __import__("energy_pilot.alerts", fromlist=["phones"]).phones(getattr(overview.controller, "services", None)),
-                                  "candidates": overview.candidates(),
+                                  "candidates": once_a_minute("candidates", overview.candidates),
                                   "phase_ctl": _phase_ctl(),
                                   "ev_detected": overview.engine.ev_detected if overview.engine else None,
-                                  "all_sensors": overview.all_sensors(),
+                                  "all_sensors": once_a_minute("all_sensors", overview.all_sensors),
                                   "battery_sign_found": overview.engine.sign_found() if overview.engine else None,
                                   "grid_sign_found": overview.grid_sign_found(),
                                   "power_tariff": overview.engine.power_tariff() if overview.engine else None,
@@ -544,8 +563,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "market_sell_ok": bool(overview.engine and overview.engine.market_spot()),
                                   "battery_type_found": overview.engine.battery_type() if overview.engine else None,
                                   "roles_all": {r: overview.role_all(r) for r in ("pv_power", "solar_today", "solar_tomorrow")},
-                                  "charger_switches": switches(), "thing_options": thing_options(), "charger_devices": charger_devices(),
-                                  "car_plugs": car_plugs(),
+                                  "charger_switches": once_a_minute("switches", switches), "thing_options": once_a_minute("things", thing_options), "charger_devices": once_a_minute("chargers", charger_devices),
+                                  "car_plugs": once_a_minute("car_plugs", car_plugs),
                                   "sl_catalog": getattr(overview.engine, "sl_catalog", None) if overview.engine else None,
                                   "follow_ok": any(bool((__import__("energy_pilot.adapters", fromlist=["PROFILES"]).PROFILES.get(overview.controller.profile_key(p) or "") or {}).get("follow_start"))
                                                    for p in ("battery", *overview.controller.bat_parts())) if getattr(overview, "controller", None) else False,
@@ -635,10 +654,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                     pass
             if not body:
                 if overview.engine:
-                    try:
-                        overview.engine.run()
-                    except Exception:  # noqa: BLE001
-                        pass
+                    overview.engine.run_soon()  # in the background: the answer isn't held up by the plan (#216)
                 return web.json_response({"ok": True})
         # The user's own price or hours after picking a published tariff: theirs from now on - not put back by the
         # next refresh of the published one
@@ -681,10 +697,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         if overview.engine and set(body) & {"tariff", "transfer", "markup", "vat", "price_area", "price_source", "price_mult", "be_buy"}:
             overview.engine._prices_at = 0.0  # the own spot prices are fetched again with the new taxes and area
         if overview.engine and set(body) - {"saved_view", "grid_gln"}:  # only what the card shows: no new plan
-            try:
-                overview.engine.run()  # the new choices show at once
-            except Exception:  # noqa: BLE001
-                pass
+            overview.engine.run_soon()  # in the background: the answer isn't held up by the plan (#216)
         return web.json_response({"ok": True})
 
     async def things_arm(req: web.Request) -> web.Response:
@@ -696,10 +709,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         overview.engine.things.arm(str(body["id"]), bool(body.get("armed")), kind)
         if kind == "heatpump" and not body.get("armed"):
             await overview.engine.things.hp_release(runner.ha, str(body["id"]))
-        try:
-            overview.engine.run()
-        except Exception:  # noqa: BLE001
-            pass
+        overview.engine.run_soon()  # in the background: the answer isn't held up by the plan (#216)
         return web.json_response({"ok": True})
 
     async def ev(req: web.Request) -> web.Response:
@@ -722,20 +732,14 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             if mine:
                 overview.save(carlist.update_car(overview.settings, car["id"], mine))
                 if overview.engine:
-                    try:
-                        overview.engine.run()
-                    except Exception:  # noqa: BLE001
-                        pass
+                    overview.engine.run_soon()  # in the background: the answer isn't held up by the plan (#216)
         if "pause" in body or body.get("manual"):
             # "Stop" while the car charges by plan (#241): no charging - plan or sun - until it is unplugged (or the
             # plan is resumed). "Charge now" ends it too.
             overview.save({"ev_pause": bool(body.get("pause")) and not body.get("manual")})
             if "pause" in body and "manual" not in body:
                 if overview.engine:
-                    try:
-                        overview.engine.run()
-                    except Exception:  # noqa: BLE001
-                        pass
+                    overview.engine.run_soon()  # in the background: the answer isn't held up by the plan (#216)
                 if overview.controller:
                     try:
                         await overview.controller.tick(("car",))
@@ -835,7 +839,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         overview.save({"chargers": conf})
         if overview.engine:
             try:
-                overview.engine.run()
+                await overview.engine.run_async()  # "charge now" acts on the new plan just below - in a thread (#216)
             except Exception:  # noqa: BLE001 - the next round plans it then
                 pass
         if "manual" in body and overview.controller:  # "charge now" acts at once, not at the next round
@@ -861,10 +865,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             return web.json_response({"error": "no such car or charger"}, status=400)
         overview.save(carlist.pick(overview.settings, part, car["id"]))
         if overview.engine:
-            try:
-                overview.engine.run()
-            except Exception:  # noqa: BLE001
-                pass
+            overview.engine.run_soon()  # in the background (#216)
         return web.json_response({"ok": True})
 
     page: dict[str, Any] = {}
@@ -1086,10 +1087,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                 return web.json_response({"error": "soc 5-100, a time within the next 14 days"}, status=400)
             overview.save({"battery_once": add_once(overview.settings.get("battery_once"), soc, at, now)})
         if overview.engine:
-            try:
-                overview.engine.run()
-            except Exception:  # noqa: BLE001 - the next round plans it
-                pass
+            overview.engine.run_soon()  # in the background (#216)
         s, out = overview.settings, {"ok": True, "targets": [{"at": a.isoformat(), "soc": v} for a, v in once_targets(overview.settings, now)]}
         try:
             grid_ok = overview.engine.settings().grid_charge if overview.engine else True

@@ -2785,6 +2785,37 @@ class Engine:
                 "own_solar": getattr(self.ov, "sun_source", None) == "own", "sun_source": getattr(self.ov, "sun_source", None), "house_model": self.house_model.model is not None,
                 "house_error": self.house_model.error, "house_samples": self.house_model.samples, "ml": mlcheck.info()}
 
+    async def run_async(self) -> dict[str, Any] | None:
+        """run() in a thread (#216): the plan takes seconds on a small machine, and the app answers the panel, the
+        companion and the controls meanwhile. One at a time; a Home Assistant entity added while it read is tried again."""
+        lock = self.__dict__.setdefault("_run_lock", asyncio.Lock())
+        async with lock:
+            for n in range(2):
+                try:
+                    return await asyncio.to_thread(self.run)
+                except RuntimeError as err:  # "dictionary changed size during iteration": read while it changed
+                    if n or "changed size" not in str(err):
+                        raise
+        return None
+
+    def run_soon(self) -> None:
+        """A new plan in the background (a setting just changed): the answer isn't held up by it. Several at once: the
+        one waiting covers them all."""
+        if self.__dict__.get("_run_waiting"):
+            return
+        self._run_waiting = True
+
+        async def go() -> None:
+            lock = self.__dict__.setdefault("_run_lock", asyncio.Lock())
+            async with lock:
+                self._run_waiting = False
+            try:
+                await self.run_async()
+            except Exception:  # noqa: BLE001 - the last plan stays; the next minute plans again
+                _LOGGER.warning("Planning after a change failed", exc_info=True)
+        self.__dict__.setdefault("_bg", set()).add(t := asyncio.get_running_loop().create_task(go()))
+        t.add_done_callback(self._bg.discard)
+
     def run(self) -> dict[str, Any] | None:
         """Plan from now over the hours with prices."""
         from .timing import measure

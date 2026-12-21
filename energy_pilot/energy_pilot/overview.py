@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 import json
 import math
 import re
+import threading
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -252,6 +253,12 @@ class Overview:
                    "sell_market", "sell_mult", "sell_extra", "sell_vat", "battery_export", "inverter_profile")
 
     def save(self, changes: dict[str, Any], source: str | None = None) -> None:
+        loop = getattr(self, "_loop", None)
+        if loop is not None and threading.get_ident() != getattr(self, "_loop_thread", None):
+            # from the plan's thread (#216): saved in the loop, where everything else reads and writes the settings
+            loop.call_soon_threadsafe(self.save, changes, source)
+            return
+        self._ver = getattr(self, "_ver", 0) + 1  # what was made from the settings is made again (web: once_a_minute)
         if source == "app" and any(k in self.RIVAL_RESET and v != self.settings.get(k) for k, v in changes.items()):
             tz = ZoneInfo(self.ha.config.get("time_zone") or "UTC")
             changes = {**changes, "rival_from": (datetime.now(tz) + timedelta(days=1)).date().isoformat()}
@@ -1451,6 +1458,8 @@ class Overview:
                 "session_kwh": chargers.session(st, r["ev_session"], r["ev_plug"],
                                                 (self.settings.get("plug_marks") or {}).get(r["ev_plug"] or "")),
                 **self._ev_soc(), "charge": self._ev_charge(), "today": self._ev_today(),
+                # the card's title without a car picked: the device the car's level comes from ("Polestar 4", #274)
+                "name": self._device_name(r["ev_soc"]),
                 "entities": {k: r[k] for k in ("ev_manual", "ev_ready", "ev_cap", "ev_soc")}}
 
     def cars(self) -> list[dict[str, Any]] | None:
@@ -1475,25 +1484,34 @@ class Overview:
                         "car_kwh": chargers.car_kwh(c) if soc_known else None,
                         "manual": bool(c.get("now")), "ready": c.get("ready") or "", "cap": c.get("need_kwh") or 20,
                         "mode": c.get("mode") or "cheapest", "charger_kw": float(c.get("charger_kw") or 7.4),
-                        "hours": p.get("hours") or [], "need_kwh": p.get("need_kwh"), "car": view(self.settings, f"car{i + 2}")})
+                        "hours": p.get("hours") or [], "need_kwh": p.get("need_kwh"), "car": view(self.settings, f"car{i + 2}"),
+                        # this charge and today's, like the first car's card (#274)
+                        "charge": self._ev_charge(f"car{i + 2}"), "today": self._ev_today(f"car{i + 2}")})
         return out
 
-    def _ev_charge(self) -> dict[str, Any] | None:
+    def _device_name(self, entity: str | None) -> str:
+        """The name of the device an entity belongs to (the owner's own name for it first), or ""."""
+        ctl = getattr(self, "controller", None)
+        reg = (getattr(ctl, "_ent_reg", None) or {}).get(entity or "") or {}
+        d = (getattr(ctl, "_devices", None) or {}).get(reg.get("device_id") or "") or {}
+        return str(d.get("name_by_user") or d.get("name") or "")
+
+    def _ev_charge(self, part: str = "car") -> dict[str, Any] | None:
         """This charge so far (while plugged in): kWh, what it cost, and how much of it the sun gave."""
         g = getattr(self.engine, "ghosts", None) if self.engine else None
-        own = (g.part("car").get("own") if g else None) or {}
+        own = (g.part(part).get("own") if g else None) or {}
         if not own.get("kwh"):
             return None
         return {"kwh": round(own["kwh"], 2), "cost": round(own.get("cost", 0.0), 2),
                 "sun": round(min(1.0, own.get("sun_kwh", 0.0) / own["kwh"]), 2)}
 
-    def _ev_today(self) -> dict[str, Any] | None:
+    def _ev_today(self, part: str = "car") -> dict[str, Any] | None:
         """What the car charged today (all its charges): kWh, cost, the sun's share."""
         g = getattr(self.engine, "ghosts", None) if self.engine else None
         if not g:
             return None
         try:
-            return g.today("car", datetime.now(self.engine.tz))
+            return g.today(part, datetime.now(self.engine.tz))
         except Exception:  # noqa: BLE001
             return None
 

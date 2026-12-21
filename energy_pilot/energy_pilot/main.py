@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from datetime import datetime
 import json
@@ -76,6 +77,7 @@ async def main() -> None:
     runner = Runner(ha, apps_dir, data_dir, apps)
     asyncio.create_task(ha.run())
     overview = Overview(ha, data_dir)
+    overview._loop, overview._loop_thread = asyncio.get_running_loop(), threading.get_ident()  # saves from the plan's thread (#216)
 
     async def detect_hourly() -> None:
         while True:
@@ -194,7 +196,7 @@ async def main() -> None:
             except Exception:  # noqa: BLE001
                 log.warning("Finding the controls failed", exc_info=True)
             try:
-                engine.run()
+                await engine.run_async()  # in a thread: the panel and the companion answer meanwhile (#216)
                 await engine.review()
             except Exception:  # noqa: BLE001 - the last plan stays; the controller falls back to normal when it runs out
                 log.warning("Engine round failed", exc_info=True)
@@ -454,11 +456,11 @@ async def main() -> None:
                 if moved := carlist.assign(st, ha.states, plugged, {p: watch.now_kw(p) for p in plugged},
                                            {p: watch.kwh.get(p, 0.0) for p in plugged}):
                     overview.save(moved)
-                    engine.run()  # another car: its level, target and ready time - a new plan now
+                    engine.run_soon()  # another car: its level, target and ready time - a new plan now
                 own_w = None if f.get("ev") is None else f["ev"] - sum((c.get("power") or 0.0) for c in extra)
                 try:  # the car charging in Octopus Intelligent's slot: the rest of the half hour is cheap for the battery too
                     if engine.see_dispatch(datetime.now(engine.tz), float(f.get("ev") or 0.0)):
-                        engine.run()
+                        engine.run_soon()
                 except Exception:  # noqa: BLE001 - seen again next minute
                     log.debug("Dispatch watch failed", exc_info=True)
                 plug1 = f.get("plug")
@@ -523,7 +525,7 @@ async def main() -> None:
                                              has_bat=bool(overview.role("battery_soc") or overview.role("battery_power")))
                     if engine.things.replan:  # a machine was just paused: its start time now
                         engine.things.replan = False
-                        engine.run()
+                        engine.run_soon()
                 if getattr(overview, "selftest", None):
                     await overview.selftest.retry_pending()  # settings a test left while their device was offline
                 bp = controller.last.get("battery") if hasattr(controller, "last") else None

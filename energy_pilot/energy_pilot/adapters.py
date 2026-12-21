@@ -11,7 +11,7 @@ Each brand is a profile: for each intent, which control to set to what. Controls
 entities by pattern (select.*work_mode_priority …), so one profile fits every installation of that integration.
 A brand that isn't built in gets a profile the user makes in the panel: pick the control and value for each intent.
 
-Values may use {min_soc}, {soc}, {target}, {rate} (% of max power), {power_w}, {charge_a} (the charge power in amps at the battery's voltage), {current} and {house_w} (the house's
+Values may use {min_soc}, {soc}, {target}, {rate} (% of max power), {power_w}, {charge_a} (the charge power in amps at the battery's voltage), {current}, {out_w} (the house plus the sale, SolPlanet) and {house_w} (the house's
 use now - for a micro-inverter that is told how many watts to give, like EcoFlow PowerStream).
 
 Models: one integration can cover inverter models that are controlled differently (Growatt SPH/SPA work with
@@ -553,7 +553,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         # owner's own working order (#277): the old schedule cleared, "Schedule Output Power" set, the discharge slot,
         # and "Custom mode" last - one discharge slot with "pout" alone sold nothing in the self-test.
         "export": [("solplanet.clear_schedule", "service", {"entity_id": "{sp_sensor}", "day": "all"}),
-                   (r"number\..*schedule_output_power$", "number", "{power_w}"),
+                   (r"number\..*schedule_output_power$", "number", "{out_w}"),
                    ("solplanet.set_schedule_slots", "service", {"entity_id": "{sp_sensor}", "day": "{sp_day}", "start_hour": "{sp_h}",
                                                                "start_minute": "{sp_m}", "duration": "{sp_dur}", "mode": "discharge"}),
                    (r"select\..*work_mode$", "select", "re:custom")],

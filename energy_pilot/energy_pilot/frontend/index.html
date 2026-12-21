@@ -3478,7 +3478,7 @@ function readyDays(sel) {
 // The plan's hours add all cars together, so a card or a plan row asks these which car it was.
 function carSlots() {
   const e = data?.engine || {}, ev = data?.ev, k = T.chg || {};
-  const main = (ev?.car?.choices || []).find((c) => c.id === ev.car.id)?.name || "";
+  const main = (ev?.car?.choices || []).find((c) => c.id === ev.car.id)?.name || ev?.name || "";
   const one = (p, name) => ({ name, m: (p?.slot_min || e.car?.slot_min || 60) * 60000,
     ts: (p?.hours || []).map((t) => new Date(t).getTime()).sort((a, b) => a - b) });
   return [one(e.car, main), ...(data?.flow?.cars || []).map((x, i) => one((e.cars || [])[i], x.name || `${k.car || ""} ${i + 2}`.trim()))];
@@ -3508,16 +3508,18 @@ function carNight(hrs, own, ready, C) {
     ${bars}<line x1="10" y1="64" x2="${W - 10}" y2="64" stroke="var(--line)"/><line x1="10" y1="8" x2="10" y2="64" stroke="var(--text)" stroke-opacity=".2"/><circle cx="10" cy="64" r="3.5" fill="var(--text)"/>${flag}${lab}
     ${mine.length && first ? `<text x="${W / 2}" y="94" text-anchor="middle" font-size="9.5" fill="var(--car)">${esc(C.slots.replace("{a}", hm(first)).replace("{b}", hm(last)))}</text>` : ""}</svg>`;
 }
-function carCard(ev, f) {
-  const C = T_CAR[L] || T_CAR.en, charging = (f.ev || 0) > 30, hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+// x: an extra car (#274) - {i, x: its flow, cv: data.cars[i], cf: its charger's settings, p: its plan}; the same card
+function carCard(ev, f, X = null) {
+  const C = T_CAR[L] || T_CAR.en, sx = X ? `c${X.i + 2}` : "", carW = X ? (X.x.power || 0) : (f.ev || 0), plug = X ? !!X.x.plug : f.plug;
+  const charging = carW > (X ? 100 : 30), hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   // the plan's charging hours from now (and the night's prices for the little graph)
   const now = new Date(), hrs = (data.plan?.hours || []).filter((h) => new Date(h.t).getTime() > now.getTime() - 3600000).slice(0, 18);
   const slots = hrs.filter((h) => (h.car_kwh || 0) > 0);
   // the real times: the plan's own slots (quarters), not the hour they fall in
-  const q = (data.engine?.car?.hours || []).map((t) => new Date(t)).filter((d) => d.getTime() + (data.engine.car.slot_min || 60) * 60000 > now.getTime()).sort((a, b) => a - b);
-  const qmin = (data.engine?.car?.slot_min || 60) * 60000;
-  const first = q[0] || (slots[0] ? new Date(slots[0].t) : null);
-  const last = q.length ? new Date(q[q.length - 1].getTime() + qmin) : slots.length ? new Date(new Date(slots[slots.length - 1].t).getTime() + 3600000) : null;
+  const ep = X ? X.p : data.engine?.car, qmin = (ep?.slot_min || data.engine?.car?.slot_min || 60) * 60000;
+  const q = (ep?.hours || []).map((t) => new Date(t)).filter((d) => d.getTime() + qmin > now.getTime()).sort((a, b) => a - b);
+  const first = q[0] || (!X && slots[0] ? new Date(slots[0].t) : null);
+  const last = X ? null : q.length ? new Date(q[q.length - 1].getTime() + qmin) : slots.length ? new Date(new Date(slots[slots.length - 1].t).getTime() + 3600000) : null;
   // the ring: the car's own level against its target - or, without it, what this charge has taken against "at most"
   const soc = ev.soc_known ? ev.soc : null, tg = ev.soc_known ? ev.target : null;
   const frac = soc != null ? soc / 100 : ev.cap ? Math.min(1, (ev.session_kwh || 0) / ev.cap) : 0, tgF = tg != null ? tg / 100 : 1;
@@ -3526,36 +3528,36 @@ function carCard(ev, f) {
   const tk = Array.from({ length: 60 }, (_, i) => { const a = i * 6 * Math.PI / 180, r2 = i % 5 ? 65 : 66.5;
     return `<line x1="${(66 + 63 * Math.sin(a)).toFixed(1)}" y1="${(66 - 63 * Math.cos(a)).toFixed(1)}" x2="${(66 + r2 * Math.sin(a)).toFixed(1)}" y2="${(66 - r2 * Math.cos(a)).toFixed(1)}" stroke="var(--text)" stroke-opacity="${i % 5 ? .08 : .18}"/>`; }).join("");
   const ring = `<svg viewBox="0 0 132 132" width="124" height="124" style="flex:none">
-      <defs><linearGradient id="evr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="color-mix(in srgb,var(--car) 50%,#fff)"/><stop offset=".55" stop-color="var(--car)"/><stop offset="1" stop-color="color-mix(in srgb,var(--car) 70%,#5a0f3a)"/></linearGradient>
-        <linearGradient id="evlq" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--car)" stop-opacity=".5"/><stop offset="1" stop-color="var(--car)" stop-opacity=".1"/></linearGradient>
-        <clipPath id="evin"><circle cx="66" cy="66" r="47"/></clipPath>
-        <filter id="evgw" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.5"/></filter></defs>${tk}
+      <defs><linearGradient id="evr${sx}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="color-mix(in srgb,var(--car) 50%,#fff)"/><stop offset=".55" stop-color="var(--car)"/><stop offset="1" stop-color="color-mix(in srgb,var(--car) 70%,#5a0f3a)"/></linearGradient>
+        <linearGradient id="evlq${sx}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--car)" stop-opacity=".5"/><stop offset="1" stop-color="var(--car)" stop-opacity=".1"/></linearGradient>
+        <clipPath id="evin${sx}"><circle cx="66" cy="66" r="47"/></clipPath>
+        <filter id="evgw${sx}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.5"/></filter></defs>${tk}
       <circle cx="66" cy="66" r="${R1}" fill="none" stroke="var(--line2)" stroke-width="6"/>
       ${tg != null ? `<circle cx="66" cy="66" r="${R1}" fill="none" stroke="var(--car)" stroke-opacity=".18" stroke-width="6" stroke-dasharray="${C1.toFixed(1)}" stroke-dashoffset="${(C1 * (1 - tgF)).toFixed(1)}" transform="rotate(-90 66 66)"/>` : ""}
-      <circle cx="66" cy="66" r="${R1}" fill="none" stroke="url(#evr)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C1.toFixed(1)}" stroke-dashoffset="${(C1 * (1 - frac)).toFixed(1)}" transform="rotate(-90 66 66)" filter="url(#evgw)" opacity=".65"/>
-      <circle cx="66" cy="66" r="${R1}" fill="none" stroke="url(#evr)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C1.toFixed(1)}" stroke-dashoffset="${(C1 * (1 - frac)).toFixed(1)}" transform="rotate(-90 66 66)"/>
+      <circle cx="66" cy="66" r="${R1}" fill="none" stroke="url(#evr${sx})" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C1.toFixed(1)}" stroke-dashoffset="${(C1 * (1 - frac)).toFixed(1)}" transform="rotate(-90 66 66)" filter="url(#evgw${sx})" opacity=".65"/>
+      <circle cx="66" cy="66" r="${R1}" fill="none" stroke="url(#evr${sx})" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C1.toFixed(1)}" stroke-dashoffset="${(C1 * (1 - frac)).toFixed(1)}" transform="rotate(-90 66 66)"/>
       ${tg != null && tg < 100 ? `<g transform="rotate(${(tg * 3.6).toFixed(1)} 66 66)"><line x1="66" y1="6" x2="66" y2="16" stroke="var(--text)" stroke-width="2" stroke-linecap="round"/></g>` : ""}
       ${charging ? `<circle r="3.2" fill="var(--car)"><animateMotion dur="2.4s" repeatCount="indefinite" path="M66 10 a56 56 0 1 1 -0.1 0"/></circle>` : ""}
       <circle cx="66" cy="66" r="47" fill="var(--surface2)"/>
-      <g clip-path="url(#evin)"><path class="rtwave" d="${wave(lvl)}" fill="url(#evlq)"/><path class="rtwave rtwave2" d="${wave(lvl + 3)}" fill="var(--car)" fill-opacity=".10"/>
+      <g clip-path="url(#evin${sx})"><path class="rtwave" d="${wave(lvl)}" fill="url(#evlq${sx})"/><path class="rtwave rtwave2" d="${wave(lvl + 3)}" fill="var(--car)" fill-opacity=".10"/>
         ${tg != null && tg < 100 ? `<line x1="19" x2="113" y1="${tgY.toFixed(1)}" y2="${tgY.toFixed(1)}" stroke="var(--text)" stroke-opacity=".35" stroke-dasharray="2 3"/>` : ""}</g>
-      <g transform="translate(37.2 30) scale(.9)" style="color:${f.plug || charging ? "var(--text)" : "var(--faint)"}">${CAR_IC}</g>
+      <g transform="translate(37.2 30) scale(.9)" style="color:${plug || charging ? "var(--text)" : "var(--faint)"}">${CAR_IC}</g>
       ${soc != null ? `<text x="66" y="77" text-anchor="middle" class="rtn" font-size="24" font-weight="600" fill="var(--text)" letter-spacing="-.5">${num(soc, 0)}<tspan font-size="12" fill="var(--muted)" dx="1">%</tspan></text>
         <text x="66" y="93" text-anchor="middle" font-size="9.5" fill="var(--muted)" letter-spacing=".06em">${esc(C.target.replace("{p}", num(tg, 0)).toUpperCase())}</text>`
       : `<text x="66" y="77" text-anchor="middle" class="rtn" font-size="21" font-weight="600" fill="var(--text)" letter-spacing="-.5">${num(ev.session_kwh || 0, 1)}</text>
         <text x="66" y="93" text-anchor="middle" font-size="9.5" fill="var(--muted)">${ev.cap ? esc(C.cap.replace("{x}", num(ev.cap, 0))) : "kWh"}</text>`}</svg>`;
   // the big line: charging now, ready at, or plug it in
-  const ready = ev.ready && ev.ready !== "00:00:00" ? String(ev.ready).slice(0, 5) : null;
+  const ready = X ? (X.cf.ready ? String(X.cf.ready).slice(0, 5) : null) : ev.ready && ev.ready !== "00:00:00" ? String(ev.ready).slice(0, 5) : null;
   const need = soc != null && tg != null && soc < tg && ev.car_kwh ? (tg - soc) / 100 * ev.car_kwh : null;
-  const big = charging ? [C.nowC, `${num((f.ev || 0) / 1000, 1)} kW`] : !f.plug ? ["", T.notPlugged] : ready ? [T.readyAt, ready] : first ? [C.from.replace("{t}", "").trim() || "", hm(first)] : ["", C.noPlan];
+  const big = charging ? [C.nowC, `${num(carW / 1000, 1)} kW`] : !plug ? ["", T.notPlugged] : ready ? [T.readyAt, ready] : first ? [C.from.replace("{t}", "").trim() || "", hm(first)] : ["", C.noPlan];
   const pills = [need != null ? `<span class="rtpill rtn"><i style="background:var(--car)"></i>+${num(need, 1)} kWh</span>` : "",
-    first && !charging && f.plug ? `<span class="rtpill rtn">${esc(C.from.replace("{t}", hm(first)))}</span>` : "",
-    !f.plug ? `<span class="rtpill">${esc(C.plugIn)}</span>` : ""].filter(Boolean).join("");
+    first && !charging && plug ? `<span class="rtpill rtn">${esc(C.from.replace("{t}", hm(first)))}</span>` : "",
+    !plug ? `<span class="rtpill">${esc(C.plugIn)}</span>` : ""].filter(Boolean).join("");
   const hero = `<div style="display:flex;align-items:center;gap:16px;margin-top:12px">${ring}<div style="min-width:0">
       ${big[0] ? `<div class="rtkv">${esc(big[0])}</div>` : ""}<div class="rtval rtn" style="font-size:${/\d/.test(big[1]) ? 40 : 24}px;line-height:1.05">${esc(big[1])}</div>
       ${pills ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${pills}</div>` : ""}</div></div>`;
   // charging now: where it comes from - the grid and the house battery feed the car first (the sun the house first), the sun the rest
-  const car = Math.max(0, f.ev || 0), gW = Math.min(car, Math.max(0, f.grid || 0)), bW = Math.min(car - gW, Math.max(0, -(f.battery || 0)));
+  const car = Math.max(0, carW), gW = Math.min(car, Math.max(0, f.grid || 0)), bW = Math.min(car - gW, Math.max(0, -(f.battery || 0)));
   const sW = (f.pv || 0) > 30 ? Math.max(0, car - gW - bW) : 0, src = [["sun", sW, C.sun], ["battery", bW, C.batt], ["grid", sW || bW ? gW : car - sW - bW, C.grid]].filter((x) => x[1] > 30);
   const flowLine = charging ? src.map(([k, w, l]) => { const c = `var(--${k === "battery" ? "batt" : k})`;
     return `<div class="evflow"><span class="evnode" style="--c:${c}">${icon(k)}</span>
@@ -3564,17 +3566,18 @@ function carCard(ev, f) {
       <span class="evnode" style="--c:var(--car)"><svg viewBox="0 0 64 28" width="24" height="12" style="color:var(--car)">${CAR_IC}</svg></span></div>`; }).join("") : "";
   // this charge so far: kWh, what it cost, and how much the sun gave
   const ch = ev.charge;
-  const sess = ch && f.plug ? `<div class="evstats"><div><span>${esc(C.kwh)}</span><b class="rtn">${num(ev.session_kwh ?? ch.kwh, 1)} kWh</b></div>
+  const sess = ch && plug ? `<div class="evstats"><div><span>${esc(C.kwh)}</span><b class="rtn">${num(ev.session_kwh ?? ch.kwh, 1)} kWh</b></div>
       <div><span>${esc(C.cost)}</span><b class="rtn">${kr(ch.cost)}</b></div><div><span>${esc(C.sunp)}</span><b class="rtn" style="color:var(--sun)">${Math.round(ch.sun * 100)} %</b></div></div>` : "";
   // today, all its charges (#76) - when it says more than this charge: unplugged, or several charges today
   const td = ev.today;
   const today = td && (!sess || Math.abs(td.kwh - (ev.session_kwh ?? ch.kwh)) > 0.1) ? `<div class="rtkv" style="margin-top:12px">${esc(C.today)}</div><div class="evstats" style="margin-top:6px"><div><span>${esc(C.kwh)}</span><b class="rtn">${num(td.kwh, 1)} kWh</b></div>
       <div><span>${esc(C.cost)}</span><b class="rtn">${kr(td.cost)}</b></div><div><span>${esc(C.sunp)}</span><b class="rtn" style="color:var(--sun)">${Math.round(td.sun * 100)} %</b></div></div>` : "";
   // the night ahead: this car's own slots only (#274: the plan's hours hold the other chargers' too)
-  const own = carSlots()[0];
+  const own = carSlots()[X ? X.i + 1 : 0];
   if (!own.ts.length && q.length) own.ts = q.map((d) => d.getTime());
-  else if (!own.ts.length && !(data?.flow?.cars || []).length) { own.ts = slots.map((h) => new Date(h.t).getTime()); own.m = 3600000; }
-  const graph = hrs.length > 3 && f.plug ? carNight(hrs, own, ready, C) : "";
+  else if (!X && !own.ts.length && !(data?.flow?.cars || []).length) { own.ts = slots.map((h) => new Date(h.t).getTime()); own.m = 3600000; }
+  const graph = hrs.length > 3 && plug ? carNight(hrs, own, ready, C) : "";
+  if (X) return carCardMore(X, { C, hero, flowLine, graph, sess, today, plug, charging, title: own.name });
   // the settings, in clean rows; "charge now" as the big button
   const modes = T.y?.carModes || { cheapest: "Cheapest", solar: "Sun only" }, mode = settings?.settings?.ev_mode || data.settings?.ev_mode || "cheapest";
   const rows = [
@@ -3589,8 +3592,18 @@ function carCard(ev, f) {
   const btn = ev.manual != null && !ev.manual && ev.paused ? `<div class="muted" style="margin:10px 0 0">${esc(P.paused)}</div><button class="evnow on" data-ev="pause" data-on="0">${esc(P.resume)}</button>`
     : ev.manual != null && !ev.manual && charging ? `<button class="evnow on" data-ev="pause" data-on="1">${stopIc}${esc(P.stop)}</button>`
     : ev.manual != null ? `<button class="evnow ${ev.manual ? "on" : ""}" data-ev="manual" aria-label="${T.chargeNow}"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M13 2.5 5.5 13.5H12l-1 8 7.5-11H12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>${ev.manual ? esc(f.plug || charging ? C.stop : (C.stopWait || C.stop)) : T.chargeNow}</button>` : "";
-  return `<div class="card fade evcard"><div class="rthd"><svg viewBox="0 0 64 28" class="rti" style="color:var(--car);width:24px">${CAR_IC}</svg>${esc(carSlots()[0].name || T.carTitle)}${ev.session_kwh != null ? `<span class="r rtn" style="font-weight:500;color:var(--muted)">${num(ev.session_kwh, 1)} kWh ${T.session}</span>` : ""}</div>
+  return `<div class="card fade evcard"><div class="rthd"><svg viewBox="0 0 64 28" class="rti" style="color:var(--car);width:24px">${CAR_IC}</svg>${esc(carSlots()[0].name || ev.name || T.carTitle)}${ev.session_kwh != null ? `<span class="r rtn" style="font-weight:500;color:var(--muted)">${num(ev.session_kwh, 1)} kWh ${T.session}</span>` : ""}</div>
     ${hero}${carShort(data?.engine?.car)}${flowLine}${graph}${sess}${today}<div class="rtsec" style="padding-top:4px">${rows}</div>${btn}</div>`;
+}
+// An extra car's card: the first car's look (#274), its own settings - ready at, its level or "at most", charge now
+function carCardMore(X, o) {
+  const { i, x, cv, cf, p } = X, { C } = o;
+  const rows = [carPick(`car${i + 2}`, cv.car, "evrow"),
+    `<div class="evrow"><div class="t"><b>${T.readyAt}</b><span>${T.xChargedBy}</span></div><div class="evpair"><input type="time" class="evtime rtn" data-chgready="${i}" value="${esc(cf.ready || "")}"></div></div>`,
+    cv.soc_known ? carSocHtml(cv, true) : `<div class="evrow"><div class="t"><b>${T.atMost}</b><span>${T.xPerCharge}</span></div><span class="unitin"><input class="numin" type="number" step="1" data-chgcap="${i}" value="${cf.need_kwh ?? ""}" placeholder="20"><i>kWh</i></span></div>`].join("");
+  const btn = `<button class="evnow ${cf.now ? "on" : ""}" data-chgnow="${i}" aria-label="${T.chargeNow}"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M13 2.5 5.5 13.5H12l-1 8 7.5-11H12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>${cf.now ? esc(o.plug || o.charging ? C.stop : (C.stopWait || C.stop)) : T.chargeNow}</button>`;
+  return `<div class="card fade evcard"><div class="rthd"><svg viewBox="0 0 64 28" class="rti" style="color:var(--car);width:24px">${CAR_IC}</svg>${esc(o.title || x.name || (T.chg?.car || "") + " " + (i + 2))}${x.session_kwh != null ? `<span class="r rtn" style="font-weight:500;color:var(--muted)">${num(x.session_kwh, 1)} kWh ${T.session}</span>` : ""}</div>
+    ${o.hero}${x.plug ? carShort(p) : ""}${o.flowLine}${o.graph}${o.sess}${o.today}<div class="rtsec" style="padding-top:4px">${rows}</div>${btn}</div>`;
 }
 function carShort(plan) {
   // The car won't be ready in time: said plainly on its card (what the planned hours leave short, and when it leaves)
@@ -4910,31 +4923,19 @@ function carPick(part, cv, cls = "ctl") {
     <select data-carin="${part}">${cv.choices.map((c, i) => `<option value="${esc(c.id)}" ${c.id === cv.id ? "selected" : ""}>${esc(c.name || k.n.replace("{n}", i + 1))}</option>`).join("")}</select></div>`;
 }
 function moreCars() {
-  const list = data?.flow?.cars || [], plans = data?.engine?.cars || [], conf = data?.settings?.chargers || [], c = T.chg;
-  return list.map((x, i) => {
-    const p = plans[i] || {}, cf = conf[i] || {}, cv = (data?.cars || [])[i] || {}, charging = (x.power || 0) > 100;
-    const hrs = (p.hours || []).map((t) => clock(t)).filter((v, j, a) => a.indexOf(v) === j);
-    return `<div class="card fade"><div class="eyebrow"><span>${esc(x.name || c.car + " " + (i + 2))}</span>${x.session_kwh != null ? `<span>${num(x.session_kwh, 1)} kWh ${T.session}</span>` : ""}</div>
-    <div class="car"><span style="color:${charging ? "var(--car)" : "var(--faint)"}">${CAR_ART}</span>
-      <div><div class="st">${charging ? `${T.charging} ${kw(x.power)}` : x.plug ? T.plugged : T.notPlugged}</div>
-      <div class="muted">${x.plug ? (hrs.length ? c.planned.replace("{x}", hrs.join(", ")) : c.none) : T.xPlugIn}</div></div></div>
-    ${x.plug ? carShort(p) : ""}
-    ${(() => { const now = new Date(), hrs = (data.plan?.hours || []).filter((h) => new Date(h.t).getTime() > now.getTime() - 3600000).slice(0, 18);
-      return x.plug && hrs.length > 3 ? carNight(hrs, carSlots()[i + 1], null, T_CAR[L] || T_CAR.en) : ""; })()}
-    ${carPick(`car${i + 2}`, cv.car)}
-    ${cv.soc_known ? carSocHtml(cv) : ""}
-    <div class="ctl"><div class="t"><b>${T.chargeNow}</b><span>${T.xFullSpeed}</span></div><button class="toggle car ${cf.now ? "on" : ""}" data-chgnow="${i}"></button></div>
-    <details class="adv" data-adv="car${i + 2}" ${advOpen.has("car" + (i + 2)) ? "open" : ""}><summary>${T.readyAt} ${cf.ready ? esc(cf.ready) : ""}${cv.soc_known ? "" : ` · ${T.atMost} ${cf.need_kwh ?? 20} kWh`}</summary>
-    <div class="ctl"><div class="t"><b>${T.readyAt}</b><span>${T.xChargedBy}</span></div><input type="time" data-chgready="${i}" value="${esc(cf.ready || "")}"></div>
-    ${cv.soc_known ? "" : `<div class="ctl"><div class="t"><b>${T.atMost}</b><span>${T.xPerCharge}</span></div><span class="unitin"><input class="numin" type="number" step="1" data-chgcap="${i}" value="${cf.need_kwh ?? ""}" placeholder="20"><i>kWh</i></span></div>`}</details></div>`;
-  }).join("");
+  // each extra car on the first car's card (#274): its ring, its night, today's charging and its own buttons
+  const list = data?.flow?.cars || [], plans = data?.engine?.cars || [], conf = data?.settings?.chargers || [];
+  return list.map((x, i) => { const cv = (data?.cars || [])[i] || {};
+    const ev = { soc_known: !!cv.soc_known, soc: cv.soc, target: cv.target, cap: cv.soc_known ? null : ((conf[i] || {}).need_kwh ?? 20),
+      session_kwh: x.session_kwh, car_kwh: cv.car_kwh, charge: cv.charge, today: cv.today };
+    return carCard(ev, data?.flow || {}, { i, x, cv, cf: conf[i] || {}, p: plans[i] || {} }); }).join("");
 }
 /** An extra car's level, its target and the next trip - like the first car's (evSocHtml), for charger n. */
-function carSocHtml(cv) {
+function carSocHtml(cv, compact = false) {
   const E = T.evs, soc = cv.soc, tg = cv.target, n = cv.n;
   const left = soc != null && soc < tg ? E.missing.replace("{x}", num((tg - soc) / 100 * cv.car_kwh / 0.9, 1)) : soc != null ? E.reached : "";
-  return `<div class="ctl evsoc"><div class="t"><b>${E.soc}</b><span>${esc(left)}</span></div><div class="evpct">${soc != null ? num(soc, 0) : "–"}<small>%</small></div></div>
-    <div class="evbar"><span style="width:${soc ?? 0}%"></span><i style="left:${tg}%"></i></div>
+  return `${compact ? "" : `<div class="ctl evsoc"><div class="t"><b>${E.soc}</b><span>${esc(left)}</span></div><div class="evpct">${soc != null ? num(soc, 0) : "–"}<small>%</small></div></div>
+    <div class="evbar"><span style="width:${soc ?? 0}%"></span><i style="left:${tg}%"></i></div>`}
     <div class="ctl"><div class="t"><b>${E.target}</b><span>${E.targetH}</span></div>
       <div class="seg evt">${[60, 70, 80, 90, 100].map((v) => `<button data-cartarget="${n}:${v}" class="${!cv.trip && cv.everyday === v ? "on" : ""}">${v}</button>`).join("")}</div></div>
     <div class="ctl"><div class="t"><b>${E.trip}</b><span>${E.tripH}</span></div><button class="toggle car ${cv.trip ? "on" : ""}" data-cartrip="${n}" aria-label="${E.trip}"></button></div>
