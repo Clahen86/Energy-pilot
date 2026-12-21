@@ -1820,6 +1820,25 @@ class Controller:
             return None
         return max(self.PEAK_CAP_STEP_W, int(math.ceil(need / self.PEAK_CAP_STEP_W) * self.PEAK_CAP_STEP_W))
 
+    SURPRISE_W = 1000  # the house over what the plan counted on by this much: a load it didn't see coming
+
+    def _surprise_cap(self, f: dict[str, Any], step: dict[str, Any], slot_h: float) -> int | None:
+        """Covering the house with a power tariff counting: the battery's power when the house uses far more than the
+        plan's slot counted on - the plan's own, or what keeps the grid just under the month's peak if more (500 W
+        steps, up). None: no tariff, no limit the battery can take, or nothing unexpected (#279)."""
+        limit = self._peak_limit_w()
+        if limit is None or not self.can_cap_house() or f.get("house") is None:
+            return None
+        try:
+            plan_w = max(0.0, float(step["house"]) - float(step.get("sun") or 0.0)) / max(slot_h, 0.25) * 1000
+        except (KeyError, TypeError, ValueError):
+            return None
+        use = float(f["house"]) - max(0.0, float(f.get("pv") or 0.0))
+        if use < plan_w + self.SURPRISE_W:
+            return None
+        need = use - (limit - self.PEAK_MARGIN_W)
+        return max(500, int(math.ceil(max(plan_w, need) / 500) * 500))
+
     def _below_peak_reserve(self, f: dict[str, Any]) -> bool:
         """The battery is at or under the level kept for peaks (a power tariff that counts now)."""
         if not getattr(self, "engine", None) or f.get("soc") is None:
@@ -1925,6 +1944,11 @@ class Controller:
                     house_cap = min(house_cap, cap) if house_cap else cap
             elif intent in ("normal", "export") and not peak and self._below_peak_reserve(f):
                 intent = "hold"  # the reserve for peaks is kept: only a peak may use it (the plan can't see under it)
+            if intent == "normal" and (cap := self._surprise_cap(f, step, (b.get("slot_min") or 60) / 60)) is not None:
+                # A power tariff and the house suddenly using far more than the plan counted on (a sauna): the battery
+                # gives what the plan meant, or what keeps the grid under the peak if that is more - the rest is bought,
+                # so the battery isn't emptied in an hour (#279)
+                house_cap = min(house_cap, cap) if house_cap else cap
             slot_h = (b.get("slot_min") or 60) / 60  # the step is one price slot (a quarter of an hour in Europe)
             # The time left of the slot: the battery is to reach the step's level by its end, so the power follows
             # what is really left - not the whole slot (that left the battery above the plan when the house used less).

@@ -63,3 +63,27 @@ def test_the_guard_lets_go_once_the_house_is_well_under():
     assert c._peak_guard({"grid": 900, "battery": 0}, now=1010) is True  # under, but only just seen
     assert c._peak_guard({"grid": 900, "battery": 0}, now=1040) is False  # well under: back to the plan
     assert c._peak_until == 1040  # (truthy: the peak loop hands back to the plan)
+
+
+def test_a_sauna_while_covering_the_house_takes_only_what_keeps_under_the_peak():
+    # #279: the plan let the battery cover ~0.6 kW; a 6 kW sauna came on - the battery gives what keeps the grid
+    # just under the 2.5 kW peak, not all 6 kW
+    c = _ctl()
+    c._peak_limit_w = lambda: 2500.0
+    c.can_cap_house = lambda: True
+    step = {"house": 0.15, "sun": 0.0}  # kWh in the quarter: 0.6 kW
+    assert c._surprise_cap({"house": 6000, "pv": 0}, step, 0.25) == 4000  # 6000 - 2300 = 3700 -> 4000
+    # the plan's own power when that is more than the peak needs
+    assert c._surprise_cap({"house": 2500, "pv": 0}, {"house": 0.3, "sun": 0}, 0.25) == 1500
+    # nothing unexpected: no cap
+    assert c._surprise_cap({"house": 1000, "pv": 0}, step, 0.25) is None
+
+
+def test_no_cap_without_a_tariff_or_a_limit_to_set():
+    c = _ctl()
+    c._peak_limit_w = lambda: None
+    c.can_cap_house = lambda: True
+    assert c._surprise_cap({"house": 6000}, {"house": 0.15}, 0.25) is None
+    c._peak_limit_w = lambda: 2500.0
+    c.can_cap_house = lambda: False
+    assert c._surprise_cap({"house": 6000}, {"house": 0.15}, 0.25) is None

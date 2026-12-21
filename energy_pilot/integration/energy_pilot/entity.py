@@ -8,6 +8,18 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import DOMAIN, Pilot
 
 
+# The first car's entities and their extra-car names, "{car}: …" (#274)
+NAMED = {"next_car_charge": "car_next_charge", "charge_now": "car_charge_now", "next_trip": "car_next_trip",
+         "ready_at": "car_ready_at", "at_most": "car_at_most", "charge_to": "car_charge_to", "car_in": "car_car_in"}
+
+
+def main_car_name(pilot: Pilot) -> str:
+    """The first car's name: the car picked in its charger, else the device its level comes from - or ""."""
+    ev = (pilot.data or {}).get("ev") or {}
+    c = ev.get("car") or {}
+    return next((x.get("name") for x in c.get("choices") or [] if x.get("id") == c.get("id")), "") or ev.get("name") or ""
+
+
 class PilotEntity(CoordinatorEntity[Pilot]):
     _attr_has_entity_name = True
 
@@ -15,6 +27,11 @@ class PilotEntity(CoordinatorEntity[Pilot]):
         super().__init__(pilot)
         self._attr_translation_key = key
         self._attr_unique_id = f"{DOMAIN}_{key}"
+        if key in NAMED and (name := main_car_name(pilot)):
+            # the first car's entities named after it too ("Polestar 4: Charge now"), like the extra cars' - the ids
+            # stay as they are, so dashboards and automations go on working
+            self._attr_translation_key = NAMED[key]
+            self._attr_translation_placeholders = {"car": name}
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, "pilot")}, name="Energy Pilot", manufacturer="Energy Pilot")
 
     @property

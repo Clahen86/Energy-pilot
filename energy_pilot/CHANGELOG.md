@@ -6,6 +6,14 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.29.0 – 2026-12-21
+- Hanchu ESS (hanchuess): new profile - Self-consumption for normal and hold, User-defined with a charge or discharge slot from now for charging and selling, and "Confirm write" after each change (#286)
+- Capacity tariff: when the house suddenly uses far more than planned (a sauna) while the battery covers it, the battery gives what the plan meant, or what keeps the grid under the month's peak - so it isn't emptied in an hour (#279)
+- Self-test: every charger is tested, each result with its car's name (#274)
+- Self-test on SolPlanet: selling works out the output from the house as it is right then and tries no other modes - about 5 minutes instead of 30, and no charging during the selling test (#283, #289)
+- Sigenergy: starts with the battery power counting charging as minus, as three homes found (#290)
+- Phone link: when Home Assistant has no address from outside, the copied link starts with its own address, so it opens at home (#279)
+
 ## 1.28.0 – 2026-12-21
 - Faster on small machines: the plan is worked out in the background, so Settings, the companion and the controls answer at once. Saving a setting answers straight away, and Settings opens faster (#216)
 - Two cars: every car gets the same big card - its level in the ring, today's charging and price, "Ready at" and the "Charge now" button. Without a car picked, the main card takes its name from the car its level comes from (#274)

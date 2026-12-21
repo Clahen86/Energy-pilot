@@ -34,7 +34,7 @@ WAIT_S = {"local": 120, "slow": 300, "cloud": 600, "car": 180}  # a cloud (Alpha
 # Predbat gives every mode 5 minutes for the same reason ("cloud integrations can take minutes to report it").
 CLOUD = {"alphaess", "tesla", "ecoflow", "foxess", "growatt_server", "anker_solix", "ep_cube"}
 SLOW_CHARGERS = {"wallbox", "nexblue", "nexblue_hass", "easee", "zaptec", "ohme", "myenergi", "monta", "defa_power", "chargeamps"}
-SLOW = {"luxpower", "luxpython", "solplanet"}  # local, but slow to act or read back: up to 2 minutes a step (#158, #277)
+SLOW = {"luxpower", "luxpython", "solplanet", "hanchu"}  # slow to act or read back: up to 2 minutes a step (#158, #277, #286)
 READY_WAIT_S = 900  # an inverter waking up (a profile's "ready" sensor) gets this long before the clock starts
 WEEKDAY = re.compile(r"\b(mon|tues|wednes|thurs|fri|satur|sun)day\b", re.I)
 MAX_TRIES = 5  # other options tried for one step
@@ -183,7 +183,8 @@ class SelfTest:
         else:
             out["battery"] = "no_battery"
         if self.ctl.entities.get("car") or self.ctl.platforms.get("car"):
-            out["car"] = None if f.get("plug") else "not_plugged"
+            # any charger with a car in it: the others are tested too, each skipped when empty (#274)
+            out["car"] = None if f.get("plug") or any(c.get("plug") for c in f.get("cars") or []) else "not_plugged"
         else:
             out["car"] = "no_charger"
         return out
@@ -204,7 +205,8 @@ class SelfTest:
         from . import profileshare
 
         custom = self.ov.settings.get("custom_profile") or {}  # the own profile as tested (sharing: not a later change)
-        self._save(parts=parts, results=[], step=None, started=time.time(), finished=None, restored=None, stopped=False,
+        extra = self._extra_cars() if "car" in parts else []
+        self._save(parts=parts + extra, names=self._car_names(), results=[], step=None, started=time.time(), finished=None, restored=None, stopped=False,
                    profile_sig=profileshare.signature(custom) if self.ctl.profile_key("battery") == "custom" else None)
         self._task = asyncio.create_task(self._run(parts))
         return True
@@ -258,8 +260,29 @@ class SelfTest:
                     self.ctl.last.pop(p, None)
 
     # ---------- the test ----------
+    def _extra_cars(self) -> list[str]:
+        """The extra chargers (car2, car3 …) - tested after the first one (#274: only charger 1 was)."""
+        try:
+            return list(self.ctl.car_parts()) if hasattr(self.ctl, "car_parts") else []
+        except Exception:  # noqa: BLE001
+            return []
+
+    def _car_names(self) -> dict[str, str]:
+        """Each charger's car by name, for the results ("Nissan Leaf · Start charging")."""
+        out: dict[str, str] = {}
+        try:
+            ev = (self.ov.ev() if hasattr(self.ov, "ev") else None) or {}
+            c = ev.get("car") or {}
+            out["car"] = next((x.get("name") for x in c.get("choices") or [] if x.get("id") == c.get("id")), "") or ev.get("name") or ""
+            for x in (self.ov.cars() if hasattr(self.ov, "cars") else None) or []:
+                out[f"car{x['n']}"] = x.get("name") or ""
+        except Exception:  # noqa: BLE001 - names are only for show
+            pass
+        return {k: v for k, v in out.items() if v}
+
     async def _run(self, parts: list[str]) -> None:
-        self.ctl.testing = set(parts)
+        extra = self._extra_cars() if "car" in parts else []
+        self.ctl.testing = set(parts) | set(extra)
         try:
             # A charger or inverter chosen a moment ago (#267: a Zappi set up and tested at once): its controls are
             # looked for first, so the test doesn't fail on "no controls" before the next round finds them
@@ -269,7 +292,7 @@ class SelfTest:
                     await self.ctl.discover()
                 except Exception:  # noqa: BLE001 - tested with what there is
                     pass
-            snap = self._snapshot(parts)
+            snap = self._snapshot(parts + extra)
             snap.update(await self._reg_snapshot(parts))
             self._mem = snap  # kept here too: put back even if the file can't hold it
             self._save(saved=snap)
@@ -279,13 +302,17 @@ class SelfTest:
                 await self._battery()
             if "car" in parts and not self._stop:
                 await self._car()
+                for i, part in enumerate(extra):
+                    if self._stop:
+                        break
+                    await self._car_more(i, part)
         except Exception:  # noqa: BLE001
             _LOGGER.warning("Test failed", exc_info=True)
             self._result("error", "error", "failed", note="error")
         finally:
             await self._restore()
             self.ctl.testing = set()
-            for p in parts:
+            for p in parts + extra:
                 self.ctl.last.pop(p, None)  # the plan takes over again at once
             self._save(step=None, finished=time.time(), stopped=self._stop)
             tel = getattr(self.ov, "telemetry", None)
@@ -316,7 +343,7 @@ class SelfTest:
                     except Exception:  # noqa: BLE001
                         continue
             return sorted(ids)
-        return sorted(e for e in self.ctl.entities.get("car", []) if e.split(".")[0] in ("select", "number", "switch"))
+        return sorted(e for e in self.ctl.entities.get(part, []) if e.split(".")[0] in ("select", "number", "switch"))
 
     def _snapshot(self, parts: list[str]) -> dict[str, str]:
         out = {}
@@ -553,7 +580,10 @@ class SelfTest:
             self._result(part, intent, "skipped", why="export_limited", seen={k: f.get(k) for k in ("battery", "grid")})
             return
         # Not right: try the control's other options, one at a time.
-        for c, opt in ([] if reg_refused else self._alternatives(calls, intent)):
+        # A profile that knows its one working recipe (SolPlanet's selling: Custom mode and a discharge slot) isn't
+        # tried in other modes: they never sell, one of them charges, and each takes 5 minutes (#289)
+        fixed = intent in ((_adapters().PROFILES.get(self.ctl.profile_key(part) or "") or {}).get("no_alternatives") or ())
+        for c, opt in ([] if reg_refused or fixed else self._alternatives(calls, intent)):
             if self._stop:
                 return
             self._save(step={"part": part, "step": intent, "since": time.time(), "trying": {"entity": c["data"]["entity_id"], "option": opt}})
@@ -695,7 +725,11 @@ class SelfTest:
             want = self.ctl.intents().get("battery") or {"ctx": {}}
         except Exception:  # noqa: BLE001 - no plan yet: the test still runs
             want = {"ctx": {}}
-        ctx = {**_ctx_defaults(), **want["ctx"]}
+        # the time windows from now, never the plan's: its hour may have started long ago, and a SolPlanet slot from
+        # 11:30 is over at 14:22 - the inverter then did nothing (#289)
+        from datetime import datetime
+
+        ctx = {**_ctx_defaults(), **want["ctx"], **_adapters().alpha_windows(datetime.now())}
         ctx = _limit(ctx, soc)
         ctx.update(self._own_limits_ctx())
         from .control import out_w
@@ -735,6 +769,12 @@ class SelfTest:
             if intent == "export" and not self.ov.settings.get("battery_export"):
                 self._result("battery", intent, "skipped", why="export_off")  # said, not left out without a word (#277)
                 continue
+            if intent == "export":
+                # the house as it is now, minutes after the start (SolPlanet's whole output: house + sale) - at the start
+                # it used 430 W, when selling began 2.6 kW, and 1500 W didn't even cover the house (#283)
+                from .control import out_w
+                ctx["out_w"] = out_w((self.ov.flow() or {}).get("house"), ctx.get("power_w"))
+                ctx.update(_adapters().alpha_windows(datetime.now()))  # and the selling slot from now
             min_soc = float(ctx.get("min_soc") or 10)
             if intent == "export" and soc is not None and soc <= min_soc + 5:
                 self._result("battery", intent, "skipped", why="empty")
@@ -856,6 +896,37 @@ class SelfTest:
                 if not base["ev_high"] or base["ev_high"] < 1000:
                     self._result("car", "low", "skipped", why="not_charging")
                     self._result("car", "stop", "skipped", why="not_charging")
+                    return
+
+    async def _car_more(self, i: int, part: str) -> None:
+        """An extra charger (car2 …): start, a lower current and stop, like the first - judged by its own power."""
+        def power(fl: dict[str, Any] | None) -> float | None:
+            cars = (fl or {}).get("cars") or []
+            return cars[i].get("power") if i < len(cars) else None
+
+        cars0 = (self.ov.flow() or {}).get("cars") or []
+        if not (i < len(cars0) and cars0[i].get("plug")):
+            for step in ("start", "low", "stop"):
+                self._result(part, step, "skipped", why="not_plugged")
+            return
+        plat = (getattr(self.ctl, "platforms", None) or {}).get(part)
+        onoff = bool(getattr(self.ctl, "onoff", lambda _p: False)(part))
+        low = max(6, int(getattr(self.ctl, "min_amps", lambda _p: None)(part) or 6))
+        wait = react.wait(WAIT_S["car"] * (2 if plat in SLOW_CHARGERS else 1), self.ov.settings, react.key("car", plat))
+        base: dict[str, Any] = {}
+        for step, intent, amps in (("start", "charge", 16), ("low", "charge", low), ("stop", "stop", 16)):
+            if self._stop:
+                return
+            if step == "low" and onoff:
+                self._result(part, "low", "skipped", why="onoff")
+                continue
+            calls = self.ctl.calls(part, {"intent": intent, "ctx": {"current": amps}})
+            await self._step(part, step, calls, lambda fl, b, s=step: _expect_car(s, {"ev": power(fl)}, b), wait, base)
+            if step == "start":
+                base["ev_high"] = power(self.ov.flow())
+                if not base["ev_high"] or base["ev_high"] < 1000:
+                    self._result(part, "low", "skipped", why="not_charging")
+                    self._result(part, "stop", "skipped", why="not_charging")
                     return
 
     def _charger_locked(self) -> bool:

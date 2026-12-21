@@ -4635,7 +4635,7 @@ function testCard() {
       <button class="stgo" data-st-start ${any ? "" : "disabled"}>${t.start}</button>${autoTestRow(t)}</div>`;
   }
   const parts = s.parts || [];
-  const rows = parts.flatMap((p) => ST_ORDER[p].filter((k) => p !== "battery" || k !== "export" || res.some((r) => r.step === "export") || running).map((k) => {
+  const rows = parts.flatMap((p) => (ST_ORDER[p] || ST_ORDER.car).filter((k) => p !== "battery" || k !== "export" || res.some((r) => r.step === "export") || running).map((k) => {
     const r = res.find((x) => x.part === p && x.step === k), now = running && s.step && s.step.part === p && s.step.step === k;
     let m = "○", cls = "", line = t.waiting;
     if (now) { m = `<div class="stspin"></div>`; cls = "now"; line = s.step.trying ? t.trying.replace("{o}", esc(s.step.trying.option)) : "…"; }
@@ -4649,7 +4649,7 @@ function testCard() {
     }
     const undo = r && r.result === "fixed" && (s.fixes || []).some((f) => f.entity === r.entity && f.intent === k)
       ? `<button class="stundo" data-st-undo="${p}|${k}|${esc(r.entity)}">${t.undo}</button>` : "";
-    return `<li class="${cls}"><span class="m">${m}</span><div><b>${(p === "car" ? "🚗 " : "")}${t.steps[k]}</b><span>${line}</span></div>${undo}</li>`;
+    return `<li class="${cls}"><span class="m">${m}</span><div><b>${p.startsWith("car") ? `🚗 ${s.names?.[p] ? esc(s.names[p]) + " · " : ""}` : ""}${t.steps[k]}</b><span>${line}</span></div>${undo}</li>`;
   }));
   const err = res.find((r) => r.step === "error");
   if (err) rows.push(`<li class="bad"><span class="m">❌</span><div><b>${t.steps.error}</b><span>${t.why.error}</span></div></li>`);
@@ -5386,7 +5386,10 @@ document.addEventListener("click", async (e) => {
   const A = T_APP[L] || T_APP.en;
   if (t.matches("[data-app-open]")) { appOpen = !appOpen; if (appOpen && !appLinks) appLinks = await api("/api/app_links").catch(() => null); render(true); return; }
   if (t.matches("[data-app-ctl]")) { appCtl = !appCtl; t.classList.toggle("on", appCtl); return; }
-  if (t.matches("[data-app-copy]")) { try { await navigator.clipboard.writeText(t.dataset.appCopy); toast(A.copied); } catch (_) { window.prompt(A.copy, t.dataset.appCopy); } return; }
+  if (t.matches("[data-app-copy]")) {
+    // no address from outside: Home Assistant's own one in front, as it is open here (#279: "/energy_pilot/app/…" alone)
+    const url = t.dataset.appCopy.startsWith("/") ? (() => { try { return window.top.location.origin; } catch (_) { return location.origin; } })() + t.dataset.appCopy : t.dataset.appCopy;
+    try { await navigator.clipboard.writeText(url); toast(A.copied); } catch (_) { window.prompt(A.copy, url); } return; }
   if (t.matches("[data-app-del]")) { if (!confirm(A.delq)) return; appLinks = await api("/api/app_links", { delete: t.dataset.appDel }).catch(() => appLinks); render(true); return; }
   if (t.matches("[data-app-add]")) {
     const name = ($("#app-name")?.value || "").trim() || A.name.split(",")[0];

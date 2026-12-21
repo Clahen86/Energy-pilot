@@ -13,7 +13,7 @@ def test_controls_are_looked_for_before_the_test():
         ctl.entities["car"] = ["select.zappi_charge_mode"]
 
     ctl = SimpleNamespace(entities={"car": []}, discover=discover, testing=set())
-    me = SimpleNamespace(ctl=ctl, _snapshot=lambda parts: (_ for _ in ()).throw(RuntimeError("stop here")))
+    me = SimpleNamespace(ctl=ctl, _extra_cars=lambda: [], _snapshot=lambda parts: (_ for _ in ()).throw(RuntimeError("stop here")))
     try:
         asyncio.run(selftest.SelfTest._run(me, ["car"]))
     except Exception:  # noqa: BLE001 - only the start of the run matters here

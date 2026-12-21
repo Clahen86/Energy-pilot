@@ -312,6 +312,9 @@ PROFILES: dict[str, dict[str, Any]] = {
     # name the limits "ess_maximum_…_power_limit" (the same controls; the integration's own keys match them too).
     "sigen": {
         "name": "Sigenergy (local Modbus)",
+        # Its battery power counts charging as minus: found by itself in three homes (#290) - the start value until
+        # the home's own learning or the user's choice says otherwise
+        "battery_sign": -1,
         # The discharge limit is what holds (it is off by default in the integration: then the app says to turn it on)
         "optional": [_SIG_CH],
         "match": r"sigen",
@@ -558,6 +561,36 @@ PROFILES: dict[str, dict[str, Any]] = {
                                                                "start_minute": "{sp_m}", "duration": "{sp_dur}", "mode": "discharge"}),
                    (r"select\..*work_mode$", "select", "re:custom")],
         "optional": ["solplanet.clear_schedule", "solplanet.set_schedule_slots"],
+        "no_alternatives": ["export"],  # the self-test tries no other mode for selling (#289)
+    },
+    # Hanchu ESS through the hanchuess integration (#286): changes are staged and only reach the battery after its
+    # "Confirm write" button - pressed last. Normal and hold in Self-consumption (hold: its lowest level raised to
+    # now); charging and selling in User-defined with slot 1 from now (a lease: it runs out by itself), the other
+    # slots parked, so nothing another app left in them runs on.
+    "hanchu": {
+        "name": "Hanchu ESS (hanchuess)",
+        "match": r"confirm_write|grid_to_battery_charge_maximum",
+        "platform": "hanchuess",
+        "normal": [(r"number\..*minimum_discharge_soc$", "number", "{min_soc}"), (r"number\..*maximum_charge_soc$", "number", "100"),
+                   (r"select\..*work_mode$", "select", "re:self.?consumption"), (r"button\..*confirm_write$", "press", None)],
+        "hold": [(r"number\..*minimum_discharge_soc$", "number", "{soc_floor}"), (r"number\..*maximum_charge_soc$", "number", "100"),
+                 (r"select\..*work_mode$", "select", "re:self.?consumption"), (r"button\..*confirm_write$", "press", None)],
+        "charge": [*[(rf"time\..*discharge_slot_{n}_start$", "time", "{park2_from}") for n in (1, 2, 3)],
+                   *[(rf"time\..*discharge_slot_{n}_end$", "time", "{park2_to}") for n in (1, 2, 3)],
+                   *[(rf"time\..*(?<!dis)charge_slot_{n}_start$", "time", "{park1_from}") for n in (2, 3)],
+                   *[(rf"time\..*(?<!dis)charge_slot_{n}_end$", "time", "{park1_to}") for n in (2, 3)],
+                   (r"time\..*(?<!dis)charge_slot_1_start$", "time", "{lease_from}"), (r"time\..*(?<!dis)charge_slot_1_end$", "time", "{lease_to}"),
+                   (r"number\..*grid_to_battery_charge_maximum$", "number", "{target}"), (r"number\..*maximum_charge_soc$", "number", "100"),
+                   (r"number\..*(?<!dis)charge_power_limit$", "number", "{power_w}"),
+                   (r"select\..*work_mode$", "select", "re:user.?defined"), (r"button\..*confirm_write$", "press", None)],
+        "export": [*[(rf"time\..*(?<!dis)charge_slot_{n}_start$", "time", "{park1_from}") for n in (1, 2, 3)],
+                   *[(rf"time\..*(?<!dis)charge_slot_{n}_end$", "time", "{park1_to}") for n in (1, 2, 3)],
+                   *[(rf"time\..*discharge_slot_{n}_start$", "time", "{park2_from}") for n in (2, 3)],
+                   *[(rf"time\..*discharge_slot_{n}_end$", "time", "{park2_to}") for n in (2, 3)],
+                   (r"time\..*discharge_slot_1_start$", "time", "{lease_from}"), (r"time\..*discharge_slot_1_end$", "time", "{lease_to}"),
+                   (r"number\..*minimum_discharge_soc$", "number", "{target}"),
+                   (r"number\..*discharge_power_limit$", "number", "{power_w}"),
+                   (r"select\..*work_mode$", "select", "re:user.?defined"), (r"button\..*confirm_write$", "press", None)],
     },
     # SolaX Gen4+ by remote control (SolaX Modbus "Mode 1", as Predbat does): the planned power is used, and hold
     # ("Enabled No Discharge") lets the sun charge. Its remotecontrol_* entities are off by default in the integration

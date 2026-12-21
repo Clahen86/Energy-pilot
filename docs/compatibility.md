@@ -38,6 +38,7 @@ Made from Energy Pilot's own inverter profiles (`training/compat.py`) – every 
 | 🧪 | Growatt (MIN/MOD TL-XH) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Growatt (SolaX Modbus, VPP) | solax_modbus | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Growatt TL-XH (SolaX Modbus) | solax_modbus | ✓ | ✓ | – |  |
+| 🧪 | Hanchu ESS (hanchuess) | hanchuess | ✓ | ✓ | ✓ |  |
 | 🧪 | HomeWizard Plug-In Battery | homewizard | ✓ | ✓ | – |  |
 | 🧪 | Huawei SUN2000 / LUNA2000 | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Indevolt | indevolt | ✓ | ✓ | ✓ |  |
