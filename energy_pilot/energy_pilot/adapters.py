@@ -555,7 +555,10 @@ PROFILES: dict[str, dict[str, Any]] = {
         # Sent to its schedule sensor (binary_sensor.*_schedule_configured), the target the service is made for. In the
         # owner's own working order (#277): the old schedule cleared, "Schedule Output Power" set, the discharge slot,
         # and "Custom mode" last - one discharge slot with "pout" alone sold nothing in the self-test.
-        "export": [("solplanet.clear_schedule", "service", {"entity_id": "{sp_sensor}", "day": "all"}),
+        # Its lowest level first: a hold or a charge before leaves it at the battery's level, and then nothing may go
+        # out at all (#293: 0 W at 75 % with soc_min 76 % after the self-test's charge)
+        "export": [(r"number\..*soc_max$", "number", "100"), (r"number\..*soc_min$", "number", "{target}"),
+                   ("solplanet.clear_schedule", "service", {"entity_id": "{sp_sensor}", "day": "all"}),
                    (r"number\..*schedule_output_power$", "number", "{out_w}"),
                    ("solplanet.set_schedule_slots", "service", {"entity_id": "{sp_sensor}", "day": "{sp_day}", "start_hour": "{sp_h}",
                                                                "start_minute": "{sp_m}", "duration": "{sp_dur}", "mode": "discharge"}),

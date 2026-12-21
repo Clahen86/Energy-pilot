@@ -41,3 +41,16 @@ def test_goodwe_grid_is_plus_when_selling():
     assert ov.grid_sign() == -1
     ov.settings = {"grid_sign": 1}  # the user's own choice wins
     assert ov.grid_sign() == 1
+
+
+def test_huawei_power_meter_is_plus_when_selling():
+    """#203: no house sensor, the Huawei power meter counts selling as plus - buying 555 W showed as selling."""
+    from types import SimpleNamespace
+
+    from energy_pilot.overview import Overview
+
+    ov = Overview.__new__(Overview)
+    ov.settings = {}
+    ov.role = lambda r: "sensor.power_meter_active_power" if r == "grid_power" else None
+    ov.controller = SimpleNamespace(_ent_reg={"sensor.power_meter_active_power": {"platform": "huawei_solar"}})
+    assert ov.grid_sign() == -1

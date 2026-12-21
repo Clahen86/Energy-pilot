@@ -18,7 +18,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 # Known names first (the user's own setup), then words to look for.
-GRID_SELL_PLUS = {"goodwe"}  # integrations whose grid power is plus when selling
+GRID_SELL_PLUS = {"goodwe", "huawei_solar"}  # integrations whose grid power is plus when selling (Huawei's power meter, #203)
 # Where a price can live: a sensor, a helper, Octopus' rate events - never an update, a button or a switch.
 PRICE_DOMAINS = ("sensor", "input_number", "number", "event")
 # The meters the battery is steered by: a chosen one that is gone isn't replaced by a guess while Energy Pilot controls.

@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.29.1 – 2026-12-21
+- Huawei: the power meter counts selling as plus - without a house sensor, buying showed as selling (#203)
+- SolPlanet: selling sets the lowest level down to what may be sold first - after a hold or a charge the battery wasn't allowed to discharge at all (#293)
+
 ## 1.29.0 – 2026-12-21
 - Hanchu ESS (hanchuess): new profile - Self-consumption for normal and hold, User-defined with a charge or discharge slot from now for charging and selling, and "Confirm write" after each change (#286)
 - Capacity tariff: when the house suddenly uses far more than planned (a sauna) while the battery covers it, the battery gives what the plan meant, or what keeps the grid under the month's peak - so it isn't emptied in an hour (#279)
