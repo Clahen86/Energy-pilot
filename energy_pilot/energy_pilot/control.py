@@ -139,6 +139,13 @@ NOT_TAKEN = 3  # rounds in a row the inverter didn't take the commands: the user
 XBLOCK_S = 900  # two batteries: one kept from charging while the other empties - at least this long (#106)
 XLEAK_S = 60  # ... and if it still charges this long after being told not to, the one emptying is held instead (#103)
 
+
+def _custom_kind(entity: str, kind: str | None) -> str:
+    """A step of the user's own profile: input_number / input_select / input_button set like number / select /
+    button - a step saved as "on" for one sent input_number.turn_on, which doesn't exist (#298)."""
+    dom = str(entity).split(".", 1)[0]
+    return {"input_number": "number", "input_select": "select", "input_button": "press"}.get(dom) or kind or "on"
+
 class _OneByOne(Exception):
     """An inverter known to take its register block only one register at a time (control._send)."""
 
@@ -1081,6 +1088,15 @@ class Controller:
         i = self.bat_parts().index(part) if part in self.bat_parts() else -1
         return more[i] if 0 <= i < len(more) else {}
 
+    def _solarman_ctx(self) -> dict[str, str]:
+        """The battery's Solarman device, for values that must go in one register write (a Sofar G3, #298)."""
+        dev = getattr(self, "battery_device", None)
+        if (getattr(self, "platforms", None) or {}).get("battery") != "solarman" or not dev \
+                or registers.SOLARMAN_WRITE not in (getattr(self, "services", None) or set()):
+            return {}
+        fields = (getattr(self, "service_fields", None) or {}).get(registers.SOLARMAN_WRITE) or set()
+        return {"solarman_device": dev, "solarman_field": "register" if fields and "address" not in fields and "register" in fields else "address"}
+
     async def _read_registers(self) -> None:
         """A Solarman inverter whose definition file lacks the profile's controls (a personalized or older YAML): its
         registers read, and each profile they fit can write them itself (registers.py). Read at most every half hour."""
@@ -1482,7 +1498,8 @@ class Controller:
         key = self.profile_key(part)
         if key == "custom" and part == "battery":
             c = self.ov.settings.get("custom_profile") or {}
-            steps = {i: [(s["entity"], s["kind"], s.get("value")) for s in c.get(i, []) if s.get("entity")] for i in ("normal", "hold", "charge", "export")}
+            steps = {i: [(s["entity"], _custom_kind(s["entity"], s.get("kind")), s.get("value")) for s in c.get(i, []) if s.get("entity")]
+                     for i in ("normal", "hold", "charge", "export")}
             steps = {i: v for i, v in steps.items() if v or i != "export"}
             return steps if any(steps.values()) else None
         p = adapters.PROFILES.get(key or "")
@@ -2011,6 +2028,7 @@ class Controller:
                         export_w = min(export_w, int(bat.export_limit_kw * 1000))
             out["battery"] = {"intent": intent, "ctx": {
                 "emma_min": EMMA_CHARGE_MIN, "emma_device": getattr(self, "emma_device", None) or "",
+                **self._solarman_ctx(),
                 "grid_charge": bool(bat.grid_charge), "min_soc": round(bat.min_soc), "soc": round(max(f["soc"] or bat.min_soc, bat.min_soc)), "soc_floor": int(max(f["soc"] or bat.min_soc, bat.min_soc)), "target": round(b.get("target") or step["soc"]),
                 "rate": round(100 * charge_kw / ((bat.max_discharge_kw if intent == "export" else bat.max_charge_kw) or 1)), "power_w": round(charge_kw * 1000),
                 "max_power_w": min(round(bat.max_discharge_kw * 1000), house_cap) if house_cap else round(bat.max_discharge_kw * 1000),

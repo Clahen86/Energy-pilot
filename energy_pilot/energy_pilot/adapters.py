@@ -61,6 +61,14 @@ _DEYE_GRID = r"switch\..*(?<![0-9]_)(grid_charge|battery_grid_charging)$"
 # grid charging and there is no switch for all of them (#175)
 _DEYE_TOU = r"switch\..*time_of_use(_enable)?$"
 
+
+def _sofar_passive(lo: str, hi: str) -> tuple:
+    """Sofar's passive mode in one write: grid power 0, the battery between lo and hi W (positive = charging)."""
+    return (r"number\..*passive_minimum_battery_power$", "s32_block",
+            {"addr": 4487, "values": ["0", lo, hi],
+             "entities": [r"number\..*passive_grid_power$", r"number\..*passive_minimum_battery_power$",
+                          r"number\..*passive_maximum_battery_power$"]})
+
 PROFILES: dict[str, dict[str, Any]] = {
     "growatt": {
         "name": "Growatt (SPH/SPA)",
@@ -234,23 +242,19 @@ PROFILES: dict[str, dict[str, Any]] = {
         "models": r"sofar|\bHYD\b|\bESI\b",
         "normal": [(r"select\..*storage_control_mode$", "select", "Self Use")],
         # The powers, the mode, the powers again: an ESI takes the powers only once it is in Passive (davidrapan/
-        # ha-solarman #1229), and the others never run on old powers in Passive for a moment
-        "hold": [(r"number\..*passive_minimum_battery_power$", "number", "0"),
-                 (r"number\..*passive_maximum_battery_power$", "number", "{max_charge_w}"),
+        # ha-solarman #1229), and the others never run on old powers in Passive for a moment. The grid power and the
+        # battery's min and max are one block (4487-4492): a G3 refuses them written one by one ("Illegal data
+        # address") and falls back to Self Use - so they go in one write, as Solarman's own example does (#298).
+        "hold": [_sofar_passive("0", "{max_charge_w}"),
                  (r"select\..*storage_control_mode$", "select", "Passive"),
-                 (r"number\..*passive_minimum_battery_power$", "number", "0"),
-                 (r"number\..*passive_maximum_battery_power$", "number", "{max_charge_w}")],
-        "charge": [(r"number\..*passive_maximum_battery_power$", "number", "{power_w}"),
-                   (r"number\..*passive_minimum_battery_power$", "number", "{power_w}"),
+                 _sofar_passive("0", "{max_charge_w}")],
+        "charge": [_sofar_passive("{power_w}", "{power_w}"),
                    (r"select\..*storage_control_mode$", "select", "Passive"),
-                   (r"number\..*passive_maximum_battery_power$", "number", "{power_w}"),
-                   (r"number\..*passive_minimum_battery_power$", "number", "{power_w}")],
+                   _sofar_passive("{power_w}", "{power_w}")],
         # Selling from the battery (only when the user turns it on): checked in the integration's source.
-        "export": [(r"number\..*passive_minimum_battery_power$", "number", "-{power_w}"),
-                   (r"number\..*passive_maximum_battery_power$", "number", "-{power_w}"),
+        "export": [_sofar_passive("-{power_w}", "-{power_w}"),
                    (r"select\..*storage_control_mode$", "select", "Passive"),
-                   (r"number\..*passive_minimum_battery_power$", "number", "-{power_w}"),
-                   (r"number\..*passive_maximum_battery_power$", "number", "-{power_w}")],
+                   _sofar_passive("-{power_w}", "-{power_w}")],
     },
 
 
@@ -1798,6 +1802,30 @@ def missing(result: dict[str, dict[str, Any]]) -> list[str]:
     return [m["control"] for intent, r in result.items() if intent != "export" for m in r["missing"]]
 
 
+def _s32_block(anchor: str, spec: dict[str, Any], entities: list[str], ctx: dict[str, Any]) -> list[dict[str, Any]]:
+    """Several 32-bit values that the inverter only takes in one Modbus write (a Sofar G3's passive grid power and
+    battery min/max at 4487-4492, #298): one solarman.write_multiple_registers, each value high word first.
+    Without the inverter's Solarman device the values go to their own entities one by one, as before."""
+    if _find(anchor, entities) is None:
+        return []
+    try:
+        vals = [int(round(float(fill(v, ctx)))) for v in spec["values"]]
+    except (KeyError, TypeError, ValueError):
+        return []
+    if ctx.get("solarman_device"):
+        words = []
+        for v in vals:
+            n = v & 0xFFFFFFFF  # two's complement: -20000 is 65535, 45536
+            words += [n >> 16, n & 0xFFFF]
+        return [{"domain": "solarman", "service": "write_multiple_registers",
+                 "data": {"device": ctx["solarman_device"], ctx.get("solarman_field") or "address": spec["addr"], "values": words}}]
+    out = []
+    for pat, v in zip(spec.get("entities") or [], vals):
+        if pat and (e := _find(pat, entities)):
+            out.append({"domain": e.split(".")[0], "service": "set_value", "data": {"entity_id": e, "value": v}})
+    return out
+
+
 def resolve(steps: list, entities: list[str], ctx: dict[str, Any], regs: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """The service calls a list of steps means for these entities (steps whose control isn't there are left out).
     regs: a control without an entity is written to the inverter's register instead (registers.py)."""
@@ -1819,6 +1847,9 @@ def resolve(steps: list, entities: list[str], ctx: dict[str, Any], regs: dict[st
             pass
     calls = []
     for pattern, kind, value in steps:
+        if kind == "s32_block":
+            calls += _s32_block(pattern, value, entities, ctx)
+            continue
         if kind == "service":
             domain, service = pattern.split(".", 1)
             try:

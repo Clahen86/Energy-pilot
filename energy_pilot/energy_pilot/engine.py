@@ -3282,7 +3282,15 @@ class Engine:
         parts = [("car", None)] + [(f"car{i + 2}", c) for i, c in enumerate(chargers.live(st))]
         extra_now = (f.get("cars") or [])
         for part, c in parts:
-            if (ctl and ctl.mode(part) == "control") or not self.ghosts.wants_plan(part):
+            if ctl and ctl.mode(part) == "control":
+                continue
+            # The comparison is made once, when the car is plugged in - but made again when the charger's power
+            # changes meanwhile (set to 3.7 kW after plugging in, it kept the 7.4 kW one: #274)
+            g = self.ghosts.part(part)
+            kw_now = car_kw(self) if c is None else extra_kw(self, c, part)
+            if g.get("plug") and (g.get("plan") or {}).get("kw") not in (None, kw_now):
+                g["plan"] = None
+            if not self.ghosts.wants_plan(part):
                 continue
             if c is None:
                 ev = self.ov.ev() or {}

@@ -5659,10 +5659,12 @@ function wire() {
   $("[data-ctldev]")?.addEventListener("change", async (e) => { await api("/api/settings", { battery_control_device: e.target.value || null }); settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); render(); });
   $("[data-iprof]")?.addEventListener("change", async (e) => { await api("/api/settings", { inverter_profile: e.target.value || null }); settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); render(); });
   const cust = () => JSON.parse(JSON.stringify(settings.settings.custom_profile || { normal: [], hold: [], charge: [] }));
+  // input_number / input_select / input_button are set like their plain kin - not switched on (#298)
+  const customKind = (e) => /^(input_)?select\./.test(e) ? "select" : /^(input_)?number\./.test(e) ? "number" : e.startsWith("script.") ? "script" : /^(input_)?button\./.test(e) ? "press" : "on";
   document.querySelectorAll("[data-cadd]").forEach((b) => b.onclick = async () => { const c = cust(); (c[b.dataset.cadd] ||= []).push({ entity: "", kind: "select", value: "" }); await api("/api/settings", { custom_profile: c }); settings = await api("/api/settings"); render(); });
   document.querySelectorAll("[data-cent],[data-cval]").forEach((el) => el.onchange = async () => {
     const c = cust(), [intent, i] = (el.dataset.cent || el.dataset.cval).split(":"), step = c[intent][Number(i)];
-    if (el.dataset.cent) { step.entity = el.value; step.kind = el.value.startsWith("select.") ? "select" : el.value.startsWith("number.") ? "number" : el.value.startsWith("script.") ? "script" : el.value.startsWith("button.") ? "press" : "on"; }
+    if (el.dataset.cent) { step.entity = el.value; step.kind = customKind(el.value); }
     else step.value = el.value;
     await api("/api/settings", { custom_profile: c }); settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); render();
   });

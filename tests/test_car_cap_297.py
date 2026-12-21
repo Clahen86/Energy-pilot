@@ -37,3 +37,33 @@ def test_a_charger_learns_what_it_really_gives():
         short.see(True, 7000)
     short.see(False, 0)
     assert short.kw() is None  # under 10 minutes: not a session to go by
+
+
+
+def test_shadow_comparison_is_made_again_when_the_power_changes(monkeypatch):
+    """#274: the comparison made at plug-in kept 7.4 kW after the owner set the charger to 3.7 kW."""
+    from datetime import datetime, timedelta
+    from types import SimpleNamespace
+    from zoneinfo import ZoneInfo
+
+    from energy_pilot.engine import Engine, Hour
+    from energy_pilot.ghost import Ghosts
+
+    now = datetime(2026, 12, 21, 23, tzinfo=ZoneInfo("Europe/Copenhagen"))
+    hours = [Hour(now + timedelta(hours=i), 1.0 + 0.01 * i, 0.0, 0.5, 0.0) for i in range(8)]
+    c2 = {"power": "x", "charger_kw": None, "need_kwh": 6}
+    monkeypatch.setattr(chargers, "live", lambda st: [c2])
+    monkeypatch.setattr(chargers, "ready_at", lambda c, n: None)
+    e = Engine.__new__(Engine)
+    e.ov = SimpleNamespace(settings={"charger_kw": 11, "chargers": [c2]}, controller=None)
+    e.quiet_hours = lambda part: set()
+    e.ghosts = Ghosts({})
+    e.ghosts.part("car2").update(plug=True)
+    e._ghost_plans(hours, now, {"cars": [{"plug": True}]}, 60)
+    assert e.ghosts.part("car2")["plan"]["kw"] == 7.4 and len(e.ghosts.part("car2")["plan"]["hours"]) == 1
+    e._ghost_plans(hours, now, {"cars": [{"plug": True}]}, 60)
+    assert e.ghosts.part("car2")["plan"]["kw"] == 7.4  # unchanged: kept as made at plug-in
+    c2["charger_kw"] = 3.7  # set while the car is in
+    e._ghost_plans(hours, now, {"cars": [{"plug": True}]}, 60)
+    plan = e.ghosts.part("car2")["plan"]
+    assert plan["kw"] == 3.7 and len(plan["hours"]) == 2
