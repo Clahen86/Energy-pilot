@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.36.0 – 2026-12-22
+- Battery: a "Round-trip efficiency" field - your own number wins over the learned one - and "Measure again" to forget the learned one, for example after fixing a sensor's sign (#207)
+- Flanders: once your Fluvius area is known, the grid's kWh price and the federal excise are filled in by themselves (official 2026 numbers), so you only type your supplier's part (#306)
+- Prices: a switch for when you typed the surcharge and the transport with VAT included, as on your bill - Energy Pilot takes the VAT out (#306)
+- "Next car charge" in Home Assistant shows the first car's own next charge, not charger 2's (#274) - with companion 1.13.0
+
 ## 1.35.0 – 2026-12-22
 - Self-test: a charger whose power a relay cuts (go-e behind a contactor) counts as stopped when its power sensor goes away or freezes, and a second charger without a power sensor is judged by the jump on the grid meter (#308)
 - Power tariff: rules that count only on weekdays now leave out public holidays and holiday eves (julafton, nyårsafton, midsommarafton in Sweden), worked out offline for your country (#307)
