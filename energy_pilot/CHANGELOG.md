@@ -6,6 +6,15 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.35.0 – 2026-12-22
+- Self-test: a charger whose power a relay cuts (go-e behind a contactor) counts as stopped when its power sensor goes away or freezes, and a second charger without a power sensor is judged by the jump on the grid meter (#308)
+- Power tariff: rules that count only on weekdays now leave out public holidays and holiday eves (julafton, nyårsafton, midsommarafton in Sweden), worked out offline for your country (#307)
+- Price settings: "Taxes and surcharge per kWh" in Dutch, French, German, Swedish and Norwegian, and the hints say to write whole euros or kroner, not cents - with how a factor per MWh in cents is written (#306)
+- Arrange cards: large screens keep their own order and hidden cards, phones theirs (#296)
+- Learning: the days of house and sun data count from the first day, instead of showing 0 until a full week was in (#279)
+- Phone app: when Energy Pilot's integration isn't set up in Home Assistant yet, the card says so and how, instead of making links that can't open (#309)
+- Card: switches, choices and bars follow the Dash Pilot design or your Home Assistant theme
+
 ## 1.34.0 – 2026-12-22
 - Card, "My bill": with more than one battery, the battery tile shows all of them together, weighted by size like the plan, instead of only the first (#119)
 - Card, "My bill": "Sun today" and "Use today" now say "(expected)" - they are the whole day, so far plus the forecast (#119)

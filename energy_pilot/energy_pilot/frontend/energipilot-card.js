@@ -869,12 +869,16 @@ const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display
   .bar { height:4px; border-radius:2px; background:var(--secondary-background-color); margin-top:10px; overflow:hidden; } .bar span { display:block; height:100%; background:#a78bfa; border-radius:2px; transition:width 1s; }
   .ctl { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 0 0; margin-top:10px; border-top:1px solid var(--divider-color); }
   .ctl b { font-weight:600; font-size:14px; }
-  .tg { width:46px; height:28px; border-radius:14px; border:0; background:var(--disabled-color, #bbb); position:relative; cursor:pointer; flex:none; }
+  .tg { width:46px; height:28px; border-radius:14px; border:0; background:var(--dp-off, var(--disabled-color, #bbb)); position:relative; cursor:pointer; flex:none; }
   .tg::after { content:""; position:absolute; top:2px; left:2px; width:24px; height:24px; border-radius:50%; background:#fff; transition:.2s; box-shadow:0 1px 3px rgba(0,0,0,.3); }
-  .tg.on { background:#f472b6; } .tg.on::after { left:20px; }
+  .tg.on { background:var(--dp-accent, #f472b6); } .tg.on::after { left:20px; }
+  /* a dashboard's design (Dash Pilot) or the HA theme, never a white box on a dark card */
+  .ctl select { font:inherit; font-size:14px; color:var(--primary-text-color); background:var(--dp-field, var(--secondary-background-color, transparent));
+    border:1px solid var(--divider-color, rgba(127,127,127,.3)); border-radius:var(--dp-radius-s, 10px); padding:6px 10px; }
+  .ctl select option { color:initial; }
   input.mactime { width:4.6em; text-align:center; }
   input[type=time], input.mactime { font:600 16px system-ui; color:var(--primary-text-color); background:var(--secondary-background-color); border:0; border-radius:10px; padding:6px 8px; }
-  .rg { display:flex; align-items:center; gap:10px; flex:1; max-width:60%; } .rg input { flex:1; accent-color:#f472b6; } .rg i { font-style:normal; font-weight:600; min-width:56px; text-align:right; font-size:14px; }
+  .rg { display:flex; align-items:center; gap:10px; flex:1; max-width:60%; } .rg input { flex:1; accent-color:var(--dp-accent, #f472b6); } .rg i { font-style:normal; font-weight:600; min-width:56px; text-align:right; font-size:14px; }
   .evb { position:relative; height:7px; border-radius:5px; background:var(--secondary-background-color, rgba(127,127,127,.2)); margin:2px 0 10px; } .evb span { position:absolute; inset:0 auto 0 0; border-radius:5px; background:var(--car); }
   .evb i { position:absolute; top:-4px; width:2px; height:15px; margin-left:-1px; background:var(--primary-text-color); }
   .seg { display:inline-flex; gap:2px; background:var(--secondary-background-color, rgba(127,127,127,.15)); border-radius:9px; padding:2px; } .seg button { border:0; background:transparent; color:var(--secondary-text-color); padding:5px 8px; border-radius:7px; font:inherit; font-size:12px; font-weight:600; cursor:pointer; } .seg button.on { background:var(--primary-color, #03a9f4); color:var(--text-primary-color, #fff); }
