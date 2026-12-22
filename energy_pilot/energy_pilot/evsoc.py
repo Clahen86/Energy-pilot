@@ -203,6 +203,12 @@ def trip_off(away: dict[str, float], part: str, trip: bool, plug: bool | None, s
     return False
 
 
+def _pv(st: Any) -> Any:
+    from .chargers import plug_value
+
+    return plug_value(st)
+
+
 def unplugged(state: Any) -> bool:
     """The plug sensor says the car is out - not merely unavailable or unknown for a moment."""
     from .chargers import is_plugged
@@ -217,7 +223,7 @@ async def end_charge_now(ov: Any, ha: Any, was: bool, was_extra: dict[int, bool]
 
     st, states = ov.settings, ha.states
     pe = ov.role("ev_plug")
-    if was and pe and unplugged((states.get(pe) or {}).get("state")):
+    if was and pe and unplugged(_pv(states.get(pe))):
         if st.get("ev_ready_day"):
             ov.save({"ev_ready_day": None})
         if st.get("ev_pause"):
@@ -230,7 +236,7 @@ async def end_charge_now(ov: Any, ha: Any, was: bool, was_extra: dict[int, bool]
             ov.save({"ev_now": False})
     conf, changed = list(st.get("chargers") or []), False
     for i, c in enumerate(extras(st)):
-        if c.get("now") and was_extra.get(i) and c.get("plug") and unplugged((states.get(c["plug"]) or {}).get("state")):
+        if c.get("now") and was_extra.get(i) and c.get("plug") and unplugged(_pv(states.get(c["plug"]))):
             conf[conf.index(c)] = {**c, "now": False}
             changed = True
     if changed:

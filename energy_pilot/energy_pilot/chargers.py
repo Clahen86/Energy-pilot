@@ -28,6 +28,20 @@ _UNPLUGGED = ("off", "false", "available", "disconnected", "unplugged", "fault_u
               "idle", "unavailable", "unknown", "none", "", "ready", "locked")
 
 
+def plug_value(st: dict[str, Any] | None) -> Any:
+    """A plug sensor's state as "in"/"out" reads: a cable lock (device class lock - NexBlue's "Cable lock state", #314)
+    is "off" when locked, and a locked cable is a car plugged in - turned round so the plug words read it right."""
+    st = st or {}
+    v = st.get("state")
+    if (st.get("attributes") or {}).get("device_class") == "lock" and str(v).lower() in ("on", "off"):
+        return "on" if str(v).lower() == "off" else "off"
+    return v
+
+
+# More than any car takes in one charge: a charger's lifetime meter chosen as the session (#314: 655 kWh "this charge")
+SESSION_MAX_KWH = 150
+
+
 def is_plugged(state: Any) -> bool:
     s = str(state or "").strip().lower().replace(" ", "_")
     if s in _UNPLUGGED or "unplug" in s or "disconnect" in s or "not_connected" in s or "not_plug" in s or s.startswith("no_"):
@@ -102,10 +116,12 @@ def session(states: dict[str, Any], session_e: str | None, plug_e: str | None, m
     if v is None or not plug_e:
         return v
     p = states.get(plug_e) or {}
-    if not is_plugged(p.get("state")):
-        return v
+    if not is_plugged(plug_value(p)):
+        return 0.0 if v > SESSION_MAX_KWH else v  # a lifetime meter, the car out: nothing charged this time
     if mark is not None:
         return round(v - mark, 2) if v >= mark - 0.01 else v
+    if v > SESSION_MAX_KWH:
+        return None  # a lifetime meter and no mark yet: what this charge took isn't known
     try:
         if datetime.fromisoformat(s["last_changed"]) < datetime.fromisoformat(p["last_changed"]):
             return 0.0
@@ -126,7 +142,7 @@ def read(states: dict[str, Any], c: dict[str, Any], marks: dict[str, float] | No
 
         w = w if watts_as_kw(c["power"], w) else w * 1000  # "kW" but in watts (#144)
     # No plug sensor: power tells - but a plain switch (a smart plug) draws nothing while off, so it is taken as plugged in.
-    plug = is_plugged((states.get(c["plug"]) or {}).get("state")) if c.get("plug") else bool(c.get("switch")) or (w or 0) > 100
+    plug = is_plugged(plug_value(states.get(c["plug"]))) if c.get("plug") else bool(c.get("switch")) or (w or 0) > 100
     from .evsoc import num
 
     return {"name": c.get("name") or "", "power": w, "plug": plug,

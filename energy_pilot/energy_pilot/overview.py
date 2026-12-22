@@ -616,7 +616,7 @@ class Overview:
         for plug_e, session_e in pairs:
             if not plug_e or not session_e:
                 continue
-            if not chargers.is_plugged((self.ha.states.get(plug_e) or {}).get("state")):
+            if not chargers.is_plugged(chargers.plug_value(self.ha.states.get(plug_e))):
                 changed |= marks.pop(plug_e, None) is not None
                 continue
             if plug_e in marks:
@@ -636,8 +636,10 @@ class Overview:
                                          "minimal_response": True, "no_attributes": True, "significant_changes_only": False})
             rows = (res or {}).get(plug_e) or []
             at = None
+            dc = ((self.ha.states.get(plug_e) or {}).get("attributes") or {}).get("device_class")
+            inn = lambda r: chargers.is_plugged(chargers.plug_value({"state": r.get("s"), "attributes": {"device_class": dc}}))
             for prev, row in zip([None, *rows], rows):  # the last time it went from out to in
-                if chargers.is_plugged(row.get("s")) and (prev is None or not chargers.is_plugged(prev.get("s"))):
+                if inn(row) and (prev is None or not inn(prev)):
                     at = row.get("lu") or row.get("lc")
             if at is None:
                 return None
@@ -936,7 +938,7 @@ class Overview:
         ev = self.scaled("ev_power", _watts(st.get(r["ev_power"])) if r["ev_power"] else None)
         from . import chargers
 
-        plug = self._plug_now(r["ev_plug"], (st.get(r["ev_plug"]) or {}).get("state")) if r["ev_plug"] else None
+        plug = self._plug_now(r["ev_plug"], chargers.plug_value(st.get(r["ev_plug"]))) if r["ev_plug"] else None
         if plug is None:
             # No plug sensor on the charger, but the cars all have the same one (SmartEVSE's "Car connected" set on
             # each car, #245 reports): that one tells for the charger. Unknown/unavailable: as before.

@@ -62,7 +62,9 @@ def _plugged(state: dict[str, Any] | None, entity: str) -> bool | None:
     """The car's own sensor: True plugged in, False surely not (a binary sensor that is off), None can't tell."""
     from .chargers import is_plugged
 
-    s = str((state or {}).get("state") or "").strip().lower()
+    from .chargers import plug_value
+
+    s = str(plug_value(state) or "").strip().lower()
     if s in ("", "unknown", "unavailable", "none"):
         return None
     if is_plugged(s):
