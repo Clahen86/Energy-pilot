@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.37.0 – 2026-12-22
+- Zendure RestAPI: its own profile, found by itself - normal is smart matching, hold is standby, charge and sell use manual power. Batteries in a cluster are steered through the cluster, once (#312, #146)
+- Plan: with two cars or more, each car has its own colour and name in the plan graph (#274)
+- Self-test: a car without any power sensor is judged on your meters, so a start covered by the home battery is still seen (#313)
+- Get help: waits longer and tries once more on a slow line, and the diagnostics now show charger 2 and 3 and each car's own sensors
+
 ## 1.36.0 – 2026-12-22
 - Battery: a "Round-trip efficiency" field - your own number wins over the learned one - and "Measure again" to forget the learned one, for example after fixing a sensor's sign (#207)
 - Flanders: once your Fluvius area is known, the grid's kWh price and the federal excise are filled in by themselves (official 2026 numbers), so you only type your supplier's part (#306)
