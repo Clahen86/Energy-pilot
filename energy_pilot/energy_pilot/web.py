@@ -355,7 +355,7 @@ RANGES = {"battery_kwh": (0.5, 2000), "battery_min_soc": (0, 100), "import_limit
           "battery_charge_kw": (0.1, 500), "battery_discharge_kw": (0.1, 500), "charger_kw": (0.5, 400), "ev_need_kwh": (0, 300),
           "ev_target": (10, 100), "ev_sun_target": (10, 100), "ev_battery_kwh": (1, 300), "reserve_soc": (0, 100),
           "emergency_soc": (0, 100), "gen_stop_soc": (0, 100), "markup": (-10000, 10000), "sell_bonus_pct": (0, 1000), "sell_bonus_from": (0, 23), "sell_bonus_to": (0, 23), "vat": (0, 100), "sell_price": (-10000, 10000),
-          "sell_fee": (-10000, 10000), "battery_wear": (0, 10000), "battery_price": (0, 10_000_000)}
+          "sell_fee": (-10000, 10000), "battery_wear": (0, 10000), "battery_eff_pct": (50, 100), "battery_price": (0, 10_000_000)}
 
 
 def clean_settings(body: dict[str, Any]) -> dict[str, Any]:
@@ -666,6 +666,11 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         if {"power_tariff_price", "power_tariff_hours", "power_tariff_peaks", "power_tariff_price_off"} & set(body) and "power_tariff_ref" not in body:
             body["power_tariff_ref"] = None
             body.setdefault("power_tariff_checked", None)
+        if body.pop("eff_relearn", None) and overview.engine:  # "Measure again": the learned round trip forgotten (#207)
+            overview.engine.relearn_efficiency()
+            if not body:
+                overview.engine.run_soon()
+                return web.json_response({"ok": True})
         if isinstance(body.get("cars"), list):  # a new car gets its id here
             from .carlist import new_id
 

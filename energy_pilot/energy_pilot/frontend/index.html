@@ -5045,6 +5045,17 @@ function batteryList(v, row, numIn) {
 }
 const T_EN_Y = { sellSun: "Sell the sun instead of storing it", sellSunH: "When exporting now pays more than storing the sun for later – after losses and wear – the battery doesn't charge from the sun and the surplus is sold. Turn off if you always want the sun in the battery." };
 const STYLES = [["cheapest", "bolt"], ["solar", "sun"], ["safe", "battery"], ["car_first", "car"], ["battery_first", "layers"]];
+const T_EFF = {
+  da: { t: "Virkningsgrad (rundtur)", h: "Hvor meget af strømmen du får ud igen. Tomt = lært ({x} nu). Mål forfra, hvis du har rettet en sensor.", again: "Mål forfra", done: "Måles forfra fra nu" },
+  en: { t: "Round-trip efficiency", h: "How much of the power you get back out. Empty = learned ({x} now). Measure again after fixing a sensor.", again: "Measure again", done: "Measuring again from now" },
+  nl: { t: "Rendement (heen en terug)", h: "Hoeveel van de stroom je er weer uit krijgt. Leeg = geleerd ({x} nu). Meet opnieuw na het aanpassen van een sensor.", again: "Opnieuw meten", done: "Wordt vanaf nu opnieuw gemeten" },
+  de: { t: "Wirkungsgrad (Hin und zurück)", h: "Wie viel vom Strom wieder herauskommt. Leer = gelernt ({x} jetzt). Neu messen, nachdem du einen Sensor korrigiert hast.", again: "Neu messen", done: "Wird ab jetzt neu gemessen" },
+  fr: { t: "Rendement aller-retour", h: "La part de l'énergie que tu récupères. Vide = appris ({x} maintenant). Mesure à nouveau après avoir corrigé un capteur.", again: "Mesurer à nouveau", done: "Nouvelle mesure à partir de maintenant" },
+  sv: { t: "Verkningsgrad (tur och retur)", h: "Hur mycket av strömmen du får ut igen. Tomt = inlärt ({x} nu). Mät om efter att du rättat en sensor.", again: "Mät om", done: "Mäts om från nu" },
+  nb: { t: "Virkningsgrad (tur-retur)", h: "Hvor mye av strømmen du får ut igjen. Tomt = lært ({x} nå). Mål på nytt etter at du har rettet en sensor.", again: "Mål på nytt", done: "Måles på nytt fra nå" },
+  it: { t: "Rendimento andata e ritorno", h: "Quanta energia riottieni. Vuoto = appreso ({x} ora). Misura di nuovo dopo aver corretto un sensore.", again: "Misura di nuovo", done: "Si misura di nuovo da ora" },
+  pl: { t: "Sprawność (w obie strony)", h: "Ile energii odzyskujesz. Puste = wyuczone ({x} teraz). Zmierz ponownie po poprawieniu czujnika.", again: "Zmierz ponownie", done: "Pomiar od nowa od teraz" },
+};
 function styleView() {
   const v = settings.settings, style = v.style || "cheapest", y = T.y;
   const tog = (key, def = false) => `<button class="toggle ${(v[key] ?? def) ? "on" : ""}" data-bool="${key}" data-def="${def}"></button>`;
@@ -5125,6 +5136,8 @@ function styleView() {
         settings.capacity_learned && v.battery_kwh && Math.abs(v.battery_kwh - settings.capacity_learned) / settings.capacity_learned > 0.05
           ? `<button class="link" data-uselearned="${settings.capacity_learned}">${y.useLearned}</button>` : ""}</span>`)}
       ${row(y.power + infoB("s_power"), y.powerH, numIn("battery_charge_kw", 3, "0.1", "kW"))}
+      ${(() => { const e = T_EFF[L] || T_EFF.en, used = data?.engine?.blend?.learned_eff ?? data?.engine?.blend?.used_eff;  // #207: own round trip, or measure again
+        return row(e.t, e.h.replace("{x}", used != null ? num(used * 100, 0) + " %" : "–"), `<span class="capbox">${numIn("battery_eff_pct", used != null ? Math.round(used * 100) : 90, "1", "%")}<button class="link" data-effrelearn>${e.again}</button></span>`); })()}
       ${(() => { const c = T_CARE[L] || T_CARE.en, cur = v.battery_care || "spare";
         return row(c.t + infoB("s_care"), c.h, `<div class="seg mini">${["spare", "balanced", "most"].map((k, i) => `<button class="${cur === k ? "on" : ""}" data-care="${k}" ${v.battery_wear != null && v.battery_wear !== "" ? "disabled" : ""}>${c.o[i]}</button>`).join("")}</div>`); })()}
       ${adv("battery", `${row((T_TUNE[L] || T_TUNE.en).t + infoB("s_tune"), (T_TUNE[L] || T_TUNE.en).h, tog("self_tune", true))}${row(y.powerOut, y.powerOutH, numIn("battery_discharge_kw", v.battery_charge_kw ?? 3, "0.1", "kW"))}
@@ -5950,6 +5963,9 @@ function wire() {
   });
   document.querySelectorAll("details[data-adv]").forEach((d) => d.ontoggle = () => { d.open ? advOpen.add(d.dataset.adv) : advOpen.delete(d.dataset.adv); });
   document.querySelectorAll("[data-uselearned]").forEach((b) => b.onclick = () => saveSet({ battery_kwh: null }));
+  document.querySelectorAll("[data-effrelearn]").forEach((b) => b.onclick = async () => {
+    await api("/api/settings", { eff_relearn: true, battery_eff_pct: null }).catch(() => {});
+    toast((T_EFF[L] || T_EFF.en).done); await load(); render(); });
   const pth = (change) => { const w = { ...(settings.settings.power_tariff_hours || {}), ...change };
     const empty = (!w.days || w.days === "all") && !w.from && !w.to && !(w.months || []).length;
     saveSet({ power_tariff_hours: empty ? null : w }); };

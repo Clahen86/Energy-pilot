@@ -1636,14 +1636,40 @@ class Engine:
         except Exception:  # noqa: BLE001
             return True
 
+    def relearn_efficiency(self) -> None:
+        """Forget the learned round trip (#207: a battery's power sign was wrong, the old points kept it too high) -
+        it is measured again from now on; until then the datasheet's / the shared number is used."""
+        st = self.learning.state
+        for key in ("in_pp", "out_pp"):
+            if isinstance(self.batt_learn.s.get(key), list):
+                self.batt_learn.s[key] = []
+        st["cycles"] = {"in": {}, "out": {}, "last": None}
+        st["ac_steps"] = {"in": [], "out": []}
+        self.cycles.s, self.ac_steps.s = st["cycles"], st["ac_steps"]
+        self.cycles.reset()
+        try:
+            self.learning.save()
+        except Exception:  # noqa: BLE001 - saved with the next round anyway
+            pass
+
+    def _learned_eff(self) -> float | None:
+        try:
+            return round(self._efficiency(self.battery_type()["type"], own_ok=False), 3)
+        except Exception:  # noqa: BLE001 - only shown
+            return None
+
     def _used_eff(self) -> float | None:
         try:
             return round(self._efficiency(self.battery_type()["type"]), 3)
         except Exception:  # noqa: BLE001 - only shown
             return None
 
-    def _efficiency(self, kind: str) -> float:
+    def _efficiency(self, kind: str, own_ok: bool = True) -> float:
         from .batterytype import TYPES
+
+        own = self.ov.settings.get("battery_eff_pct")
+        if own_ok and isinstance(own, (int, float)) and 50 <= own <= 100:
+            return round(own / 100, 3)  # the owner's own round trip (measured on the AC side, #207) wins over the learned
 
         base = self.batt_learn.efficiency(self._shared_eff(kind) or TYPES[kind]["eff"])
         if not self.ov.role("grid_power") or not hasattr(self, "ac_steps"):
@@ -2808,6 +2834,7 @@ class Engine:
         return {"house": self.mixer.info("house"), "sun": self.mixer.info("sun"), "price": self.mixer.info("price"),
                 "battery": self.batt_learn.info(0.92), "car": self.habits.info(),
                 "used_eff": self._used_eff(),  # what the plan really uses (the measured one leaned in)
+                "learned_eff": self._learned_eff(),  # what it has learned, also while the owner's own number is used
                 "ac": self.ac_steps.info(self.batt_learn._medians()),
                 "cycles": self.cycles.estimate() if hasattr(self, "cycles") else None,
                 "counters": self.batt_counters.info(),  # the battery's own kWh counters and whether they're trusted
