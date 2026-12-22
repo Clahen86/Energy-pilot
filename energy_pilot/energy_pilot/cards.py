@@ -132,6 +132,9 @@ class Cards:
             # batteries another system runs (#119): the card reads their sensors live, like the rest
             "watched": [{"name": w.get("name") or "", "soc": w.get("soc"), "power": w.get("power"), "sign": w.get("sign") if w.get("sign") in (1, -1) else 1}
                         for w in _bat.watched(o.settings)] or None,
+            # more batteries (#119): the card's battery level is all of them, weighted by size - like the plan
+            "packs": ({"main_kwh": round(o.main_battery_kwh(), 1), "more": [{"soc": b["soc"], "kwh": float(b.get("kwh") or 10)} for b in _bat.extras(o.settings)]}
+                      if _bat.extras(o.settings) else None),
             "grid_noise": o.settings.get("grid_noise"),  # "Hide small grid flows": the card follows it like the app  # (SolaX/Solis PCC count buying as minus: the card turns it like the app)
             # how long the battery lasts (runtime.py) - to the nearest 10 minutes, so it isn't written every round
             "runtime": _runtime(snap.get("runtime")),
@@ -142,7 +145,7 @@ class Cards:
                       if k not in ("elevation", "azimuth", "cloud", "wind")} or None,
         }
         sc = attrs["scene"] or {}
-        key = json.dumps([decision.get("key"), decision.get("target"), attrs["plan"], attrs["ev"], attrs["cars"], attrs["roles"], attrs["solar"], attrs["runtime"], attrs["ev_in_house"], attrs["bill"],
+        key = json.dumps([decision.get("key"), decision.get("target"), attrs["plan"], attrs["ev"], attrs["cars"], attrs["roles"], attrs["solar"], attrs["runtime"], attrs["ev_in_house"], attrs["bill"], attrs["packs"],
                           sc.get("time"), sc.get("condition"), sc.get("season"), (sc.get("holiday") or {}).get("key"),
                           sc.get("outdoor") is not None and sc["outdoor"] <= 0],
                          sort_keys=True, default=str)

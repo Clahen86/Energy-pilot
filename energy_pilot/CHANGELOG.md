@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.34.0 – 2026-12-22
+- Card, "My bill": with more than one battery, the battery tile shows all of them together, weighted by size like the plan, instead of only the first (#119)
+- Card, "My bill": "Sun today" and "Use today" now say "(expected)" - they are the whole day, so far plus the forecast (#119)
+- Card: a saving just below zero shows as 0,00, never -0,00 (#119)
+
 ## 1.33.0 – 2026-12-22
 - Calm charging: a battery whose charge power Energy Pilot sets now shares a charge from the grid over the cheap quarters at a low, steady power, instead of a few quarters at full power - easier on the battery and costs next to nothing; a clearly cheaper quarter still gets the most, and a battery that can only be switched on and off charges as before (#279)
 - Card: new view "My bill" - the price now in green, yellow or red, the cheapest time, the sun today, the battery and the house's use today, with what the house has cost today, this month so far and the whole month expected (#300)
