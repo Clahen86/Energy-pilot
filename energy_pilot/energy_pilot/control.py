@@ -146,6 +146,9 @@ def _custom_kind(entity: str, kind: str | None) -> str:
     dom = str(entity).split(".", 1)[0]
     return {"input_number": "number", "input_select": "select", "input_button": "press"}.get(dom) or kind or "on"
 
+# A mode the inverter needs a moment in before the settings under it are taken (Sofar's Passive, #298): seconds after it
+SETTLE_S = {r"select\..*storage_control_mode$": 4}
+
 class _OneByOne(Exception):
     """An inverter known to take its register block only one register at a time (control._send)."""
 
@@ -3190,6 +3193,8 @@ class Controller:
                     if (every := self._cur_every(c)):
                         self.__dict__.setdefault("_cur_wait", {})[c["data"]["entity_id"]] = time.time() + every
                     await asyncio.sleep(1.5)  # inverters take one change at a time
+                    if c.get("service") == "select_option" and any(re.search(p, str(c["data"].get("entity_id"))) for p in SETTLE_S):
+                        await asyncio.sleep(max(s for p, s in SETTLE_S.items() if re.search(p, str(c["data"].get("entity_id")))))
                     if c.get("service") == "turn_on":
                         if c["data"].get("entity_id") in (getattr(self, "relays", None) or {}).values() and was_off.get(c["data"]["entity_id"]):
                             await asyncio.sleep(self.RELAY_BOOT_S)  # the charger behind it starts up and connects (#274)
@@ -3273,6 +3278,8 @@ class Controller:
     def _split(c: dict[str, Any]) -> list[dict[str, Any]]:  # (the block is still merged: written apart in _send)
         """A block written to the inverter's registers in one go, as single writes: the first register (the mode) last,
         so the inverter only switches once the settings under it are in place. [] when it isn't such a block."""
+        if c.get("whole"):
+            return []  # registers that only exist as one block (Sofar's passive powers, #298)
         d = c.get("data") or {}
         vals = d.get("values") or []
         if c.get("domain") != "solarman" or c.get("service") != "write_multiple_registers" or len(vals) < 2:

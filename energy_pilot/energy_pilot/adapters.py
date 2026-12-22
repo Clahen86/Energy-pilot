@@ -241,19 +241,17 @@ PROFILES: dict[str, dict[str, Any]] = {
         "match": r"sofar|storage_control_mode",
         "models": r"sofar|\bHYD\b|\bESI\b",
         "normal": [(r"select\..*storage_control_mode$", "select", "Self Use")],
-        # The powers, the mode, the powers again: an ESI takes the powers only once it is in Passive (davidrapan/
-        # ha-solarman #1229), and the others never run on old powers in Passive for a moment. The grid power and the
-        # battery's min and max are one block (4487-4492): a G3 refuses them written one by one ("Illegal data
-        # address") and falls back to Self Use - so they go in one write, as Solarman's own example does (#298).
-        "hold": [_sofar_passive("0", "{max_charge_w}"),
-                 (r"select\..*storage_control_mode$", "select", "Passive"),
+        # Passive first, then the powers: an ESI takes them only once it is in Passive (davidrapan/ha-solarman
+        # #1229), and a G3 in Self Use refuses the passive block outright ("Function code is not an allowable action",
+        # #298 - the test passed only because it already was in Passive). The mode is given a moment to settle
+        # (control.SETTLE_S). The grid power and the battery's min and max are one block (4487-4492): a G3 refuses
+        # them written one by one ("Illegal data address") - so they go in one write, as Solarman's own example does.
+        "hold": [(r"select\..*storage_control_mode$", "select", "Passive"),
                  _sofar_passive("0", "{max_charge_w}")],
-        "charge": [_sofar_passive("{power_w}", "{power_w}"),
-                   (r"select\..*storage_control_mode$", "select", "Passive"),
+        "charge": [(r"select\..*storage_control_mode$", "select", "Passive"),
                    _sofar_passive("{power_w}", "{power_w}")],
         # Selling from the battery (only when the user turns it on): checked in the integration's source.
-        "export": [_sofar_passive("-{power_w}", "-{power_w}"),
-                   (r"select\..*storage_control_mode$", "select", "Passive"),
+        "export": [(r"select\..*storage_control_mode$", "select", "Passive"),
                    _sofar_passive("-{power_w}", "-{power_w}")],
     },
 
@@ -1832,7 +1830,8 @@ def _s32_block(anchor: str, spec: dict[str, Any], entities: list[str], ctx: dict
         for v in vals:
             n = v & 0xFFFFFFFF  # two's complement: -20000 is 65535, 45536
             words += [n >> 16, n & 0xFFFF]
-        return [{"domain": "solarman", "service": "write_multiple_registers",
+        # "whole": never split into single writes when refused - these registers only exist as one block (#298)
+        return [{"domain": "solarman", "service": "write_multiple_registers", "whole": True,
                  "data": {"device": ctx["solarman_device"], ctx.get("solarman_field") or "address": spec["addr"], "values": words}}]
     out = []
     for pat, v in zip(spec.get("entities") or [], vals):

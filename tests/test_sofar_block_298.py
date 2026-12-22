@@ -15,7 +15,8 @@ def _writes(calls):
 def test_charge_is_one_block_write_high_word_first():
     calls = adapters.resolve(adapters.PROFILES["sofar"]["charge"], POOL, {"power_w": 20000, **SOL})
     w = _writes(calls)
-    assert len(w) == 2  # before and after the mode (an ESI takes the powers only in Passive)
+    assert len(w) == 1 and calls[0]["service"] == "select_option"  # Passive first: a G3 in Self Use refuses the block
+    assert w[0]["whole"]
     assert w[0]["data"] == {"device": "dev1", "address": 4487, "values": [0, 0, 0, 20000, 0, 20000]}
     assert [c["data"].get("option") for c in calls if c["service"] == "select_option"] == ["Passive"]
     assert not [c for c in calls if c["service"] == "set_value"]
@@ -50,3 +51,12 @@ def test_own_profile_input_helpers_are_set_not_switched_on():
     calls = adapters.resolve([("input_number.x", _custom_kind("input_number.x", "on"), "{power_w}")], ["input_number.x"], {"power_w": 1500})
     assert calls == [{"domain": "input_number", "service": "set_value", "data": {"entity_id": "input_number.x", "value": "1500"}}] \
         or calls[0]["service"] == "set_value"
+
+
+def test_the_block_is_never_split_and_passive_gets_a_moment():
+    from energy_pilot.control import SETTLE_S, Controller
+    import re
+
+    calls = adapters.resolve(adapters.PROFILES["sofar"]["charge"], POOL, {"power_w": 3000, **SOL})
+    assert Controller._split(_writes(calls)[0]) == []  # its registers only exist as one block
+    assert any(re.search(p, "select.inverter_storage_control_mode") for p in SETTLE_S)
