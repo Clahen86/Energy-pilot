@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.38.0 – 2026-12-23
+- Sofar (Solarman): Passive is set first, with a moment to settle, before the power block - a G3 in Self Use refused the block and the battery didn't charge. The block is never split into single writes anymore, which a G3 refuses too (#298)
+- Car: a cable lock chosen as the plug (NexBlue's "Cable lock state") is read right - a locked cable means the car is plugged in (#314)
+- Car: a charger's lifetime meter chosen as the session no longer shows as one charge - only what was charged since the car was plugged in (#314)
+
 ## 1.37.0 – 2026-12-22
 - Zendure RestAPI: its own profile, found by itself - normal is smart matching, hold is standby, charge and sell use manual power. Batteries in a cluster are steered through the cluster, once (#312, #146)
 - Plan: with two cars or more, each car has its own colour and name in the plan graph (#274)
