@@ -48,3 +48,15 @@ def test_in_a_cluster_the_cluster_select():
     assert pick("export") == [("select.home_battery_cluster_operation_mode", "quick_discharge")]
     assert pick("hold") == [("select.home_battery_cluster_operation_mode", "standby")]
     assert pick("normal") == [("select.home_battery_cluster_operation_mode", "smart_matching")]
+
+
+def test_two_batteries_in_one_cluster_steered_once():
+    cluster = ["standby", "smart_matching", "smart_discharge_only", "smart_charge_only", "quick_charge", "quick_discharge"]
+    c = _ctl({"select.garage_zendure_operation_mode": {"state": "coordinated", "attributes": {"options": ["coordinated"]}},
+              "select.home_battery_cluster_operation_mode": {"state": "smart_matching", "attributes": {"options": cluster}}})
+    c._pool = lambda part="battery": BAT
+    assert c._zendure_shared() and c._zendure_group("select.home_battery_cluster_operation_mode")
+    assert not c._zendure_group("select.garage_zendure_operation_mode")
+    # the member's own "coordinated" handed back: nothing to send
+    back = [{"domain": "select", "service": "select_option", "data": {"entity_id": "select.garage_zendure_operation_mode", "option": "coordinated"}}]
+    assert c._zendure_cluster(back) == []

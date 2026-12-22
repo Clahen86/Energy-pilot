@@ -2517,6 +2517,10 @@ class Controller:
                 start = [s for s in prof["follow_start"] if not ((getattr(self, "_follow", None) or {}).get(part) and s[1] in ("number", "service"))]
                 return self._clamp(adapters.resolve(start, self._pool(part), want["ctx"], self.regs_for(part)))
             calls = self._clamp(adapters.resolve(steps.get(key) or steps.get("normal", []), self._pool(part), want["ctx"], self.regs_for(part)))
+            if part != "battery" and self._zendure_shared():
+                # Battery 1 and this one in the same Zendure cluster: battery 1 steers the cluster, and with it both -
+                # a second order to the same select would undo the first (#146)
+                calls = [c for c in calls if not (c.get("service") == "select_option" and self._zendure_group((c.get("data") or {}).get("entity_id")))]
             return self._floor_from(part, self._fixed(part, want["intent"], calls))
         if part.startswith("car") and part != "car":
             return self._phase_call(part, want) + self._clamp(adapters.charger_calls(
@@ -2565,6 +2569,17 @@ class Controller:
                         c["data"]["value"] = int(floor) if floor.is_integer() else floor
         return calls
 
+    def _zendure_group(self, entity: Any) -> bool:
+        """A Zendure RestAPI cluster's own Operation mode select (its modes: the battery's, less manual)."""
+        o = ((self.ha.states.get(entity) or {}).get("attributes") or {}).get("options") or [] if isinstance(entity, str) else []
+        return entity.startswith("select.") and "quick_charge" in o and "manual" not in o and "follow_source" not in o if o else False
+
+    def _zendure_shared(self) -> bool:
+        """Battery 1 is a Zendure RestAPI battery steered by its cluster."""
+        return any(e.startswith("select.") and e.endswith("operation_mode")
+                   and ((self.ha.states.get(e) or {}).get("attributes") or {}).get("options") == ["coordinated"]
+                   for e in self._pool("battery"))
+
     def _zendure_cluster(self, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Zendure RestAPI (#312): a battery in a cluster only shows "coordinated" on its Operation mode and refuses
         any other - the cluster's own select steers it. The mode goes there instead; the cluster has no manual mode,
@@ -2587,6 +2602,8 @@ class Controller:
                 continue
             if c.get("service") == "select_option" and d.get("entity_id") in member:
                 opt = d.get("option")
+                if opt == "coordinated":
+                    continue  # its own setting handed back: the cluster already has it
                 if opt == "manual":
                     try:
                         opt = "quick_charge" if float(power) > 0 else "quick_discharge" if float(power) < 0 else "standby"
