@@ -10,11 +10,17 @@ Made from Energy Pilot's own inverter profiles (`training/compat.py`) – every 
 | ✅ | Deye (ESPHome, local Modbus) | – | ✓ | ✓ | ✓ |  |
 | ✅ | Deye (Solarman) | – | ✓ | ✓ | ✓ |  |
 | ✅ | EcoFlow PowerStream | ecoflow_cloud | ✓ | ✓ | ✓ | no charging from the grid |
+| ✅ | Fox ESS (Modbus) | – | ✓ | ✓ | ✓ |  |
 | ✅ | GoodWe (ET/EH/BT/BH) | – | ✓ | ✓ | ✓ |  |
 | ✅ | Growatt (SPH/SPA) | solar_assistant | ✓ | ✓ | ✓ |  |
+| ✅ | Huawei SUN2000 / LUNA2000 | – | ✓ | ✓ | ✓ |  |
 | ✅ | Kostal Plenticore (Modbus) | – | ✓ | ✓ | ✓ |  |
+| ✅ | Marstek Venus | – | ✓ | ✓ | ✓ |  |
+| ✅ | Sofar (Solarman) | – | ✓ | ✓ | ✓ |  |
 | ✅ | SolaX (Modbus) | – | ✓ | ✓ | ✓ | the floor is written to flash only when it changes |
+| ✅ | SolPlanet / AISWEI (local API) | solplanet | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | ✅ | Victron (ESS) | – | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
+| ✅ | Victron (Home Assistant's Victron GX) | – | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Alpha ESS (Modbus TCP, hillviewlodge package) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Alpha ESS (Modbus, ha-alphaess-modbus) | alphaess_modbus | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Anker SOLIX (official, Modbus) | – | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
@@ -29,7 +35,6 @@ Made from Energy Pilot's own inverter profiles (`training/compat.py`) – every 
 | 🧪 | Enphase IQ Battery (Envoy) | – | ✓ | ✓ | – |  |
 | 🧪 | Ferroamp EnergyHub | ferroamp | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Fox ESS (cloud) | – | ✓ | ✓ | ✓ |  |
-| 🧪 | Fox ESS (Modbus) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Fronius GEN24 (Modbus control) | fronius | ✓ | ✓ | ✓ |  |
 | 🧪 | GivEnergy (GivEnergy Local) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | GivEnergy (GivTCP) | – | ✓ | ✓ | ✓ |  |
@@ -40,12 +45,10 @@ Made from Energy Pilot's own inverter profiles (`training/compat.py`) – every 
 | 🧪 | Growatt TL-XH (SolaX Modbus) | solax_modbus | ✓ | ✓ | – |  |
 | 🧪 | Hanchu ESS (hanchuess) | hanchuess | ✓ | ✓ | ✓ |  |
 | 🧪 | HomeWizard Plug-In Battery | homewizard | ✓ | ✓ | – |  |
-| 🧪 | Huawei SUN2000 / LUNA2000 | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Indevolt | indevolt | ✓ | ✓ | ✓ |  |
 | 🧪 | Luxpower (LuxPython) | – | ✓ | ✓ | ✓ | hold up to 90 % |
 | 🧪 | Luxpower (lxp_modbus) | – | ✓ | ✓ | ✓ | hold up to 90 % |
 | 🧪 | Luxpower / EG4 (MonitorMySolar) | – | ✓ | ✓ | ✓ |  |
-| 🧪 | Marstek Venus | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Marstek Venus (local API) | – | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Marstek Venus (local API, jaapp) | marstek_local_api | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Megarevo (SolarAssistant) | – | ✓ | ✓ | – | no charging from the grid |
@@ -53,7 +56,6 @@ Made from Energy Pilot's own inverter profiles (`training/compat.py`) – every 
 | 🧪 | Off-grid inverter (Growatt SPF / SRNE / Voltronic, ESPHome) | – | ✓ | ✓ | – |  |
 | 🧪 | Sigenergy (local Modbus) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Sigenergy (sigenergy2mqtt) | – | ✓ | ✓ | ✓ |  |
-| 🧪 | Sofar (Solarman) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Sofar (SolaX Modbus) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Sofar ME 3000-SP / HYD-ES / ZCS 3000SP (Solarman) | – | ✓ | ✓ | – |  |
 | 🧪 | SolarEdge (Modbus Multi) | – | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
@@ -63,11 +65,9 @@ Made from Energy Pilot's own inverter profiles (`training/compat.py`) – every 
 | 🧪 | Solis (Solis Modbus) | – | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Solis before FB00 (SolaX Modbus) | – | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Solis FB00+ (SolaX Modbus) | – | ✓ | ✓ | ✓ |  |
-| 🧪 | SolPlanet / AISWEI (local API) | solplanet | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Sungrow (Modbus) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Sungrow (sungrow-hass) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Tesla Powerwall (Teslemetry / Fleet) | – | ✓ | ✓ | – | steered through another system |
-| 🧪 | Victron (Home Assistant's Victron GX) | – | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Voltronic/Axpert (docker-voltronic MQTT) | – | ✓ | ✓ | – |  |
 | 🧪 | Zendure SolarFlow (local: force mode) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Zendure SolarFlow/Hyper (Zendure-HA) | – | ✓ | ✓ | ✓ |  |

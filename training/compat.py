@@ -11,7 +11,8 @@ from __future__ import annotations
 from energy_pilot import adapters
 
 # The README's ✅ inverters, by profile (README.md, "Inverter / battery") - moved here when a profile is proven in use
-REAL_USE = {"growatt", "victron", "solarman", "goodwe", "alphaess", "solax_modbus", "deye_esphome", "ecoflow", "kostal_modbus_control"}
+REAL_USE = {"growatt", "victron", "solarman", "goodwe", "alphaess", "solax_modbus", "deye_esphome", "ecoflow", "kostal_modbus_control", "sofar",
+            "huawei_solar", "marstek_venus", "foxess_modbus", "victron_ha", "solplanet"}
 
 
 def limits(p: dict) -> list[str]:
