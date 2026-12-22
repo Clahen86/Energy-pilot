@@ -101,6 +101,16 @@ def _used(f: dict[str, Any]) -> float | None:
 
 def _expect_car(step: str, f: dict[str, Any], base: dict[str, Any]) -> bool | None:
     ev = f.get("ev")
+    if step == "stop" and not base.get("est"):
+        # A relay that cuts the charger's power (#308: go-e behind a contactor): its power sensor goes unavailable, and
+        # in between it shows its last reading frozen. After a stop that is the charger off - not "still charging".
+        if ev is None and f.get("ev_gone"):
+            base["stop_gone"] = True
+            return True
+        if base.get("stop_gone") and ev is not None and ev == base.get("stop_frozen"):
+            return True
+        if ev is not None and not base.get("stop_gone"):
+            base["stop_frozen"] = ev  # the last reading before the power went: the value a frozen sensor keeps showing
     kw, used, used0 = base.get("kw") or 0, _used(f), base.get("used0")
     jump = used - used0 if base.get("cloud") and f.get("grid_measured") and used is not None and used0 is not None and kw else None
     if ev is None:
@@ -873,7 +883,7 @@ class SelfTest:
                 self._result("car", "low", "skipped", why="cloud_car")  # slower charging can't be seen on the meters for sure
                 continue
             calls = self.ctl.calls("car", {"intent": intent, "ctx": {"current": amps}})
-            await self._step("car", step, calls, lambda fl, b, s=step: _expect_car(s, fl, b), car_wait, base)
+            await self._step("car", step, calls, lambda fl, b, s=step: _expect_car(s, {**fl, "ev_gone": self._ev_gone()}, b), car_wait, base)
             if step == "low" and (self.state.get("results") or [{}])[-1].get("result") == "failed" \
                     and (self.ov.flow().get("ev") or 0) < 200 and amps < 10 \
                     and not any(getattr(self.ctl, "_cur_waits", lambda _c: False)(c) for c in calls):
@@ -898,6 +908,15 @@ class SelfTest:
                     self._result("car", "stop", "skipped", why="not_charging")
                     return
 
+    def _ev_gone(self) -> bool:
+        """The charger's own power sensor is unavailable (its power cut by a relay, #308)."""
+        try:
+            e = self.ov.roles().get("ev_power")
+            st = (self.ov.ha.states.get(e or "") or {}).get("state")
+        except Exception:  # noqa: BLE001 - a test double without roles or states
+            return False
+        return str(st).lower() in ("unavailable", "unknown")
+
     async def _car_more(self, i: int, part: str) -> None:
         """An extra charger (car2 …): start, a lower current and stop, like the first - judged by its own power."""
         def power(fl: dict[str, Any] | None) -> float | None:
@@ -914,16 +933,27 @@ class SelfTest:
         low = max(6, int(getattr(self.ctl, "min_amps", lambda _p: None)(part) or 6))
         wait = react.wait(WAIT_S["car"] * (2 if plat in SLOW_CHARGERS else 1), self.ov.settings, react.key("car", plat))
         base: dict[str, Any] = {}
+        from .chargers import extras
+        cfg = (extras(self.ov.settings) if isinstance(getattr(self.ov, "settings", None), dict) else [])
+        cfg = cfg[i] if i < len(cfg) else {}
+        fl0 = self.ov.flow() or {}
+        if not cfg.get("power") and fl0.get("grid") is not None:
+            # No power sensor on this charger (#308: a Leaf behind a plain relay): the jump on the grid meter tells,
+            # as for a car measured only by its maker's cloud
+            base.update(cloud=True, kw=float(cfg.get("charger_kw") or 3.7), used0=_used(fl0))
+        meters = lambda fl: {k: (fl or {}).get(k) for k in ("grid", "pv", "battery", "grid_measured")} if base.get("cloud") else {}
         for step, intent, amps in (("start", "charge", 16), ("low", "charge", low), ("stop", "stop", 16)):
             if self._stop:
                 return
-            if step == "low" and onoff:
-                self._result(part, "low", "skipped", why="onoff")
+            if step == "low" and (onoff or base.get("est")):
+                self._result(part, "low", "skipped", why="onoff" if onoff else "cloud_car")
                 continue
             calls = self.ctl.calls(part, {"intent": intent, "ctx": {"current": amps}})
-            await self._step(part, step, calls, lambda fl, b, s=step: _expect_car(s, {"ev": power(fl)}, b), wait, base)
+            await self._step(part, step, calls, lambda fl, b, s=step: _expect_car(s, {"ev": power(fl), **meters(fl)}, b), wait, base)
             if step == "start":
                 base["ev_high"] = power(self.ov.flow())
+                if base.get("est") and (base["ev_high"] or 0) < 1000:
+                    base["ev_high"] = base["kw"] * 1000  # seen on the meters
                 if not base["ev_high"] or base["ev_high"] < 1000:
                     self._result(part, "low", "skipped", why="not_charging")
                     self._result(part, "stop", "skipped", why="not_charging")
