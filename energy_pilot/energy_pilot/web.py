@@ -402,6 +402,11 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
 
         data["companion"] = companion.status()  # "app": the panel offers the move to HACS (one tap)
         data["companion_snooze"] = overview.settings.get("companion_snooze")
+        # the companion set up in Home Assistant (it has entities): the phone links go through it (#309)
+        reg = (getattr(overview.controller, "_ent_reg", None) or {}) if overview.controller else {}
+        live = any((v or {}).get("platform") == "energy_pilot" for v in reg.values()) or \
+            any(k.startswith(("sensor.energipilot", "sensor.energy_pilot")) for k in (getattr(runner.ha, "states", None) or {}))
+        data["companion_live"] = live if reg else (live or None)  # (registry not read yet and nothing seen: unknown)
         # the front page asks once whether to share hour by hour (None: not answered yet)
         data["share_hours"] = overview.settings.get("share_hours") if overview.settings.get("share_anonymous", True) is not False else False
         data["currency"] = runner.ha.config.get("currency") or "EUR"

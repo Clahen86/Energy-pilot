@@ -5441,12 +5441,28 @@ let appOpen = false, appLinks = null, appCtl = false;
   window.addEventListener("appinstalled", () => close(false));
   if (ios && window.isSecureContext) setTimeout(show, 2500);
 })();
+const T_APPC = {
+  da: "Linket går gennem Energy Pilots integration i Home Assistant, og den er ikke sat op endnu. Genstart Home Assistant, gå til Indstillinger → Enheder og tjenester, og tryk Konfigurer ved Energy Pilot under Fundet. Så kan du lave links her.",
+  en: "The link goes through Energy Pilot's integration in Home Assistant, which isn't set up yet. Restart Home Assistant, go to Settings → Devices & services and press Configure on Energy Pilot under Discovered. Then you can make links here.",
+  nl: "De link loopt via de integratie van Energy Pilot in Home Assistant, en die is nog niet ingesteld. Herstart Home Assistant, ga naar Instellingen → Apparaten & diensten en druk op Configureren bij Energy Pilot onder Ontdekt. Daarna kun je hier links maken.",
+  de: "Der Link läuft über die Integration von Energy Pilot in Home Assistant, und die ist noch nicht eingerichtet. Starte Home Assistant neu, geh zu Einstellungen → Geräte & Dienste und drück bei Energy Pilot unter Entdeckt auf Konfigurieren. Dann kannst du hier Links machen.",
+  fr: "Le lien passe par l'intégration d'Energy Pilot dans Home Assistant, qui n'est pas encore configurée. Redémarre Home Assistant, va dans Paramètres → Appareils et services et appuie sur Configurer pour Energy Pilot sous Découvert. Tu pourras ensuite créer des liens ici.",
+  sv: "Länken går via Energy Pilots integration i Home Assistant, och den är inte konfigurerad än. Starta om Home Assistant, gå till Inställningar → Enheter och tjänster och tryck Konfigurera på Energy Pilot under Upptäckt. Sedan kan du skapa länkar här.",
+  nb: "Lenken går gjennom Energy Pilots integrasjon i Home Assistant, og den er ikke satt opp ennå. Start Home Assistant på nytt, gå til Innstillinger → Enheter og tjenester og trykk Konfigurer på Energy Pilot under Oppdaget. Da kan du lage lenker her.",
+  it: "Il link passa dall'integrazione di Energy Pilot in Home Assistant, che non è ancora configurata. Riavvia Home Assistant, vai in Impostazioni → Dispositivi e servizi e premi Configura su Energy Pilot sotto Rilevati. Poi potrai creare link qui.",
+  pl: "Link działa przez integrację Energy Pilot w Home Assistant, która nie jest jeszcze skonfigurowana. Uruchom ponownie Home Assistant, przejdź do Ustawienia → Urządzenia i usługi i naciśnij Konfiguruj przy Energy Pilot w sekcji Wykryte. Potem możesz tu tworzyć linki.",
+};
 function appCard() {
   if (settings?.link) return "";  // opened through a link: links are made in Home Assistant only
   const A = T_APP[L] || T_APP.en, n = appLinks ? appLinks.links.length : null;
   const ago = (t) => t ? A.used.replace("{d}", new Date(t * 1000).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : A.never;
   const head = `<div class="ctl" data-app-open style="cursor:pointer"><div class="t"><b>${A.t}</b><span>${n ? (n === 1 ? A.n : A.nn).replace("{n}", n) : A.h}</span></div><span class="muted" style="font-size:18px">${appOpen ? "▾" : "▸"}</span></div>`;
   if (!appOpen) return `<div class="card fade">${head}</div>`;
+  if (data?.companion_live === false) {
+    // the link is served by the companion integration: not set up yet, a link would only give "not found" (#309)
+    const C = T_APPC[L] || T_APPC.en;
+    return `<div class="card fade">${head}<div class="muted" style="margin-top:6px">${C}</div></div>`;
+  }
   const rows = (appLinks?.links || []).map((x) => `<div class="ctl" style="margin-top:10px;align-items:flex-start"><div class="t"><b>${esc(x.name)}</b><span>${x.control ? A.both : A.look} · ${ago(x.used)}</span></div>
     <span style="display:flex;gap:6px"><button class="slight" data-app-copy="${esc(x.url)}">${A.copy}</button><button class="slight" data-app-del="${esc(x.id)}">${A.del}</button></span></div>`).join("");
   return `<div class="card fade">${head}<div class="muted" style="margin-top:6px">${A.h} ${A.how} ${appLinks && !appLinks.outside ? A.noout : A.away}</div>${rows}
