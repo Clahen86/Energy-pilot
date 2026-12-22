@@ -1264,6 +1264,18 @@ PROFILES: dict[str, dict[str, Any]] = {
         "charge": [(r"number\..*manual_power$", "number", "-{power_w}"), (r"select\..*_operation$", "select", "manual")],
         "export": [(r"number\..*manual_power$", "number", "{power_w}"), (r"select\..*_operation$", "select", "manual")],
     },
+    # Zendure SolarFlow/Hyper through Zendure RestAPI (windsurf/hassio-zendure-restapi, #312): its Operation mode
+    # select, and in manual mode its Manual power (+ charges, - discharges; a setting of its own controller, not the
+    # device's). A battery in a cluster is steered through the cluster's select (control._zendure_cluster).
+    "zendure_restapi": {
+        "name": "Zendure SolarFlow/Hyper (Zendure RestAPI)",
+        "platform": "zendure_restapi",
+        "match": r"_manual_power$",  # never a water heater's operation mode alone
+        "normal": [(r"select\..*_operation_mode$", "select", "smart_matching")],
+        "hold": [(r"select\..*_operation_mode$", "select", "standby")],
+        "charge": [(r"number\..*_manual_power$", "number", "{power_w}"), (r"select\..*_operation_mode$", "select", "manual")],
+        "export": [(r"number\..*_manual_power$", "number", "-{power_w}"), (r"select\..*_operation_mode$", "select", "manual")],
+    },
     # EcoFlow PowerOcean through ecoflow-energy-ha's local Modbus entry: the switch hands control over, the mode and a
     # setpoint (+ charges). Off again = its own Automatic. The switch starts off after a restart: written again.
     "ecoflow_energy": {

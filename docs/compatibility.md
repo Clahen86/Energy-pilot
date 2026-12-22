@@ -70,6 +70,7 @@ Made from Energy Pilot's own inverter profiles (`training/compat.py`) – every 
 | 🧪 | Tesla Powerwall (Teslemetry / Fleet) | – | ✓ | ✓ | – | steered through another system |
 | 🧪 | Voltronic/Axpert (docker-voltronic MQTT) | – | ✓ | ✓ | – |  |
 | 🧪 | Zendure SolarFlow (local: force mode) | – | ✓ | ✓ | ✓ |  |
+| 🧪 | Zendure SolarFlow/Hyper (Zendure RestAPI) | zendure_restapi | ✓ | ✓ | ✓ |  |
 | 🧪 | Zendure SolarFlow/Hyper (Zendure-HA) | – | ✓ | ✓ | ✓ |  |
 
 Missing yours? Any inverter whose controls are in Home Assistant can be set up by hand under Settings → Battery → *Your own controls*, and shared with one tap so the next owner gets it ready-made.

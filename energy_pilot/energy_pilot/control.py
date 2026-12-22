@@ -2565,10 +2565,44 @@ class Controller:
                         c["data"]["value"] = int(floor) if floor.is_integer() else floor
         return calls
 
+    def _zendure_cluster(self, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Zendure RestAPI (#312): a battery in a cluster only shows "coordinated" on its Operation mode and refuses
+        any other - the cluster's own select steers it. The mode goes there instead; the cluster has no manual mode,
+        so a manual charge or sale is its quick one, and the battery's own manual power is left alone."""
+        opts = lambda e: ((self.ha.states.get(e) or {}).get("attributes") or {}).get("options") or []
+        member = {(c.get("data") or {}).get("entity_id") for c in calls if c.get("service") == "select_option"
+                  and opts((c.get("data") or {}).get("entity_id")) == ["coordinated"]}
+        if not member:
+            return calls
+        group = next((e for e in sorted(self.ha.states) if e.startswith("select.") and e.endswith("operation_mode")
+                      and "quick_charge" in (o := opts(e)) and "manual" not in o and "follow_source" not in o), None)
+        if group is None:
+            return calls
+        power = next((d.get("value") for c in calls if c.get("service") == "set_value"
+                      and str((d := c.get("data") or {}).get("entity_id", "")).endswith("manual_power")), None)
+        out, done = [], False
+        for c in calls:
+            d = c.get("data") or {}
+            if c.get("service") == "set_value" and str(d.get("entity_id", "")).endswith("manual_power"):
+                continue
+            if c.get("service") == "select_option" and d.get("entity_id") in member:
+                opt = d.get("option")
+                if opt == "manual":
+                    try:
+                        opt = "quick_charge" if float(power) > 0 else "quick_discharge" if float(power) < 0 else "standby"
+                    except (TypeError, ValueError):
+                        opt = "standby"
+                if done:
+                    continue
+                c, done = {**c, "data": {**d, "entity_id": group, "option": opt}}, True
+            out.append(c)
+        return out
+
     def _clamp(self, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Numbers within the control's own min/max - Home Assistant refuses a value outside them. A select value
         written "re:<pattern>" is the control's own option that matches (SolarAssistant names a mode its own way); any
         other option not in the control's list is matched to it ignoring case, spaces and underscores."""
+        calls = self._zendure_cluster(calls)
         out = []
         for c in calls:
             d = c["data"]
