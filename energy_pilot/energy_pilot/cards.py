@@ -136,12 +136,13 @@ class Cards:
             # how long the battery lasts (runtime.py) - to the nearest 10 minutes, so it isn't written every round
             "runtime": _runtime(snap.get("runtime")),
             "solar": snap["solar"], "house_today": snap["house_today"], "ev": snap["ev"], "cars": _cars(snap.get("cars")), "version": self.version,
+            "bill": _bill(o),
             # the card dresses its energy picture like the app: only what changes now and then (not the sun's height)
             "scene": {k: (round(v) if k == "outdoor" and isinstance(v, (int, float)) else v) for k, v in (snap.get("scene") or {}).items()
                       if k not in ("elevation", "azimuth", "cloud", "wind")} or None,
         }
         sc = attrs["scene"] or {}
-        key = json.dumps([decision.get("key"), decision.get("target"), attrs["plan"], attrs["ev"], attrs["cars"], attrs["roles"], attrs["solar"], attrs["runtime"], attrs["ev_in_house"],
+        key = json.dumps([decision.get("key"), decision.get("target"), attrs["plan"], attrs["ev"], attrs["cars"], attrs["roles"], attrs["solar"], attrs["runtime"], attrs["ev_in_house"], attrs["bill"],
                           sc.get("time"), sc.get("condition"), sc.get("season"), (sc.get("holiday") or {}).get("key"),
                           sc.get("outdoor") is not None and sc["outdoor"] <= 0],
                          sort_keys=True, default=str)
@@ -162,6 +163,34 @@ class Cards:
                 path.write_text(text)
         except Exception:  # noqa: BLE001 - only a hint for other tools
             pass
+
+
+def _bill(o) -> dict[str, Any] | None:
+    """The house's electricity bill for the card's "My bill" view (#300 - children who should understand the prices):
+    today and this month so far, and the whole month expected - the app's own bill, whole money units so the sensor
+    isn't written for every øre."""
+    eng = getattr(o, "engine", None)
+    led = getattr(eng, "ledger", None)
+    if not led:
+        return None
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        from .web import _bill as bill
+
+        now = datetime.now(ZoneInfo(o.ha.config.get("time_zone") or "UTC"))
+        g = led.summary(now)
+        td = g.get("today_detail") or {}
+        today = (td.get("paid", 0.0) - td.get("earned", 0.0)) if "paid" in td else td.get("cost")
+        b = bill(o, g, now, o.ha.config.get("country")) or {}
+        r = lambda v: round(v) if isinstance(v, (int, float)) else None  # noqa: E731
+        out = {"today": r(today), "today_kwh": r(td.get("bought")), "month": r(b.get("so_far")), "month_kwh": r(b.get("kwh")),
+               "whole": r(b.get("whole")), "currency": o.ha.config.get("currency") or None}
+        return out if any(v is not None for k, v in out.items() if k != "currency") else None
+    except Exception:  # noqa: BLE001 - only shown
+        _LOGGER.debug("Card bill failed", exc_info=True)
+        return None
 
 
 def _cars(cars):

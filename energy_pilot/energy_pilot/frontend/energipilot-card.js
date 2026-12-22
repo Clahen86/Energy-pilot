@@ -1,5 +1,5 @@
 // Energipilot dashboard cards: energy flow, today's plan, the car, the battery - or all of them.
-// type: custom:energipilot-card   view: flow | plan | car | battery | savings | overview
+// type: custom:energipilot-card   view: flow | plan | car | battery | savings | status | bill | overview
 // design: standard | future | realistic | nature (flow and overview)
 // Live numbers come straight from your own sensors (sensor.energipilot tells which ones), so they move at once.
 
@@ -14,6 +14,18 @@ const SAVE_T = {
   nl: { view: "Bespaard", today: "Vandaag bespaard", yesterday: "Gisteren", month: "Maand", year: "Jaar", total: "Totaal" },
   sv: { view: "Sparat", today: "Sparat i dag", yesterday: "I går", month: "Månad", year: "År", total: "Totalt" },
   nb: { view: "Spart", today: "Spart i dag", yesterday: "I går", month: "Måned", year: "År", total: "Totalt" },
+};
+// "My bill" (#300): what the house costs - today, this month and the whole month - under a bar a child understands:
+// the price now in green, yellow or red, the sun today, the battery and what the house uses today.
+const BILL_T = {
+  da: { view: "Min elregning", price: "Pris nu", lv: ["Billig strøm – godt tidspunkt", "Almindelig pris", "Dyr strøm – vent gerne"], sun: "Sol i dag", battery: "Batteri", use: "Forbrug i dag", today: "I dag", month: "Måneden indtil nu", whole: "Hele måneden (forventet)", cheapest: "Billigst {a}–{b}", none: "Regningen kommer, når Energy Pilot har målt lidt." },
+  en: { view: "My bill", price: "Price now", lv: ["Cheap power – good time", "Normal price", "Expensive power – better wait"], sun: "Sun today", battery: "Battery", use: "Use today", today: "Today", month: "This month so far", whole: "Whole month (expected)", cheapest: "Cheapest {a}–{b}", none: "The bill shows once Energy Pilot has measured a little." },
+  de: { view: "Meine Stromrechnung", price: "Preis jetzt", lv: ["Günstiger Strom – gute Zeit", "Normaler Preis", "Teurer Strom – lieber warten"], sun: "Sonne heute", battery: "Batterie", use: "Verbrauch heute", today: "Heute", month: "Monat bisher", whole: "Ganzer Monat (erwartet)", cheapest: "Am günstigsten {a}–{b}", none: "Die Rechnung erscheint, sobald Energy Pilot etwas gemessen hat." },
+  fr: { view: "Ma facture", price: "Prix actuel", lv: ["Électricité bon marché – bon moment", "Prix normal", "Électricité chère – mieux vaut attendre"], sun: "Soleil aujourd'hui", battery: "Batterie", use: "Conso. aujourd'hui", today: "Aujourd'hui", month: "Ce mois-ci", whole: "Mois entier (prévu)", cheapest: "Moins cher {a}–{b}", none: "La facture s'affiche dès qu'Energy Pilot a un peu mesuré." },
+  nl: { view: "Mijn rekening", price: "Prijs nu", lv: ["Goedkope stroom – goed moment", "Gewone prijs", "Dure stroom – liever wachten"], sun: "Zon vandaag", battery: "Batterij", use: "Verbruik vandaag", today: "Vandaag", month: "Deze maand tot nu", whole: "Hele maand (verwacht)", cheapest: "Goedkoopst {a}–{b}", none: "De rekening verschijnt zodra Energy Pilot wat gemeten heeft." },
+  sv: { view: "Min elräkning", price: "Pris nu", lv: ["Billig el – bra läge", "Vanligt pris", "Dyr el – vänta gärna"], sun: "Sol i dag", battery: "Batteri", use: "Förbrukning i dag", today: "I dag", month: "Månaden hittills", whole: "Hela månaden (väntat)", cheapest: "Billigast {a}–{b}", none: "Räkningen visas när Energy Pilot har mätt lite." },
+  nb: { view: "Min strømregning", price: "Pris nå", lv: ["Billig strøm – godt tidspunkt", "Vanlig pris", "Dyr strøm – vent gjerne"], sun: "Sol i dag", battery: "Batteri", use: "Forbruk i dag", today: "I dag", month: "Måneden så langt", whole: "Hele måneden (forventet)", cheapest: "Billigst {a}–{b}", none: "Regningen vises når Energy Pilot har målt litt." },
+  pl: { view: "Mój rachunek", price: "Cena teraz", lv: ["Tani prąd – dobry moment", "Zwykła cena", "Drogi prąd – lepiej poczekać"], sun: "Słońce dziś", battery: "Magazyn", use: "Zużycie dziś", today: "Dziś", month: "Ten miesiąc do teraz", whole: "Cały miesiąc (prognoza)", cheapest: "Najtaniej {a}–{b}", none: "Rachunek pojawi się, gdy Energy Pilot trochę zmierzy." },
 };
 const SAVE_KEYS = { today: "saved_today", yesterday: "saved_yesterday", month: "saved_month", year: "saved_year", total: "saved_total" };
 const P = {
@@ -282,7 +294,7 @@ class EnergipilotCard extends HTMLElement {
   }
   static getConfigElement() { return document.createElement("energipilot-card-editor"); }
   static getStubConfig() { return { view: "flow" }; }
-  getCardSize() { return { flow: 5, plan: 4, car: 7, battery: 4, savings: 3, status: 3, overview: 11 }[this._config.view] || 5; }
+  getCardSize() { return { flow: 5, plan: 4, car: 7, battery: 4, savings: 3, status: 3, bill: 5, overview: 11 }[this._config.view] || 5; }
   getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }  // as tall as what it shows
 
   set hass(hass) {
@@ -417,7 +429,7 @@ class EnergipilotCard extends HTMLElement {
     let body;
     if (!ep) body = `<div class="empty">${ic("bolt", 22)}<div>${t.noData}</div></div>`;
     else body = v === "plan" ? this._planHtml() : v === "car" ? this._carHtml() + this._moreCars() : v === "battery" ? this._batteryHtml() : v === "flow" ? this._flowHtml()
-      : v === "savings" ? this._savingsHtml() : v === "status" ? this._statusCard()
+      : v === "savings" ? this._savingsHtml() : v === "status" ? this._statusCard() : v === "bill" ? this._billHtml()
       : `${this._flowHtml()}${this._statusHtml()}${this._savingsHtml(true)}${this._batteryHtml(true)}${this._carHtml(true)}${this._moreCars(true)}${this._planHtml(true)}`;
     const previousScene = this.shadowRoot.querySelector(".flow.design");
     const scenes = this._design() && window.EPScenes;
@@ -539,6 +551,37 @@ class EnergipilotCard extends HTMLElement {
     const chip = (k, v) => `<span class="chipx">${ic(k, 15)}<b>${v}</b></span>`;
     return `${this._statusHtml()}<div class="pad" style="padding-top:2px">${next ? `<div class="muted2">${esc(next)}</div>` : ""}
       <div class="chips2">${f.soc != null ? chip("battery", this._n(f.soc, 0) + " %") : ""}${f.house != null ? chip("house", this._split(f.house).join(" ")) : ""}${price != null ? chip("bolt", this._n(price, 2) + (cur ? " " + esc(cur) : "")) : ""}</div></div>`;
+  }
+  _billHtml() {
+    const a = this._hass.states[SENSOR].attributes, b = a.bill || {}, f = this._flow(), bt = BILL_T[lang(this._hass)] || BILL_T.en;
+    const loc = this._hass.locale?.language || lang(this._hass);
+    const money = (v) => { if (v == null) return "–"; try { return new Intl.NumberFormat(loc, { style: "currency", currency: b.currency || "DKK", maximumFractionDigits: 0 }).format(v); } catch { return `${Math.round(v)} ${b.currency || ""}`.trim(); } };
+    // the price now: the price sensor live, else the plan's slot now - and where it lies between today's lowest and highest
+    const slot = [...(a.plan || [])].reverse().find((h) => new Date(h.t) <= Date.now());
+    const live = this._num(a.roles?.price), price = live ?? slot?.price, unit = live != null ? this._hass.states[a.roles.price]?.attributes?.unit_of_measurement : "";
+    const x = price != null && a.price_max > a.price_min ? (price - a.price_min) / (a.price_max - a.price_min) : null;
+    const lvl = x == null ? 1 : x < 0.34 ? 0 : x > 0.66 ? 2 : 1, colr = ["#3ddc97", "#f5b544", "#ff6b6b"][lvl];
+    const hm = (d) => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    let cheap = "";
+    const ch = (a.cheapest || []).map((t) => new Date(t)).filter((d) => !isNaN(d)).sort((p, q) => p - q);
+    if (ch.length) {
+      const step = ch.length > 1 ? Math.min(...ch.slice(1).map((d, i) => d - ch[i])) : 3600e3;
+      let end = 0; while (end + 1 < ch.length && ch[end + 1] - ch[end] === step) end++;
+      cheap = bt.cheapest.replace("{a}", hm(ch[0])).replace("{b}", hm(new Date(ch[end].getTime() + step)));
+    }
+    const tile = (k, v) => `<div class="stile"><span>${ic(k, 13)} ${k === "sun" ? bt.sun : k === "battery" ? bt.battery : bt.use}</span><b>${v}</b></div>`;
+    const sun = a.solar?.solar_today, use = a.house_today;
+    const bar = `<div class="billnow" style="--c:${colr}"><div><span>${bt.price}</span><b>${price != null ? this._n(price, 2) + (unit ? " " + esc(unit) : "") : "–"}</b></div><em>${bt.lv[lvl]}</em></div>
+      ${cheap ? `<div class="muted2" style="margin:6px 2px 10px">${esc(cheap)}</div>` : ""}
+      <div class="stiles three">${sun != null ? tile("sun", this._n(sun, 1) + " kWh") : ""}${f.soc != null ? tile("battery", this._n(f.soc, 0) + " %") : ""}${use != null ? tile("house", this._n(use, 1) + " kWh") : ""}</div>`;
+    const has = b.today != null || b.month != null;
+    const kwh = (v) => v != null ? `<small> · ${this._n(v, 0)} kWh</small>` : "";
+    const bills = has ? `<div class="sec"><div class="eyebrow">${ic("bolt")} ${bt.view}</div>
+      <div class="billrow"><span>${bt.today}</span><b>${money(b.today)}${kwh(b.today_kwh)}</b></div>
+      <div class="billrow"><span>${bt.month}</span><b>${money(b.month)}${kwh(b.month_kwh)}</b></div>
+      ${b.whole != null ? `<div class="billrow big"><span>${bt.whole}</span><b>${money(b.whole)}</b></div>` : ""}</div>`
+      : `<div class="sec muted2">${bt.none}</div>`;
+    return `<div class="pad">${bar}</div>${bills}`;
   }
   _statusHtml() {
     const d = this._hass.states[SENSOR].attributes.decision, t = this.t;
@@ -798,6 +841,12 @@ const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display
   .saveline svg { color:#3ddc97; } .saveline span { flex:1; color:var(--secondary-text-color); font-size:13px; } .saveline b { font-size:16px; color:#3ddc97; font-variant-numeric:tabular-nums; }
   .bigsave { font-size:38px; font-weight:750; color:#3ddc97; letter-spacing:-.02em; margin:4px 0 12px; font-variant-numeric:tabular-nums; }
   .stiles { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .stiles.three { grid-template-columns:repeat(auto-fit, minmax(90px, 1fr)); }
+  .billnow { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-radius:14px; background:color-mix(in srgb, var(--c) 16%, transparent); border:1px solid color-mix(in srgb, var(--c) 45%, transparent); }
+  .billnow span { display:block; font-size:12px; color:var(--secondary-text-color); } .billnow b { font-size:26px; font-weight:750; font-variant-numeric:tabular-nums; }
+  .billnow em { font-style:normal; font-weight:650; color:var(--c); text-align:right; font-size:14px; }
+  .billrow { display:flex; justify-content:space-between; align-items:baseline; padding:6px 0; } .billrow span { color:var(--secondary-text-color); } .billrow b { font-variant-numeric:tabular-nums; }
+  .billrow small { font-weight:500; color:var(--secondary-text-color); } .billrow.big { border-top:1px solid var(--divider-color); margin-top:4px; padding-top:10px; } .billrow.big b { font-size:20px; }
   .stile { padding:10px 12px; border-radius:12px; background:var(--secondary-background-color, rgba(127,127,127,.12)); }
   .stile span { display:block; font-size:12px; color:var(--secondary-text-color); } .stile b { font-size:15px; font-variant-numeric:tabular-nums; }
   .eyebrow { display:flex; align-items:center; gap:6px; font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.09em; color:var(--secondary-text-color); margin-bottom:8px; }
@@ -845,7 +894,7 @@ class EnergipilotCardEditor extends HTMLElement {
     this._form.hass = this._hass;
     this._form.data = { view: "overview", design: "standard", ...this._config };
     this._form.schema = [
-      { name: "view", selector: { select: { mode: "list", options: Object.entries({ ...t.views, savings: (SAVE_T[lang(this._hass)] || SAVE_T.en).view, status: (STAT_T[lang(this._hass)] || STAT_T.en).view }).map(([value, label]) => ({ value, label })) } } },
+      { name: "view", selector: { select: { mode: "list", options: Object.entries({ ...t.views, savings: (SAVE_T[lang(this._hass)] || SAVE_T.en).view, status: (STAT_T[lang(this._hass)] || STAT_T.en).view, bill: (BILL_T[lang(this._hass)] || BILL_T.en).view }).map(([value, label]) => ({ value, label })) } } },
       { name: "design", selector: { select: { mode: "list", options: DESIGN_KEYS.map((value, i) => ({ value, label: designLabels[i] })) } } },
       { name: "title", selector: { text: {} } },
     ];

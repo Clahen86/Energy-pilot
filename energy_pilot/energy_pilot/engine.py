@@ -230,9 +230,15 @@ class Battery:
     targets: tuple = ()  # (hour, minute, soc %): the user wants at least this much in the battery at that time, every day
     at: tuple = ()  # (datetime, soc %): at least this much at that very time (a storm coming: storm.py)
     force: dict = field(default_factory=dict)  # "YYYY-MM-DDTHH" -> "charge" / "sell" / "hold": the user's own hours
+    calm: bool = False  # the charge power is set by Energy Pilot (not only on and off): charge calmly (CALM)
 
 
 GENTLE = 0.0015  # gentle charging: the extra per kWh is 2 x GENTLE x kW of the typical price (1.8 % at 6 kW)
+# Calm charging (#279), for a battery whose charge power Energy Pilot sets: the extra per kWh is 2 x CALM x the share of
+# full power, of the typical price - 20 % at full power, 10 % at half. Slots within about a tenth of each other's price
+# share the charge at a low, steady power instead of a few at full power (easier on the battery); where one slot is
+# clearly cheaper it still wins. One that only turns charging on and off charges as before.
+CALM = 0.1
 STEP_KWH = 0.5  # the largest 2 % step the hourly plan takes (a 25 kWh battery); bigger ones step 1 %
 SUN_DOUBT = 0.15  # share of the way from the expected sun towards the poor day the battery plan counts on
 
@@ -590,6 +596,7 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
     cheap_set = ({i for i, _ in sorted(enumerate(hours), key=lambda x: (x[1].price, x[0]))[:max(1, int(len(hours) * HURDLE_FREE_Q))]}
                  if _span >= 18 else set())
     gentle = GENTLE * median(h.price for h in hours)  # in the prices' own money (kr, €, £)
+    calm = CALM * abs(median(h.price for h in hours))
     sun_first = SUN_FIRST * abs(median(h.price for h in hours))
     # the user's own choice: for this half hour ("…T19:30", a half-hourly tariff), else for the whole hour ("…T19")
     forced = [b.force.get(h.start.strftime("%Y-%m-%dT%H:%M")) or b.force.get(h.start.strftime("%Y-%m-%dT%H")) for h in hours]
@@ -697,6 +704,8 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                 if delta > 0 and (action == "charge_grid" or topup):
                     kw_grid = (into - from_sun) / h.length
                     early += gentle * kw_grid * kw_grid * h.length
+                    if b.calm and b.max_charge_kw > 0:
+                        early += calm * kw_grid * kw_grid / b.max_charge_kw * h.length
                     # Power bought for the battery must save a real share, not a few øre: 6.01 kr at noon kept for
                     # 7.28 kr in the evening "saves" 0.1 kr after the loss (#100) - it looked like charging at the dear
                     # price with the battery well filled. Each kWh bought pays GRID_HURDLE of its price on top (steering
@@ -1615,6 +1624,7 @@ class Engine:
             ac_kw=None if more else self.inverter_ac_kw(ctl),  # one inverter: its own AC power
             ac_sun=not more and bool(ctl and hasattr(ctl, "sun_through_ac") and ctl.sun_through_ac()),
             sun_blockable=self._sun_blockable(ctl),
+            calm=not more and bool(ctl and hasattr(ctl, "sets_charge_power") and ctl.sets_charge_power()),
         )
 
     def _sun_blockable(self, ctl: Any) -> bool:

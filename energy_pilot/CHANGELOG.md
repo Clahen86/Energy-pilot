@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.33.0 – 2026-12-22
+- Calm charging: a battery whose charge power Energy Pilot sets now shares a charge from the grid over the cheap quarters at a low, steady power, instead of a few quarters at full power - easier on the battery and costs next to nothing; a clearly cheaper quarter still gets the most, and a battery that can only be switched on and off charges as before (#279)
+- Card: new view "My bill" - the price now in green, yellow or red, the cheapest time, the sun today, the battery and the house's use today, with what the house has cost today, this month so far and the whole month expected (#300)
+- "Your plan vs Energy Pilot" explains how each day is counted: the grid bill plus the battery's change over the day, so it can differ from your meter (#223)
+
 ## 1.32.0 – 2026-12-22
 - Quarter-hour prices: Energy Pilot asks once on the Now page whether your supplier bills per quarter hour or per hour, so the plan weighs the price you really pay - a home billed by the hour saw the battery held in a quarter that was worth using (#297)
 - "Sun only" with a myenergi Zappi: the charger is put on Eco+ and charges on the surplus alone - it was switched to Fast, which took the full power and bought the rest or emptied the house battery (#268)

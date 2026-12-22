@@ -1414,6 +1414,15 @@ class Controller:
         pat = (adapters.PROFILES.get(self.profile_key("battery") or "") or {}).get("sun_ac")
         return bool(pat) and re.search(pat, str(getattr(self, "model", None) or ""), re.I) is not None
 
+    def sets_charge_power(self) -> bool:
+        """The profile's charge takes the power Energy Pilot works out (not only on and off): the plan may then charge
+        calmly over several cheap slots (#279)."""
+        try:
+            ch = str((self.profile_steps() or {}).get("charge") or "")
+        except Exception:  # noqa: BLE001 - not known: as before
+            return False
+        return any(k in ch for k in ("{power_w}", "{power_kw}", "{rate}", "{charge_a}"))
+
     def can_block_sun(self) -> bool:
         """The inverter's hold sets how much it may charge, or it has a hold of its own for selling the sun (Kostal's
         Block Charge) - then the sun can be kept out of the battery."""
