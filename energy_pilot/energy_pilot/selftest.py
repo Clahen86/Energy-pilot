@@ -857,7 +857,14 @@ class SelfTest:
             base["kw"] = 0
         # only a car measured through its maker's cloud is judged by the meters too - a charger on the wall measures itself
         base["cloud"] = getattr(self.ov, "ev_cloud", lambda: None)() is not None
-        onoff = bool(getattr(self.ctl, "onoff", lambda _p: False)("car"))
+        if not base["cloud"] and f0.get("ev") is None and f0.get("grid") is not None and base["used0"] is not None \
+                and not getattr(self.ov, "role", lambda _r: None)("ev_power"):
+            # No power sensor for the car at all (#313: an OCPP charger, its power sensor not chosen - the car took
+            # 7.5 kW, the home battery covered it, and the start read as "no reaction"): the meters tell, as for a
+            # charger 2 without one (#308)
+            base["cloud"] = True
+            base["kw"] = base["kw"] or 3.7
+        onoff =bool(getattr(self.ctl, "onoff", lambda _p: False)("car"))
         low = max(6, int(getattr(self.ctl, "min_amps", lambda _p: None)("car") or 6))
         car_plat = (getattr(self.ctl, "platforms", None) or {}).get("car")
         # Wallbox's cloud is read every 90 s per Wallbox set up: two of them and the whole usual wait is one reading
