@@ -1408,6 +1408,8 @@ class Overview:
                     got = min(kw * step, left) if left > 0 else 0.0
                     left -= got
                     h["car_kwh"] = round(h.get("car_kwh", 0.0) + got, 2)
+                    by = h.setdefault("car_by", {})  # each car's own share: one colour per car in the plan (#274)
+                    by[part] = round(by.get(part, 0.0) + got, 2)
         # The engine's own forecast covers every planned hour: it fills what another forecast doesn't reach
         # (an AppDaemon forecast that only covers today).
         for row in res.get("house", []):

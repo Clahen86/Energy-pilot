@@ -3726,6 +3726,21 @@ function planSvg(plan) {
   const ghIdx = hrs.map((h, i) => (h.car_ghost_kwh > 0 ? i : -1)).filter((i) => i >= 0);
   const ghPts = ghIdx.length ? hrs.map((h, i) => [i * W + W / 2, y0 - ((h.car_ghost_kwh || 0) / eMax) * ph])
     .slice(Math.max(0, ghIdx[0] - 1), ghIdx[ghIdx.length - 1] + 2) : [];
+  // Two cars or more (#274): each its own colour and name - the strip under the hour and its own area
+  const carParts = [...new Set(hrs.flatMap((h) => Object.keys(h.car_by || {}).filter((p) => h.car_by[p] > 0)))].sort((a, b) => (a === "car" ? -1 : b === "car" ? 1 : a.localeCompare(b, undefined, { numeric: true })));
+  const multi = carParts.length > 1, slotsN = multi ? carSlots() : [];
+  const CAR_COLS = ["var(--car)", "#fb923c", "#2dd4bf", "#a3e635"];
+  const carCol = (p) => CAR_COLS[Math.max(0, carParts.indexOf(p)) % CAR_COLS.length];
+  const carName = (p) => (slotsN[p === "car" ? 0 : Number(p.slice(3)) - 1] || {}).name || T.legCar;
+  const carArea = (p) => {
+    const idx = hrs.map((h, i) => ((h.car_by || {})[p] > 0 ? i : -1)).filter((i) => i >= 0);
+    const q = hrs.map((h, i) => [i * W + W / 2, y0 - (((h.car_by || {})[p] || 0) / eMax) * ph]).slice(Math.max(0, idx[0] - 1), idx[idx.length - 1] + 2);
+    return q.length > 1 ? `<path d="${smooth(q)} L${q[q.length - 1][0]} ${y0} L${q[0][0]} ${y0}Z" fill="${carCol(p)}" opacity=".16"/><path d="${smooth(q)}" fill="none" stroke="${carCol(p)}" stroke-width="2"/>` : "";
+  };
+  const carStrip = (h, i) => {
+    const ps = carParts.filter((p) => (h.car_by || {})[p] > 0), w = (W - 10) / Math.max(1, ps.length);
+    return ps.map((p, k) => `<rect x="${i * W + 5 + k * w}" y="${y0 + 9}" width="${w - (k < ps.length - 1 ? 1 : 0)}" height="3" rx="1.5" fill="${carCol(p)}"/>`).join("");
+  };
   const sunPath = smooth(sun);
   const nowI = hrs.findIndex((h) => { const t = new Date(h.t); return t.getHours() === nowT.getHours() && t.getDate() === nowT.getDate(); });
   const nowX = nowI >= 0 ? nowI * W + (nowT.getMinutes() / 60) * W : null;
@@ -3734,18 +3749,18 @@ function planSvg(plan) {
         <linearGradient id="carg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--car)" stop-opacity=".35"/><stop offset="1" stop-color="var(--car)" stop-opacity="0"/></linearGradient></defs>
       ${gridLines}${bars}
       ${sun.length > 1 ? `<path d="${sunPath} L${sun[sun.length - 1][0]} ${y0} L${sun[0][0]} ${y0}Z" fill="url(#sung)"/><path d="${sunPath}" fill="none" stroke="var(--sun)" stroke-width="2"/>` : ""}
-      ${carPts.length > 1 ? `<path d="${smooth(carPts)} L${carPts[carPts.length - 1][0]} ${y0} L${carPts[0][0]} ${y0}Z" fill="url(#carg)"/><path d="${smooth(carPts)}" fill="none" stroke="var(--car)" stroke-width="2"/>` : ""}
+      ${multi ? carParts.map(carArea).join("") : carPts.length > 1 ? `<path d="${smooth(carPts)} L${carPts[carPts.length - 1][0]} ${y0} L${carPts[0][0]} ${y0}Z" fill="url(#carg)"/><path d="${smooth(carPts)}" fill="none" stroke="var(--car)" stroke-width="2"/>` : ""}
       ${ghPts.length > 1 ? `<path d="${smooth(ghPts)} L${ghPts[ghPts.length - 1][0]} ${y0} L${ghPts[0][0]} ${y0}Z" fill="var(--car)" opacity=".06"/><path d="${smooth(ghPts)}" fill="none" stroke="var(--car)" stroke-width="1.8" stroke-dasharray="5 4" opacity=".85"/>` : ""}
       ${house.length > 1 ? `<path d="${smooth(house)}" fill="none" stroke="var(--house)" stroke-width="1.6" stroke-dasharray="4 3" opacity=".8"/>` : ""}
       ${(() => { const sp = hrs.map((h, i) => h.soc != null ? [i * W + W / 2, y0 - (h.soc / 100) * ph] : null).filter(Boolean);
         return sp.length > 1 ? `<path d="${smooth(sp)}" fill="none" stroke="var(--batt)" stroke-width="2.2"/>` : ""; })()}
-      ${hrs.map((h, i) => h.car ? `<rect x="${i * W + 5}" y="${y0 + 9}" width="${W - 10}" height="3" rx="1.5" fill="var(--car)"/>` : "").join("")}
+      ${hrs.map((h, i) => !h.car ? "" : multi ? carStrip(h, i) : `<rect x="${i * W + 5}" y="${y0 + 9}" width="${W - 10}" height="3" rx="1.5" fill="var(--car)"/>`).join("")}
       ${nowX != null ? `<line x1="${nowX}" x2="${nowX}" y1="${top - 6}" y2="${y0}" stroke="var(--text)" stroke-width="1.5"/><circle cx="${nowX}" cy="${top - 6}" r="3" fill="var(--text)"/>` : ""}
     </svg></div>
     <div class="tip" id="tip">${T.tapHour}</div>
     <div class="legend"><span><i style="background:linear-gradient(90deg,hsl(150 70% 52%),hsl(0 70% 60%))"></i>${T.legPrice}</span><span><i style="background:var(--sun)"></i>${T.legSun}</span>
       <span><i style="background:var(--house)"></i>${T.legHouse}</span><span><i style="background:var(--batt)"></i>${T.legSoc}</span>
-      ${hrs.some((h) => h.car) ? `<span><i style="background:var(--car)"></i>${T.legCar}</span>` : ""}
+      ${multi ? carParts.map((p) => `<span><i style="background:${carCol(p)}"></i>${esc(carName(p))}</span>`).join("") : hrs.some((h) => h.car) ? `<span><i style="background:var(--car)"></i>${T.legCar}</span>` : ""}
       ${hrs.some((h) => h.car_ghost) ? `<span><i style="background:none;border:1.5px dashed var(--car)"></i>${(T_GHOST[L] || T_GHOST.en).leg}</span>` : ""}
       ${hrs.some((h) => h.export) ? `<span><i style="background:var(--grid)"></i>${T.legExport}</span>` : ""}</div>
     ${plan.cheapest.length ? `<div class="eyebrow" style="margin:16px 0 8px"><span>${T.cheapest}</span></div><div class="chips">${plan.cheapest.map((t) => cheapChip(t, plan)).join("")}</div>` : ""}`;
