@@ -38,6 +38,28 @@ AREAS: dict[str, dict[str, Any]] = {"BE": {"min_kw": 2.5, "year": 2026, "areas":
     "Midden-Vlaanderen": 53.13, "West": 60.53, "Zenne-Dijle": 59.49}}}
 
 
+def _eves(country: str, year: int) -> set:
+    """Holiday eves that grid companies treat like a Sunday (#307): in Sweden julafton, nyårsafton and midsommarafton
+    (the Friday between 19 and 25 June); Denmark's 24 and 31 December are among its holidays already."""
+    from datetime import date
+
+    if country in ("SE", "FI"):
+        mid = next(date(year, 6, d) for d in range(19, 26) if date(year, 6, d).weekday() == 4)
+        return {date(year, 12, 24), date(year, 12, 31), mid}
+    return set()
+
+
+def _holiday(d) -> bool:
+    """A public holiday or a holiday eve in Home Assistant's country (computed offline: the holidays package, Denmark's
+    own list). Unknown country: none."""
+    from . import sources
+
+    try:
+        return (d.weekday() < 5 and sources.is_day_off(d)) or d in _eves(sources.COUNTRY, d.year)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def counts(settings: dict[str, Any], when: datetime) -> bool:
     """Does this moment count toward the peak? Many Swedish grid companies count only high-tariff hours (weekdays
     07-20 in winter, say): nights, weekends and summer are free. Nothing set: every hour counts. With a summer price
@@ -48,8 +70,8 @@ def counts(settings: dict[str, Any], when: datetime) -> bool:
     months = w.get("months") or []
     if months and when.month not in months and not settings.get("power_tariff_price_off"):
         return False
-    if w.get("days") == "weekdays" and when.weekday() >= 5:
-        return False
+    if w.get("days") == "weekdays" and (when.weekday() >= 5 or _holiday(when.date())):
+        return False  # weekdays are working days: public holidays and holiday eves are free too (#307)
     try:
         a = [int(x) for x in str(w.get("from") or "00:00").split(":")[:2]]
         b = [int(x) for x in str(w.get("to") or "00:00").split(":")[:2]]
