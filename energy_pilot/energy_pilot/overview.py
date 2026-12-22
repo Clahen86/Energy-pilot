@@ -1404,6 +1404,7 @@ class Overview:
             for t in sorted((plan or {}).get("hours", [])):
                 if (h := slot(datetime.fromisoformat(t))) is not None:
                     h["car"] = True
+                    h.setdefault("car_parts", []).append(part)  # which car: "Next car charge" is the first car's own (#274)
                     got = min(kw * step, left) if left > 0 else 0.0
                     left -= got
                     h["car_kwh"] = round(h.get("car_kwh", 0.0) + got, 2)

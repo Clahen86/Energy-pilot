@@ -46,12 +46,19 @@ class NextSlot(PilotEntity, SensorEntity):
         super().__init__(p, key)
         self.flag = flag
 
+    def _on(self, h: dict) -> bool:
+        # The first car's "Next car charge" carries its name: only its own slots, not charger 2's (#274) - an older
+        # Energy Pilot without car_parts: any car, as before
+        if self.flag == "car" and isinstance(h.get("car_parts"), list):
+            return "car" in h["car_parts"]
+        return bool(h.get(self.flag))
+
     def _block(self):
         slots = _hours(self.d)
         for i, (t, h) in enumerate(slots):
-            if h.get(self.flag):
+            if self._on(h):
                 j = i
-                while j + 1 < len(slots) and slots[j + 1][1].get(self.flag):
+                while j + 1 < len(slots) and self._on(slots[j + 1][1]):
                     j += 1
                 step = (slots[1][0] - slots[0][0]) if len(slots) > 1 else None
                 end = slots[j + 1][0] if j + 1 < len(slots) else (slots[j][0] + step if step else None)
