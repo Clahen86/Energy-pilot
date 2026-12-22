@@ -936,8 +936,15 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
 
         eng = overview.engine
         roles = overview.roles()
-        ents = sorted({e for v in roles.values() for e in (v if isinstance(v, list) else [v]) if e})
-        secret = ("token", "password", "api_key", "apikey", "secret")
+        ents = {e for v in roles.values() for e in (v if isinstance(v, list) else [v]) if e}
+        # charger 2, 3 … and each car's own sensors: what their plug says now (a Tuya charger's status read as "not
+        # plugged in" couldn't be seen in the file)
+        from . import chargers as _chargers
+
+        for c in list(_chargers.extras(overview.settings)) + [c for c in overview.settings.get("cars") or [] if isinstance(c, dict)]:
+            ents |= {c.get(k) for k in ("plug", "power", "session", "switch", "soc") if isinstance(c.get(k), str) and "." in c.get(k)}
+        ents = sorted(ents)
+        secret =("token", "password", "api_key", "apikey", "secret")
         settings = {k: v for k, v in overview.settings.items() if not any(w in k.lower() for w in secret) and k != "app_links"}
         from .timing import view as _timings
 
@@ -1295,16 +1302,25 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         payload = {"note": str(body.get("note") or "")[:4000], "test": test, "diagnostics": diag, "images": images,
                    "profile": c.profile_key("battery") if c else None, "lang": str(body.get("lang") or "")[:5],
                    "install": overview.settings.get("install_id")}  # so the answer finds its way back here
-        try:
-            async with aiohttp.ClientSession() as s:
-                async with s.post(url, json=payload, headers={"x-ep-client": "energy-pilot"},
-                                  timeout=aiohttp.ClientTimeout(total=60)) as r:
-                    res = await r.json(content_type=None)
-                    if r.status != 200:
-                        return web.json_response({"error": res.get("error") or f"http_{r.status}"}, status=502)
-        except Exception as err:  # noqa: BLE001
+        # Written here with default=str (a date or a set in the diagnostics never stops it), and given time: three
+        # pictures and the diagnostics over a slow line took longer than a minute, and the send gave up four times
+        # (a Danish tester, 2026-12-22). A send that never got an answer is tried once more.
+        data = __import__("json").dumps(payload, default=str).encode()
+        res, err = None, None
+        for _try in range(2):
+            try:
+                async with aiohttp.ClientSession() as s:
+                    async with s.post(url, data=data, headers={"x-ep-client": "energy-pilot", "Content-Type": "application/json"},
+                                      timeout=aiohttp.ClientTimeout(total=180, sock_connect=30)) as r:
+                        res = await r.json(content_type=None)
+                        if r.status != 200:
+                            return web.json_response({"error": (res or {}).get("error") or f"http_{r.status}"}, status=502)
+                        break
+            except Exception as e:  # noqa: BLE001
+                err = e
+        if res is None:
             return web.json_response({"error": "unreachable", "detail": str(err)[:200]}, status=502)
-        notes = dict(overview.settings.get("report_notes") or {})
+        notes =dict(overview.settings.get("report_notes") or {})
         if res.get("id") and payload["note"].strip():  # the question is shown above the answers
             notes[str(res["id"])] = payload["note"].strip()
         overview.save({"last_report": {"id": res.get("id"), "t": __import__("time").time()}, "replies": {},
