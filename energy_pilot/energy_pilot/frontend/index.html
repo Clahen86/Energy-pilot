@@ -5056,6 +5056,25 @@ const T_EFF = {
   it: { t: "Rendimento andata e ritorno", h: "Quanta energia riottieni. Vuoto = appreso ({x} ora). Misura di nuovo dopo aver corretto un sensore.", again: "Misura di nuovo", done: "Si misura di nuovo da ora" },
   pl: { t: "Sprawność (w obie strony)", h: "Ile energii odzyskujesz. Puste = wyuczone ({x} teraz). Zmierz ponownie po poprawieniu czujnika.", again: "Zmierz ponownie", done: "Pomiar od nowa od teraz" },
 };
+// The surcharge and the transfer typed as they are on the bill, VAT included: Energy Pilot takes the VAT out (#306)
+const T_VATIN = {
+  da: { t: "Tallene ovenfor er med moms", h: "Slå til, hvis du har skrevet afgifter og nettarif, som de står på regningen med moms – så trækker Energy Pilot momsen fra" },
+  en: { t: "The numbers above include VAT", h: "Turn on if you typed the surcharge and the transport as they are on your bill, VAT included – Energy Pilot takes the VAT out" },
+  nl: { t: "Bedragen hierboven zijn incl. btw", h: "Zet aan als je toeslag en transport hebt ingevuld zoals op je factuur, met btw – Energy Pilot haalt de btw er dan af" },
+  de: { t: "Die Beträge oben sind mit MwSt.", h: "Einschalten, wenn du Aufschlag und Netzentgelt wie auf der Rechnung mit MwSt. eingetragen hast – Energy Pilot rechnet die MwSt. heraus" },
+  fr: { t: "Les montants ci-dessus incluent la TVA", h: "Active si tu as saisi supplément et acheminement comme sur ta facture, TVA comprise – Energy Pilot retire la TVA" },
+  sv: { t: "Beloppen ovan är med moms", h: "Slå på om du skrivit påslag och överföring som på fakturan, med moms – Energy Pilot drar av momsen" },
+  nb: { t: "Beløpene over er med mva", h: "Slå på hvis du har skrevet påslag og nettleie som på fakturaen, med mva – Energy Pilot trekker fra mva" },
+  it: { t: "Gli importi sopra includono l'IVA", h: "Attiva se hai inserito maggiorazione e trasporto come in bolletta, IVA inclusa – Energy Pilot toglie l'IVA" },
+  pl: { t: "Kwoty powyżej zawierają VAT", h: "Włącz, jeśli wpisałeś dopłatę i przesył jak na rachunku, z VAT – Energy Pilot odejmie VAT" },
+};
+const T_BEAUTO = {
+  da: { t: "Net og afgift fra Fluvius", h: "Udfyldes af sig selv for {a}: net {n} c€ + punktafgift {e} c€ pr. kWh uden moms. Slå fra, hvis du selv har skrevet dem ovenfor." },
+  en: { t: "Grid and excise from Fluvius", h: "Filled in by itself for {a}: grid {n} c€ + excise {e} c€ per kWh, excl. VAT. Turn off if you typed them yourself above." },
+  nl: { t: "Net en accijns van Fluvius", h: "Vanzelf ingevuld voor {a}: net {n} c€ + accijns {e} c€ per kWh, excl. btw. Zet uit als je ze hierboven zelf hebt ingevuld." },
+  fr: { t: "Réseau et accise de Fluvius", h: "Rempli tout seul pour {a} : réseau {n} c€ + accise {e} c€ par kWh, hors TVA. Désactive si tu les as saisis toi-même plus haut." },
+  de: { t: "Netz und Steuer von Fluvius", h: "Von selbst ausgefüllt für {a}: Netz {n} c€ + Steuer {e} c€ pro kWh, ohne MwSt. Ausschalten, wenn du sie oben selbst eingetragen hast." },
+};
 function styleView() {
   const v = settings.settings, style = v.style || "cheapest", y = T.y;
   const tog = (key, def = false) => `<button class="toggle ${(v[key] ?? def) ? "on" : ""}" data-bool="${key}" data-def="${def}"></button>`;
@@ -5176,7 +5195,9 @@ function styleView() {
       `<select class="tarsel" data-tarset="1" style="max-width:260px"><option value="">${(T_TAR[L] || T_TAR.en).none}</option>${tarOpts(tarChoices, v.tariff_current)}</select>`) : ""}${(v.price_hourly || (data?.plan?.hours || []).some((h) => (h.q || []).length > 2)) ? row((T_HOURLY[L] || T_HOURLY.en).t, (T_HOURLY[L] || T_HOURLY.en).h, tog("price_hourly")) : ""}${row(y.source, y.sourceH, `<div class="seg mini wide">${["auto", "spot", "tou"].map((m) => `<button class="${(v.price_source || "auto") === m ? "on" : ""}" data-psrc="${m}">${y.sources[m]}</button>`).join("")}</div>`)}
       ${v.price_source === "tou" ? touEditor(v) : ""}
       ${!settings.roles.price && v.price_source !== "tou" && (settings.zones || []).length ? `${row(y.area, settings.country === "DK" ? y.areaH : "", `<div class="seg mini">${(settings.zones || ["DK1", "DK2"]).map((a) => `<button class="${(v.price_area || settings.area_guess) === a ? "on" : ""}" data-area="${a}">${a}</button>`).join("")}</div>`)}
-        ${settings.country === "DK" || legacyTariff(v) ? `${row(y.tariff, y.tariffH, `<span class="times2">${["low", "high", "peak"].map((k) => `<input class="numin sm" type="number" step="0.01" data-tariff="${k}" value="${(v.tariff || {})[k] ?? ""}" placeholder="${settings.country === "DK" ? { low: 0.115, high: 0.346, peak: 1.038 }[k] : 0}">`).join("")}</span>`)}` : extraIn()}${settings.country !== "DK" ? transferRows(v, row) : ""}${settings.country === "BE" ? row((T_BEF[L] || T_BEF.en).b, (T_BEF[L] || T_BEF.en).bh, numIn("price_mult", "1", "0.01", "×")) : ""}` : ""}
+        ${settings.country === "DK" || legacyTariff(v) ? `${row(y.tariff, y.tariffH, `<span class="times2">${["low", "high", "peak"].map((k) => `<input class="numin sm" type="number" step="0.01" data-tariff="${k}" value="${(v.tariff || {})[k] ?? ""}" placeholder="${settings.country === "DK" ? { low: 0.115, high: 0.346, peak: 1.038 }[k] : 0}">`).join("")}</span>`)}` : extraIn()}${settings.be_auto && settings.be_auto.net != null ? (() => { const k = T_BEAUTO[L] || T_BEAUTO.en, a = settings.be_auto;
+        return row(k.t, k.h.replace("{a}", esc(v.power_tariff_area || "")).replace("{n}", num(a.net * 100, 2)).replace("{e}", num(a.excise * 100, 2)),
+          `<button class="toggle ${a.on ? "on" : ""}" data-beauto="${a.on ? "0" : "1"}"></button>`); })() : ""}${settings.country !== "DK" ? transferRows(v, row) + row((T_VATIN[L] || T_VATIN.en).t, (T_VATIN[L] || T_VATIN.en).h, tog("price_fields_vat")) : ""}${settings.country === "BE" ? row((T_BEF[L] || T_BEF.en).b, (T_BEF[L] || T_BEF.en).bh, numIn("price_mult", "1", "0.01", "×")) : ""}` : ""}
       ${settings.country === "DK" && settings.sl_catalog ? (() => { const k = T_SL[L] || T_SL.en, cat = settings.sl_catalog;
         const sel = (kind, key) => `<select data-sldeal="${key}"><option value="">${k.none}</option>${(cat[kind] || []).map((p) => `<option value="${esc(p.id)}" ${v[key] === p.id ? "selected" : ""}>${esc(p.company)} – ${esc(p.name)}</option>`).join("")}</select>`;
         return row(k.buy, k.buyH, sel("buy", "sl_buy")) + row(k.sell, k.sellH, sel("sell", "sl_sell")); })() : ""}
@@ -6023,6 +6044,7 @@ function wire() {
   document.querySelectorAll("[data-tou-sdel]").forEach((b) => b.onclick = () => { const t = tou(); t.sell_periods.splice(Number(b.dataset.touSdel), 1); saveSet({ tou: t }); });
   document.querySelectorAll("[data-tou-del]").forEach((b) => b.onclick = () => { const t = tou(); t.periods.splice(Number(b.dataset.touDel), 1); saveSet({ tou: t }); });
   document.querySelectorAll("[data-area]").forEach((b) => b.onclick = () => saveSet({ price_area: b.dataset.area }));
+  document.querySelectorAll("[data-beauto]").forEach((b) => b.onclick = () => saveSet({ be_auto: b.dataset.beauto === "1" }));
   document.querySelectorAll("[data-transfer]").forEach((i) => i.onchange = () => {
     const t = { ...(settings.settings.transfer || {}) }, key = i.dataset.transfer;
     if (key === "from" || key === "to") t[key] = Number(i.value);

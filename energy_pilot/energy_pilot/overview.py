@@ -276,7 +276,7 @@ class Overview:
                 self.settings.setdefault("roles", {}).update({k: v for k, v in value.items() if k in ROLES})
             elif key in ("battery_kwh", "import_limit_kw", "fuse_a", "language", "setup_done", "style", "price_area", "tariff", "markup", "price_source", "tou", "vat", "battery_min_soc", "grid_charge",
                          "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_mult", "sell_mult", "sell_vat", "price_hourly", "price_hourly_asked", "transfer", "sell_bonus_pct", "sell_bonus_from", "sell_bonus_to", "sell_bonus_sun", "sl_buy", "sl_sell", "sl_grid", "be_sell", "be_buy", "peak_reserve", "emma_tou", "emma_force", "refused_steps", "solar_value", "ev_in_house", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
-                         "battery_export", "rival_from", "rival_skip", "bill_fixed_day", "battery_no_export_cheap", "scene_fx", "battery_wear", "battery_care", "battery_eff_pct", "battery_type", "battery_price", "fuse_ok", "fuse_peak_ok", "limit_ok", "own_history", "things", "things_dismissed", "power_tariff_price", "power_tariff_kind", "power_tariff_hours", "power_tariff_cover", "power_tariff_area", "power_tariff_tiers", "power_tariff_source", "power_tariff_floor", "power_tariff_lookup", "power_tariff_price_off", "power_tariff_peaks", "power_tariff_ref", "power_tariff_checked", "battery_grid_max", "export_limit_kw", "agile_region", "restore_values", "hand_back_due", "owner_settings", "owner_pending", "battery_control_device",
+                         "battery_export", "rival_from", "rival_skip", "bill_fixed_day", "battery_no_export_cheap", "scene_fx", "battery_wear", "battery_care", "battery_eff_pct", "price_fields_vat", "be_auto", "battery_type", "battery_price", "fuse_ok", "fuse_peak_ok", "limit_ok", "own_history", "things", "things_dismissed", "power_tariff_price", "power_tariff_kind", "power_tariff_hours", "power_tariff_cover", "power_tariff_area", "power_tariff_tiers", "power_tariff_source", "power_tariff_floor", "power_tariff_lookup", "power_tariff_price_off", "power_tariff_peaks", "power_tariff_ref", "power_tariff_checked", "battery_grid_max", "export_limit_kw", "agile_region", "restore_values", "hand_back_due", "owner_settings", "owner_pending", "battery_control_device",
                          "offgrid", "reserve_soc", "emergency_soc", "gen_stop_soc", "gen_charge_kw", "gen_min_run_h",
                          "quiet_gen_from", "quiet_gen_to", "battery_charge_kw", "battery_discharge_kw", "ev_mode", "charger_kw", "ev_need_kwh", "evcc_url", "evcc_smart", "battery_name", "follow_house",
                          "quiet_from", "quiet_to", "quiet_battery", "quiet_car",
@@ -452,16 +452,22 @@ class Overview:
 
         country = str(self.ha.config.get("country") or "").upper()
         try:
-            add = float(self.settings.get("markup") or 0.0)
             vat = float(self.settings.get("vat", VAT.get(country, 0.2)))
+            inc = 1 + vat if self.settings.get("price_fields_vat") else 1.0  # typed with VAT, as on the bill (#306)
+            add = float(self.settings.get("markup") or 0.0) / inc
             if country == "BE" and (terms := self.settings.get("be_buy_terms")):
                 add += float(terms.get("add") or 0.0)  # the supply deal's fixed part (its factor: price_scale)
+            if country == "BE":
+                from .sources import be_auto
+
+                if auto := be_auto(self.settings):
+                    add += auto["net"] + auto["excise"]  # Fluvius' kWh price and the federal excise, filled in (#306)
         except (TypeError, ValueError):
             return 0.0, 0.0
         if country != "DK" and transfer_at(self.settings, 12, country) is not None:
             tz = ZoneInfo(self.ha.config.get("time_zone") or "UTC")
             st = self.settings
-            return (lambda t: add + (transfer_at(st, t.astimezone(tz).hour, country) or 0.0)), vat
+            return (lambda t: add + (transfer_at(st, t.astimezone(tz).hour, country) or 0.0) / inc), vat
         return add, vat
 
     def price_scale(self) -> float:

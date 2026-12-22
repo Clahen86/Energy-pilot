@@ -109,6 +109,33 @@ TARIFF_HOURS = {h: ("low" if h < 6 else "peak" if 17 <= h < 21 else "high") for 
 NIGHT_HOURS = {"FI": (22, 7), "SE": (22, 6), "NO": (22, 6)}
 
 
+# Flanders: the network's kWh price per Fluvius area (2026, c€/kWh excl. VAT, digital meter, low voltage - the "Totaal
+# kWh-tarief": use, public service duties and surcharges, Elia folded in) from the regulator's own sheet
+# (vlaamsenutsregulator.be, "Distributienettarieven elektriciteit 2026"), and the federal excise for households
+# (c€/kWh excl. VAT; the energy contribution was merged into it from August 2026) - so a Flemish home only types its
+# supplier's formula (#306). Updated once a year, like the capacity tariff (powertariff.AREAS).
+BE_NET_KWH = {"Antwerpen": 5.05027, "Halle-Vilvoorde": 5.31770, "Imewo": 5.22864, "Kempen": 5.97838, "Limburg": 5.42695,
+              "Midden-Vlaanderen": 4.98061, "West": 6.31937, "Zenne-Dijle": 5.53921}
+BE_EXCISE = [("2026-01-01", 4.941), ("2026-08-01", 4.600), ("2026-11-01", 4.220), ("2027-01-01", 3.920)]
+
+
+def be_auto(s: dict[str, Any], day: date | None = None) -> dict[str, float] | None:
+    """{net, excise} in €/kWh excl. VAT for a Flemish home whose Fluvius area is known - None when it isn't, or when the
+    owner turned it off. Not set: on only while the surcharge and the transport are empty (who typed them keeps theirs)."""
+    area = s.get("power_tariff_area")
+    if area not in BE_NET_KWH:
+        return None
+    on = s.get("be_auto")
+    if on is None:
+        t = s.get("transfer") or {}
+        on = not s.get("markup") and not t.get("day") and not t.get("night")
+    if not on:
+        return None
+    d = (day or date.today()).isoformat()
+    excise = next((v for f, v in reversed(BE_EXCISE) if d >= f), BE_EXCISE[0][1])
+    return {"net": BE_NET_KWH[area] / 100, "excise": excise / 100}
+
+
 def transfer_at(s: dict[str, Any], hour: int, country: str | None = None) -> float | None:
     """The transfer price this hour (per kWh, before VAT) - None when no day or night price is set."""
     t = s.get("transfer") or {}
@@ -176,7 +203,12 @@ def consumer_price(spot_mwh: float, hour: int, s: dict[str, Any], country: str |
     else:
         tariff = {"low": 0.0, "high": 0.0, "peak": 0.0, **(s.get("tariff") or {})}
         tr = transfer_at(s, hour, country)  # day/night transfer - else the old three fields (kept for who has them)
-        extra = (tr if tr is not None else tariff[TARIFF_HOURS[hour]]) + float(s.get("markup", 0.0))
+        typed = float(s.get("markup", 0.0)) + (tr or 0.0)
+        if s.get("price_fields_vat"):
+            typed /= 1 + vat  # typed as on the bill, VAT included: the VAT comes on once, below (#306)
+        extra = typed + (0.0 if tr is not None else tariff[TARIFF_HOURS[hour]])
+        if country == "BE" and (auto := be_auto(s)):
+            extra += auto["net"] + auto["excise"]  # Fluvius' kWh price and the federal excise, filled in (#306)
         # Belgian dynamic deals pay a factor on the market price ("EPEX x 1.12 + taxes", #172 on GitHub) - the picked
         # supply deal's own formula when there is one (VREG, vreg.buy_terms)
         terms = s.get("be_buy_terms") if country == "BE" else None
