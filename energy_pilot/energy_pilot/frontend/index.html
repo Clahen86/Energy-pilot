@@ -2704,7 +2704,8 @@ function home() {
   return `${whatsNewCard()}${updateCard()}${autoUpdCard()}${testNudge()}${hourlyAsk()}${trialCard()}${rivalCard()}${arranged(parts)}`;
 }
 // Your own order of the cards on the front page (and the ones you'd rather not see): "Arrange cards" at the bottom
-// gives each card ↑/↓ and an eye. Kept in Energy Pilot (settings.home_cards), so it is the same on every phone. A
+// gives each card ↑/↓ and an eye. Kept in Energy Pilot (settings.home_cards; .wide for large screens), so it is the
+// same on every phone and on every computer. A
 // card that comes with an update takes its usual place.
 const HOME_ORDER = ["flow", "status", "ask", "metrics", "saved", "whatif", "tariff", "car", "share", "move", "cars", "runtime", "gen", "things", "cheapest"];
 // "Next" under what it does now, and the "Today" card: what Energy Pilot did with the battery (or would have, in shadow)
@@ -2771,8 +2772,23 @@ const T_ARR = {
   it: { below: "Qui sotto: sotto «Mostra di più»", more: "Mostra di più", less: "Mostra meno", b: "Ordina le schede", done: "Fatto", reset: "Ripristina", up: "Sposta su", down: "Sposta giù", hide: "Nascondi", show: "Mostra", hint: "Tieni premuta una scheda e trascinala – o usa le frecce. L'occhio nasconde una scheda" },
 };
 let arranging = false;
+// A wide screen (a computer, a tablet across) keeps its own order: on a phone other cards matter first (#296). Until it
+// is arranged there, it follows the phone's.
+function cardsCfg() {
+  const hc = (data.settings || {}).home_cards || {};
+  return homeWideLayout.matches && hc.wide ? hc.wide : hc;
+}
+function cardsSave(cfg) {
+  const hc = { ...((data.settings || {}).home_cards || {}) };
+  let out;
+  if (homeWideLayout.matches) { out = { order: hc.order, hidden: hc.hidden, ...(cfg ? { wide: cfg } : {}) }; }
+  else out = { ...(cfg || {}), ...(hc.wide ? { wide: hc.wide } : {}) };
+  if (!out.order && !out.hidden && !out.wide) out = null;
+  data.settings = { ...(data.settings || {}), home_cards: out };
+  return out;
+}
 function homeOrder() {
-  const saved = ((data.settings || {}).home_cards || {}).order;
+  const saved = cardsCfg().order;
   const out = (Array.isArray(saved) ? saved : []).filter((k, i, a) => HOME_ORDER.includes(k) && a.indexOf(k) === i);
   HOME_ORDER.forEach((k, i) => {  // a card the saved order doesn't know: after the one it usually follows
     if (out.includes(k)) return;
@@ -2782,7 +2798,7 @@ function homeOrder() {
   return out;
 }
 function homeHidden() {
-  const h = ((data.settings || {}).home_cards || {}).hidden;
+  const h = cardsCfg().hidden;
   return Array.isArray(h) ? h : [];
 }
 function arranged(parts) {
@@ -2793,7 +2809,7 @@ function arranged(parts) {
     // A short front page: the flow and what it does now always, then what matters right now (the car plugged in, an
     // appliance waiting, the battery running short) - filled up to five with the next cards in the owner's order.
     // Arranged by the owner: exactly their first five, in their order - nothing moves up by itself.
-    const own = Array.isArray(((data.settings || {}).home_cards || {}).order);
+    const own = Array.isArray(cardsCfg().order);
     const pick = new Set(own ? [] : shown.filter((x) => HOME_ALWAYS.includes(x) || homeMatters(x)));
     for (const x of shown) { if (pick.size >= HOME_MAX) break; pick.add(x); }
     const main = shown.filter((x) => pick.has(x));
@@ -2812,7 +2828,8 @@ function arranged(parts) {
   }
   const shown = order.filter((x) => parts[x]);
   let seen = 0;
-  return `<p class="muted arrhint">${k.hint}</p>` + shown.map((x, i) => {
+  const dev = (T_ARRDEV[L] || T_ARRDEV.en)[homeWideLayout.matches ? "wide" : "phone"];
+  return `<p class="muted arrhint">${k.hint} ${dev}</p>` + shown.map((x, i) => {
     const off = hidden.includes(x);
     const line = !off && ++seen === HOME_MAX + 1 ? `<div class="arrline"><span>${esc(k.below)}</span></div>` : "";
     return `${line}<div class="arrw${off ? " off" : ""}" data-card="${x}"><div class="arrbar">
@@ -2823,6 +2840,17 @@ function arranged(parts) {
       <div class="arrc">${parts[x]}</div></div>`;
   }).join("") + `<div class="arrfoot"><button class="link" data-arr="reset">${k.reset}</button><button class="cta" style="width:auto;margin:0;padding:12px 28px" data-arr="off">${k.done}</button></div>`;
 }
+const T_ARRDEV = {
+  da: { wide: "Rækkefølgen gælder store skærme – mobilen har sin egen.", phone: "Rækkefølgen gælder mobilen – store skærme har deres egen." },
+  en: { wide: "This order is for large screens – phones keep their own.", phone: "This order is for phones – large screens keep their own." },
+  de: { wide: "Diese Reihenfolge gilt für große Bildschirme – Handys behalten ihre eigene.", phone: "Diese Reihenfolge gilt fürs Handy – große Bildschirme behalten ihre eigene." },
+  fr: { wide: "Cet ordre vaut pour les grands écrans – les téléphones gardent le leur.", phone: "Cet ordre vaut pour les téléphones – les grands écrans gardent le leur." },
+  nl: { wide: "Deze volgorde geldt voor grote schermen – telefoons houden hun eigen.", phone: "Deze volgorde geldt voor telefoons – grote schermen houden hun eigen." },
+  sv: { wide: "Ordningen gäller stora skärmar – mobilen har sin egen.", phone: "Ordningen gäller mobilen – stora skärmar har sin egen." },
+  nb: { wide: "Rekkefølgen gjelder store skjermer – mobilen har sin egen.", phone: "Rekkefølgen gjelder mobilen – store skjermer har sin egen." },
+  it: { wide: "Questo ordine vale per gli schermi grandi – i telefoni hanno il loro.", phone: "Questo ordine vale per i telefoni – gli schermi grandi hanno il loro." },
+  pl: { wide: "Ta kolejność dotyczy dużych ekranów – telefony mają własną.", phone: "Ta kolejność dotyczy telefonów – duże ekrany mają własną." },
+};
 const HOME_ALWAYS = ["flow", "status"], HOME_MAX = 5;
 function homeMatters(x) {
   const d = data || {}, f = d.flow || {};
@@ -2841,8 +2869,7 @@ function wireDrag() {
     const save = () => {
       const now = [...document.querySelectorAll(".arrw[data-card]")].map((e) => e.dataset.card);
       const rest = homeOrder().filter((x) => !now.includes(x));  // cards not on the page now keep their place after
-      const cardsSet = { order: [...now, ...rest], hidden: homeHidden() };
-      data.settings = { ...(data.settings || {}), home_cards: cardsSet };
+      const cardsSet = cardsSave({ order: [...now, ...rest], hidden: homeHidden() });
       api("/api/settings", { home_cards: cardsSet }).then(() => toast(TT.saved)).catch(() => {});
       render();
     };
@@ -2904,8 +2931,7 @@ function wireArrange() {
       const a = order.indexOf(key), c = order.indexOf(other);
       order[a] = other; order[c] = key;
     }
-    const cards = act === "reset" ? null : { order, hidden };
-    data.settings = { ...(data.settings || {}), home_cards: cards };
+    const cards = cardsSave(act === "reset" ? null : { order, hidden });
     render();
     api("/api/settings", { home_cards: cards }).catch(() => {});
   }));
