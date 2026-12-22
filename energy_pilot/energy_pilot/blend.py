@@ -112,6 +112,7 @@ class SolarModel:
     def __init__(self) -> None:
         self.model: Any = None
         self.days = 0
+        self.seen = 0  # days of sun seen so far, also before there are enough to train on (the "learning" count)
         self.top = 0.0
 
     @staticmethod
@@ -130,6 +131,7 @@ class SolarModel:
             X.append(self.features(when, w))
             y.append(kw)
             days.add(when.date())
+        self.seen = len(days)
         if len(days) < 7:
             return False
         from . import mlcheck

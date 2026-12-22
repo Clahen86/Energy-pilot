@@ -2815,7 +2815,9 @@ class Engine:
                 "full": self.full_info(),
                 "common": self._common_info(common),
                 "sky": self.sky.info(self.home()),
-                "trained": {"house": self.house_model.samples // 24, "sun": self.solar_model.days, "price": self.price_days}}
+                # days of data so far: counted from the first day, not only once a model is trained (#279: 0/21 for a week)
+                "trained": {"house": max(self.house_model.samples // 24, (self.house_stats_hours or 0) // 24),
+                            "sun": max(self.solar_model.days, getattr(self.solar_model, "seen", 0)), "price": self.price_days}}
 
     def sources_used(self) -> dict[str, Any]:
         from . import mlcheck
