@@ -157,6 +157,10 @@ def _custom_kind(entity: str, kind: str | None) -> str:
 
 # A mode the inverter needs a moment in before the settings under it are taken (Sofar's Passive, #298): seconds after it
 SETTLE_S = {r"select\..*storage_control_mode$": 4}
+# A mode select that makes the controls under it appear: Anker's official integration shows its direction and power
+# setpoint only in "third party control" - until the new mode is read back they are unavailable, and a write to them
+# is dropped by Home Assistant (the self-test's charge did nothing, #211). Waited for, like Sigenergy's Remote EMS.
+UNLOCK_SELECT = re.compile(r"select\..*(anker|solix).*operating_mode|select\..*operating_mode_device_runs_by_command")
 
 class _OneByOne(Exception):
     """An inverter known to take its register block only one register at a time (control._send)."""
@@ -2065,6 +2069,18 @@ class Controller:
                         # late in a slot the power worked out over the time left would go over it)
                         charge_kw = min(charge_kw, max(0.5, (net + bat.export_limit_kw * 1000) / 1000))
                         export_w = min(export_w, int(bat.export_limit_kw * 1000))
+            # A deal that pays for no import in some hours (GloBird's ZEROHERO, #208): while the battery covers the
+            # house then, it gives a little more than the house uses - the kettle starting never turns the meter to
+            # buying. The margin is learned (zerohero.Margin); only where the inverter can be told a discharge power.
+            if (zr := self._zero_rule()) is not None:
+                zm = self._zero_margin()
+                zm.see(zr, datetime.now(self.engine.tz), f.get("grid"))
+                if (intent == "normal" and f.get("house") is not None and not low and not house_cap
+                        and (self.profile_steps() or {}).get("export") and bat.export_limit_kw != 0):
+                    net = max(0.0, (f.get("house") or 0.0) - (f.get("pv") or 0.0))
+                    want_w = int(math.ceil((net + zm.w) / 100) * 100)  # in 100 W steps, not re-sent at every wobble
+                    if want_w / 1000 <= bat.max_discharge_kw:
+                        intent, charge_kw, export_w = "export", want_w / 1000, zm.w
             out["battery"] = {"intent": intent, "ctx": {
                 "emma_min": EMMA_CHARGE_MIN, "emma_device": getattr(self, "emma_device", None) or "",
                 **self._solarman_ctx(),
@@ -3222,6 +3238,8 @@ class Controller:
                     await asyncio.sleep(1.5)  # inverters take one change at a time
                     if c.get("service") == "select_option" and any(re.search(p, str(c["data"].get("entity_id"))) for p in SETTLE_S):
                         await asyncio.sleep(max(s for p, s in SETTLE_S.items() if re.search(p, str(c["data"].get("entity_id")))))
+                    if c.get("service") == "select_option" and UNLOCK_SELECT.search(str(c["data"].get("entity_id"))):
+                        await self._wait_unlocked(todo[todo.index(c) + 1:])
                     if c.get("service") == "turn_on":
                         if c["data"].get("entity_id") in (getattr(self, "relays", None) or {}).values() and was_off.get(c["data"]["entity_id"]):
                             await asyncio.sleep(self.RELAY_BOOT_S)  # the charger behind it starts up and connects (#274)
@@ -3383,7 +3401,11 @@ class Controller:
         if any(c.get("service") == "turn_on" and (c.get("data") or {}).get("entity_id") in (getattr(self, "relays", None) or {}).values()
                for c in calls):
             return  # a charger behind a relay is away until the relay powers it: that is waited for after it (_send)
-        ents = [c["data"]["entity_id"] for c in calls if isinstance((c.get("data") or {}).get("entity_id"), str)
+        # Controls a mode select among these calls makes appear (Anker, #211) come with it: waited for after it (_send)
+        unlock = next((i for i, c in enumerate(calls) if c.get("service") == "select_option"
+                       and UNLOCK_SELECT.search(str((c.get("data") or {}).get("entity_id")))), None)
+        ents = [c["data"]["entity_id"] for i, c in enumerate(calls) if isinstance((c.get("data") or {}).get("entity_id"), str)
+                and (unlock is None or i <= unlock)
                 and (self.ha.states.get(c["data"]["entity_id"]) or {}).get("state") == "unavailable"]
         end = time.time() + self.UNLOCK_WAIT_S
         while ents and time.time() < end and any((self.ha.states.get(e) or {}).get("state") == "unavailable" for e in ents):
@@ -3788,6 +3810,22 @@ class Controller:
         if self.mode("battery") == "control" and (note := self._dst_note()):
             out.append(note)
         return out
+
+    def _zero_rule(self) -> dict[str, Any] | None:
+        """The no-import rule of the owner's deal, when its hours are now (zerohero.py, #208)."""
+        from . import zerohero
+
+        try:
+            return zerohero.now_rule(self.engine, datetime.now(self.engine.tz))
+        except Exception:  # noqa: BLE001 - never in the way of the battery's round
+            return None
+
+    def _zero_margin(self) -> Any:
+        from . import zerohero
+
+        if "_zm" not in self.__dict__:
+            self._zm = zerohero.Margin(self.ov)
+        return self._zm
 
     def _took(self, calls: list[dict[str, Any]]) -> bool:
         """Did the controls take the values? (Selects and numbers that can be read back.)"""

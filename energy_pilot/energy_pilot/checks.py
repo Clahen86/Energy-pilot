@@ -356,6 +356,7 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
 
     out += sell_price_check(engine, hours)
     out += nl_2027(engine, st)
+    out += be_twice(engine, st)
     out += house_history(engine, st)
     out += read_only(engine, st)
     out += solaredge_storage(engine, st)
@@ -699,6 +700,38 @@ class FollowWatch:
         names = ", ".join(self.found["suspects"])
         key = f"follow_{self.found['kind']}" + ("_why" if names else "")
         return [{"key": key, "level": "warn", "vals": {"list": names}, "goto": "battery"}]
+
+
+def be_twice(engine: Any, st: dict[str, Any]) -> list[dict[str, Any]]:
+    """Belgium: the picked supply contract already adds its own fixed part (VREG's "EPEX x 1 + 1.2 c€") - the same
+    amount typed again in the transport or surcharge field counts it twice (#320: 16 cents where the bill says 14.7)."""
+    country = str(((getattr(engine, "ha", None) and engine.ha.config) or {}).get("country") or "").upper()
+    terms = st.get("be_buy_terms") if country == "BE" else None
+    try:
+        add = float((terms or {}).get("add") or 0)
+    except (TypeError, ValueError):
+        return []
+    if add <= 0:
+        return []
+    try:
+        vat = float(st.get("vat", 0.06))
+    except (TypeError, ValueError):
+        vat = 0.06
+    inc = 1 + vat if st.get("price_fields_vat") else 1.0
+    t = st.get("transfer") or {}
+
+    def same(v: Any) -> bool:
+        try:
+            return abs(float(v) / inc - add) < 0.0006
+        except (TypeError, ValueError):
+            return False
+
+    if same(t.get("day")) and (same(t.get("night")) or not t.get("night")):
+        return [{"key": "be_twice", "level": "warn", "vals": {"x": f"{round(add * 100, 2):g}"},
+                 "fix": {"transfer": {**t, "day": None, "night": None}}, "goto": "bolt"}]
+    if same(st.get("markup")):
+        return [{"key": "be_twice", "level": "warn", "vals": {"x": f"{round(add * 100, 2):g}"}, "fix": {"markup": None}, "goto": "bolt"}]
+    return []
 
 
 def nl_2027(engine: Any, st: dict[str, Any], today: Any = None) -> list[dict[str, Any]]:

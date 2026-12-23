@@ -20,6 +20,7 @@ AER = "https://cdr.energymadeeasy.gov.au/{brand}/cds-au/v1/energy/plans"
 NOMINATIM = "https://nominatim.openstreetmap.org/reverse"
 GST = 1.10
 DAYS = {"MON": 0, "TUE": 1, "WED": 2, "THU": 3, "FRI": 4, "SAT": 5, "SUN": 6}
+PARSE_V = 2  # what parse() reads: cached plans read before (no incentives) are fetched again
 MAX_PLANS = 1500  # after the network filter; details are cached a week by plan
 
 
@@ -83,7 +84,10 @@ def parse(plan: dict[str, Any]) -> dict[str, Any] | None:
             if fit is not None:
                 fit = round(fit / GST, 5)  # no GST on feed-in
                 break
-    return {"id": f"au:{plan.get('planId')}", "name": str(plan.get("displayName") or plan.get("planId")),
+    from . import zerohero
+
+    return {**zerohero.parse(c.get("incentives")),  # a credit for no import, a bonus on export in some hours (#208)
+            "id": f"au:{plan.get('planId')}", "name": str(plan.get("displayName") or plan.get("planId")),
             "supplier": str(plan.get("brandName") or plan.get("brand") or ""), "url": "https://www.energymadeeasy.gov.au/",
             "monthly": round((sum(supply) / len(supply) if supply else 0.0) * 30.4, 2), "fit": fit, "partial": False,
             "periods": periods}
@@ -170,7 +174,7 @@ async def fetch(s: aiohttp.ClientSession, pc: str, cache: dict[str, Any]) -> lis
 
         async def detail(p: dict[str, Any]) -> dict[str, Any] | None:
             key, at = p["planId"], p.get("lastUpdated")
-            if (hit := cache.get(key)) and hit.get("at") == at:
+            if (hit := cache.get(key)) and hit.get("at") == at and hit.get("v") == PARSE_V:
                 return hit.get("deal")
             async with sem:
                 try:
@@ -181,7 +185,7 @@ async def fetch(s: aiohttp.ClientSession, pc: str, cache: dict[str, Any]) -> lis
                         deal = parse((await r.json()).get("data") or {})
                 except Exception:  # noqa: BLE001
                     return None
-            cache[key] = {"at": at, "deal": deal}
+            cache[key] = {"at": at, "deal": deal, "v": PARSE_V}
             return deal
 
         if not answered:

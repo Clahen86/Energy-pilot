@@ -1831,6 +1831,16 @@ function sellOwn(v, row, tog, numIn, y) {
     : row(y.sellPrice, "", numIn("sell_price", "0.5", "0.05", SYM()))}${settings.country === "BE" && (be || v.be_sell) ? row(bf.v, bf.vh, numIn("sell_vat", "0", "1", "%")) : ""}`;
 }
 // The Netherlands, 1 January 2027: net metering ends and the energy tax changes - check what was typed in by hand
+// Belgium: the contract's own fixed part typed again in transport or surcharge - counted twice (#320)
+const T_BE2 = { nl: "Je leveringscontract telt zijn eigen toeslag ({x} c€/kWh) al mee – hij staat ook in transport of toeslag, dus hij telt twee keer. Daar weghalen?",
+  en: "Your supply contract already adds its own surcharge ({x} c€/kWh) – it is also typed in transport or surcharge, so it counts twice. Remove it there?",
+  fr: "Votre contrat de fourniture ajoute déjà son propre supplément ({x} c€/kWh) – il est aussi saisi dans transport ou supplément, il compte donc deux fois. Le retirer ?",
+  de: "Dein Liefervertrag rechnet seinen eigenen Aufschlag ({x} c€/kWh) schon mit – er steht auch bei Transport oder Aufschlag und zählt doppelt. Dort entfernen?",
+  da: "Din leveringskontrakt lægger allerede sit eget tillæg på ({x} c€/kWh) – det står også under transport eller tillæg, så det tæller to gange. Fjern det der?",
+  sv: "Ditt elavtal lägger redan på sitt eget påslag ({x} c€/kWh) – det står också under transport eller påslag, så det räknas två gånger. Ta bort det där?",
+  nb: "Strømavtalen legger allerede på sitt eget påslag ({x} c€/kWh) – det står også under transport eller påslag, så det telles to ganger. Fjerne det der?",
+  it: "Il tuo contratto aggiunge già il suo supplemento ({x} c€/kWh) – è scritto anche in trasporto o supplemento, quindi conta due volte. Toglierlo da lì?",
+  pl: "Twoja umowa już dolicza własną marżę ({x} c€/kWh) – jest też wpisana w transporcie lub marży, więc liczy się dwa razy. Usunąć ją tam?" };
 const T_NL27 = { nl: ["Vanaf 1 januari 2027 stopt de salderingsregeling en verandert de energiebelasting. Controleer je toeslag en je terugleverprijs – je leverancier betaalt voortaan een eigen vergoeding voor wat je teruglevert.", "Gecontroleerd"],
   en: ["From 1 January 2027 net metering (salderen) ends and the energy tax changes. Check your surcharge and your feed-in price – your supplier now pays its own rate for what you send back.", "Checked"],
   da: ["Fra 1. januar 2027 stopper nettoafregningen (salderen), og energiafgiften ændres. Tjek dit tillæg og din salgspris – leverandøren betaler nu sin egen pris for det, du sender ud.", "Tjekket"],
@@ -1841,7 +1851,7 @@ const T_NL27 = { nl: ["Vanaf 1 januari 2027 stopt de salderingsregeling en veran
   it: ["Dal 1° gennaio 2027 finisce lo scambio sul posto (salderen) e cambia la tassa sull'energia. Controlla il tuo sovrapprezzo e il prezzo di immissione – il fornitore ora paga una sua tariffa per ciò che immetti.", "Controllato"],
   pl: ["Od 1 stycznia 2027 kończy się net-metering (salderen) i zmienia się podatek energetyczny. Sprawdź swoją marżę i cenę sprzedaży – dostawca płaci teraz własną stawkę za to, co oddajesz.", "Sprawdzone"] };
 function checksCard() {
-  const list = data?.engine?.selfcheck || [], c = { ...TF.chk, ...T.chk, ...(T_MKT[L] || T_MKT.en).chk, nl_2027: (T_NL27[L] || T_NL27.en)[0] }, fixed = fixedLines();
+  const list = data?.engine?.selfcheck || [], c = { ...TF.chk, ...T.chk, ...(T_MKT[L] || T_MKT.en).chk, nl_2027: (T_NL27[L] || T_NL27.en)[0], be_twice: T_BE2[L] || T_BE2.en }, fixed = fixedLines();
   if (!list.length && !fixed) return "";
   const val = (k, v) => typeof v === "string" ? v : k === "x" || k === "sell" || k === "worth" ? kr(v) : k === "seen" ? (v ? c.evYes : c.evNo) : num(v, 1);
   const text = (x) => Object.entries(x.vals || {}).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, val(k, v)), c[x.key] || x.key);

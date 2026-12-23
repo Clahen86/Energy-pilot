@@ -2970,6 +2970,10 @@ class Engine:
         plan_prices = known_first(rows)
         hours = [Hour(t, plan_prices[i], self.sell_at(sells, t, sell), house[i] + (margin if dear is not None and r["price"] >= dear else 0.0), sun[i])
                  for i, (t, r) in enumerate(zip(times, rows))]
+        # A deal that pays for no import in some hours, and more for export then (GloBird's ZEROHERO, #208)
+        from . import zerohero as _zh
+
+        _zh.apply(hours, _zh.deal(self), self.tz)
         # how far the real prices go (not the guessed ones): a car to be ready on a later day waits for them (#152)
         self.known_until = max((h.start + timedelta(hours=h.length) for h, r in zip(hours, rows) if not r.get("est")), default=None)
         L.expect([{"t": times[0].isoformat(), "house": house[0], "sun": hours[0].sun, "price": rows[0]["price"], "sell": hours[0].sell, "cloud": clouds[0],

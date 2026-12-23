@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.42.0 – 2026-12-23
+- Australia: deals that pay for (almost) no import in some hours, like GloBird's ZEROHERO, are read from the plan itself. Pick it as your own deal and the battery is kept for those hours, gives a small learned margin more than the house uses so the meter never tips into importing, and the export bonus in those hours is counted (#208)
+- Anker SOLIX (official): after switching to third-party control, Energy Pilot waits for the direction and power controls to appear before sending them - the charge in the self-test did nothing before (#211)
+- Belgium: a warning when your supply contract's own surcharge is typed again in transport or surcharge, so it isn't counted twice - with a button to remove it (#320)
+
 ## 1.41.0 – 2026-12-23
 - Year change 2027: Flanders' network kWh price is now read from the regulator's own workbook, like the capacity tariff - each year's price is used from 1 January by itself (2027 is already out)
 - Year change 2027: the Netherlands gets a reminder in "Check settings" that net metering ends and the energy tax changes on 1 January - check your surcharge and feed-in price
