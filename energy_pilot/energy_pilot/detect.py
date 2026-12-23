@@ -75,6 +75,8 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
     text = f"{entity_id} {a.get('friendly_name') or ''}"
     if role in POWER_ROLES and unit and unit not in POWER_UNITS:
         return False  # "opladningsenergi" in kWh is an energy, not the charger's power
+    if role in POWER_ROLES and NOT_MEASURE.search(text):
+        return False  # a limit or a reference, not a measurement (Fronius "Referenz für Batterieleistungsbegrenzung", #322)
     if role in ("price", "sell_price") and unit in ENERGY_OR_POWER:
         return False  # "grid_power_export" in W is no feed-in price
     if role in ("battery_soc", "battery_power") and (platform in NOT_HOME_BATTERY or GADGET_NAMES.search(text) or VIN.search(entity_id)):
@@ -101,6 +103,8 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
     return True
 
 
+# Settings, not measurements: a limit, a reference, a rating (any language the integrations use)
+NOT_MEASURE = re.compile(r"referen|grenzwert|begrenzung|(^|[._ ])limit|setpoint|sollwert|nennleistung|rated_power|nominal", re.I)
 # One part's meter taken for another's (all found in the shared setups).
 NOT_HOUSE = re.compile(r"grid|import|export|feed_?in|(^|[._])net([._]|$)|solar_to|pv_to|(^|[._])batter|generator", re.I)
 # A solar-only inverter's own "grid power" is its output to the grid - the sun, not the home's grid meter (#134).

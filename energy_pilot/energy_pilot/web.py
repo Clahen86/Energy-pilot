@@ -580,7 +580,23 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                               )(overview.settings) if str(runner.ha.config.get("country") or "").upper() == "BE" else None,
                                   "be_catalog": __import__("energy_pilot.vreg", fromlist=["catalog"]).catalog(getattr(overview.engine, "be_deals", None) or {}) if overview.engine and getattr(overview.engine, "be_deals", None) else None,
                                   "be_buy_catalog": __import__("energy_pilot.vreg", fromlist=["catalog"]).catalog(getattr(overview.engine, "be_buy_deals", None) or {}) if overview.engine and getattr(overview.engine, "be_buy_deals", None) else None,
-                                  "curtail": overview.curtail.status() if getattr(overview, "curtail", None) else None})
+                                  "curtail": overview.curtail.status() if getattr(overview, "curtail", None) else None,
+                                  "dk_dso": dk_dso()})
+
+    def dk_dso() -> dict | None:
+        """Denmark: the grid company's own tariff Energy Pilot fetched (Energinet's price list, summer and winter by
+        date) - shown in the tariff fields, so the old defaults there aren't taken for what is used (#318)."""
+        from . import sources
+
+        hours = sources.LIVE_DK.get("dso")
+        if str(runner.ha.config.get("country") or "").upper() != "DK" or not hours or len(hours) != 24:
+            return None
+        gc = getattr(overview, "gridco", None)
+        found = (gc.c.get("found") if gc else None) or {}
+        gln = overview.settings.get("grid_gln") or ((found.get("best") or {}).get("gln") if found.get("sure") else None)
+        name = next((x["name"] for x in (gc.names() if gc else []) if x["gln"] == gln), "") or (found.get("best") or {}).get("name", "")
+        return {"name": name, "low": round(hours[3], 3), "high": round(hours[10], 3), "peak": round(hours[18], 3),
+                "auto": not overview.settings.get("tariff")}
 
     def car_plugs() -> list:
         """For Settings > Car > Cars: the car's own "plugged in" (or charging state) sensors - only from a car's own

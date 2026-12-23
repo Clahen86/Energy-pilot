@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 POWER_ROLES = ("pv_power", "grid_power", "house_power", "battery_power", "ev_power")
+STILL_S = 2 * 3600  # the battery's power on the same value (not 0) this long: not a measurement
 STALE_S = 6 * 3600  # a power sensor that hasn't changed in hours (a dead integration keeps its last value)
 
 
@@ -65,6 +66,19 @@ def run(ov: Any, now: datetime | None = None) -> list[dict[str, Any]]:
                 pass
     out.append({"key": "fresh", "ok": not stale and not gone, "vals": {"list": ", ".join((gone + stale)[:3])},
                 "goto": "roles" if gone or stale else None})
+
+    # 2b. The battery's power moves: one that stands exactly still for hours on a value other than 0 is a limit or a
+    # reference, not what the battery does (a Fronius "Referenz für Batterieleistungsbegrenzung", 10240 W, #322)
+    if (be := roles.get("battery_power")) and isinstance(be, str) and (bs := st.get(be)):
+        still = False
+        try:
+            if abs(float(bs.get("state"))) >= 1:
+                t = datetime.fromisoformat(str(bs.get("last_changed")))
+                t = t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+                still = (now - t).total_seconds() > STILL_S
+        except (TypeError, ValueError):
+            pass
+        out.append({"key": "bstill", "ok": not still, "vals": {"w": bs.get("state")}, "goto": "roles" if still else None})
 
     # 3. The battery level
     soc = f.get("soc")

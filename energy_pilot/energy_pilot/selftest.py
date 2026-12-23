@@ -628,6 +628,10 @@ class SelfTest:
             why = "victron_limit"  # the battery may not discharge: Victron's own persistent limit is 0
         if intent == "normal" and part == "battery" and why == "no_reaction" and f and _meterless(self.ctl, f):
             why = "meterless"  # stood still while the house bought: maybe no meter of its own - asked, not claimed
+        if part == "battery" and why == "no_reaction" and hasattr(self.ov, "role") and power_still(
+                getattr(getattr(self.ctl, "ha", None), "states", None) or {}, self.ov.role("battery_power"),
+                float((getattr(self, "state", None) or {}).get("started") or 0)):
+            why = "power_still"  # the battery's power sensor hasn't moved since the test began: a limit, not a meter (#322)
         if part == "battery" and why == "no_reaction" and self.ctl.profile_key("battery") == "foxess_modbus":
             if intent == "charge" and re.search(r"H3-Pro|P3-Pro|H3-.*Smart|P3-[\d.]+-SH", str(getattr(self.ctl, "model", "") or ""), re.I):
                 # FoxESS H3 Pro / H3 Smart: the integration drops a force charge - it reads 0 W charge headroom in
@@ -1020,6 +1024,22 @@ def _discharged_only(f: dict[str, Any] | None) -> bool:
     covers = f.get("grid") is not None and (f.get("house") or 0) >= 300 \
         and abs(f["grid"]) <= 150 and (f.get("pv") or 0) < (f.get("house") or 0) / 2
     return (f.get("battery") or 0) <= -300 or covers
+
+
+def power_still(states: dict[str, Any], entity: str | None, since: float) -> bool:
+    """The chosen battery power hasn't changed since `since` (seconds) while it shows something other than 0: no
+    battery's real power stands exactly still - it is a limit or a reference (a Fronius "Referenz für
+    Batterieleistungsbegrenzung", 10240 W for ever, #322)."""
+    from datetime import datetime
+
+    s = (states or {}).get(entity or "") or {}
+    try:
+        if abs(float(s.get("state"))) < 1:
+            return False  # an idle battery reads 0 for hours
+        changed = datetime.fromisoformat(str(s.get("last_changed"))).timestamp()
+    except (TypeError, ValueError):
+        return False
+    return bool(since) and changed < since
 
 
 def _meterless(ctl: Any, f: dict[str, Any]) -> bool:

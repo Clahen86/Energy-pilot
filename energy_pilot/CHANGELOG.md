@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.40.0 – 2026-12-23
+- Self-test: when the battery power sensor stands completely still the whole test, it says so - it is a limit or a reference value, not a measurement - instead of only "no reaction" (#322)
+- Setup check: a battery power that stays on the same value (not 0) for hours is flagged, with a button to fix it (#322)
+- Sensors: limits, references and setpoints (Referenz, Grenzwert, Begrenzung, Limit …) are no longer offered as a power (#322)
+- Denmark: the tariff fields show the grid company's own tariffs that Energy Pilot fetches (summer and winter by date), and say so. Typed your own? One tap goes back to the grid company's (#318)
+
 ## 1.39.0 – 2026-12-23
 - Plan: energy kept in the battery for after the plan counts a little less than energy used now - on flat prices a full battery was held all evening while the house bought at the day's top price (#319, #223)
 - Sofar ME / ZCS: while holding, the parked time windows stay put for hours instead of moving every quarter - the inverter no longer flicks between Time and Auto (#319)
