@@ -1821,8 +1821,29 @@ const T_BEF = {
   nb: { b: "Markedspris × faktor (kjøp)", bh: "Avtalens faktor på EPEX-prisen, f.eks. 1,12 – tomt er 1. Står det 0,1039 × prisen per MWh i øre, skriv 1,039", s: "Markedspris × faktor (salg)", sh: "Avtalens faktor på EPEX-prisen ved salg, f.eks. 0,8 – tomt er 1", v: "Mva på salg", vh: "Hvis avtalen legger mva på det du selger (f.eks. 6 %) – tomt er ingen" },
   it: { b: "Prezzo di mercato × fattore (acquisto)", bh: "Il fattore del tuo contratto sul prezzo EPEX, es. 1,12 – vuoto è 1. Se dice 0,1039 × il prezzo per MWh in centesimi, scrivi 1,039", s: "Prezzo di mercato × fattore (vendita)", sh: "Il fattore del tuo contratto sul prezzo EPEX in vendita, es. 0,8 – vuoto è 1", v: "IVA sulla vendita", vh: "Se il contratto aggiunge l'IVA a ciò che vendi (es. 6 %) – vuoto è nessuna" },
 };
+// Belgium: an injection contract picked - its own formula is used, so the fields it makes unneeded are left out and
+// the formula is shown instead (#320: a typed -0.012 that looked counted, but wasn't)
+const T_BESELL = { nl: ["Formule van je contract", "Wordt gebruikt voor wat je teruglevert – marktprijs, bonus en toeslag hoef je niet in te vullen", "maandgemiddelde"],
+  en: ["Your contract's formula", "Used for what you send out – no market price, bonus or surcharge to fill in", "monthly average"],
+  fr: ["Formule de votre contrat", "Utilisée pour ce que vous injectez – rien à saisir pour le prix du marché, le bonus ou le supplément", "moyenne mensuelle"],
+  de: ["Formel deines Vertrags", "Gilt für das, was du einspeist – Marktpreis, Bonus und Aufschlag musst du nicht eintragen", "Monatsmittel"],
+  da: ["Din kontrakts formel", "Bruges til det, du sender ud – markedspris, bonus og tillæg skal du ikke udfylde", "månedsgennemsnit"],
+  sv: ["Ditt avtals formel", "Används för det du skickar ut – marknadspris, bonus och påslag behöver du inte fylla i", "månadsmedel"],
+  nb: ["Avtalens formel", "Brukes for det du sender ut – markedspris, bonus og påslag trenger du ikke fylle inn", "månedsgjennomsnitt"],
+  it: ["Formula del tuo contratto", "Usata per ciò che immetti – non serve inserire prezzo di mercato, bonus o supplemento", "media mensile"],
+  pl: ["Formuła twojej umowy", "Używana dla energii oddawanej do sieci – nie trzeba wpisywać ceny rynkowej, bonusu ani marży", "średnia miesięczna"] };
+function beSellFormula(v) {
+  if (settings.country !== "BE" || !v.be_sell || settings.roles?.sell_price) return null;
+  const d = (settings.be_catalog || []).find((p) => String(p.id) === String(v.be_sell));
+  if (!d || d.a == null || d.z == null) return null;
+  const f = Math.round(Number(d.a) * 10 * 10000) / 10000, z = Number(d.z) / 100, t = T_BESELL[L] || T_BESELL.en;
+  const n = (x) => String(Math.round(x * 100000) / 100000).replace(".", DECSEP);
+  return `EPEX × ${n(f)} ${z < 0 ? "−" : "+"} ${n(Math.abs(z))} €/kWh${d.dynamic ? "" : ` (${t[2]})`}`;
+}
 function sellOwn(v, row, tog, numIn, y) {
   const k = T_MKT[L] || T_MKT.en, mk = !!(settings.market_sell_ok || v.sell_market);
+  const bf0 = T_BEF[L] || T_BEF.en, fx = beSellFormula(v);
+  if (fx) return row((T_BESELL[L] || T_BESELL.en)[0], (T_BESELL[L] || T_BESELL.en)[1], `<b>${esc(fx)}</b>`) + row(bf0.v, bf0.vh, numIn("sell_vat", "0", "1", "%"));
   const bonus = mk && v.sell_market ? row(k.b, k.bh, numIn("sell_bonus_pct", "0", "1", "%")) + (Number(v.sell_bonus_pct) ? (v.sell_bonus_sun ? "" : row(k.w, k.wh,
     `<span class="times2">${numIn("sell_bonus_from", "0", "1", "h")} – ${numIn("sell_bonus_to", "0", "1", "h")}</span>`)) + row(k.sun || "Sunrise to sunset", k.sunh || "", tog("sell_bonus_sun")) : "") : "";
   // Belgium: a factor on the market price and VAT on what is sold, as the dynamic deals write it (#172 on GitHub)

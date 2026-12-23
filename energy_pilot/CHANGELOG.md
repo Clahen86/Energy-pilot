@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.42.1 – 2026-12-23
+- Belgium: with an injection contract picked, its own formula is shown (e.g. "EPEX × 1 − 0.012 €/kWh") in place of the market price, bonus and surcharge fields it makes unneeded - they looked counted, but weren't (#320)
+
 ## 1.42.0 – 2026-12-23
 - Australia: deals that pay for (almost) no import in some hours, like GloBird's ZEROHERO, are read from the plan itself. Pick it as your own deal and the battery is kept for those hours, gives a small learned margin more than the house uses so the meter never tips into importing, and the export bonus in those hours is counted (#208)
 - Anker SOLIX (official): after switching to third-party control, Energy Pilot waits for the direction and power controls to appear before sending them - the charge in the self-test did nothing before (#211)

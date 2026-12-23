@@ -48,7 +48,9 @@ def parse(text: str, direction: str = "injectie") -> dict[str, dict[str, Any]]:
 
 
 def catalog(deals: dict[str, dict[str, Any]]) -> list[dict[str, str]]:
-    return sorted(({"id": d["id"], "name": d["name"], "company": d["company"]} for d in deals.values()),
+    # its formula too: shown in place of the fields it makes unneeded (#320)
+    return sorted(({"id": d["id"], "name": d["name"], "company": d["company"], "a": d.get("a"), "z": d.get("z"),
+                    "dynamic": bool(d.get("dynamic"))} for d in deals.values()),
                   key=lambda x: (x["company"].lower(), x["name"].lower()))
 
 
