@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.42.2 – 2026-12-23
+- The rain in the energy flow looks exactly like the dashboard's: soft, with a faint bluish tail, fading out from a third of the way down
+
 ## 1.42.1 – 2026-12-23
 - Belgium: with an injection contract picked, its own formula is shown (e.g. "EPEX × 1 − 0.012 €/kWh") in place of the market price, bonus and surcharge fields it makes unneeded - they looked counted, but weren't (#320)
 

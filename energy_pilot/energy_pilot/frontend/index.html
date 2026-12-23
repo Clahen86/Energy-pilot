@@ -1526,7 +1526,7 @@ function sceneSvg() {
   } else if (h === "lunar" || h === "diwali" || h === "eid") {
     parts = Array.from({ length: 14 }, (_, k) => `<circle class="sc-twinkle" cx="${(rnd(k) * W).toFixed(0)}" cy="${(rnd(k + 8) * H).toFixed(0)}" r="1.6" fill="${cols[k % cols.length]}" style="animation-delay:${(k * .4).toFixed(1)}s"/>`).join("");
   } else if (/rain|pouring|lightning-rainy|hail/.test(cond)) {
-    fx = weatherFx("rain", dark ? "#dce9ff" : "#4f7fc4", cond === "pouring" || /lightning/.test(cond));
+    fx = weatherFx("rain", dark ? "#e6f0ff" : "#4f7fc4", cond === "pouring" || /lightning/.test(cond), dark ? "#cfe2ff" : "#7fa3d6");
   } else if (/snow/.test(cond)) {
     fx = weatherFx("snow", dark ? "#ffffff" : "#8fb0dc", false);
   } else if (cond === "fog") {
@@ -1546,8 +1546,8 @@ function sceneSvg() {
   return `<svg class="scene" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>${fx}`;
 }
 
-function weatherFx(kind, col, heavy) {
-  return `<ep-weather class="scfx" kind="${heavy && kind === "rain" ? "storm" : kind}" col="${col}"></ep-weather>`;
+function weatherFx(kind, col, heavy, tail) {
+  return `<ep-weather class="scfx" kind="${heavy && kind === "rain" ? "storm" : kind}" col="${col}"${tail ? ` tail="${tail}"` : ""}></ep-weather>`;
 }
 
 // Rain and snow over the scene, drawn exactly like Dash Pilot's: one small canvas, about 30 frames a second, only while
@@ -1559,7 +1559,7 @@ if (typeof customElements !== "undefined" && typeof window !== "undefined" && !c
   customElements.define("ep-weather", class extends HTMLElement {
     connectedCallback() {
       if (!this.cv) { this.cv = document.createElement("canvas"); this.cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block"; this.appendChild(this.cv); this.ctx = this.cv.getContext("2d"); }
-      this.kind = this.getAttribute("kind") || "rain"; this.col = this.getAttribute("col") || "#e6f0ff";
+      this.kind = this.getAttribute("kind") || "rain"; this.col = this.getAttribute("col") || "#e6f0ff"; this.tail = this.getAttribute("tail") || this.col;
       this.still = matchMedia("(prefers-reduced-motion: reduce)").matches;
       this.io = new IntersectionObserver((e) => { this.seen = e[0]?.isIntersecting; this.go(); }); this.io.observe(this);
       this.vis = () => this.go(); document.addEventListener("visibilitychange", this.vis);
@@ -1596,13 +1596,13 @@ if (typeof customElements !== "undefined" && typeof window !== "undefined" && !c
         if (!this.still) { p.y += p.v * dt; p.x -= snow ? Math.sin(t / 1400 + p.p) * 12 * this.d * dt : p.v * wind * dt; }
         if (p.y - p.l > H) { p.y = -p.l - Math.random() * 40; p.x = Math.random() * W * 1.2; }
         if (p.x < -40) p.x += W + 80;
-        const fade = Math.max(0, 1 - Math.max(0, p.y / H - .55) / .45);
+        const fade = Math.max(0, 1 - Math.max(0, p.y / H - .35) / .6);  // as Dash Pilot: soft, gone towards the bottom
         if (fade <= 0) continue;
         if (snow) { const sp = this.sprites[p.z < .5 ? 0 : p.z < .8 ? 1 : 2]; c.globalAlpha = p.a * fade; c.drawImage(sp, p.x, p.y, sp.width * this.d / 2, sp.height * this.d / 2); continue; }
         const tx = p.x + p.l * wind, ty = p.y - p.l, w = (.5 + p.z * .6) * this.d;
         c.lineWidth = w; c.lineCap = "round";
-        c.globalAlpha = p.a * fade * .28; c.strokeStyle = this.col; c.beginPath(); c.moveTo(tx, ty); c.lineTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.stroke();
-        c.globalAlpha = p.a * fade * .62; c.beginPath(); c.moveTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.lineTo(p.x, p.y); c.stroke();
+        c.globalAlpha = p.a * fade * .28; c.strokeStyle = this.tail; c.beginPath(); c.moveTo(tx, ty); c.lineTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.stroke();
+        c.globalAlpha = p.a * fade * .62; c.strokeStyle = this.col; c.beginPath(); c.moveTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.lineTo(p.x, p.y); c.stroke();
       }
       c.globalAlpha = 1;
     }
