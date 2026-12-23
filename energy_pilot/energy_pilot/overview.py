@@ -1432,7 +1432,10 @@ class Overview:
                 "price_min": min(prices) if prices else None, "price_max": max(prices) if prices else None,
                 "cheapest": sorted(h["t"] for h in cheapest),
                 # the one cheapest coming hour (the earliest when two cost the same) - not just the first of the three
-                "cheapest_one": cheapest[0]["t"] if cheapest else None}
+                "cheapest_one": cheapest[0]["t"] if cheapest else None,
+                # the cheapest within the next 12 hours: the washing machine needn't wait for tomorrow night (#319)
+                "cheapest_soon": soon[0]["t"] if (soon := sorted((h for h in rows if "price" in h and hour_now <= datetime.fromisoformat(h["t"]) < hour_now + timedelta(hours=12)),
+                                                              key=lambda h: h["price"])) else None}
 
     def _ready_hm(self, value: Any) -> Any:
         """A "ready at" sensor as the local "HH:MM" the page shows: evcc's plan time is a whole timestamp in UTC

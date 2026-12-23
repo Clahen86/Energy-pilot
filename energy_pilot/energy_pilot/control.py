@@ -117,6 +117,8 @@ YAML_CONTROLS = re.compile(r"^(select\.(ems_mode|battery_forced_charge_discharge
 # A shared fix (from other installations) may only name the same kind of mode: never the other way (charging made
 # discharging or selling, or back), and never a mode that could take the house off the grid or stop the inverter.
 _OUT = re.compile(r"dis.?charg|export|sell|feed|discharge", re.I)
+# the inverter's everyday mode (self-use, default, automatic): it charges only from the sun
+_PLAIN = re.compile(r"self|default|general|auto|normal", re.I)
 _IN = re.compile(r"(?<!dis)(?<!dis_)(?<!dis-)(?<!dis )charg|import|buy", re.I)
 
 
@@ -132,6 +134,13 @@ def safe_shared_fix(intent: str, frm: str, to: str) -> bool:
     if intent in ("charge", "hold", "normal", "start") and _OUT.search(to) and not _OUT.search(frm):
         return False
     if intent in ("export", "stop") and _IN.search(to) and not _IN.search(frm):
+        return False
+    # A forced charge (or sale) turned into a plain mode is no fix: it only looked right because the sun charged the
+    # battery (or sold) by itself - Sigenergy's "Command Charging" -> "Maximum Self-consumption" left it never grid
+    # charging (#316)
+    if intent == "charge" and _IN.search(frm) and not _IN.search(to) and _PLAIN.search(to):
+        return False
+    if intent == "export" and _OUT.search(frm) and not _OUT.search(to) and _PLAIN.search(to):
         return False
     return True
 
@@ -951,6 +960,24 @@ class Controller:
         relays = {"car": self.ov.settings.get("ev_relay")} | {p: c.get("relay") for p, c in zip(self.car_parts(), more)}
         self.relays = {p: r for p, r in relays.items() if isinstance(r, str) and r in by_id and r != chosen.get(p)}
         self.chosen = {}
+        gone = [p for p, sw in chosen.items() if isinstance(sw, str) and sw and by_id and sw not in by_id and sw not in self.ha.states]
+        if gone:
+            # The chosen switch is gone from Home Assistant (its integration removed): forgotten, so the charger's
+            # own controls are found again by themselves - it was kept and shown as in use (#318)
+            upd: dict[str, Any] = {}
+            if "car" in gone:
+                upd["ev_switch"] = None
+            if any(p != "car" for p in gone):
+                ext = [p for p in self.car_parts()]
+                lst = [dict(c) if isinstance(c, dict) else c for c in (self.ov.settings.get("chargers") or [])]
+                live = [c for c in lst if isinstance(c, dict) and (c.get("power") or c.get("plug"))]
+                for p, c in zip(ext, live):
+                    if p in gone:
+                        c["switch"] = None
+                upd["chargers"] = lst
+            _LOGGER.info("The chosen charger switch is gone from Home Assistant - finding the charger's controls again (%s)", ", ".join(gone))
+            self.ov.save(upd)
+            chosen = {p: (None if p in gone else sw) for p, sw in chosen.items()}
         for part, sw in chosen.items():
             reg = by_id.get(sw or "")
             if not reg:
@@ -980,7 +1007,7 @@ class Controller:
         if self.platforms.get(part) in adapters.CHARGER_SERVICES:
             return True
         ents = self.entities.get(part) or []
-        return bool(self.auto_switch(part)) or any(re.search(adapters.CHARGER_CURRENT, e) for e in ents)
+        return bool(self.auto_switch(part)) or bool(adapters.charger_buttons(ents)) or any(re.search(adapters.CHARGER_CURRENT, e) for e in ents)
 
     def _charger_relatives(self, entities: list[dict[str, Any]]) -> None:
         """A known charger whose control sits on a device next to it: Zaptec's current on its installation (the device

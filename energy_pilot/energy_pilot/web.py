@@ -943,7 +943,14 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
 
         for c in list(_chargers.extras(overview.settings)) + [c for c in overview.settings.get("cars") or [] if isinstance(c, dict)]:
             ents |= {c.get(k) for k in ("plug", "power", "session", "switch", "soc") if isinstance(c.get(k), str) and "." in c.get(k)}
-        ents = sorted(ents)
+        # the battery's own controls (mode selects, limits, switches): what they show and offer (#316)
+        ctl = overview.controller
+        try:
+            chk = ((ctl.status().get("battery") or {}).get("profile") or {}).get("check") or {} if ctl else {}
+            ents |= {f.get("entity") for v in chk.values() for f in (v or {}).get("found") or [] if isinstance(f.get("entity"), str)}
+        except Exception:  # noqa: BLE001 - diagnostics never fail for this
+            pass
+        ents = sorted(e for e in ents if e)
         secret =("token", "password", "api_key", "apikey", "secret")
         settings = {k: v for k, v in overview.settings.items() if not any(w in k.lower() for w in secret) and k != "app_links"}
         from .timing import view as _timings

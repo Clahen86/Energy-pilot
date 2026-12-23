@@ -1719,7 +1719,10 @@ def _park_minutes(q: Any) -> dict[str, str]:
     """Two one-minute windows about 12 h from now, apart and within one day (Sofar ME: a window not in use)."""
     from datetime import timedelta
 
+    # on a 6-hour mark (6-12 h ahead): the same windows for hours, so holding isn't the whole block written again
+    # every quarter - a ZCS flicked to Auto and back on each write (#319)
     p = q + timedelta(hours=12)
+    p = p.replace(hour=p.hour // 6 * 6, minute=0, second=0, microsecond=0)
     if p.hour == 23 and p.minute > 0:
         p = p.replace(minute=0)  # never over midnight
     hm = lambda d: d.strftime("%H:%M")  # noqa: E731
@@ -2042,6 +2045,19 @@ def _not_start(e: str) -> bool:
     return bool(re.search(NOT_CHARGER_SWITCH, key if key else tail))
 
 
+# A charger started and stopped by two buttons instead of a switch (NexBlue Modbus TCP and other local Modbus/OCPP
+# integrations, #318): its own start and stop, used when it has no switch
+CHARGER_START_BTN = r"^button\..*(?<!dc_)(?<!ac_)(start|resume)_charg"
+CHARGER_STOP_BTN = r"^button\..*(?<!dc_)(?<!ac_)(stop|pause)_charg"
+
+
+def charger_buttons(entities: list[str]) -> tuple[str, str] | None:
+    """The charger's start and stop buttons - only both together."""
+    start = next((e for e in entities if hit(CHARGER_START_BTN, e)), None)
+    stop = next((e for e in entities if hit(CHARGER_STOP_BTN, e)), None)
+    return (start, stop) if start and stop else None
+
+
 def charger_switch(entities: list[str], lone_ok: bool = False) -> str | None:
     """The switch that starts and stops the charger: one named for it - or, on the charger's (or its power meter's)
     own device, its only switch (a Shelly or a smart plug the charger is plugged into)."""
@@ -2096,6 +2112,7 @@ def charger_calls(intent: str, entities: list[str], platform: str | None, curren
     calls = []
     # "pause" (on = paused) - but Wallbox's "pause_resume" is on while charging: turning it off paused the charger
     paused = switch is not None and hit(r"pause", switch) and not hit(r"pause_resume", switch)
+    buttons = None if switch else charger_buttons(entities)
     if intent == "charge":
         if number:
             calls.append({"domain": "number", "service": "set_value", "data": {"entity_id": number, "value": round(current)}})
@@ -2105,6 +2122,10 @@ def charger_calls(intent: str, entities: list[str], platform: str | None, curren
                 calls.append({"domain": "select", "service": "select_option", "data": {"entity_id": sel, "option": opt}})
         if switch:
             calls.append({"domain": "switch", "service": "turn_off" if paused else "turn_on", "data": {"entity_id": switch}})
+        elif buttons:
+            calls.append({"domain": "button", "service": "press", "data": {"entity_id": buttons[0]}})
     elif switch:
         calls.append({"domain": "switch", "service": "turn_on" if paused else "turn_off", "data": {"entity_id": switch}})
+    elif buttons:
+        calls.append({"domain": "button", "service": "press", "data": {"entity_id": buttons[1]}})
     return calls

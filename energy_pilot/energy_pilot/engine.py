@@ -285,6 +285,9 @@ class Plan:
         return round(self.cost_without - self.cost, 2)
 
 
+END_KEEP = 0.95  # what a kWh left at the plan's end is worth against one used now (#319)
+
+
 def end_price(hours: list[Hour], b: Battery) -> float:
     """What a kWh still in the battery when the plan ends is worth (per kWh stored).
 
@@ -3109,7 +3112,10 @@ class Engine:
             # The learned factor may lower the end value, never lift it above filling it again: then buying only
             # to keep the kWh until the plan's end looked worth it (#223 reports: 6 kWh bought at 0.29, held all day)
             ep = end_price(bh, b)
-            end_value = min(ep * end_f, ep if b.grid_charge else ep * end_f, use_value(bh, b))
+            # ... and a kWh kept for after the plan is a "maybe": worth a little less than one used now - on flat
+            # prices (Italy, 0.18-0.24) a full battery was held all evening, the house buying at the day's top price,
+            # because keeping it came out the same as using it (#319)
+            end_value = min(ep * end_f, ep if b.grid_charge else ep * end_f, use_value(bh, b)) * END_KEEP
             try:  # a small reserve at the end of each dear period, for a surprise late in it (#260)
                 err = (self.mixer.info("house") or {}).get("simple")
                 if (m := peak_margin(bh, b, f.get("soc"), err, now)):

@@ -6,6 +6,16 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.39.0 – 2026-12-23
+- Plan: energy kept in the battery for after the plan counts a little less than energy used now - on flat prices a full battery was held all evening while the house bought at the day's top price (#319, #223)
+- Sofar ME / ZCS: while holding, the parked time windows stay put for hours instead of moving every quarter - the inverter no longer flicks between Time and Auto (#319)
+- Cheapest hours: also the cheapest hour within the next 12 hours, when the three cheapest are further off (#319)
+- Car: a charger with start and stop buttons but no switch (NexBlue Modbus TCP and others) is started and stopped by its buttons - no template switch needed (#318)
+- Car: a chosen charger switch that no longer exists in Home Assistant is forgotten, and the charger's own controls are found again (#318)
+- Self-test: a forced charge or sale is never "fixed" into the inverter's everyday mode - a Sigenergy only looked charged because the sun did it (#316)
+- Get help: the button now says "Send to the developer" and what it does; saving the diagnostics file is a small link that says it is only saved on your device
+- Diagnostics: the battery's own controls (modes, limits, switches) are included
+
 ## 1.38.0 – 2026-12-23
 - Sofar (Solarman): Passive is set first, with a moment to settle, before the power block - a G3 in Self Use refused the block and the battery didn't charge. The block is never split into single writes anymore, which a G3 refuses too (#298)
 - Car: a cable lock chosen as the plug (NexBlue's "Cable lock state") is read right - a locked cable means the car is plugged in (#314)
