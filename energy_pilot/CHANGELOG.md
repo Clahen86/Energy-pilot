@@ -6,6 +6,17 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.41.0 – 2026-12-23
+- Year change 2027: Flanders' network kWh price is now read from the regulator's own workbook, like the capacity tariff - each year's price is used from 1 January by itself (2027 is already out)
+- Year change 2027: the Netherlands gets a reminder in "Check settings" that net metering ends and the energy tax changes on 1 January - check your surcharge and feed-in price
+- Romania's VAT corrected to 21 %
+- Live energy flow: this month's capacity peak is shown under the flow when you have a capacity tariff (#320)
+- Flanders: the capacity tariff text now says you always pay for at least 2.5 kW, instead of "under 2.5 kW is free" (#320)
+- "Your plan vs Energy Pilot": after a price change the card stays and says when the comparison starts again, instead of disappearing (#306)
+- Battery balancing: when the battery hasn't been full for 14 days, the plan now charges it to 100 % by morning instead of only allowing it (#324)
+- Fronius: grid, house, battery, solar and battery level are found by their own sensor names first, power factor is never taken for a power, and the setup check flags sensors that look swapped (#323)
+- Weather in the energy flow: the same soft rain and snow as the dashboard, drawn on one canvas, smooth while scrolling
+
 ## 1.40.0 – 2026-12-23
 - Self-test: when the battery power sensor stands completely still the whole test, it says so - it is a limit or a reference value, not a measurement - instead of only "no reaction" (#322)
 - Setup check: a battery power that stays on the same value (not 0) for hours is flagged, with a button to fix it (#322)

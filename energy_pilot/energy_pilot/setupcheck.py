@@ -80,6 +80,21 @@ def run(ov: Any, now: datetime | None = None) -> list[dict[str, Any]]:
             pass
         out.append({"key": "bstill", "ok": not still, "vals": {"w": bs.get("state")}, "goto": "roles" if still else None})
 
+    # 2c. A sensor whose integration says it is another part (a Fronius "power load" chosen as the battery, #323)
+    from .detect import BY_KEY
+
+    reg = getattr(getattr(ov, "controller", None), "_ent_reg", None) or {}
+    swapped = []
+    for role, e in roles.items():
+        if not isinstance(e, str) or not e:
+            continue
+        x = reg.get(e) or {}
+        should = BY_KEY.get(f"{x.get('platform')}|{x.get('translation_key')}")
+        if should and should != role:
+            swapped.append((st.get(e) or {}).get("attributes", {}).get("friendly_name") or e)
+    if any(BY_KEY.get(f"{x.get('platform')}|{x.get('translation_key')}") for x in reg.values() if isinstance(x, dict)):
+        out.append({"key": "swap", "ok": not swapped, "vals": {"list": ", ".join(swapped[:3])}, "goto": "roles" if swapped else None})
+
     # 3. The battery level
     soc = f.get("soc")
     if roles.get("battery_soc"):

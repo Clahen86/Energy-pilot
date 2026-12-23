@@ -9,4 +9,4 @@ def test_counts_from_the_day_given(tmp_path):
     assert r.summary()["diff"] == 10.0
     s = r.summary("2026-12-11")
     assert s["days"] == 1 and s["diff"] == 0.0
-    assert r.summary("2026-12-13") is None and len(r.state["days"]) == 2
+    assert r.summary("2026-12-13") == {"restart": "2026-12-13", "earlier": 2, "last": []} and len(r.state["days"]) == 2  # said, not gone (#306)

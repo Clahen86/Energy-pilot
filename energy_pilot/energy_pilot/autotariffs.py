@@ -100,6 +100,36 @@ def flanders_from_workbook(data: bytes) -> dict[str, float]:
     return {}
 
 
+def flanders_kwh_from_workbook(data: bytes) -> dict[str, float]:
+    """{area: the network's "Totaal kWh-tarief" in c€/kWh excl. VAT} for a digital meter - {} when the layout isn't the
+    one known. The same overview sheet as the capacity tariff, so a new year's kWh price comes by itself too (#306)."""
+    rows = _sheet_rows(data, "Overzicht laagspanning")
+    areas: dict[str, str] = {}
+    for r in rows:
+        named = {col: v for col, v in r.items() if isinstance(v, str) and v.strip().lower().startswith("fluvius")}
+        if len(named) >= 4:
+            areas = {col: re.sub(r"\s+", " ", v.strip())[len("fluvius"):].strip() for col, v in named.items()}
+            break
+    if not areas:
+        return {}
+    excl = False
+    for r in rows:
+        text = " ".join(str(v) for v in r.values() if v).lower()
+        if "btw" in text and "meter" in text:
+            excl = "exclusief" in text and "digitale" in text
+            continue
+        label = str(r.get("B") or "").strip().lower()
+        if excl and label == "totaal kwh-tarief" and "mwh" in text:
+            out = {}
+            for col, name in areas.items():
+                try:
+                    out[name] = round(float(r.get(col) or "") / 10, 5)  # €/MWh -> c€/kWh
+                except ValueError:
+                    continue
+            return out if len(out) >= 4 and all(1 < v < 20 for v in out.values()) else {}
+    return {}
+
+
 # ---------- Sweden ----------
 
 _HOUSEHOLD = re.compile(r"(?<!\d)(16|20|25|35|50|63)\s*a\b|småhus|villa|lägenhet|hushåll|standard", re.I)
@@ -202,6 +232,16 @@ class AutoTariffs:
             self.c = {}
         if not isinstance(self.c, dict):
             self.c = {}
+        self._publish()
+
+    def _publish(self) -> None:
+        """Flanders' kWh network prices per year, for sources.be_auto (no workbook yet: its built-in ones stay)."""
+        from . import sources
+
+        sources.BE_NET_LIVE.clear()
+        for y, v in (self.c.get("be") or {}).items():
+            if str(y).isdigit() and isinstance(v, dict) and v.get("kwh"):
+                sources.BE_NET_LIVE[int(y)] = dict(v["kwh"])
 
     def _save(self) -> None:
         try:
@@ -210,10 +250,12 @@ class AutoTariffs:
             pass
 
     async def refresh(self, country: str | None) -> None:
-        if country == "BE" and time.time() - self.c.get("be_at", 0) > MONTH:
+        no_kwh = any(isinstance(v, dict) and "kwh" not in v for v in (self.c.get("be") or {}).values())
+        if country == "BE" and (time.time() - self.c.get("be_at", 0) > MONTH or no_kwh):  # an older cache: read again
             self.c["be_at"] = time.time()
             await self._flanders()
             self._save()
+            self._publish()
         if country == "SE" and time.time() - self.c.get("se_at", 0) > DAY:
             self.c["se_at"] = time.time()
             await self._sweden()
@@ -227,13 +269,13 @@ class AutoTariffs:
                 links = re.findall(r'href="([^"]*Distributienettarieven%20elektriciteit%20(\d{4})\.xlsx[^"]*)"', html)
                 years = self.c.setdefault("be", {})
                 for url, year in sorted(set(links), key=lambda x: x[1], reverse=True)[:2]:  # this year's and next year's
-                    if year in years and years[year].get("url") == url:
+                    if year in years and years[year].get("url") == url and "kwh" in years[year]:
                         continue
                     async with s.get(url.replace("&amp;", "&")) as r:
                         data = await r.read() if r.status == 200 else b""
                     areas = flanders_from_workbook(data) if data else {}
                     if areas:
-                        years[year] = {"areas": areas, "url": url, "at": time.time()}
+                        years[year] = {"areas": areas, "kwh": flanders_kwh_from_workbook(data), "url": url, "at": time.time()}
                     else:
                         _LOGGER.warning("Flanders tariffs %s: the workbook's layout has changed - keeping the last ones", year)
         except Exception:  # noqa: BLE001 - tried again next month

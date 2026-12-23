@@ -75,6 +75,8 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
     text = f"{entity_id} {a.get('friendly_name') or ''}"
     if role in POWER_ROLES and unit and unit not in POWER_UNITS:
         return False  # "opladningsenergi" in kWh is an energy, not the charger's power
+    if role in POWER_ROLES and (a.get("device_class") == "power_factor" or POWER_FACTOR.search(text)):
+        return False  # a meter's power factor was picked as the grid power (#323)
     if role in POWER_ROLES and NOT_MEASURE.search(text):
         return False  # a limit or a reference, not a measurement (Fronius "Referenz für Batterieleistungsbegrenzung", #322)
     if role in ("price", "sell_price") and unit in ENERGY_OR_POWER:
@@ -103,6 +105,12 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
     return True
 
 
+# What an integration's own sensor keys mean (the same in every language): Fronius' power flow and its battery.
+# "power_load_consumed" is the house as a positive number (Fronius' own "power_load" counts it negative).
+BY_KEY = {"fronius|power_grid": "grid_power", "fronius|power_load_consumed": "house_power", "fronius|power_battery": "battery_power",
+          "fronius|power_photovoltaics": "pv_power", "fronius|state_of_charge": "battery_soc"}
+# A power factor (cos φ) is a number from -1 to 1, never watts
+POWER_FACTOR = re.compile(r"power_?factor|leistungsfaktor|cos_?phi|effektfaktor|facteur_de_puissance|arbeidsfactor|fattore_di_potenza|wspolczynnik_mocy", re.I)
 # Settings, not measurements: a limit, a reference, a rating (any language the integrations use)
 NOT_MEASURE = re.compile(r"referen|grenzwert|begrenzung|(^|[._ ])limit|setpoint|sollwert|nennleistung|rated_power|nominal", re.I)
 # One part's meter taken for another's (all found in the shared setups).
@@ -277,6 +285,12 @@ async def detect(ha: Any, shared: dict[str, Any] | None = None) -> dict[str, dic
         platform = (by_id.get(stat) or {}).get("platform")
         if platform in CHARGERS or re.search(r"charg|lader|wallbox|ev_|elbil", stat):
             put("ev_power", dev.get("stat_rate") or sibling(stat, "power"), "energy")
+
+    # 2a. Integrations whose own keys say what a sensor is, in any language (Fronius' power flow, #323): taken first
+    for e in entities:
+        role = BY_KEY.get(f"{e.get('platform')}|{e.get('translation_key')}")
+        if role and not e.get("disabled_by") and alive(e["entity_id"]):
+            put(role, e["entity_id"], f"key:{e.get('platform')}")
 
     # 2. Known integrations.
     prices: list[tuple[int, str, str]] = []

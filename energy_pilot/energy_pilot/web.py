@@ -410,6 +410,12 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         # the front page asks once whether to share hour by hour (None: not answered yet)
         data["share_hours"] = overview.settings.get("share_hours") if overview.settings.get("share_anonymous", True) is not False else False
         data["currency"] = runner.ha.config.get("currency") or "EUR"
+        # a power (capacity) tariff set: this month's peak so far on the energy flow card (#320) - only then
+        try:
+            pt = overview.engine.power_tariff() if overview.engine else None
+            data["month_peak"] = {"kw": pt.get("level_kw"), "limit": pt.get("limit_kw")} if pt and pt.get("level_kw") is not None else None
+        except Exception:  # noqa: BLE001 - only for the card
+            data["month_peak"] = None
         data["price_info"] = overview.price_info
         if overview.engine:
             from datetime import datetime as _dt

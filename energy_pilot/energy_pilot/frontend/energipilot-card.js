@@ -202,7 +202,7 @@ function cardSceneSvg(sc) {
   if (night) s += Array.from({ length: 20 }, (_, k) => `<circle class="sc-twinkle" cx="${(rnd(k) * W).toFixed(0)}" cy="${(rnd(k + 40) * 150 + 6).toFixed(0)}" r="${rnd(k + 9) > .8 ? 1.3 : .8}" fill="${dark ? "#fff" : "#5a68b8"}" opacity="${dark ? .7 : .45}" style="animation-delay:${(k * .37).toFixed(2)}s"/>`).join("");
   // one kind of particles at a time: the holiday's, else the real weather's, else the season's
   const h = sc.holiday?.key, cols = sc.holiday?.colours || [];
-  let parts = "";
+  let parts = "", fx = "";
   if (h === "nytaar" || h === "bonfire" && (night || dusk)) {
     parts = [[80, 52], [320, 44], [200, 26]].map(([x, y], i) => `<g class="sc-burst" style="animation-delay:${i * .9}s;transform-origin:${x}px ${y}px">${Array.from({ length: 12 }, (_, k) => { const a = k / 12 * Math.PI * 2; return `<line x1="${x + Math.cos(a) * 5}" y1="${y + Math.sin(a) * 5}" x2="${x + Math.cos(a) * 19}" y2="${y + Math.sin(a) * 19}" stroke="${(cols.length ? cols : C_SCENE_HOL.nytaar)[i % 3]}" stroke-width="1.8" stroke-linecap="round"/>`; }).join("")}</g>`).join("");
   } else if (h === "carnival") {
@@ -212,9 +212,9 @@ function cardSceneSvg(sc) {
   } else if (h === "lunar" || h === "diwali" || h === "eid") {
     parts = Array.from({ length: 14 }, (_, k) => `<circle class="sc-twinkle" cx="${(rnd(k) * W).toFixed(0)}" cy="${(rnd(k + 8) * H).toFixed(0)}" r="1.6" fill="${cols[k % cols.length]}" style="animation-delay:${(k * .4).toFixed(1)}s"/>`).join("");
   } else if (/rain|pouring|lightning-rainy|hail/.test(cond)) {
-    parts = Array.from({ length: cond === "pouring" ? 34 : 22 }, (_, k) => `<line class="sc-rain" x1="${(rnd(k) * W).toFixed(0)}" y1="-14" x2="${(rnd(k) * W - 4).toFixed(0)}" y2="-2" stroke="${dark ? "#7cb7ff" : "#5b8fd6"}" stroke-width="1.2" opacity=".35" stroke-linecap="round" style="animation-delay:-${(rnd(k + 1) * 1.2).toFixed(2)}s"/>`).join("");
+    fx = weatherFx("rain", dark ? "#dce9ff" : "#4f7fc4", cond === "pouring" || /lightning/.test(cond));
   } else if (/snow/.test(cond)) {
-    parts = Array.from({ length: 26 }, (_, k) => `<circle class="sc-fall" cx="${(rnd(k) * W).toFixed(0)}" cy="${(rnd(k + 7) * H - H).toFixed(0)}" r="${(1.2 + rnd(k + 3) * 1.4).toFixed(1)}" fill="${dark ? "#ffffff" : "#8fb0dc"}" opacity="${dark ? .75 : .6}" style="animation-delay:-${(rnd(k + 3) * 14).toFixed(1)}s;animation-duration:${(9 + rnd(k) * 5).toFixed(1)}s"/>`).join("");
+    fx = weatherFx("snow", dark ? "#ffffff" : "#8fb0dc", false);
   } else if (cond === "fog") {
     parts = [0, 1, 2].map((k) => `<ellipse class="sc-drift" cx="${120 + k * 90}" cy="${120 + k * 70}" rx="190" ry="26" fill="${dark ? "#c9d3e6" : "#ffffff"}" opacity="${dark ? .08 : .5}" filter="url(#sc-blur4)" style="animation-delay:-${k * 9}s"/>`).join("");
   } else if (sc.season === "spring") {
@@ -229,8 +229,72 @@ function cardSceneSvg(sc) {
   }
   s += parts;
   if (/lightning/.test(cond)) s += `<rect width="${W}" height="${H}" fill="#fff" class="sc-flash"/>`;
-  return `<svg class="scene" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>`;
+  return `<svg class="scene" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>${fx}`;
 }
+
+function weatherFx(kind, col, heavy) {
+  return `<ep-weather class="scfx" kind="${heavy && kind === "rain" ? "storm" : kind}" col="${col}"></ep-weather>`;
+}
+
+// Rain and snow over the scene, drawn exactly like Dash Pilot's: one small canvas, about 30 frames a second, only while
+// it can be seen, standing still while the page is scrolled. The drops (and flakes) live on between redraws of the page.
+if (typeof customElements !== "undefined" && typeof window !== "undefined" && !customElements.get("ep-weather")) {
+  const S = window.__epWx = window.__epWx || { busy: 0, parts: {} };
+  const busy = () => { S.busy = Date.now() + 350; };
+  for (const ev of ["scroll", "wheel", "touchmove"]) window.addEventListener(ev, busy, { passive: true, capture: true });
+  customElements.define("ep-weather", class extends HTMLElement {
+    connectedCallback() {
+      if (!this.cv) { this.cv = document.createElement("canvas"); this.cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block"; this.appendChild(this.cv); this.ctx = this.cv.getContext("2d"); }
+      this.kind = this.getAttribute("kind") || "rain"; this.col = this.getAttribute("col") || "#e6f0ff";
+      this.still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      this.io = new IntersectionObserver((e) => { this.seen = e[0]?.isIntersecting; this.go(); }); this.io.observe(this);
+      this.vis = () => this.go(); document.addEventListener("visibilitychange", this.vis);
+      if (this.kind === "snow" && !this.sprites) this.sprites = [3, 5, 8].map((r) => { const c = document.createElement("canvas"); c.width = c.height = r * 4; const x = c.getContext("2d"), g = x.createRadialGradient(r * 2, r * 2, 0, r * 2, r * 2, r * 2);
+        g.addColorStop(0, this.col); g.addColorStop(.45, this.col + "8c"); g.addColorStop(1, this.col + "00"); x.fillStyle = g; x.fillRect(0, 0, r * 4, r * 4); return c; });
+    }
+    disconnectedCallback() { this.on = false; this.io?.disconnect(); document.removeEventListener("visibilitychange", this.vis); }
+    go() { if (this.on || !this.seen || document.hidden || !this.isConnected) return; this.on = true; this.last = 0; requestAnimationFrame((t) => this.frame(t)); }
+    size() {
+      const d = Math.min(2, devicePixelRatio || 1), w = Math.round(this.cv.clientWidth * d), h = Math.round(this.cv.clientHeight * d);
+      if (!w || !h) return false;
+      if (w !== this.cv.width || h !== this.cv.height) { this.cv.width = w; this.cv.height = h; this.d = d; }
+      const key = `${this.kind}|${w}x${h}`;
+      if (!S.parts[key]) S.parts[key] = this.seed(w, h, d);
+      this.parts = S.parts[key];
+      return true;
+    }
+    seed(W, H, d) {
+      const heavy = this.kind === "storm", snow = this.kind === "snow";
+      const depths = snow ? [[.45, 40, 18], [.7, 70, 12], [1, 110, 6]] : [[.4, 430, heavy ? 56 : 38], [.7, 620, heavy ? 36 : 24], [1, 860, heavy ? 18 : 10]];
+      const per = (W / d) * (H / d) / 120000;
+      return depths.flatMap(([z, v, n]) => Array.from({ length: Math.round(n * per) + 2 }, () => ({ z, v: v * (.8 + Math.random() * .4) * d, x: Math.random() * W, y: Math.random() * H,
+        l: (snow ? 0 : (6 + z * 30) * (.7 + Math.random() * .6)) * d, a: (.35 + Math.random() * .5) * (.45 + z * .55), p: Math.random() * 6.28 })));
+    }
+    frame(t) {
+      if (!this.isConnected || !this.seen || document.hidden) { this.on = false; return; }
+      requestAnimationFrame((n) => this.frame(n));
+      if (this.last && t - this.last < 32) return;
+      const dt = Math.min(.05, (t - (this.last || t)) / 1000); this.last = t;
+      if (S.busy > Date.now() || !this.size()) return;  // scrolling: the weather stands still
+      const c = this.ctx, W = this.cv.width, H = this.cv.height, wind = .16, snow = this.kind === "snow";
+      c.clearRect(0, 0, W, H);
+      for (const p of this.parts) {
+        if (!this.still) { p.y += p.v * dt; p.x -= snow ? Math.sin(t / 1400 + p.p) * 12 * this.d * dt : p.v * wind * dt; }
+        if (p.y - p.l > H) { p.y = -p.l - Math.random() * 40; p.x = Math.random() * W * 1.2; }
+        if (p.x < -40) p.x += W + 80;
+        const fade = Math.max(0, 1 - Math.max(0, p.y / H - .55) / .45);
+        if (fade <= 0) continue;
+        if (snow) { const sp = this.sprites[p.z < .5 ? 0 : p.z < .8 ? 1 : 2]; c.globalAlpha = p.a * fade; c.drawImage(sp, p.x, p.y, sp.width * this.d / 2, sp.height * this.d / 2); continue; }
+        const tx = p.x + p.l * wind, ty = p.y - p.l, w = (.5 + p.z * .6) * this.d;
+        c.lineWidth = w; c.lineCap = "round";
+        c.globalAlpha = p.a * fade * .28; c.strokeStyle = this.col; c.beginPath(); c.moveTo(tx, ty); c.lineTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.stroke();
+        c.globalAlpha = p.a * fade * .62; c.beginPath(); c.moveTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.lineTo(p.x, p.y); c.stroke();
+      }
+      c.globalAlpha = 1;
+    }
+  });
+}
+
 
 // The car view: where its power comes from now, its level, the planned hours and this charge.
 const CAR_T = {
@@ -831,6 +895,8 @@ const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display
   .sc-breathe { animation:scbr 4s ease-in-out infinite; } @keyframes scbr { 50% { opacity:.12; } }
   .sc-fall { animation:scfall 12s linear infinite; } @keyframes scfall { from { transform:translate(0,0) rotate(var(--r,0deg)); } to { transform:translate(30px,420px) rotate(calc(var(--r,0deg) + 200deg)); } }
   .sc-rain { animation:scrain 1.1s linear infinite; } @keyframes scrain { to { transform:translate(-14px,390px); } }
+  /* rain and snow over the scene (weatherFx / ep-weather): one canvas, like Dash Pilot's */
+  .flow > .scfx { position:absolute; inset:0; pointer-events:none; overflow:hidden; display:block; }
   .sc-rise { animation:scrise 9s ease-out infinite; } @keyframes scrise { from { transform:translate(0,0); opacity:.8; } to { transform:translate(18px,-300px); opacity:0; } }
   .sc-float { animation:scfl 12s ease-in-out infinite alternate; } @keyframes scfl { to { transform:translate(22px,-16px); } }
   .sc-drift { animation:scdr 30s ease-in-out infinite alternate; } @keyframes scdr { to { transform:translateX(40px); } }

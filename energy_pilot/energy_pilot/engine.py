@@ -878,6 +878,20 @@ def battery_targets(s: dict[str, Any]) -> tuple:
     return tuple(out)
 
 
+def balance_target(eng: Any, kind: str, now: datetime, grid: bool) -> tuple | None:
+    """(07:00 next, 100 %) when the cell balancing is due (FULL_EVERY_D days without a full battery, a grid limit set
+    below 100 %) and the battery may charge from the grid - else None."""
+    try:
+        if not grid or eng.grid_max_soc_set(kind) >= 100 or eng.batt_learn.days_since_full() < FULL_EVERY_D:
+            return None
+    except Exception:  # noqa: BLE001 - no learning yet
+        return None
+    at = now.replace(hour=7, minute=0, second=0, microsecond=0)
+    if at <= now:
+        at += timedelta(days=1)
+    return (at, 100.0)
+
+
 def once_targets(s: dict[str, Any], now: datetime) -> tuple:
     """"Charge to X % by then" from an automation (the charge_to action): (datetime, soc) still to come."""
     out = []
@@ -1591,6 +1605,10 @@ class Engine:
         storm_at = _storm.targets(getattr(self, "storm", None), s) if s.get("storm") else ()
         now_tz = datetime.now(self.tz)
         once = once_targets(s, now_tz)  # "charge to X % by then" (the charge_to action, from an automation)
+        if (bal := balance_target(self, kind, now_tz, grid)) is not None:
+            # The balancing charge is due: the battery IS charged to 100 % once (in the cheap night hours before 7),
+            # not just allowed to - it stopped at 91 % with "next charge 100 %" on the page (#324)
+            once = tuple(once) + (bal,)
         grid_max = max([self.grid_max_soc(kind)] + [t[2] for t in targets if len(t) == 3] + [x[1] for x in storm_at]  # a target may go past the limit
                        + [x[1] for x in once if x[0] <= now_tz + timedelta(hours=36)])  # (one days off: not yet - else it fills up now)
         storm_at = tuple(storm_at) + once

@@ -104,9 +104,12 @@ class Rival:
     def summary(self, since: str | None = None, skip: Any = ()) -> dict[str, Any] | None:
         """{"own", "ep", "diff", "days", "last": [...]} - the days compared so far (diff > 0: Energy Pilot cheaper).
         since: counted from this day on - the battery, prices or selling changed before it (#178); the days stay kept."""
-        days = {d: v for d, v in (self.state.get("days") or {}).items() if not since or d >= since}
+        alldays = self.state.get("days") or {}
+        days = {d: v for d, v in alldays.items() if not since or d >= since}
         if not days:
-            return None
+            # started again (a price setting changed, #306): said where the table was, so it isn't taken for gone
+            earlier = sum(1 for d in alldays if since and d < since)
+            return {"restart": since, "earlier": earlier, "last": []} if earlier else None
         # skip: days the owner left out (a setup day with wrong settings, #191) - still shown, not counted
         out = set(skip or ())
         shown = [{"day": d, **v, **({"skip": True} if d in out else {})} for d, v in sorted(days.items())]

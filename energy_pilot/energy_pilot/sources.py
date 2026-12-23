@@ -113,7 +113,9 @@ NIGHT_HOURS = {"FI": (22, 7), "SE": (22, 6), "NO": (22, 6)}
 # kWh-tarief": use, public service duties and surcharges, Elia folded in) from the regulator's own sheet
 # (vlaamsenutsregulator.be, "Distributienettarieven elektriciteit 2026"), and the federal excise for households
 # (c€/kWh excl. VAT; the energy contribution was merged into it from August 2026) - so a Flemish home only types its
-# supplier's formula (#306). Updated once a year, like the capacity tariff (powertariff.AREAS).
+# supplier's formula (#306). The built-in ones are only the start: the regulator's workbook is read by itself
+# (autotariffs.py) and each year's own prices are used from 1 January (BE_NET_LIVE: year -> area -> c€/kWh).
+BE_NET_LIVE: dict[int, dict[str, float]] = {}
 BE_NET_KWH = {"Antwerpen": 5.05027, "Halle-Vilvoorde": 5.31770, "Imewo": 5.22864, "Kempen": 5.97838, "Limburg": 5.42695,
               "Midden-Vlaanderen": 4.98061, "West": 6.31937, "Zenne-Dijle": 5.53921}
 BE_EXCISE = [("2026-01-01", 4.941), ("2026-08-01", 4.600), ("2026-11-01", 4.220), ("2027-01-01", 3.920)]
@@ -123,7 +125,10 @@ def be_auto(s: dict[str, Any], day: date | None = None) -> dict[str, float] | No
     """{net, excise} in €/kWh excl. VAT for a Flemish home whose Fluvius area is known - None when it isn't, or when the
     owner turned it off. Not set: on only while the surcharge and the transport are empty (who typed them keeps theirs)."""
     area = s.get("power_tariff_area")
-    if area not in BE_NET_KWH:
+    day_ = day or date.today()
+    ys = sorted(y for y, v in BE_NET_LIVE.items() if y <= day_.year and area in v)
+    net = BE_NET_LIVE[ys[-1]][area] if ys else BE_NET_KWH.get(area)
+    if net is None:
         return None
     on = s.get("be_auto")
     if on is None:
@@ -131,9 +136,9 @@ def be_auto(s: dict[str, Any], day: date | None = None) -> dict[str, float] | No
         on = not s.get("markup") and not t.get("day") and not t.get("night")
     if not on:
         return None
-    d = (day or date.today()).isoformat()
+    d = day_.isoformat()
     excise = next((v for f, v in reversed(BE_EXCISE) if d >= f), BE_EXCISE[0][1])
-    return {"net": BE_NET_KWH[area] / 100, "excise": excise / 100}
+    return {"net": net / 100, "excise": excise / 100}
 
 
 def transfer_at(s: dict[str, Any], hour: int, country: str | None = None) -> float | None:
@@ -163,7 +168,7 @@ ZONES = {
     "IT": ["IT-North", "IT-Centre-North", "IT-Centre-South", "IT-South", "IT-Sicily", "IT-Sardinia"],
 }
 VAT = {"DK": 0.25, "SE": 0.25, "NO": 0.25, "FI": 0.255, "DE": 0.19, "LU": 0.08, "NL": 0.21, "BE": 0.06, "AT": 0.20,
-       "FR": 0.20, "PL": 0.23, "CH": 0.081, "CZ": 0.21, "SK": 0.23, "SI": 0.22, "HU": 0.27, "HR": 0.13, "RO": 0.19,
+       "FR": 0.20, "PL": 0.23, "CH": 0.081, "CZ": 0.21, "SK": 0.23, "SI": 0.22, "HU": 0.27, "HR": 0.13, "RO": 0.21,
        "BG": 0.20, "GR": 0.06, "ES": 0.21, "PT": 0.06, "EE": 0.24, "LV": 0.21, "LT": 0.21, "IT": 0.10}
 ENERGY_CHARTS = "https://api.energy-charts.info/price"
 FX = "https://api.frankfurter.dev/v1/latest"

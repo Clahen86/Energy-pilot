@@ -355,6 +355,7 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
         out.append({"key": "no_soc", "level": "warn", "vals": {}, "goto": "roles"})
 
     out += sell_price_check(engine, hours)
+    out += nl_2027(engine, st)
     out += house_history(engine, st)
     out += read_only(engine, st)
     out += solaredge_storage(engine, st)
@@ -698,6 +699,18 @@ class FollowWatch:
         names = ", ".join(self.found["suspects"])
         key = f"follow_{self.found['kind']}" + ("_why" if names else "")
         return [{"key": key, "level": "warn", "vals": {"list": names}, "goto": "battery"}]
+
+
+def nl_2027(engine: Any, st: dict[str, Any], today: Any = None) -> list[dict[str, Any]]:
+    """The Netherlands, 1 January 2027: net metering (salderen) ends and the energy tax changes. Prices typed in by
+    hand don't follow by themselves - a reminder around the change, until the owner says it's checked."""
+    from datetime import date
+
+    country = str(((getattr(engine, "ha", None) and engine.ha.config) or {}).get("country") or "").upper()
+    d = today or date.today()
+    if country != "NL" or st.get("nl_2027_ok") or not (date(2026, 12, 15) <= d < date(2027, 3, 1)):
+        return []
+    return [{"key": "nl_2027", "level": "info", "vals": {}, "dismiss": {"nl_2027_ok": True}, "goto": "bolt", "keep": True}]
 
 
 def sell_price_check(engine: Any, hours: list) -> list[dict[str, Any]]:
