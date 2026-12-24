@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.42.4 – 2026-12-24
+- No more standing still while it learns: the house, sun and price models train in a thread of their own (it held the whole app up 7 s, longer on a slow machine)
+- One control round at a time: two at once wrote nearly the same charge power twice within seconds, and the inverter's late reading looked like something else steering (Huawei)
+- Deye self-test: the owner's "Limit control mode" is remembered before the sale, so the normal step sets it back at once
+- The diagnostics keep what a "set back" value showed against what was written, and when
+
 ## 1.42.3 – 2026-12-24
 - Fronius in German: a battery power of "Entladeleistung" (0 while charging) is paired with "Ladeleistung" by itself, so charging is seen
 - The setup check says when the battery power shows one direction only, and names the sensor that shows both

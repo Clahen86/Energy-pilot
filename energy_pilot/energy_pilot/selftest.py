@@ -801,6 +801,13 @@ class SelfTest:
             elif intent == "hold" and soc is not None:
                 c["target"] = round(soc)
             calls = self.ctl.calls("battery", {"intent": intent, "ctx": c})
+            if intent == "export" and hasattr(self.ctl, "_restore"):
+                # The owner's own selling settings (Deye's "Limit control mode") are remembered before the sale changes
+                # them - as the controller does - so the normal step can put them back; it sold on at 1.2 kW (#327)
+                try:
+                    self.ctl._restore("battery", "export")
+                except Exception:  # noqa: BLE001
+                    pass
             if intent != "export" and hasattr(self.ctl, "_restore"):
                 # After selling: the grid setpoint the sale set below 0 back to 0 (Victron sells on as told) - as the
                 # controller does; it read "no reaction" for normal (#87). The owner's own value is put back at the end.

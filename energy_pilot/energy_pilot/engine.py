@@ -2126,18 +2126,20 @@ class Engine:
             self.profile = house_profile(rows, now)
             self.profile_at = now
             try:
-                self.house_model.train(rows, self.weather if self.weather and self.weather.hours else None, now)
+                # (the models learn in a thread: on the loop, the price model's learning held the whole app up 7 s here and
+                # longer on a slow machine - the companion gave up on it, #216)
+                await asyncio.to_thread(self.house_model.train, rows, self.weather if self.weather and self.weather.hours else None, now)
             except Exception:  # noqa: BLE001 - the profile is used instead
                 _LOGGER.warning("House model failed", exc_info=True)
         if self.ov.role_all("pv_power") and self.weather and self.weather.hours:
             pv = self.learning.unlimited(await self._hourly_sum(self.ov.role_all("pv_power"), 60))  # not the held-back hours
             self.solar_factors = learn_solar(pv, self.weather)
             try:
-                self.solar_model.train(pv, self.weather)
+                await asyncio.to_thread(self.solar_model.train, pv, self.weather)
             except Exception:  # noqa: BLE001 - the simple solar forecast is used
                 _LOGGER.warning("Solar model failed", exc_info=True)
         try:
-            self.price_days = self.price_model.train(self.weather, self.tz)
+            self.price_days = await asyncio.to_thread(self.price_model.train, self.weather, self.tz)
         except Exception:  # noqa: BLE001
             _LOGGER.warning("Price model failed", exc_info=True)
 

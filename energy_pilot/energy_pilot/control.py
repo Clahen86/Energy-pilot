@@ -2800,8 +2800,13 @@ class Controller:
     async def tick(self, parts: tuple[str, ...] | None = None) -> None:
         from .timing import measure
 
+        # One round at a time: the minute's round, a new plan and a power peak each start one - two at once both read
+        # the last order before either kept its own, so the small-change band was passed and a near-same power was
+        # written twice within seconds; the inverter's late reading then looked like something else steering (#328)
+        lock = self.__dict__.setdefault("_tick_lock", asyncio.Lock())
         with measure("control_tick"):
-            await self._tick(parts)
+            async with lock:
+                await self._tick(parts)
 
     async def _tick(self, parts: tuple[str, ...] | None = None) -> None:
         self._note_reconnect()
@@ -2876,6 +2881,12 @@ class Controller:
                     # Back at a value Energy Pilot wrote itself not long ago: a cloud reading lagging behind (Teslemetry's
                     # backup reserve following the level, #164) - not another system steering
                     moved = [e for e in moved if not self._own_old(part, e, now_t)]
+                    # what was seen against what was written, for the diagnostics (the last 10): "set back" or a late reading
+                    seen = self.__dict__.setdefault("_drift_seen", {}).setdefault(part, deque(maxlen=10))
+                    for c in calls:
+                        if (c.get("data") or {}).get("entity_id") in moved:
+                            seen.appendleft({"t": round(now_t), "entity": c["data"]["entity_id"], "wrote": c["data"].get("option", c["data"].get("value")),
+                                             "seen": (self.ha.states.get(c["data"]["entity_id"]) or {}).get("state"), "since_s": round(now_t - prev["t"])})
                     self._undo_fix(part, want.get("intent"), moved)
                     if moved and not ((adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("resets_itself") and self.is_battery(part)):
                         # (Victron puts its own defaults back - that isn't another system steering)
@@ -3971,6 +3982,8 @@ class Controller:
                 out[part]["fallback"] = fb
             if self.is_battery(part):
                 out[part]["guardable"] = self.guardable(part)
+                if (ds := (self.__dict__.get("_drift_seen") or {}).get(part)):
+                    out[part]["set_back"] = list(ds)
             if part.startswith("bat"):
                 key = self.profile_key(part)
                 prof = adapters.PROFILES.get(key or "") or {}
