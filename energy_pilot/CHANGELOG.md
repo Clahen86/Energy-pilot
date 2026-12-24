@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.42.5 – 2026-12-24
+- Tomorrow's estimated prices (before they are out) are guessed in one go and kept for 10 minutes, instead of hour by hour on every answer to the app - it held the app up about 4 s at night
+
 ## 1.42.4 – 2026-12-24
 - No more standing still while it learns: the house, sun and price models train in a thread of their own (it held the whole app up 7 s, longer on a slow machine)
 - One control round at a time: two at once wrote nearly the same charge power twice within seconds, and the inverter's late reading looked like something else steering (Huawei)

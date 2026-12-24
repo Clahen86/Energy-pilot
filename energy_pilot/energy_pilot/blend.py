@@ -273,16 +273,32 @@ class PriceModel:
         # Tomorrow: "yesterday" for tomorrow's hours is today - known.
         return round(float(self.model.predict([f])[0]), 4) if f else None
 
+    def _ml_many(self, hours: list[datetime], weather: Any) -> dict[datetime, float | None]:
+        """The model's guess for many hours at once: one predict for all (one per hour held the app up seconds)."""
+        if self.model is None:
+            return {}
+        rows = [(h, f) for h in hours if (f := self._features(h, weather.at(h) if weather else None))]
+        if not rows:
+            return {}
+        return {h: round(float(v), 4) for (h, _), v in zip(rows, self.model.predict([f for _, f in rows]))}
+
     def estimate(self, hours: list[datetime], weather: Any, share: float) -> dict[datetime, float]:
+        # The same hours asked again within 10 minutes (every answer to the app and the companion plans): the last
+        # answer - the guess for prices not out yet doesn't change that fast (it held the app up 4 s at night, #216)
+        key = (tuple(hours), id(self.model), round(share, 3), int(time.time() // 600))
+        if (memo := getattr(self, "_memo", None)) and memo[0] == key:
+            return dict(memo[1])
         out = {}
+        mls = self._ml_many(hours, weather)
         for h in hours:
-            s, m = self.simple(h), self.ml(h, weather)
+            s, m = self.simple(h), mls.get(h)
             v = Mixer.mix(s, m, share)
             if v is not None:
                 out[h] = v
                 k = self.key(h)
                 if k not in self.hist and k not in self.made:
                     self.made[k] = {"simple": s, "ml": m}
+        self._memo = (key, dict(out))
         return out
 
     def score(self, now: datetime) -> tuple[float | None, float | None]:
