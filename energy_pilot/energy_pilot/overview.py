@@ -1271,6 +1271,48 @@ class Overview:
             pass
         return out
 
+    def _remembered(self, prices: dict[datetime, float], now: datetime, tz: Any) -> dict[datetime, float]:
+        """Real prices are remembered for a week (pricememo.py). With none at all - the price integration gone after a
+        power cut (#344) - the newest day remembered stands in, marked so, and the integration is named."""
+        memo = self.__dict__.get("_price_memo")
+        if memo is None:
+            from .pricememo import PriceMemory
+
+            memo = self._price_memo = PriceMemory(self.file.parent / "energy_pilot_prices.json")
+        try:
+            if prices:
+                memo.keep(prices, self.role("price"), now)
+                return prices
+            if self.settings.get("offgrid"):
+                return prices
+            if (name := self._price_gone(memo.entity)):
+                self.price_info["gone"] = name
+            got = memo.fill(now, tz)
+            if got:
+                self.price_info["remembered"] = True
+            return got
+        except Exception:  # noqa: BLE001 - only a stand-in: without it, as before
+            import logging
+
+            logging.getLogger(__name__).debug("Price memory failed", exc_info=True)
+            return prices
+
+    def _price_gone(self, entity: str | None) -> str | None:
+        """The integration whose price sensor gave the prices and is now gone or unavailable - by its name."""
+        if not entity:
+            return None
+        st = (self.ha.states or {}).get(entity)
+        if st is not None and st.get("state") not in ("unavailable", "unknown", None):
+            return None
+        from .pricememo import integration_name
+
+        reg = (getattr(self.controller, "_ent_reg", None) or {}) if self.controller else {}
+        if (name := integration_name((reg.get(entity) or {}).get("platform"))):
+            return name
+        if entity.startswith("sensor.octopus_energy_"):
+            return "Octopus Energy"
+        return ((st or {}).get("attributes") or {}).get("friendly_name") or entity
+
     def plan(self) -> dict[str, Any]:
         """Hour by hour for today and tomorrow (as far as prices reach): price, sun, house, battery charging."""
         tz = ZoneInfo(self.ha.config.get("time_zone") or "UTC")
@@ -1293,6 +1335,7 @@ class Overview:
                                           *self.spot_extra())
         if self.settings.get("price_hourly"):
             prices = hourly_avg(prices)  # the supplier bills each hour at its quarters' average (#118: Budget Energie)
+        prices = self._remembered(prices, now, tz)  # the price sensor gone (#344): the last days' prices stand in
         self.fine_prices = prices  # quarter/half-hour prices as they come - the engine plans in those slots
         if self.engine and getattr(self.engine, "service_failed", None):
             self.price_info["service_failed"] = self.engine.service_failed  # (#119) own spot prices in its place
