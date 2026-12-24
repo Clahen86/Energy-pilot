@@ -39,8 +39,12 @@ const AWAY_T = {
   nb: { t: "Borte", on: "Borte til {d}", open: "Borte til du slår det av", home: "Hjemme igjen" },
   it: { t: "Via", on: "Via fino al {d}", open: "Via finché non lo spegni", home: "Di nuovo a casa" },
 };
+const XL_T = { da: ["Varmepumpe", "Ekstra forbrug"], en: ["Heat pump", "Extra load"], de: ["Wärmepumpe", "Zusatzverbrauch"], fr: ["Pompe à chaleur", "Conso. en plus"],
+  nl: ["Warmtepomp", "Extra verbruik"], sv: ["Värmepump", "Extra förbrukning"], nb: ["Varmepumpe", "Ekstra forbruk"], it: ["Pompa di calore", "Consumo extra"], pl: ["Pompa ciepła", "Dodatkowe zużycie"] };
 const SAVE_KEYS = { today: "saved_today", yesterday: "saved_yesterday", month: "saved_month", year: "saved_year", total: "saved_total" };
 const P = {
+  heat: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="12" cy="12" r="4.2"/><path d="M12 7.8v8.4M7.8 12h8.4"/>',
+  plug: '<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
   grid: '<path d="M12 2 7 22M12 2l5 20M8.5 9h7M7.3 15h9.4M5 6h14"/>',
   house: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
@@ -491,14 +495,17 @@ class EnergipilotCard extends HTMLElement {
     // no house sensor (Energy Pilot works it out): from the balance, as the app does - a watched battery's charging
     // is its own, not the house's (#119)
     if (house == null && grid != null && (pv != null || batt != null)) house = Math.max(0, grid + (pv || 0) - (batt || 0) - (ev || 0) - (watched?.power || 0));
-    return { gn, pv, sun, other: other == null ? null : Math.max(0, other), house, batt, soc, grid, ev, plug, watched, has: { pv: pv != null, battery: soc != null || batt != null, grid: grid != null, ev: !!(r.ev_power || r.ev_plug) } };
+    // the extra load's own meter (a heat pump, #341): part of the house, its own circle
+    const xw = r.extra_load_power ? this._w(r.extra_load_power) : null;
+    const extra = xw == null ? null : { power: Math.max(0, xw), heat: !!this._hass.states[SENSOR]?.attributes?.extra_heat };
+    return { gn, pv, sun, other: other == null ? null : Math.max(0, other), house, batt, soc, grid, ev, plug, watched, extra, has: { pv: pv != null, battery: soc != null || batt != null, grid: grid != null, ev: !!(r.ev_power || r.ev_plug) } };
   }
   _sig() {
     const f = this._flow(), b = (w) => w == null || Math.abs(w) < 30 ? 0 : (w > 0 ? 1 : -1) * (Math.abs(w) > 3000 ? 3 : Math.abs(w) > 1200 ? 2 : 1);
     const p = flowPaths(f);
     const sc = this._hass?.states[SENSOR]?.attributes?.scene;
     return Object.keys(p).sort().map((k) => k + Math.min(3, Math.floor(p[k] / 1200))).join(",") + "|" + Object.values(f.has).join()
-      + "|" + JSON.stringify(sc || null) + (this._hass?.themes?.darkMode ? "d" : "l") + "|" + this._awaySig();
+      + "|" + JSON.stringify(sc || null) + (this._hass?.themes?.darkMode ? "d" : "l") + "|" + this._awaySig() + (f.extra ? (f.extra.power > 100 ? "x1" : "x0") : "");
   }
   _awaySig() { const a = this._ownId("away", "switch"), d = this._ownId("away_until", "date"); return `${a && this._hass?.states[a]?.state}${d && this._hass?.states[d]?.state}`; }
 
@@ -525,6 +532,7 @@ class EnergipilotCard extends HTMLElement {
     if (!root.querySelector(".flow.design")) {
       setv("sun", this._split(f.pv)); setv("house", this._split(f.house)); setv("grid", this._split(f.grid)); setv("battery", [this._n(f.soc, 0), "%"]);
       if (f.ev > 30) setv("car", this._split(f.ev));
+      if (f.extra && f.extra.power > 100) setv("extra", this._split(f.extra.power));
       const cs = root.getElementById("c-sun"); if (cs && f.other != null) cs.textContent = this._sunCap(f);
       const cb = root.getElementById("c-battery"); if (cb) cb.textContent = (f.batt > BATT_NOISE_W ? this.t.charging : f.batt < -BATT_NOISE_W ? this.t.discharging : this.t.idle).toUpperCase();
       const cb2 = root.getElementById("c2-battery"); if (cb2) cb2.textContent = this._battW(f);
@@ -599,9 +607,9 @@ class EnergipilotCard extends HTMLElement {
       <div class="stiles">${tile("yesterday")}${tile("month")}${tile("year")}${tile("total")}</div></div>`;
   }
 
-  _node(id, x, y, color, value, unit, cap, extra = "", above = false, active = false, iconId = null, cap2 = null) {
+  _node(id, x, y, color, value, unit, cap, extra = "", above = false, active = false, iconId = null, cap2 = null, pIcon = null) {
     return `<g transform="translate(${x} ${y})" class="node ${active ? "on" : ""}" style="--nc:${color}"><circle r="40" class="halo"/><circle r="33" class="nbg"/><circle r="33" fill="none" stroke="${color}" stroke-opacity=".6" stroke-width="1.4"/>${extra}
-      <g transform="translate(-10 -21) scale(.84)" style="color:${color}"><svg width="24" height="24" viewBox="0 0 24 24" class="ic ${id === "sun" && active && !iconId ? "spin" : ""}" style="width:24px;height:24px">${iconId ? C_SCENE_ICONS[iconId] : P[id]}</svg></g>
+      <g transform="translate(-10 -21) scale(.84)" style="color:${color}"><svg width="24" height="24" viewBox="0 0 24 24" class="ic ${id === "sun" && active && !iconId ? "spin" : ""}" style="width:24px;height:24px">${iconId ? C_SCENE_ICONS[iconId] : P[pIcon || id]}</svg></g>
       <text class="val" y="17" id="v-${id}">${value}<tspan class="unit" id="u-${id}">${unit ? " " + unit : ""}</tspan></text>
       ${cap != null ? `<text class="cap" y="${above ? -42 : 50}" id="c-${id}">${esc(cap)}</text>` : ""}${cap2 != null ? `<text class="cap" y="${above ? -55 : 63}" id="c2-${id}">${esc(cap2)}</text>` : ""}</g>`;
   }
@@ -632,6 +640,8 @@ class EnergipilotCard extends HTMLElement {
         // its level ring in grey, like the steered battery's (#119)
         f.watched.soc != null ? `<circle r="${r}" fill="none" stroke="#8b93a3" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.max(0, Math.min(100, f.watched.soc)) / 100)}" transform="rotate(-90)" id="wsoc"/>` : "", false, Math.abs(f.watched.power || 0) > BATT_NOISE_W, null,
         f.watched.soc != null ? this._n(f.watched.soc, 0) + " %" : null) : ""}
+      ${f.extra ? '<path class="base" d="M296 236 L208 172" stroke-dasharray="4 4"/>' + this._node("extra", 320, 260, "#5eead4", ...(f.extra.power > 100 ? this._split(f.extra.power) : ["–", ""]),
+        ((XL_T[lang(this._hass)] || XL_T.en)[f.extra.heat ? 0 : 1]).toUpperCase(), "", false, f.extra.power > 100, null, null, f.extra.heat ? "heat" : "plug") : ""}
     </svg></div>`;
   }
   _statusCard() {

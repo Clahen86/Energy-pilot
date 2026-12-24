@@ -1236,6 +1236,8 @@ const clock = (iso) => { const d = new Date(iso); return `${String(d.getHours())
 
 /* ---------- icons (line icons, 24 grid) ---------- */
 const P = {
+  heat: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="12" cy="12" r="4.2"/><path d="M12 7.8v8.4M7.8 12h8.4"/>',
+  plug: '<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
   grid: '<path d="M12 2 7 22M12 2l5 20M8.5 9h7M7.3 15h9.4M5 6h14"/>',
   house: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
@@ -1253,11 +1255,11 @@ P.watched = P.battery;  // the watched battery's circle (#119)
 const icon = (n, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24">${P[n]}</svg>`;
 
 /* ---------- energy flow ---------- */
-function node(id, x, y, color, value, unit, caption, extra = "", capPos = "below", active = false, iconId = null) {
+function node(id, x, y, color, value, unit, caption, extra = "", capPos = "below", active = false, iconId = null, pIcon = null) {
   const capY = capPos === "above" ? -42 : 50;
   return `<g transform="translate(${x} ${y})" class="node ${active ? "on" : ""}" style="--nc:${color}">
     <circle r="40" class="halo"/><circle r="33" class="nbg"/><circle r="33" fill="none" stroke="${color}" stroke-opacity=".55" stroke-width="1.4"/>${extra}
-    <g transform="translate(-10 -21) scale(.84)" style="color:${color}"><svg width="24" height="24" viewBox="0 0 24 24" class="ic ${id === "sun" && active && !iconId ? "spin" : ""}" style="width:24px;height:24px">${iconId ? SCENE_ICONS[iconId] : P[id]}</svg></g>
+    <g transform="translate(-10 -21) scale(.84)" style="color:${color}"><svg width="24" height="24" viewBox="0 0 24 24" class="ic ${id === "sun" && active && !iconId ? "spin" : ""}" style="width:24px;height:24px">${iconId ? SCENE_ICONS[iconId] : P[pIcon || id]}</svg></g>
     <text class="n-val" y="17" id="v-${id}">${value}<tspan class="n-unit" id="u-${id}">${unit ? " " + unit : ""}</tspan></text>
     ${caption != null ? `<text class="n-cap" y="${capY}" id="c-${id}">${caption}</text>` : ""}</g>`;
 }
@@ -1681,6 +1683,16 @@ function sceneContext(sceneWidth = $("#flow")?.clientWidth || (homeWideLayout.ma
     flowPaths, watchedOne, sunCap, scene: sceneInfo(), things: data?.engine?.things, sceneArt };
 }
 
+// The extra load's own meter (a heat pump, #341): part of the house, shown on its own
+const T_XL = { da: ["Varmepumpe", "Ekstra forbrug"], en: ["Heat pump", "Extra load"], de: ["Wärmepumpe", "Zusatzverbrauch"], fr: ["Pompe à chaleur", "Conso. en plus"],
+  nl: ["Warmtepomp", "Extra verbruik"], sv: ["Värmepump", "Extra förbrukning"], nb: ["Varmepumpe", "Ekstra forbruk"], it: ["Pompa di calore", "Consumo extra"], pl: ["Pompa ciepła", "Dodatkowe zużycie"] };
+function extraNode(f) {
+  const x = f.extra;
+  if (!x) return "";
+  const [v, u] = split(x.power), on = (x.power || 0) > NOISE_W;
+  return `<path class="base" d="M296 236 L208 172" stroke-dasharray="4 4"/>` + node("extra", 320, 260, "var(--accent)", on ? v : "–", on ? u : "",
+    esc((T_XL[L] || T_XL.en)[x.heat ? 0 : 1].toUpperCase()), "", "below", on, null, x.heat ? "heat" : "plug");
+}
 function flowSvg(f) {
   const dsg = design();
   if (dsg) {
@@ -1713,13 +1725,15 @@ function flowSvg(f) {
         // its level ring in grey, like the steered battery's (#119)
         w.soc != null ? `<circle r="${r}" fill="none" stroke="var(--faint)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - Math.max(0, Math.min(100, w.soc)) / 100)}" transform="rotate(-90)"/>` : "",
         "below", on); })()}
+    ${extraNode(f)}
   </svg>`;
 }
 function flowSig(f) {
   const dsg = design();
   if (dsg) return EPScenes.sig(f, dsg, sceneContext());
   const p = flowPaths(f);
-  return Object.keys(p).sort().map((k) => k + Math.min(3, Math.floor(p[k] / 1200))).join(",") + "|" + Object.values(f.has).join() + "|" + gq(f);
+  return Object.keys(p).sort().map((k) => k + Math.min(3, Math.floor(p[k] / 1200))).join(",") + "|" + Object.values(f.has).join() + "|" + gq(f)
+    + "|" + (f.extra ? ((f.extra.power || 0) > NOISE_W ? "x1" : "x0") : "");
 }
 
 /* ---------- views ---------- */
@@ -5943,6 +5957,7 @@ function patch() {
   } else {
     setv("sun", split(f.pv)); setv("house", split(f.house)); setv("grid", split(f.grid)); setv("battery", battV(f));
     if (f.ev > 30) setv("car", split(f.ev));
+    if (f.extra && f.extra.power > NOISE_W) setv("extra", split(f.extra.power));
     const cs = document.getElementById("c-sun"); if (cs && f.other != null) cs.textContent = sunCap(f);
     const c = document.getElementById("c-battery"); if (c) c.textContent = battCapOf(f);
   }

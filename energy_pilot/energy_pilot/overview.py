@@ -985,6 +985,7 @@ class Overview:
         return {
             "pv": pv, "sun": sun, "other": other, "house": house, "battery": batt, "soc": soc, "grid": grid, "ev": ev, "plug": plug,
             "batteries": packs, "cars": cars, "grid_measured": measured_grid, "ev_est": ev_est, "watched": seen or None,
+            "extra": self._extra_now(st),
             "has": {"pv": pv is not None, "battery": soc is not None or batt is not None, "grid": grid is not None,
                     "ev": r["ev_power"] is not None or r["ev_plug"] is not None},
         }
@@ -1025,6 +1026,19 @@ class Overview:
                     and re.search(r"charg(ing|e)_(state|status)$", str(x.get("translation_key") or x["entity_id"])):
                 return x["entity_id"]
         return ""
+
+    def _extra_now(self, st: dict[str, Any]) -> dict[str, Any] | None:
+        """The extra load's own meter (a heat pump, role extra_load_power) for the flow: part of the house, shown on
+        its own (#341). None when none is chosen or it can't be read."""
+        ents = self.role_all("extra_load_power") if (self.settings.get("roles") or {}).get("extra_load_power") else []
+        vals = [w for e in ents if (w := _watts(st.get(e))) is not None]
+        if not vals:
+            return None
+        a = (st.get(ents[0]) or {}).get("attributes") or {}
+        text = f"{ents[0]} {a.get('friendly_name') or ''}"
+        heat = bool(re.search(r"w(ae|ä|a)rmepumpe|varmepump|heat.?pump|warmtepomp|pompe.?(a|à).?chaleur|pompa.?di.?calore|"
+                              r"pompa.?ciep|stiebel|nibe|daikin|vaillant|viessmann|wpm|altherma|ecodan|panasonic.?aquarea", text, re.I))
+        return {"power": round(max(0.0, sum(vals))), "heat": heat}
 
     def _plug_now(self, entity: str, state: Any) -> bool:
         """The plug sensor's answer - and while it drops out for a moment (OCPP mid-session, #256), the last one it gave,

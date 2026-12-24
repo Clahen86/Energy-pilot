@@ -34,7 +34,7 @@ WAIT_S = {"local": 120, "slow": 300, "cloud": 600, "car": 180}  # a cloud (Alpha
 # Predbat gives every mode 5 minutes for the same reason ("cloud integrations can take minutes to report it").
 CLOUD = {"alphaess", "tesla", "ecoflow", "foxess", "growatt_server", "anker_solix", "ep_cube"}
 SLOW_CHARGERS = {"wallbox", "nexblue", "nexblue_hass", "easee", "zaptec", "ohme", "myenergi", "monta", "defa_power", "chargeamps"}
-SLOW = {"luxpower", "luxpython", "solplanet", "hanchu"}  # slow to act or read back: up to 2 minutes a step (#158, #277, #286)
+SLOW = {"luxpower", "luxpython", "solplanet", "hanchu", "enphase_envoy"}  # slow to act or read back: up to 2 minutes a step (#158, #277, #286; Enphase's reserve goes through its cloud, #341)
 READY_WAIT_S = 900  # an inverter waking up (a profile's "ready" sensor) gets this long before the clock starts
 WEEKDAY = re.compile(r"\b(mon|tues|wednes|thurs|fri|satur|sun)day\b", re.I)
 MAX_TRIES = 5  # other options tried for one step
