@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.44.1 – 2026-12-24
+- UK: the "Free power" field under Settings → Prices is now shown, so free hours you earned (e.g. Octopus saving sessions) can be entered
+
 ## 1.44.0 – 2026-12-24
 - Emaldo batteries (Emaldo Battery integration): Energy Pilot can now steer them - charging in the cheap hours, holding, and handing back to Emaldo's own AI otherwise. Should Energy Pilot stop, its overrides run out by themselves
 - Charging switches named in Danish, Norwegian or Swedish ("opladning", "lading", "laddning") are now offered under Car → Switch
