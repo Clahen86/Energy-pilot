@@ -500,7 +500,8 @@ class EnergipilotCard extends HTMLElement {
     // is its own, not the house's (#119)
     if (house == null && grid != null && (pv != null || batt != null)) house = Math.max(0, grid + (pv || 0) - (batt || 0) - (ev || 0) - (watched?.power || 0));
     // the extra load's own meter (a heat pump, #341): part of the house, its own circle
-    const xw = r.extra_load_power ? this._w(r.extra_load_power) : null;
+    const xe = r.extra_load_power || this._hass.states[SENSOR]?.attributes?.extra_power;  // (its meter in the forecast field, #341)
+    const xw = xe ? this._w(xe) : null;
     const extra = xw == null ? null : { power: Math.max(0, xw), heat: !!this._hass.states[SENSOR]?.attributes?.extra_heat };
     return { gn, pv, sun, other: other == null ? null : Math.max(0, other), house, batt, soc, grid, ev, plug, watched, extra, has: { pv: pv != null, battery: soc != null || batt != null, grid: grid != null, ev: !!(r.ev_power || r.ev_plug) } };
   }
@@ -565,7 +566,9 @@ class EnergipilotCard extends HTMLElement {
   _priceNow() {
     const a = this._hass.states[SENSOR]?.attributes || {}, live = this._num(a.roles?.price);
     const slot = live == null ? [...(a.plan || [])].reverse().find((h) => new Date(h.t) <= Date.now()) : null;
-    const v = live ?? slot?.price;
+    // the slot now within the hour (a quarter or half hour, #339): the hour's average isn't what is paid now
+    const q = slot && Array.isArray(slot.q) && slot.q.length > 1 ? slot.q[Math.min(slot.q.length - 1, Math.floor(new Date().getMinutes() / (60 / slot.q.length)))] : null;
+    const v = live ?? q ?? slot?.price;
     if (v == null) return null;
     const unit = (live != null ? this._hass.states[a.roles.price]?.attributes?.unit_of_measurement : "") || "";
     const x = a.price_max > a.price_min ? (v - a.price_min) / (a.price_max - a.price_min) : null;

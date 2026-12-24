@@ -137,6 +137,7 @@ class Cards:
                       if _bat.extras(o.settings) else None),
             # the extra load's own meter (a heat pump, #341): the card shows it on its own, read live from roles
             "extra_heat": bool((o._extra_now(o.ha.states) or {}).get("heat")),
+            "extra_power": (o.extra_power_ents() or [None])[0],  # its meter, also when picked in the forecast field
             "grid_noise": o.settings.get("grid_noise"),  # "Hide small grid flows": the card follows it like the app  # (SolaX/Solis PCC count buying as minus: the card turns it like the app)
             # how long the battery lasts (runtime.py) - to the nearest 10 minutes, so it isn't written every round
             "runtime": _runtime(snap.get("runtime")),
@@ -147,7 +148,7 @@ class Cards:
                       if k not in ("elevation", "azimuth", "cloud", "wind")} or None,
         }
         sc = attrs["scene"] or {}
-        key = json.dumps([decision.get("key"), decision.get("target"), attrs["plan"], attrs["ev"], attrs["cars"], attrs["roles"], attrs["solar"], attrs["runtime"], attrs["ev_in_house"], attrs["bill"], attrs["packs"],
+        key = json.dumps([decision.get("key"), decision.get("target"), attrs["plan"], attrs["ev"], attrs["cars"], attrs["roles"], attrs["solar"], attrs["runtime"], attrs["ev_in_house"], attrs["bill"], attrs["packs"], attrs["extra_power"],
                           sc.get("time"), sc.get("condition"), sc.get("season"), (sc.get("holiday") or {}).get("key"),
                           sc.get("outdoor") is not None and sc["outdoor"] <= 0],
                          sort_keys=True, default=str)

@@ -24,6 +24,10 @@ _MAINS_RE = re.compile(r"linky|teleinfo|t[ée]l[ée]info|zlinky|lixee")
 _MAINS_POWER_RE = re.compile(r"sinsts|\bpapp\b|_papp\b|apparent|puissance.?app")
 _MAINS_NOT_RE = re.compile(r"inject|sinsti|max|_max|record|smaxsn|\bpref\b|pcoup")
 
+HEAT_RE = (r"w(ae|ä|a)rmepumpe|varmepump|heat.?pump|warmtepomp|pompe.?(a|à).?chaleur|pompa.?di.?calore|"
+           r"pompa.?ciep|stiebel|nibe|daikin|vaillant|viessmann|wpm|altherma|ecodan|panasonic.?aquarea")
+
+
 def _is_power_state(s: dict[str, Any] | None) -> bool:
     a = (s or {}).get("attributes") or {}
     return a.get("device_class") == "power" or str(a.get("unit_of_measurement") or "").lower() in ("w", "kw")
@@ -1081,6 +1085,17 @@ class Overview:
     def _extra_now(self, st: dict[str, Any]) -> dict[str, Any] | None:
         """The extra load's own meter (a heat pump, role extra_load_power) for the flow: part of the house, shown on
         its own (#341). None when none is chosen or it can't be read."""
+        ents = self.extra_power_ents()
+        vals = [w for e in ents if (w := _watts(st.get(e))) is not None]
+        if not vals:
+            return None
+        a = (st.get(ents[0]) or {}).get("attributes") or {}
+        text = f"{ents[0]} {a.get('friendly_name') or ''}"
+        heat = bool(re.search(HEAT_RE, text, re.I))
+        return {"power": round(max(0.0, sum(vals))), "heat": heat}
+
+    def extra_power_ents(self) -> list[str]:
+        """The extra load's own power meter(s) - for the flow and the card only."""
         roles = self.settings.get("roles") or {}
         ents = self.role_all("extra_load_power") if roles.get("extra_load_power") else []
         if not ents and (pick := roles.get("extra_load")):
@@ -1091,14 +1106,7 @@ class Overview:
             st_ = self.ha.states or {}
             ents = [e for e in (pick if isinstance(pick, list) else [pick]) if isinstance(e, str) and e in st_
                     and not extraload.usable(st_[e]) and _is_power_state(st_[e])]
-        vals = [w for e in ents if (w := _watts(st.get(e))) is not None]
-        if not vals:
-            return None
-        a = (st.get(ents[0]) or {}).get("attributes") or {}
-        text = f"{ents[0]} {a.get('friendly_name') or ''}"
-        heat = bool(re.search(r"w(ae|ä|a)rmepumpe|varmepump|heat.?pump|warmtepomp|pompe.?(a|à).?chaleur|pompa.?di.?calore|"
-                              r"pompa.?ciep|stiebel|nibe|daikin|vaillant|viessmann|wpm|altherma|ecodan|panasonic.?aquarea", text, re.I))
-        return {"power": round(max(0.0, sum(vals))), "heat": heat}
+        return ents
 
     def _plug_now(self, entity: str, state: Any) -> bool:
         """The plug sensor's answer - and while it drops out for a moment (OCPP mid-session, #256), the last one it gave,
