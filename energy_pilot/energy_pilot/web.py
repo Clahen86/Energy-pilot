@@ -1038,6 +1038,17 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         return web.Response(text=body, content_type="text/csv",
                             headers={"Content-Disposition": f'attachment; filename="energy_pilot_uses_{_dt.now():%Y%m%d}.csv"'})
 
+    async def savings_csv(req: web.Request) -> web.Response:
+        """The savings as a CSV file (#337): ?by=day (default, up to two years) or ?by=hour (the last 90 days)."""
+        from datetime import datetime as _dt
+
+        by = "hour" if req.query.get("by") == "hour" else "day"
+        led = getattr(overview.engine, "ledger", None) if overview.engine else None
+        comma = lang(req) != "en"  # a decimal comma where the language writes one, so Excel reads the numbers
+        body = led.csv(by, comma) if led else ""
+        return web.Response(text=body, content_type="text/csv", charset="utf-8",
+                            headers={"Content-Disposition": f'attachment; filename="energy_pilot_savings_{by}_{_dt.now():%Y%m%d}.csv"'})
+
     async def suggest(req: web.Request) -> web.Response:
         """"Fits your home too" (suggest.js): what HA has, for the shared suggestions - and what was shown or closed."""
         if req.method == "POST":
@@ -1065,6 +1076,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
     app.router.add_post("/api/suggest", suggest)
     app.router.add_get("/api/diagnostics", diagnostics)
     app.router.add_get("/api/uses.csv", car_sessions_csv)
+    app.router.add_get("/api/savings.csv", savings_csv)
     app.router.add_get("/", index)
     app.router.add_get("/api/status", status)
     app.router.add_get("/api/overview", get_overview)

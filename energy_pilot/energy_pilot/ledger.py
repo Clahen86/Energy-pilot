@@ -31,6 +31,7 @@ MAX_BATT_W = 50_000  # a home battery never moves more - a reading above it is a
 
 
 STORED_DOUBT = 0.5  # the power left in the battery at the day's end: worth its cost, give or take a half
+HOURS_KEEP_D = 90  # the savings hour by hour are kept this long (the spreadsheet, #337) - days for two years
 
 class Ledger:
     def __init__(self, data_dir: Path) -> None:
@@ -216,6 +217,12 @@ class Ledger:
         day["all"] = day.get("all", 0.0) + cost(without + pv) - c
         s["all_since"] = s.get("all_since") or now.date().isoformat()
         day["bought" if grid > 0 else "sold"] += abs(grid) / 1000 * hours
+        # The same hour by hour, for the spreadsheet (#337): the last HOURS_KEEP_D days
+        hr = s.setdefault("hours", {}).setdefault(now.strftime("%Y-%m-%dT%H:00"), {"saved": 0.0, "cost": 0.0, "without": 0.0, "bought": 0.0, "sold": 0.0})
+        hr["saved"] = round(hr["saved"] + w - c, 5)
+        hr["cost"] = round(hr["cost"] + c, 5)
+        hr["without"] = round(hr["without"] + w, 5)
+        hr["bought" if grid > 0 else "sold"] = round(hr["bought" if grid > 0 else "sold"] + abs(grid) / 1000 * hours, 5)
         # Honest: what Energy Pilot itself adds. The same battery in the inverter's own way (the house first: charged by
         # the sun's surplus, emptied into the house, never from the grid) - run beside the real one, same house and sun.
         if capacity_kwh and soc is not None:
@@ -257,6 +264,9 @@ class Ledger:
     def _trim(self, now: datetime) -> None:
         """Days older than two years are summed into one."""
         cut = (now.date() - timedelta(days=730)).isoformat()  # (not year - 2: there is no 29 February two years back)
+        hcut = (now.date() - timedelta(days=HOURS_KEEP_D)).isoformat()
+        for h in [h for h in self.state.get("hours") or {} if h < hcut]:
+            self.state["hours"].pop(h)
         old = [d for d in self.state["days"] if d < cut]
         if old:
             gone = [self.state["days"].pop(d) for d in old]
@@ -265,6 +275,23 @@ class Ledger:
             # Energy Pilot's own part too, with its range - its "total" kept them out once the days were gone
             self.state["older_pilot"] = round(self.state.get("older_pilot", 0.0) + sum(g.get("pilot", 0.0) for g in gone), 2)
             self.state["older_spread"] = round(self.state.get("older_spread", 0.0) + sum(g.get("pilot_spread", 0.0) for g in gone), 2)
+
+    def csv(self, by: str = "day", comma: bool = False) -> str:
+        """The savings for a spreadsheet (#337), oldest first: one row a day (up to two years) or an hour (the last
+        HOURS_KEEP_D days). Semicolons between; a decimal comma where the language writes one (Excel reads it so)."""
+        def n(v: Any) -> str:
+            x = f"{float(v or 0.0):.4f}".rstrip("0").rstrip(".")
+            return x.replace(".", ",") if comma else x
+        if by == "hour":
+            rows = sorted((self.state.get("hours") or {}).items())
+            lines = ["hour;saved;cost;cost_without_battery_and_plan;bought_kwh;sold_kwh"]
+            lines += [";".join([k, n(r.get("saved")), n(r.get("cost")), n(r.get("without")), n(r.get("bought")), n(r.get("sold"))]) for k, r in rows]
+        else:
+            rows = sorted((self.state.get("days") or {}).items())
+            lines = ["date;saved;saved_sun_and_battery;energy_pilot_part;cost;cost_without_battery_and_plan;bought_kwh;sold_kwh;paid;earned"]
+            lines += [";".join([k, n(r.get("saved")), n(r.get("all")), n(r.get("pilot")), n(r.get("cost")), n(r.get("without")),
+                                n(r.get("bought")), n(r.get("sold")), n(r.get("paid")), n(r.get("earned"))]) for k, r in rows]
+        return "\n".join(lines) + "\n"
 
     def summary(self, now: datetime, other_avg: float | None = None) -> dict[str, Any]:
         s, days = self.state, self.state["days"]
