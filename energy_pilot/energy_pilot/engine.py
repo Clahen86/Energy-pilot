@@ -1026,6 +1026,20 @@ def supplier_windows(states: dict[str, Any]) -> list[tuple[datetime, datetime, f
     return out
 
 
+def supplier_car_w(states: dict[str, Any], flow: dict[str, Any], now: datetime) -> float:
+    """What the car Octopus runs takes now (W): its own meter when Home Assistant has one. With no meter for it at all
+    (#345: the car and its charger only in Octopus' app), Octopus' dispatching sensor on inside one of its planned
+    slots is taken as the car charging - else the cheap slot was always priced as the peak and never used."""
+    ev = float(flow.get("ev") or 0.0)
+    if ev >= CAR_CHARGING_W or (flow.get("has") or {}).get("ev"):
+        return ev
+    for e, s in states.items():
+        if e.startswith("binary_sensor.") and "dispatch" in e and str((s or {}).get("state") or "").lower() == "on" \
+                and any(a <= now < b for a, b, _k in supplier_windows({e: s})):
+            return float(CAR_CHARGING_W)
+    return ev
+
+
 def iog_cheap_now(states: dict[str, Any], now: datetime, ev_w: float, prices: dict | None = None,
                   settings: dict[str, Any] | None = None) -> float | None:
     """Intelligent Octopus Go: the car charging in Octopus' own slot now - the whole house is on the cheap rate then,
@@ -3147,11 +3161,12 @@ class Engine:
             # Octopus Intelligent's cheap daytime slots for the car (a UK user, Intelligent Go): only cheap if the car really charges then -
             # the supplier often drops the slot. For the battery they count at the day's own price, unless the car is
             # taking power in the slot now.
+            car_w = supplier_car_w(self.ha.states, f, now)  # (no meter for the car: Octopus' own sensor, #345)
             if win_all := supplier_windows(self.ha.states):
-                self.see_dispatch(now, float(f.get("ev") or 0.0))
+                self.see_dispatch(now, car_w)
                 seen = self.__dict__.setdefault("_iog_charged", set())
-                bh = dispatch_peak(bh, win_all, now, float(f.get("ev") or 0.0), self.tz, seen)
-            if (iog := iog_cheap_now(self.ha.states, now, float(f.get("ev") or 0.0), settings=self.ov.settings)) is not None:
+                bh = dispatch_peak(bh, win_all, now, car_w, self.tz, seen)
+            if (iog := iog_cheap_now(self.ha.states, now, car_w, settings=self.ov.settings)) is not None:
                 # the car charging in Octopus' slot now: the slot now is cheap for the whole house, the sensor's peak
                 # price or not (#204)
                 bh = [replace(h, price=min(h.price, iog)) if h.start <= now < h.start + timedelta(hours=h.length) else h for h in bh]

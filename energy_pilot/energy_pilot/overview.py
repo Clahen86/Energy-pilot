@@ -323,10 +323,10 @@ class Overview:
         if price is None:
             return price
         try:
-            from .engine import iog_cheap_now
+            from .engine import iog_cheap_now, supplier_car_w
 
-            iog = iog_cheap_now(self.ha.states, datetime.now(ZoneInfo(self.ha.config.get("time_zone") or "UTC")), float(fl.get("ev") or 0.0),
-                                settings=self.settings)
+            now = datetime.now(ZoneInfo(self.ha.config.get("time_zone") or "UTC"))
+            iog = iog_cheap_now(self.ha.states, now, supplier_car_w(self.ha.states, fl, now), settings=self.settings)
         except (AttributeError, TypeError, ValueError):
             return price
         return min(price, iog) if iog is not None else price

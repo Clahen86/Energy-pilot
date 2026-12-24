@@ -11,6 +11,7 @@ Newest first. Each version lists what changed since the one before.
 - A house main meter (Linky through Teleinfo or a ZLinky) is found by itself and used to keep the main fuse - it sees the whole house, the car included
 - The car and the battery share the night as planned: when the plan charges both under the import limit, the car leaves the battery its planned share instead of taking it all. "Car first" and on/off chargers still go first (#346)
 - A battery below its minimum: the plan now starts from its real level (8 %, not the 20 % minimum), so it buys enough to bring it up (#346)
+- Intelligent Octopus Go with the car only in Octopus' app (no charger in Home Assistant): Octopus' cheap car slot in the day (9:00-9:30) is now used to charge the battery while it runs - Octopus' own dispatching sensor tells it is on. Before, the slot was always counted at the peak price (#345)
 
 ## 1.46.0 – 2026-12-24
 - Away is now really saved: in 1.45.0 and 1.45.1 turning it on was forgotten at once, so the switch stayed off and the "Home again" date never showed
