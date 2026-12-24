@@ -241,7 +241,8 @@ def find(states: dict[str, Any], main_power: str | None, main_plug: str | None, 
 
 # The switch that starts and stops a charger - only what has to do with charging is offered.
 CHARGE_WORDS = re.compile(r"charg|evse|wallbox|(^|_)ev(_|$)|lader|ladebox|ladestation|laadpaal|laad|recharge|zappi|easee|"
-                          r"keba|wallbox|go_?e|ohme|pod_?point|myenergi|commando|monta")  # (Monta's "start_stop", #248 reports)
+                          r"keba|wallbox|go_?e|ohme|pod_?point|myenergi|commando|monta|"  # (Monta's "start_stop", #248 reports)
+                          r"opladning|ladning|lading|laddning")  # "Emaldo bilopladning", a template switch (#321)
 _T = r"(?:^|_)"  # a whole word in entity_id style
 NOT_CHARGER = re.compile(r"batter|inverter|discharg|grid_charg|ac_charg|force_charg|export|solar|backup|child|display|"
                          r"bornesikring|bornelas|barnlas|barnesikring|kinderslot|kindersicherung|securite_enfant|"

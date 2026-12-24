@@ -5232,6 +5232,18 @@ const T_FREE = {
   it: { t: "Energia gratis", h: "Il tuo fornitore ti dà energia gratis in un orario scelto nella sua app? Inseriscilo qui: in quel periodo la batteria e l'auto si caricano il più possibile" },
   pl: { t: "Darmowy prąd", h: "Sprzedawca daje ci darmowy prąd w czasie wybranym w jego aplikacji? Wpisz go tutaj, a magazyn i samochód naładują się wtedy jak najwięcej" },
 };
+// Finland, Helen Sähköverkko (#335): billed on the month's third highest hour, night hours (22-07) at 80 %
+const T_HELEN = {
+  da: { t: "Helen: 3. højeste time", h: "Effektbetalingen er månedens 3. højeste time, og om natten (22-07) tæller 80 %" },
+  en: { t: "Helen: 3rd highest hour", h: "The power charge is the month's third highest hour, and night hours (22-07) count at 80 %" },
+  de: { t: "Helen: 3. höchste Stunde", h: "Der Leistungspreis ist die dritthöchste Stunde des Monats, nachts (22-07) zählen 80 %" },
+  fr: { t: "Helen : 3e heure la plus haute", h: "La puissance facturée est la 3e heure la plus haute du mois, la nuit (22-07) compte à 80 %" },
+  nl: { t: "Helen: 3e hoogste uur", h: "Het capaciteitstarief is het op twee na hoogste uur van de maand, 's nachts (22-07) telt 80 %" },
+  sv: { t: "Helen: 3:e högsta timmen", h: "Effektavgiften är månadens tredje högsta timme, och natten (22-07) räknas till 80 %" },
+  nb: { t: "Helen: 3. høyeste time", h: "Effektleddet er månedens tredje høyeste time, og om natten (22-07) teller 80 %" },
+  it: { t: "Helen: 3ª ora più alta", h: "La quota potenza è la terza ora più alta del mese, di notte (22-07) conta l'80 %" },
+  pl: { t: "Helen: 3. najwyższa godzina", h: "Opłata mocowa to trzecia najwyższa godzina miesiąca, w nocy (22-07) liczy się 80 %" },
+};
 const T_VATIN = {
   da: { t: "Tallene ovenfor er med moms", h: "Slå til, hvis du har skrevet afgifter og nettarif, som de står på regningen med moms – så trækker Energy Pilot momsen fra" },
   en: { t: "The numbers above include VAT", h: "Turn on if you typed the surcharge and the transport as they are on your bill, VAT included – Energy Pilot takes the VAT out" },
@@ -5396,6 +5408,7 @@ function styleView() {
       ${!PT_NONE.includes(settings.country) || v.power_tariff_price || v.power_tariff_tiers?.length || settings.pt_offer || settings.pt_areas
         ? row(T.pt.title, ptHint() + ptStale(), numIn("power_tariff_price", "", "0.5", SYM() + "/kW")) : ""}
       ${v.power_tariff_price || v.power_tariff_tiers?.length ? row(T.pt.kind, "", `<div class="seg mini">${["auto", "hour", "top3", "15min"].map((k) => `<button class="${(v.power_tariff_kind || "auto") === k ? "on" : ""}" data-ptkind="${k}">${T.pt.kinds[k]}</button>`).join("")}</div>`) + ptHours(v)
+        + (settings.country === "FI" || v.power_tariff_kind === "nth" ? row((T_HELEN[L] || T_HELEN.en).t, (T_HELEN[L] || T_HELEN.en).h, `<button class="toggle ${v.power_tariff_kind === "nth" ? "on" : ""}" data-pthelen="${v.power_tariff_kind === "nth" ? "0" : "1"}"></button>`) : "")
         + (hasBatt && Object.keys(v.power_tariff_hours || {}).length ? row((T_PTC[L] || T_PTC.en).t, (T_PTC[L] || T_PTC.en).h, tog("power_tariff_cover")) : "")
         + (hasBatt ? row((T_PTR[L] || T_PTR.en).t, (T_PTR[L] || T_PTR.en).h, numIn("peak_reserve", "", "5", "%")) : "") : ""}
       ${adv("grid", `${v.sell && settings.roles.sell_price ? row(y.sellPrice, y.sellFromSensor, numIn("sell_price", "0.5", "0.05", SYM())) : ""}
@@ -6170,6 +6183,9 @@ function wire() {
   document.querySelectorAll("[data-pth]").forEach((i) => i.onchange = () => pth({ [i.dataset.pth]: i.value || undefined }));
   document.querySelectorAll("[data-pth-month]").forEach((b) => b.onclick = () => { const m = Number(b.dataset.pthMonth), cur = (settings.settings.power_tariff_hours || {}).months || [];
     pth({ months: cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m].sort((a, c) => a - c) }); });
+  document.querySelectorAll("[data-pthelen]").forEach((b) => b.onclick = () => saveSet(b.dataset.pthelen === "1"
+    ? { power_tariff_kind: "nth", power_tariff_peaks: 3, power_tariff_night: { from: "22:00", to: "07:00", share: 0.8 } }
+    : { power_tariff_kind: null, power_tariff_peaks: null, power_tariff_night: null }));
   document.querySelectorAll("[data-ptkind]").forEach((b) => b.onclick = () => saveSet({ power_tariff_kind: b.dataset.ptkind === "auto" ? null : b.dataset.ptkind }));
   document.querySelectorAll("[data-pt-tiers]").forEach((b) => b.onclick = () => {
     const o = settings.pt_offer;

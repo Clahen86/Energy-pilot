@@ -83,6 +83,42 @@ def counts(settings: dict[str, Any], when: datetime) -> bool:
     return start <= m < end if start < end else (m >= start or m < end)
 
 
+# Finland, Helen Sähköverkko (#335): the bill is the month's third highest hour - any hours, the same day too - and a
+# night hour (22-07) counts at 80 % of what was bought.
+FI_HELEN = {"power_tariff_kind": "nth", "power_tariff_peaks": 3,
+            "power_tariff_night": {"from": "22:00", "to": "07:00", "share": 0.8}}
+
+
+def nth(settings: dict[str, Any]) -> bool:
+    """The bill is the n-th highest hour of the month (Helen), not the average of the highest days."""
+    return settings.get("power_tariff_kind") == "nth"
+
+
+def share(settings: dict[str, Any], when: datetime) -> float:
+    """How much of what is bought now counts toward the peak: 1, or the night's share (Helen: 80 % from 22 to 07)."""
+    n = settings.get("power_tariff_night") or {}
+    if not isinstance(n, dict) or not n:
+        return 1.0
+    try:
+        s = float(n.get("share"))
+        a = [int(x) for x in str(n.get("from") or "22:00").split(":")[:2]]
+        b = [int(x) for x in str(n.get("to") or "07:00").split(":")[:2]]
+    except (TypeError, ValueError):
+        return 1.0
+    if not 0 < s < 1:
+        return 1.0
+    start, end, m = a[0] * 60 + a[1], b[0] * 60 + b[1], when.hour * 60 + when.minute
+    inside = start <= m < end if start < end else (m >= start or m < end)
+    return s if inside and start != end else 1.0
+
+
+def nth_level(vals: Any, n: int, guide: float = 0.0, floor: float = 0.0) -> float:
+    """The n-th highest (Helen bills the third highest hour); hours not seen yet count at the guide."""
+    v = sorted((max(float(x), floor) for x in vals), reverse=True)[:n]
+    v += [max(guide, floor)] * (n - len(v))
+    return v[n - 1] if n >= 1 else 0.0
+
+
 def price_now(settings: dict[str, Any], price: float, when: datetime) -> float:
     """The price per kW this month: the summer price outside the months the main price is for (if there is one)."""
     w = settings.get("power_tariff_hours") or {}
@@ -118,11 +154,15 @@ class MonthPeak:
         self.state = state
         self._slot: tuple[datetime, float, int] | None = None  # window start, sum of kW, samples
 
-    def see(self, now: datetime, grid_w: float | None, window_min: int, counted: bool = True) -> None:
+    def see(self, now: datetime, grid_w: float | None, window_min: int, counted: bool = True, weight: float = 1.0,
+            by_hour: bool = False) -> None:
+        """weight: the share of the power that counts now (Helen's nights: 0.8). by_hour: every hour kept, not only
+        each day's highest (a bill on the month's n-th highest hour)."""
         if grid_w is None:
             return
+        self.state.setdefault("month_peak", {})["by_hour"] = by_hour
         start = now.replace(minute=now.minute // window_min * window_min if window_min < 60 else 0, second=0, microsecond=0)
-        kw = max(0.0, grid_w) / 1000
+        kw = max(0.0, grid_w) / 1000 * weight
         if self._slot and self._slot[0] != start:
             s0, total, n = self._slot
             if n >= 3:
@@ -142,7 +182,7 @@ class MonthPeak:
             if m.get("month"):
                 m["last_level"] = self.level()  # last month's, a guide for the first days of the new one
             m["month"], m["peaks"] = month, {}
-        day = start.strftime("%d")
+        day = start.strftime("%d-%H" if m.get("by_hour") else "%d")
         peaks = m.setdefault("peaks", {})
         if kw > peaks.get(day, 0.0):
             peaks[day] = round(kw, 2)
@@ -155,6 +195,8 @@ class MonthPeak:
             return None
         n = count or m.get("count") or 1
         top = vals[:n]
+        if m.get("by_hour"):
+            return round(top[-1] if len(top) == n else 0.0, 2)  # the n-th highest hour - none yet while fewer are known
         return round(sum(top) / len(top), 2)
 
     def days(self) -> dict[str, float]:

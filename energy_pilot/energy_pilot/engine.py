@@ -226,6 +226,9 @@ class Battery:
     peak_tiers: tuple = ()  # Norway: ((from kW, to kW, price a month), …) - the step the peak lands in is the price
     peak_window_min: int = 60  # the metering window: 60 (Norway, Sweden), 15 (Belgium)
     peak_floor: float = 0.0  # billed at least this (Flanders: 2.5 kW) - a peak under it is free
+    peak_nth: bool = False  # the bill is the month's peak_n-th highest hour, any hours (Helen, #335) - not days' average
+    peak_night: frozenset = frozenset()  # slots where only peak_share of what is bought counts (Helen's nights: 80 %)
+    peak_share: float = 1.0
     cover: frozenset = frozenset()  # slots the battery covers the house in rather than holding (the user's high-tariff hours)
     targets: tuple = ()  # (hour, minute, soc %): the user wants at least this much in the battery at that time, every day
     at: tuple = ()  # (datetime, soc %): at least this much at that very time (a storm coming: storm.py)
@@ -525,6 +528,11 @@ def plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: float
     return min(tries, key=lambda t: t[1])[0]
 
 
+def _pw(b: Battery, h: Hour) -> float:
+    """The share of a slot's buying that counts toward the power tariff (Helen's nights: 0.8)."""
+    return b.peak_share if h.start in b.peak_night else 1.0
+
+
 def _windows(hours: list[Hour], grids: list[float], b: Battery) -> dict[datetime, float]:
     """The kW bought in each metering window (an hour in Norway and Sweden, a quarter in Belgium): quarter-hour slots
     in an hourly window are added up - 12 kW for one quarter and nothing the rest is a 3 kW hour, not 12."""
@@ -535,7 +543,9 @@ def _windows(hours: list[Hour], grids: list[float], b: Battery) -> dict[datetime
         mins = b.peak_window_min if h.length * 60 < b.peak_window_min else int(h.length * 60)
         start = h.start.replace(minute=h.start.minute // mins * mins if mins < 60 else 0, second=0, microsecond=0)
         w = win.setdefault(start, [0.0, 0.0])
-        w[0] += max(0.0, g)  # sold power doesn't cancel what was bought in the window (the meter counts imports)
+        # sold power doesn't cancel what was bought in the window (the meter counts imports); a night slot counts at
+        # its share (Helen: 80 %)
+        w[0] += max(0.0, g) * (b.peak_share if h.start in b.peak_night else 1.0)
         w[1] = max(w[1], mins / 60)
     return {t: max(0.0, kwh) / hrs for t, (kwh, hrs) in win.items() if hrs}
 
@@ -543,6 +553,24 @@ def _windows(hours: list[Hour], grids: list[float], b: Battery) -> dict[datetime
 def _peak_cost(hours: list[Hour], grids: list[float], b: Battery) -> float:
     """What the plan's peaks add to the bill - once. One peak a month: the kW over the month's so far. The average of
     the highest days (Norway, Sweden): how much the plan's days lift that average; Norway's steps: the step it lands in."""
+    if b.peak_n > 1 and b.peak_month and b.peak_nth:
+        from .powertariff import nth_level
+
+        # Helen (#335): the month's n-th highest hour - every hour its own, the same day too
+        by_h: dict[str, dict[str, float]] = {}
+        for t, kw in _windows(hours, grids, b).items():
+            by_h.setdefault(t.strftime("%Y-%m"), {})[t.strftime("%d-%H")] = kw
+        known = dict(b.peak_days)
+        total = 0.0
+        for month, hrs in by_h.items():
+            base = known if month == b.peak_month else {}
+            both = dict(base)
+            for k, kw in hrs.items():
+                both[k] = max(both.get(k, 0.0), kw)
+            old = nth_level(base.values(), b.peak_n, b.peak_guide, b.peak_floor)
+            new = nth_level(both.values(), b.peak_n, b.peak_guide, b.peak_floor)
+            total += max(0.0, new - old) * b.peak_price * b.peak_n
+        return total
     if b.peak_n > 1 and b.peak_month:
         from .powertariff import tier_price, top_n_avgs
 
@@ -691,8 +719,8 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                 # The peak held (power tariff): buying above it is steered away from - priced as a kW over it in every
                 # such slot. Only steering: the bill's peak is paid once, after (_peak_cost).
                 soft = grid_pen if action == "hold" else 0.0  # (steering only, like the peak below - not the bill)
-                if cap is not None and b.peak_price and h.start not in b.peak_free and grid / h.length > cap:
-                    soft += (grid / h.length - cap) * b.peak_price
+                if cap is not None and b.peak_price and h.start not in b.peak_free and grid / h.length * _pw(b, h) > cap:
+                    soft += (grid / h.length * _pw(b, h) - cap) * b.peak_price
                 # Sun sold while the battery still has room (#85): only for a clear gain - else it fills first and
                 # sells after. Selling now to store a cent cheaper later swapped every half hour, and a cloud later
                 # left the battery short. (Steering only, not the bill.)
@@ -746,8 +774,8 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                     grid = h.house - h.sun - take
                     cost = grid * h.price + take / eff * b.wear
                     soft = 0.0
-                    if cap is not None and b.peak_price and h.start not in b.peak_free and grid / h.length > cap:
-                        soft = (grid / h.length - cap) * b.peak_price
+                    if cap is not None and b.peak_price and h.start not in b.peak_free and grid / h.length * _pw(b, h) > cap:
+                        soft = (grid / h.length * _pw(b, h) - cap) * b.peak_price
                     # what the rest is worth from there: between its two neighbouring levels, in proportion
                     lo = min(max(0, bisect.bisect_right(levels, pa) - 1), m - 2) if m > 1 else 0
                     w = 0.0 if m < 2 else min(1.0, max(0.0, (pa - levels[lo]) / (levels[lo + 1] - levels[lo])))
@@ -1646,6 +1674,7 @@ class Engine:
             peak_month=(pt or {}).get("month") or (pt or {}).get("month_now", ""), peak_guide=(pt or {}).get("guide", 0.0),
             peak_tiers=tuple(tuple(t) for t in (pt or {}).get("tiers") or ()),
             peak_window_min=(pt or {}).get("window", 60), peak_floor=(pt or {}).get("billed_floor", 0.0),
+            peak_nth=bool((pt or {}).get("nth")),
             ac_kw=None if more else self.inverter_ac_kw(ctl),  # one inverter: its own AC power
             ac_sun=not more and bool(ctl and hasattr(ctl, "sun_through_ac") and ctl.sun_through_ac()),
             sun_blockable=self._sun_blockable(ctl),
@@ -1826,6 +1855,7 @@ class Engine:
             floor = 0.0
         limit = self.month_peak.threshold(count, floor) if count > 1 else self.month_peak.limit(count, floor, use_last=not billed)
         return {"limit_kw": limit, "price_per_kw": price / count, "window": window, "count": count, "billed_floor": billed,
+                "nth": powertariff.nth(s) and count > 1,
                 "tiers": tiers,
                 "level_kw": self.month_peak.level(count), "days": self.month_peak.days(), "month": self.month_peak.month() or "",
                 "guide": self.month_peak.guide(floor), "month_now": datetime.now(self.tz).strftime("%Y-%m")}
@@ -3121,6 +3151,12 @@ class Engine:
                 b = replace(b, no_discharge=frozenset(h.start for h, c in zip(hours, bh) if c.house > h.house + 0.05))
             if st.get("battery_no_export_cheap"):
                 b = replace(b, no_export=cheap_slots(hours))  # no selling while power is cheap - only charging
+            if (b.peak_price or b.peak_tiers) and st.get("power_tariff_night"):
+                from .powertariff import share as _pt_share
+
+                night = {h.start: _pt_share(st, h.start) for h in hours}
+                if (lows := {t for t, v in night.items() if v < 1}):
+                    b = replace(b, peak_night=frozenset(lows), peak_share=min(night[t] for t in lows))
             if (b.peak_price or b.peak_tiers) and st.get("power_tariff_hours"):
                 from .powertariff import counts
 

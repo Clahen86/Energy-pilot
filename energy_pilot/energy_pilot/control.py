@@ -1815,12 +1815,14 @@ class Controller:
         if not getattr(self, "engine", None):
             return None
         try:
-            from .powertariff import counts
+            from .powertariff import counts, share
 
             pt = self.engine.power_tariff()
-            if not pt or not counts(dict(self.ov.settings), datetime.now(self.engine.tz)):
+            now = datetime.now(self.engine.tz)
+            if not pt or not counts(dict(self.ov.settings), now):
                 return None
-            return float(pt["limit_kw"]) * 1000
+            # a night hour counting at 80 % (Helen, #335): the meter may show that much more before it is a peak
+            return float(pt["limit_kw"]) * 1000 / share(dict(self.ov.settings), now)
         except Exception:  # noqa: BLE001 - no tariff to keep under
             return None
 

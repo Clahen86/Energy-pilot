@@ -1543,6 +1543,23 @@ PROFILES: dict[str, dict[str, Any]] = {
                    ("alphaess.setbatterycharge", "service", {"serial": "{serial}", "enabled": True, "cp1start": "{now_from}", "cp1end": "{now_to}",
                                                              "cp2start": "{now2_from}", "cp2end": "{now2_to}", "chargestopsoc": "{target}", "cp1power": "{power_w}"})],
     },
+    # Emaldo (Power Core, Power Store …) through wertigpar's "Emaldo Battery" (HACS, domain emaldo; #321): a 15-minute
+    # slot override over the cloud's encrypted channel. Charging and holding are written for the lease's window only,
+    # the old overrides cleared first - should Energy Pilot stop, the slots run out and Emaldo's own AI takes over.
+    # Normal is the AI's plan (all overrides cleared). "charge-100" charges on; Energy Pilot ends it at the target
+    # itself (the markers are the AI's own range - left alone). Its discharge covers only the house: no selling here.
+    "emaldo": {
+        "name": "Emaldo (cloud)",
+        "match": r"emaldo",
+        "platform": "emaldo",
+        "source": "integration",
+        "reassert_s": 900,
+        "normal": [("emaldo.reset_to_internal", "service", {"all": True})],
+        "hold": [("emaldo.reset_to_internal", "service", {"all": True}),
+                 ("emaldo.set_slot_range", "service", {"start_time": "{lease_from}", "end_time": "{lease_to}", "action": "idle"})],
+        "charge": [("emaldo.reset_to_internal", "service", {"all": True}),
+                   ("emaldo.set_slot_range", "service", {"start_time": "{lease_from}", "end_time": "{lease_to}", "action": "charge-100"})],
+    },
 }
 
 # Chargers: almost every integration has a switch to start/stop and a number for the current.

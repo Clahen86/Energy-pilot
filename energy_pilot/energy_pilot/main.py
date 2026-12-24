@@ -537,9 +537,10 @@ async def main() -> None:
                 bp = controller.last.get("battery") if hasattr(controller, "last") else None
                 engine.follow.see(now, controller.mode("battery"), bp, f,
                                   ha.states, controller.entities.get("battery") or [])
-                from .powertariff import counts as _pt_counts, kind as _pt_kind
+                from .powertariff import counts as _pt_counts, kind as _pt_kind, nth as _pt_nth, share as _pt_share
 
-                engine.month_peak.see(now, f.get("grid"), _pt_kind(st, ha.config.get("country"))[0], _pt_counts(st, now))
+                engine.month_peak.see(now, f.get("grid"), _pt_kind(st, ha.config.get("country"))[0], _pt_counts(st, now),
+                                      _pt_share(st, now), _pt_nth(st))
                 # The sun held back now - selling stopped, or what goes out sits at the export limit: not learned from.
                 lim_kw = float(st["export_limit_kw"]) if st.get("export_limit_kw") else engine.export_cap.kw()
                 if (st.get("curtail_saved") is not None and (f.get("pv") or 0) > 100) or (

@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.44.0 – 2026-12-24
+- Emaldo batteries (Emaldo Battery integration): Energy Pilot can now steer them - charging in the cheap hours, holding, and handing back to Emaldo's own AI otherwise. Should Energy Pilot stop, its overrides run out by themselves
+- Charging switches named in Danish, Norwegian or Swedish ("opladning", "lading", "laddning") are now offered under Car → Switch
+- Finland, Helen: a "3rd highest hour" switch for the power charge - the plan stays under the month's third highest hour, and night hours (22-07) count at 80 %
+
 ## 1.43.1 – 2026-12-24
 - Charging from the grid over several quarter-hours in a row now uses one steady power to the end level, instead of jumping between 0.5 and 2.5 kW quarter by quarter
 - A battery a point or two short of its target isn't charged again - no more switching between charging and holding for 1 % (which gave a little discharge each time)
