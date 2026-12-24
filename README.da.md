@@ -81,8 +81,8 @@ Automatisk opdatering er dit valg – den foreslår det kun.
 - **Regner med usikker sol** – når prognosens dårlige dag ligger langt under det forventede (Solcast), regner den med
   lidt mindre sol, så en mere overskyet dag ikke efterlader batteriet for tomt.
 - **Lader skånsomt** – når timerne koster næsten det samme, fordeler den opladningen roligt i stedet for fuld kraft i én.
-- **Ved når ingen er hjemme** – alle væk i et døgn (personerne i Home Assistant): den regner med husets standby-forbrug,
-  til nogen kommer hjem.
+- **Væk** – tryk "Væk" på forsiden eller dashboard-kortet (eller companion-kontakten), og vælg dagen, I er hjemme igen:
+  planen regner med husets standby-forbrug indtil da.
 - **Et koldt batteri lader langsommere** – lært af dets egen temperatur og vist som en kurve under *Plan*.
 - **Holder plads til solen** – den finder selv en grænse for salg og fylder ikke batteriet med købt strøm før en solrig
   dag, hvor solen ellers ville gå tabt.
@@ -277,8 +277,6 @@ To slags prognoser side om side, og den bedste bestemmer:
 - **Din egen aftale** – i Danmark vælger du din købs- og salgsaftale (fra Strømligning), i Belgien din salgsaftale
   (fra den flamske myndigheds liste): så bruger planen deres rigtige priser. Belgiens dynamiske aftaler kan også sætte en
   faktor på markedsprisen for køb og salg og moms på salg.
-- **Væk-kalender** – vælg en kalender i Home Assistant (Google, CalDAV, lokal). Dens begivenheder tæller som ingen
-  hjemme, så planen regner med lavt forbrug, før du tager af sted. Valgfri.
 - **Kvarters- eller timeafregning** – planlægger i kvarterer, hvor markedet sætter dem, eller i hele timer med *Mit
   elselskab afregner pr. time*.
 - **Overførsel dag og nat** (uden for Danmark) – netselskabets dag- og natpris oveni spotprisen, med landets

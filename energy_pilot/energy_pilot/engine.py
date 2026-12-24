@@ -471,7 +471,7 @@ AWAY_RUN = 2  # ... two such days in a row or more (a holiday, not one quiet Sun
 def without_away_days(rows: list[tuple[datetime, float]], tz: Any) -> list[tuple[datetime, float]]:
     """The house's hours without the days nobody was home (a holiday): they taught the forecast a house that uses
     almost nothing, and the first week back was planned too low. Found from the use itself - no trackers needed;
-    the forecast for days away comes from away.py (the people in Home Assistant, or a calendar)."""
+    the forecast for days away comes from away.py (the "Away" button)."""
     days: dict[Any, float] = {}
     count: dict[Any, int] = {}
     for t, kw in rows:
@@ -1499,24 +1499,6 @@ class Engine:
             return False
         seen.add(half_hour(now))
         return True
-
-    async def refresh_away_calendar(self) -> None:
-        """The calendar picked for time away (away.py): its events for the coming 3 days, every 15 minutes."""
-        e = self.ov.role("away_calendar")
-        if not e:
-            self.away_events = []
-            return
-        if e == getattr(self, "_cal_e", None) and time.time() - getattr(self, "_cal_at", 0.0) < 900:
-            return
-        self._cal_e, self._cal_at = e, time.time()
-        from . import away as _away
-
-        try:
-            res = await self.ha.call_service("calendar", "get_events", {"entity_id": e, "duration": {"hours": 72}}, response=True)
-        except Exception:  # noqa: BLE001 - the calendar's service away: the last events stand until the next try
-            _LOGGER.debug("Calendar %s failed", e, exc_info=True)
-            return
-        self.away_events = _away.parse_events((res or {}).get("response", res), self.tz)
 
     async def refresh_whatif(self) -> None:
         """Once a day, in the background: the last 30 days with a bigger battery or more panels (whatif.py)."""
@@ -3027,26 +3009,18 @@ class Engine:
             if low is None and own_low is not None and raw:
                 low = raw * own_low
             h.sun = doubt_sun(h.sun, raw, low)
-        # Nobody home for a day (away.py): the house only uses what runs by itself until someone is back.
+        # Away (away.py - the "Away" button): the house only uses what runs by itself in those hours.
         from . import away as _away
 
-        if _away.is_away(self.ha.states, now) and (base := _away.standby(house)) is not None:
-            for h in hours:
-                h.house = min(h.house, base)
-            self.notes.append("away")
-        # Away in the calendar the user picked (away.py): the same low use in those hours, known before leaving. The
-        # hour under way stays as learned while someone is at home (a trip called off, the event left in).
-        elif (cal_ev := getattr(self, "away_events", None)) and (base := _away.standby(house)) is not None:
-            home = _away.someone_home(self.ha.states)
+        if (spans := _away.spans(self.ov.settings, now)) and (base := _away.standby(house)) is not None:
             hit = False
             for i, h in enumerate(hours):
                 end = hours[i + 1].start if i + 1 < len(hours) else h.start + timedelta(hours=h.length)
-                if (home and h.start <= now) or not _away.in_events(cal_ev, h.start, end):
-                    continue
-                h.house = min(h.house, base)
-                hit = True
+                if _away.in_spans(spans, h.start, end):
+                    h.house = min(h.house, base)
+                    hit = True
             if hit:
-                self.notes.append("away_cal")
+                self.notes.append("away")
         # Extra use the house meter leaves out (a heat pump on its own meter): its own forecast on top - after
         # "away", since a heat pump runs with nobody home. Not in what the house forecast is learned against.
         from . import extraload as _extra

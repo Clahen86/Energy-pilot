@@ -410,6 +410,9 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         # the front page asks once whether to share hour by hour (None: not answered yet)
         data["share_hours"] = overview.settings.get("share_hours") if overview.settings.get("share_anonymous", True) is not False else False
         data["currency"] = runner.ha.config.get("currency") or "EUR"
+        from . import away as _away
+
+        data["away"] = _away.state(overview.settings, datetime.now(ZoneInfo(runner.ha.config.get("time_zone") or "UTC")))
         # a power (capacity) tariff set: this month's peak so far on the energy flow card (#320) - only then
         try:
             pt = overview.engine.power_tariff() if overview.engine else None
@@ -1105,6 +1108,21 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         await c.tick()
         return web.json_response(c.status())
 
+    async def away_post(req: web.Request) -> web.Response:
+        """The "Away" button (away.py): {"on": bool}, {"until": "YYYY-MM-DD"|null}, {"add": {"from", "to"}}, {"remove": from}."""
+        from . import away as _away
+
+        body = await req.json() if req.can_read_body else {}
+        now = datetime.now(ZoneInfo(runner.ha.config.get("time_zone") or "UTC"))
+        try:
+            periods = _away.change(overview.settings, body if isinstance(body, dict) else {}, now)
+        except ValueError as err:
+            return web.json_response({"error": str(err)}, status=400)
+        overview.save({"away": periods}, "app")
+        if overview.engine:
+            overview.engine.run_soon()
+        return web.json_response({"ok": True, **_away.state(overview.settings, now)})
+
     async def charge_to(req: web.Request) -> web.Response:
         """"Charge the battery to X % by HH:MM" (and a date) - from an automation, e.g. before a planned power cut.
         Energy Pilot keeps control and fills it in the cheapest hours before then, once. {"clear": true} drops them."""
@@ -1416,6 +1434,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
     app.router.add_get("/api/entity_info", entity_info)
     app.router.add_post("/api/control", control_mode)
     app.router.add_post("/api/charge_to", charge_to)
+    app.router.add_post("/api/away", away_post)
     app.router.add_post("/api/control/release", control_release)
     app.router.add_post("/api/trial", trial_post)
     app.router.add_post("/api/ev", ev)

@@ -84,8 +84,8 @@ Auto update is your choice – it only suggests it.
 - **Plans for an unsure sun** – when the forecast's poor day is far below what it expects (Solcast), it counts on a
   little less sun, so a cloudier day doesn't leave the battery short.
 - **Charges gently** – when hours cost about the same, it spreads the charge at a calm power instead of full power in one.
-- **Knows when nobody's home** – everyone away for a day (the people in Home Assistant): it plans for the house's
-  standby use until someone is back.
+- **Away** – tap "Away" on the front page or the dashboard card (or the companion's switch) and pick the day you're
+  home again: the plan counts on the house's standby use until then.
 - **A cold battery charges slower** – learned from its own temperature, and shown as a curve under *Plan*.
 - **Keeps room for the sun** – it finds a limit on selling by itself and doesn't fill the battery with bought power
   before a sunny day the sun would otherwise be lost on.
@@ -283,8 +283,6 @@ Two ways of forecasting side by side, and the better one decides:
 - **Your own deal** – in Denmark pick your buying and sale deal (from Strømligning), in Belgium your feed-in deal
   (from the Flemish regulator's list): the plan then uses their real prices. Belgium's dynamic deals can also set a
   factor on the market price for buying and selling, and VAT on selling.
-- **Away calendar** – pick any calendar in Home Assistant (Google, CalDAV, local). Its events count as nobody
-  home, so the plan expects low use before you even leave. Optional.
 - **15-minute or hourly billing** – plans in quarters where the market sets them, or in whole hours with *My supplier
   bills per hour*.
 - **Day and night transfer** (outside Denmark) – your grid company's day and night price on top of spot, with your

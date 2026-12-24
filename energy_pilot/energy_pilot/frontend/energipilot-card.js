@@ -27,6 +27,18 @@ const BILL_T = {
   nb: { exp: "forventet", view: "Min strømregning", price: "Pris nå", lv: ["Billig strøm – godt tidspunkt", "Vanlig pris", "Dyr strøm – vent gjerne"], sun: "Sol i dag", battery: "Batteri", use: "Forbruk i dag", today: "I dag", month: "Måneden så langt", whole: "Hele måneden (forventet)", cheapest: "Billigst {a}–{b}", none: "Regningen vises når Energy Pilot har målt litt." },
   pl: { exp: "prognoza", view: "Mój rachunek", price: "Cena teraz", lv: ["Tani prąd – dobry moment", "Zwykła cena", "Drogi prąd – lepiej poczekać"], sun: "Słońce dziś", battery: "Magazyn", use: "Zużycie dziś", today: "Dziś", month: "Ten miesiąc do teraz", whole: "Cały miesiąc (prognoza)", cheapest: "Najtaniej {a}–{b}", none: "Rachunek pojawi się, gdy Energy Pilot trochę zmierzy." },
 };
+// "Away" (the companion's switch and date): a holiday - the plan counts on standby use until the day home again.
+const AWAY_T = {
+  da: { t: "Væk", on: "Væk til {d}", open: "Væk, til I slår det fra", home: "Hjemme igen" },
+  en: { t: "Away", on: "Away until {d}", open: "Away until you turn it off", home: "Home again" },
+  pl: { t: "Nieobecność", on: "Nieobecni do {d}", open: "Nieobecni, dopóki nie wyłączysz", home: "Powrót" },
+  de: { t: "Abwesend", on: "Weg bis {d}", open: "Weg, bis du es ausschaltest", home: "Wieder zu Hause" },
+  fr: { t: "Absent", on: "Absent jusqu'au {d}", open: "Absent jusqu'à ce que vous l'éteigniez", home: "De retour le" },
+  nl: { t: "Weg", on: "Weg tot {d}", open: "Weg tot je het uitzet", home: "Weer thuis" },
+  sv: { t: "Borta", on: "Borta till {d}", open: "Borta tills du stänger av", home: "Hemma igen" },
+  nb: { t: "Borte", on: "Borte til {d}", open: "Borte til du slår det av", home: "Hjemme igjen" },
+  it: { t: "Via", on: "Via fino al {d}", open: "Via finché non lo spegni", home: "Di nuovo a casa" },
+};
 const SAVE_KEYS = { today: "saved_today", yesterday: "saved_yesterday", month: "saved_month", year: "saved_year", total: "saved_total" };
 const P = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
@@ -366,7 +378,8 @@ class EnergipilotCard extends HTMLElement {
     const ep = hass.states[SENSOR];
     if (this._design()) {
       if (window.EPScenes) {
-        const shape = JSON.stringify([!!ep, this._config.view === "overview" ? ep?.last_updated : null, language(hass)]);
+        const aw = this._ownId("away", "switch"), ad = this._ownId("away_until", "date");
+        const shape = JSON.stringify([!!ep, this._config.view === "overview" ? ep?.last_updated : null, language(hass), aw && hass.states[aw]?.state, ad && hass.states[ad]?.state]);
         if (shape !== this._shape) {
           this._shape = shape;
           this._render();
@@ -388,7 +401,7 @@ class EnergipilotCard extends HTMLElement {
     }
     const roles = ep?.attributes?.roles || {};
     const live = Object.values(roles).filter(Boolean).map((e) => hass.states[e]?.state).join("|") + "|" + (this._savedId("today") ? hass.states[this._savedId("today")]?.state : "");
-    const key = (ep?.last_updated || "") + live + hass.themes?.darkMode;
+    const key = (ep?.last_updated || "") + live + hass.themes?.darkMode + this._awaySig();
     if (key === this._key) return;
     const shape = (ep?.last_updated || "") + this._sig();
     this._key = key;
@@ -485,8 +498,9 @@ class EnergipilotCard extends HTMLElement {
     const p = flowPaths(f);
     const sc = this._hass?.states[SENSOR]?.attributes?.scene;
     return Object.keys(p).sort().map((k) => k + Math.min(3, Math.floor(p[k] / 1200))).join(",") + "|" + Object.values(f.has).join()
-      + "|" + JSON.stringify(sc || null) + (this._hass?.themes?.darkMode ? "d" : "l");
+      + "|" + JSON.stringify(sc || null) + (this._hass?.themes?.darkMode ? "d" : "l") + "|" + this._awaySig();
   }
+  _awaySig() { const a = this._ownId("away", "switch"), d = this._ownId("away_until", "date"); return `${a && this._hass?.states[a]?.state}${d && this._hass?.states[d]?.state}`; }
 
   _render() {
     const ep = this._hass?.states[SENSOR], t = this.t, v = this._config.view;
@@ -494,7 +508,7 @@ class EnergipilotCard extends HTMLElement {
     if (!ep) body = `<div class="empty">${ic("bolt", 22)}<div>${t.noData}</div></div>`;
     else body = v === "plan" ? this._planHtml() : v === "car" ? this._carHtml() + this._moreCars() : v === "battery" ? this._batteryHtml() : v === "flow" ? this._flowHtml()
       : v === "savings" ? this._savingsHtml() : v === "status" ? this._statusCard() : v === "bill" ? this._billHtml()
-      : `${this._flowHtml()}${this._statusHtml()}${this._savingsHtml(true)}${this._batteryHtml(true)}${this._carHtml(true)}${this._moreCars(true)}${this._planHtml(true)}`;
+      : `${this._flowHtml()}${this._statusHtml()}${this._awayOv()}${this._savingsHtml(true)}${this._batteryHtml(true)}${this._carHtml(true)}${this._moreCars(true)}${this._planHtml(true)}`;
     const previousScene = this.shadowRoot.querySelector(".flow.design");
     const scenes = this._design() && window.EPScenes;
     this.shadowRoot.innerHTML = `<style>${CSS}${scenes?.css || ""}</style><ha-card>${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${body}</ha-card>`;
@@ -534,6 +548,23 @@ class EnergipilotCard extends HTMLElement {
     return this._ids[period];
   }
   _saved(period) { return this._num(this._savedId(period)); }
+  _awayOv() { const x = this._awayHtml(); return x ? `<div class="pad">${x}</div>` : ""; }
+  _ownId(key, domain) {
+    // the companion's entity by what it is (its name follows the language): found once, kept
+    this._own = this._own || {};
+    if (!this._own[key]) this._own[key] = Object.values(this._hass?.entities || {}).find((e) => e.platform === "energy_pilot" && e.translation_key === key && e.entity_id.startsWith(domain + "."))?.entity_id || null;
+    return this._own[key];
+  }
+  _awayHtml() {
+    const sw = this._ownId("away", "switch"), dt = this._ownId("away_until", "date"), h = this._hass;
+    if (!sw || !h.states[sw]) return "";
+    const k = AWAY_T[lang(h)] || AWAY_T.en, on = h.states[sw].state === "on", until = dt && h.states[dt] ? h.states[dt].state : null;
+    const day = (x) => new Date(x + "T12:00").toLocaleDateString(h.locale?.language || lang(h), { weekday: "short", day: "numeric", month: "short" });
+    const has = until && /^\d{4}-\d\d-\d\d$/.test(until);
+    const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+    return `<div class="ctl"><b>🧳 ${on ? esc(has ? k.on.replace("{d}", day(until)) : k.open) : k.t}</b><button class="tg ${on ? "on" : ""}" data-sw="${sw}"></button></div>
+      ${on && dt ? `<div class="ctl"><b>${k.home}</b><input type="date" data-awaydate="${dt}" min="${tomorrow}" value="${has ? until : ""}"></div>` : ""}`;
+  }
   _money(v) {
     if (v == null) return "–";
     v = Math.round(v * 100) / 100 || 0;  // a saving just below zero is 0,00, never -0,00 (#119)
@@ -615,7 +646,7 @@ class EnergipilotCard extends HTMLElement {
     const price = this._num(a.roles?.price), cur = this._hass.states[a.roles?.price]?.attributes?.unit_of_measurement;
     const chip = (k, v) => `<span class="chipx">${ic(k, 15)}<b>${v}</b></span>`;
     return `${this._statusHtml()}<div class="pad" style="padding-top:2px">${next ? `<div class="muted2">${esc(next)}</div>` : ""}
-      <div class="chips2">${f.soc != null ? chip("battery", this._n(f.soc, 0) + " %") : ""}${f.house != null ? chip("house", this._split(f.house).join(" ")) : ""}${price != null ? chip("bolt", this._n(price, 2) + (cur ? " " + esc(cur) : "")) : ""}</div></div>`;
+      ${this._awayHtml()}<div class="chips2">${f.soc != null ? chip("battery", this._n(f.soc, 0) + " %") : ""}${f.house != null ? chip("house", this._split(f.house).join(" ")) : ""}${price != null ? chip("bolt", this._n(price, 2) + (cur ? " " + esc(cur) : "")) : ""}</div></div>`;
   }
   _billHtml() {
     const a = this._hass.states[SENSOR].attributes, b = a.bill || {}, f = this._flow(), bt = BILL_T[lang(this._hass)] || BILL_T.en;
@@ -862,6 +893,7 @@ ${this._carSel(1)}
     r.querySelectorAll("[data-to]").forEach((b) => b.onclick = () => h.callService("number", "set_value", { entity_id: b.dataset.to, value: Number(b.dataset.v) }));
     r.querySelectorAll("[data-sw]").forEach((b) => b.onclick = () => { const on = !b.classList.contains("on"); b.classList.toggle("on", on); h.callService("switch", on ? "turn_on" : "turn_off", { entity_id: b.dataset.sw }); });
     r.querySelectorAll("[data-sel]").forEach((i) => i.onchange = () => h.callService("select", "select_option", { entity_id: i.dataset.sel, option: i.value }));
+    r.querySelectorAll("[data-awaydate]").forEach((i) => i.onchange = () => i.value && h.callService("date", "set_value", { entity_id: i.dataset.awaydate, date: i.value }));
     r.querySelectorAll("[data-ttime]").forEach((i) => i.onchange = () => h.callService("time", "set_value", { entity_id: i.dataset.ttime, time: i.value + ":00" }));
     r.querySelectorAll("[data-num]").forEach((i) => { i.oninput = () => (r.getElementById(i.dataset.lbl).textContent = `${i.value} kWh`); i.onchange = () => h.callService("number", "set_value", { entity_id: i.dataset.num, value: Number(i.value) }); });
     r.querySelectorAll("[data-time]").forEach((i) => i.onchange = () => h.callService("input_datetime", "set_datetime", { entity_id: i.dataset.time, time: i.value + ":00" }));

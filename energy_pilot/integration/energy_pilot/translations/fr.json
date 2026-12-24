@@ -118,6 +118,9 @@
       },
       "car_next_trip": {
         "name": "{car} : 100 % pour le prochain trajet"
+      },
+      "away": {
+        "name": "Absent"
       }
     },
     "time": {
@@ -187,6 +190,11 @@
     "binary_sensor": {
       "problem": {
         "name": "Problème"
+      }
+    },
+    "date": {
+      "away_until": {
+        "name": "De retour le"
       }
     }
   },

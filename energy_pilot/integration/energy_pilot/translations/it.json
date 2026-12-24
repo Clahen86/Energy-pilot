@@ -118,6 +118,9 @@
       },
       "car_next_trip": {
         "name": "{car}: 100 % per il prossimo viaggio"
+      },
+      "away": {
+        "name": "Via"
       }
     },
     "time": {
@@ -187,6 +190,11 @@
     "binary_sensor": {
       "problem": {
         "name": "Problema"
+      }
+    },
+    "date": {
+      "away_until": {
+        "name": "Di nuovo a casa"
       }
     }
   },

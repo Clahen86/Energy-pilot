@@ -158,3 +158,31 @@ async def test_repairs_diagnostics_and_new_address(hass: HomeAssistant, aioclien
     r = await e.start_reconfigure_flow(hass)
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"url": new + "/"})
     assert r["type"] == "abort" and r["reason"] == "reconfigure_successful" and e.data["url"] == new
+
+
+async def test_away_switch_and_day_home(hass: HomeAssistant, aioclient_mock):
+    aioclient_mock.get(f"{URL}/api/overview", json={**OV, "away": {"on": True, "until": "2027-01-02", "periods": []}})
+    aioclient_mock.get(f"{URL}/api/settings", json={"settings": {}})
+    aioclient_mock.get(f"{URL}/api/control", json={})
+    aioclient_mock.post(f"{URL}/api/away", json={"ok": True})
+    e = MockConfigEntry(domain="energy_pilot", data={"url": URL}, unique_id="energy_pilot")
+    e.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(e.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.energy_pilot_away").state == "on"
+    assert hass.states.get("date.energy_pilot_home_again").state == "2027-01-02"
+    await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.energy_pilot_away"}, blocking=True)
+    await hass.services.async_call("date", "set_value", {"entity_id": "date.energy_pilot_home_again", "date": "2027-01-05"}, blocking=True)
+    sent = [c[2] for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/api/away")]
+    assert sent == [{"on": False}, {"until": "2027-01-05"}]
+
+
+async def test_no_away_entities_from_an_older_app(hass: HomeAssistant, aioclient_mock):
+    aioclient_mock.get(f"{URL}/api/overview", json=OV)
+    aioclient_mock.get(f"{URL}/api/settings", json={"settings": {}})
+    aioclient_mock.get(f"{URL}/api/control", json={})
+    e = MockConfigEntry(domain="energy_pilot", data={"url": URL}, unique_id="energy_pilot")
+    e.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(e.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.energy_pilot_away") is None and hass.states.get("date.energy_pilot_home_again") is None

@@ -1,4 +1,4 @@
-"""Charge the car now."""
+"""Charge the car now - and "Away" (a holiday: the plan counts on standby use)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,27 @@ async def async_setup_entry(hass, entry, add):
         add([ChargeNow(entry.runtime_data)] + ([NextTrip(entry.runtime_data)] if ev.get("soc_known") else []))
     p = entry.runtime_data
     add([e for c in cars(p) for e in [CarNow(p, c)] + ([CarTrip(p, c)] if c.get("soc_known") else [])])
+    if "away" in (p.data or {}):  # (an Energy Pilot that knows it)
+        add([Away(p)])
+
+
+class Away(PilotEntity, SwitchEntity):
+    """Away from home: on from now until it's turned off, or until the day set in "Home again"."""
+
+    _attr_icon = "mdi:bag-suitcase"
+
+    def __init__(self, p):
+        super().__init__(p, "away")
+
+    @property
+    def is_on(self):
+        return bool((self.d.get("away") or {}).get("on"))
+
+    async def async_turn_on(self, **kwargs):
+        await self.coordinator.post("/api/away", {"on": True})
+
+    async def async_turn_off(self, **kwargs):
+        await self.coordinator.post("/api/away", {"on": False})
 
 
 class ChargeNow(PilotEntity, SwitchEntity):

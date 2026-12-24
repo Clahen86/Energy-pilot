@@ -1,28 +1,67 @@
-"""Nobody home for a day: the plan counts on the house's standby use - back to normal when someone is home."""
+"""Away (the "Away" button): the plan counts on the house's standby use in those days - the day home is normal."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
-from energy_pilot.away import is_away, standby
+import pytest
 
-NOW = datetime(2026, 7, 10, 12, tzinfo=timezone.utc)
+from energy_pilot import away
 
-
-def _p(state, hours_ago):
-    return {"state": state, "last_changed": (NOW - timedelta(hours=hours_ago)).isoformat()}
-
-
-def test_away_after_a_day_when_everyone_has_left():
-    assert is_away({"person.a": _p("not_home", 30), "person.b": _p("Work", 26)}, NOW)
-    assert not is_away({"person.a": _p("not_home", 30), "person.b": _p("not_home", 5)}, NOW)  # the last left 5 h ago
-
-
-def test_someone_home_or_nobody_known_is_never_away():
-    assert not is_away({"person.a": _p("not_home", 30), "person.b": _p("home", 40)}, NOW)
-    assert not is_away({}, NOW)
-    assert not is_away({"person.a": _p("unknown", 99)}, NOW)  # no tracker
-    assert is_away({"person.a": _p("not_home", 30), "person.guest": _p("unknown", 1)}, NOW)  # the guest without one is left out
+TZ = ZoneInfo("Europe/Copenhagen")
+NOW = datetime(2026, 12, 24, 10, 30, tzinfo=TZ)
 
 
 def test_standby_is_the_quietest_hour_ahead():
-    assert standby([0.9, 0.3, 0.25, 1.4]) == 0.25
-    assert standby([]) is None
+    assert away.standby([0.9, 0.3, 0.25, 1.4]) == 0.25
+    assert away.standby([]) is None
+
+
+def test_on_now_open_and_off_again():
+    p = away.change({}, {"on": True}, NOW)
+    assert len(p) == 1 and p[0]["to"] is None
+    st = away.state({"away": p}, NOW)
+    assert st["on"] and st["until"] is None and st["periods"] == []
+    (a, b), = away.spans({"away": p}, NOW)
+    assert a <= NOW < b and b - NOW >= timedelta(days=away.OPEN_DAYS - 1)
+    assert away.change({"away": p}, {"on": True}, NOW) == p  # pressed twice: still one
+    assert away.change({"away": p}, {"on": False}, NOW) == []
+
+
+def test_until_sets_the_day_home_and_starts_it_when_off():
+    p = away.change({}, {"until": "2027-01-02"}, NOW)
+    assert away.state({"away": p}, NOW) == {"on": True, "until": "2027-01-02", "periods": []}
+    (a, b), = away.spans({"away": p}, NOW)
+    assert b == datetime(2027, 1, 2, tzinfo=TZ)  # home that morning: the day itself is planned as normal
+    p = away.change({"away": p}, {"until": "2027-01-04"}, NOW)
+    assert len(p) == 1 and p[0]["to"] == "2027-01-04"
+    with pytest.raises(ValueError):
+        away.change({}, {"until": "2026-12-24"}, NOW)  # home today: nothing to plan for
+    with pytest.raises(ValueError):
+        away.change({}, {"until": "soon"}, NOW)
+
+
+def test_a_period_ahead_starts_at_its_midnight_and_drops_out_when_over():
+    p = away.change({}, {"add": {"from": "2027-02-10", "to": "2027-02-17"}}, NOW)
+    st = away.state({"away": p}, NOW)
+    assert not st["on"] and st["periods"] == [{"from": "2027-02-10", "to": "2027-02-17"}]
+    (a, b), = away.spans({"away": p}, NOW)
+    assert a == datetime(2027, 2, 10, tzinfo=TZ)
+    later = datetime(2027, 2, 12, 9, tzinfo=TZ)
+    assert away.state({"away": p}, later)["on"]
+    assert away.keep({"away": p}, datetime(2027, 2, 17, 0, 1, tzinfo=TZ)) == []  # home: gone by itself
+    assert away.change({"away": p}, {"remove": "2027-02-10"}, NOW) == []
+    with pytest.raises(ValueError):
+        away.change({}, {"add": {"from": "2027-02-10", "to": "2027-02-09"}}, NOW)
+
+
+def test_slot_mostly_inside():
+    ev = [(datetime(2026, 12, 10, 18, tzinfo=TZ), datetime(2026, 12, 10, 23, 10, tzinfo=TZ))]
+    h = lambda hr: (datetime(2026, 12, 10, hr, tzinfo=TZ), datetime(2026, 12, 10, hr, tzinfo=TZ) + timedelta(hours=1))
+    assert away.in_spans(ev, *h(18)) and away.in_spans(ev, *h(22))
+    assert not away.in_spans(ev, *h(23)) and not away.in_spans(ev, *h(17))
+
+
+def test_bad_stored_periods_are_left_out():
+    s = {"away": [{"from": "x"}, "y", {"from": "2026-12-20", "to": "2026-12-22"}, {"from": "2026-12-23T08:00", "to": "2026-12-27"}]}
+    assert away.keep(s, NOW) == [{"from": "2026-12-23T08:00", "to": "2026-12-27"}]
+    assert away.state(s, NOW)["on"]
