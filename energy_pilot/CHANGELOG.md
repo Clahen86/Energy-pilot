@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.43.1 – 2026-12-24
+- Charging from the grid over several quarter-hours in a row now uses one steady power to the end level, instead of jumping between 0.5 and 2.5 kW quarter by quarter
+- A battery a point or two short of its target isn't charged again - no more switching between charging and holding for 1 % (which gave a little discharge each time)
+
 ## 1.43.0 – 2026-12-24
 - Free power at a time you picked in your supplier's app (like Eneco's free half hour): enter it under Settings → Prices, and the battery and the car charge as much as they can then. Shown for the Netherlands, or once a time is entered
 - Growatt TL-XH (SolaX Modbus): when the inverter refuses "max charge power from grid", it is left out from then on and the rest of the charge still goes

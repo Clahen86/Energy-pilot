@@ -67,6 +67,7 @@ CAR_START_S = 180  # a car told to charge has this long to start drawing: the ba
 REASSERT_S = 1800
 RETRY_FAILED_S = 300  # a battery write that failed: tried again after this long (#119)
 FLOOR_GAP = 2.0  # points under the minimum before the battery is charged back from the grid (#179)
+TOPUP_GAP = 3.0  # a battery just short of its target (a point or two) isn't charged again: no charge/hold flapping (#334)
 RATE_BAND = 5  # % of the charge power: a smaller change while charging isn't written (fewer writes to the inverter)
 TARGET_BAND = 3  # % on the stop level, likewise - as long as the battery isn't close to the old one
 
@@ -1992,6 +1993,12 @@ class Controller:
                 intent = "charge"
                 step = {**step, "soc": bat.min_soc + 2}
                 b = {**b, "target": bat.min_soc + 2}
+            # A battery a point or two short of the charge's end level, and not charging now: no new charge for that -
+            # it flapped between charging and holding for 1 % after reaching its target, giving a little each time (#334)
+            run = self._charge_run(b["steps"]) if intent == "charge" and not low else None
+            if run and run[0] - (soc_now or 0) < TOPUP_GAP and soc_now is not None \
+                    and ((getattr(self, "last", None) or {}).get("battery") or {}).get("intent") != "charge":
+                intent = "hold"
             # A power tariff (Belgium's capacity tariff): a peak above the month's highest so far - a sauna, an oven -
             # is never left to the grid while the battery holds or charges. It runs as normal at once and covers the
             # house, for a few minutes after the peak has gone (#275: hold kept it from shaving a 6 kW peak).
@@ -2019,6 +2026,12 @@ class Controller:
             except (KeyError, TypeError, ValueError):
                 pass
             charge_kw = min(bat.max_charge_kw, max(0.5, (step["soc"] - (f["soc"] or 0)) / 100 * bat.capacity_kwh / left_h))
+            if intent == "charge" and not low and (run := self._charge_run(b["steps"])) and run[1] > left_h:
+                # Charging over several slots in a row: one steady power to the end level of the whole run, not slot by
+                # slot (a quarter-hour's level and its time left made it jump 0.5 - 2.5 kW, #334). In 100 W steps.
+                run_h = run[1] - (slot_h - left_h)
+                if run_h > 0:
+                    charge_kw = min(bat.max_charge_kw, max(0.5, math.ceil((run[0] - (f["soc"] or 0)) / 100 * bat.capacity_kwh / run_h * 10) / 10))
             if intent == "charge" and bat.import_limit_kw and f.get("house") is not None:
                 # The plan counted on what the house was expected to use; the oven and the kettle on at once can take
                 # the house over the import limit (the main fuse, a contract's cap) while the battery charges. The
@@ -3122,6 +3135,25 @@ class Controller:
         cands = sorted(e for e in self.ha.states if re.match(r"binary_sensor\..*schedule_configured$", e))
         own = [e for e in cands if dev and (reg.get(e) or {}).get("device_id") == dev]
         return (own or cands or [None])[0]
+
+    @staticmethod
+    def _charge_run(steps: list[dict[str, Any]]) -> tuple[float, float] | None:
+        """The charge from the grid starting now: the level at its end and its hours, while the steps charge in a row."""
+        if not steps or steps[0].get("action") != "charge_grid":
+            return None
+        n, end = 0, None
+        for s in steps:
+            if s.get("action") != "charge_grid":
+                break
+            n, end = n + 1, s.get("soc")
+        try:
+            t0 = datetime.fromisoformat(steps[0]["t"])
+            t1 = datetime.fromisoformat(steps[n]["t"]) if n < len(steps) else None
+        except (KeyError, TypeError, ValueError):
+            return None
+        if end is None or t1 is None:
+            return None
+        return float(end), (t1 - t0).total_seconds() / 3600
 
     def _may_refuse(self, c: dict[str, Any]) -> str | None:
         """The battery profile's pattern for a control it may do without when the inverter refuses it."""
