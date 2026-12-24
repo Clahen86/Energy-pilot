@@ -41,6 +41,10 @@ const AWAY_T = {
 };
 const XL_T = { da: ["Varmepumpe", "Ekstra forbrug"], en: ["Heat pump", "Extra load"], de: ["Wärmepumpe", "Zusatzverbrauch"], fr: ["Pompe à chaleur", "Conso. en plus"],
   nl: ["Warmtepomp", "Extra verbruik"], sv: ["Värmepump", "Extra förbrukning"], nb: ["Varmepumpe", "Ekstra forbruk"], it: ["Pompa di calore", "Consumo extra"], pl: ["Pompa ciepła", "Dodatkowe zużycie"] };
+// The price now in the energy picture's corner (an option on the card, #339): green, yellow or red like "My bill"
+const PTAG_T = { da: ["Elpris nu", "Vis elprisen i billedet"], en: ["Power price now", "Show the power price in the picture"], de: ["Strompreis jetzt", "Strompreis im Bild zeigen"],
+  fr: ["Prix actuel", "Afficher le prix dans l'image"], nl: ["Stroomprijs nu", "Stroomprijs in het beeld tonen"], sv: ["Elpris nu", "Visa elpriset i bilden"],
+  nb: ["Strømpris nå", "Vis strømprisen i bildet"], it: ["Prezzo ora", "Mostra il prezzo nell'immagine"], pl: ["Cena prądu teraz", "Pokaż cenę prądu na obrazku"] };
 const SAVE_KEYS = { today: "saved_today", yesterday: "saved_yesterday", month: "saved_month", year: "saved_year", total: "saved_total" };
 const P = {
   heat: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="12" cy="12" r="4.2"/><path d="M12 7.8v8.4M7.8 12h8.4"/>',
@@ -513,9 +517,9 @@ class EnergipilotCard extends HTMLElement {
     const ep = this._hass?.states[SENSOR], t = this.t, v = this._config.view;
     let body;
     if (!ep) body = `<div class="empty">${ic("bolt", 22)}<div>${t.noData}</div></div>`;
-    else body = v === "plan" ? this._planHtml() : v === "car" ? this._carHtml() + this._moreCars() : v === "battery" ? this._batteryHtml() : v === "flow" ? this._flowHtml()
+    else body = v === "plan" ? this._planHtml() : v === "car" ? this._carHtml() + this._moreCars() : v === "battery" ? this._batteryHtml() : v === "flow" ? `<div class="pwrap">${this._priceTag()}${this._flowHtml()}</div>`
       : v === "savings" ? this._savingsHtml() : v === "status" ? this._statusCard() : v === "bill" ? this._billHtml()
-      : `${this._flowHtml()}${this._statusHtml()}${this._awayOv()}${this._savingsHtml(true)}${this._batteryHtml(true)}${this._carHtml(true)}${this._moreCars(true)}${this._planHtml(true)}`;
+      : `<div class="pwrap">${this._priceTag()}${this._flowHtml()}</div>${this._statusHtml()}${this._awayOv()}${this._savingsHtml(true)}${this._batteryHtml(true)}${this._carHtml(true)}${this._moreCars(true)}${this._planHtml(true)}`;
     const previousScene = this.shadowRoot.querySelector(".flow.design");
     const scenes = this._design() && window.EPScenes;
     this.shadowRoot.innerHTML = `<style>${CSS}${scenes?.css || ""}</style><ha-card>${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${body}</ha-card>`;
@@ -528,6 +532,8 @@ class EnergipilotCard extends HTMLElement {
   _patch() {
     // Only the numbers - the beams keep running.
     const f = this._flow(), root = this.shadowRoot;
+    const pv = root.getElementById("ptag-v"), pn = pv && this._priceNow();
+    if (pn) { pv.textContent = this._n(pn.v, 2); pv.style.color = pn.col; const dot = root.getElementById("ptag-dot"); if (dot) { dot.style.background = pn.col; dot.style.color = pn.col; } }
     const setv = (id, pair) => { const el = root.getElementById("v-" + id); if (el?.firstChild) { el.firstChild.nodeValue = pair[0]; const u = root.getElementById("u-" + id); if (u) u.textContent = pair[1] ? " " + pair[1] : ""; } };
     if (!root.querySelector(".flow.design")) {
       setv("sun", this._split(f.pv)); setv("house", this._split(f.house)); setv("grid", this._split(f.grid)); setv("battery", [this._n(f.soc, 0), "%"]);
@@ -556,6 +562,22 @@ class EnergipilotCard extends HTMLElement {
     return this._ids[period];
   }
   _saved(period) { return this._num(this._savedId(period)); }
+  _priceNow() {
+    const a = this._hass.states[SENSOR]?.attributes || {}, live = this._num(a.roles?.price);
+    const slot = live == null ? [...(a.plan || [])].reverse().find((h) => new Date(h.t) <= Date.now()) : null;
+    const v = live ?? slot?.price;
+    if (v == null) return null;
+    const unit = (live != null ? this._hass.states[a.roles.price]?.attributes?.unit_of_measurement : "") || "";
+    const x = a.price_max > a.price_min ? (v - a.price_min) / (a.price_max - a.price_min) : null;
+    return { v, unit, col: x == null ? "#f5b544" : x < 0.34 ? "#3ddc97" : x > 0.66 ? "#ff6b6b" : "#f5b544" };
+  }
+  _priceTag() {
+    if (!this._config.price || !["flow", "overview"].includes(this._config.view)) return "";
+    const p = this._priceNow();
+    if (!p) return "";
+    const k = PTAG_T[lang(this._hass)] || PTAG_T.en;
+    return `<div class="ptag"><div class="ptl"><i id="ptag-dot" style="background:${p.col};color:${p.col}"></i>${esc(k[0])}</div><div class="ptv"><b id="ptag-v" style="color:${p.col}">${this._n(p.v, 2)}</b><span>${esc(p.unit)}</span></div></div>`;
+  }
   _awayOv() { const x = this._awayHtml(); return x ? `<div class="pad">${x}</div>` : ""; }
   _ownId(key, domain) {
     // the companion's entity by what it is (its name follows the language): found once, kept
@@ -931,6 +953,12 @@ const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display
   ha-card { overflow:hidden; padding:4px 0; }
   .title { font-size:16px; font-weight:600; padding:12px 16px 0; }
   .ic { stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vertical-align:-3px; }
+  .pwrap { position:relative; container-type:inline-size; }
+  .ptag { position:absolute; top:clamp(8px, 3cqw, 12px); left:clamp(10px, 3.5cqw, 14px); z-index:2; pointer-events:none; line-height:1.1; }
+  .ptag .ptl { display:flex; align-items:center; gap:6px; font-size:clamp(9px, 2.7cqw, 10.5px); font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--secondary-text-color); }
+  .ptag .ptl i { width:7px; height:7px; border-radius:50%; box-shadow:0 0 8px currentColor; }
+  .ptag .ptv { margin-top:4px; display:flex; align-items:baseline; gap:4px; } .ptag .ptv b { font-size:clamp(17px, 6.2cqw, 24px); font-weight:750; font-variant-numeric:tabular-nums; }
+  .ptag .ptv span { font-size:clamp(10px, 3cqw, 12px); font-weight:600; color:var(--secondary-text-color); }
   .flow { padding:8px 10px 0; position:relative; overflow:hidden; } .flow svg.dia { width:100%; height:auto; display:block; overflow:visible; position:relative; }
   .flow > svg.scene { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
   .sc-twinkle { animation:sctw 3.2s ease-in-out infinite; } @keyframes sctw { 50% { opacity:.25; } }
@@ -1014,12 +1042,13 @@ class EnergipilotCardEditor extends HTMLElement {
       this.appendChild(this._form);
     }
     const [designLabel, ...designLabels] = DESIGN_T[language(this._hass)] || DESIGN_T.en;
-    this._form.computeLabel = (s) => ({ view: t.view, title: t.title, design: designLabel })[s.name];
+    this._form.computeLabel = (s) => ({ view: t.view, title: t.title, design: designLabel, price: (PTAG_T[lang(this._hass)] || PTAG_T.en)[1] })[s.name];
     this._form.hass = this._hass;
     this._form.data = { view: "overview", design: "standard", ...this._config };
     this._form.schema = [
       { name: "view", selector: { select: { mode: "list", options: Object.entries({ ...t.views, savings: (SAVE_T[lang(this._hass)] || SAVE_T.en).view, status: (STAT_T[lang(this._hass)] || STAT_T.en).view, bill: (BILL_T[lang(this._hass)] || BILL_T.en).view }).map(([value, label]) => ({ value, label })) } } },
       { name: "design", selector: { select: { mode: "list", options: DESIGN_KEYS.map((value, i) => ({ value, label: designLabels[i] })) } } },
+      { name: "price", selector: { boolean: {} } },
       { name: "title", selector: { text: {} } },
     ];
   }

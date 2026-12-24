@@ -542,6 +542,7 @@ PROFILES: dict[str, dict[str, Any]] = {
     "solplanet": {
         "name": "SolPlanet / AISWEI (local API)",
         "match": r"schedule_input_power|schedule_output_power|ai_hb",
+        "tested": True,  # hold, charge, export and normal passed on a real Ai-HB G2 (#339, 22 December)
         "platform": "solplanet",
         "source": "integration",
         "reassert_s": 1800,

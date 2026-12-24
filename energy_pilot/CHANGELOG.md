@@ -10,6 +10,9 @@ Newest first. Each version lists what changed since the one before.
 - Away is now really saved: in 1.45.0 and 1.45.1 turning it on was forgotten at once, so the switch stayed off and the "Home again" date never showed
 - A heat pump (or other big load) with its own power meter now shows as its own circle in the energy flow, in the app and on the dashboard card: choose its meter under Settings → The grid → "Extra load's power" (#341)
 - Enphase: the self-test waits up to 5 minutes for each step, since the battery's reserve goes through Enphase's cloud
+- Dashboard card: a new option "Show the power price in the picture" puts the price now in the corner of the energy flow, green, yellow or red (#339)
+- With more than one inverter, the one you chose is shown as a plain line instead of a yellow question (#339)
+- SolPlanet is now marked as tested on a real system (#339)
 
 ## 1.45.1 – 2026-12-24
 - The Away card is tidier: every date box has its label ("From", "Home again"), and the boxes fit the card on a phone
