@@ -406,6 +406,9 @@ async def main() -> None:
                         batteries_mod.watch_sign(engine.learning.state.setdefault("battery_signs", {}), engine.__dict__.setdefault("_signs_prev", {}),
                                                  x["power"], batteries_mod._watts(bs2), batteries_mod._num(ha.states.get(x.get("soc") or "")))
                 f = overview.flow()
+                from . import evgrid as evgrid_mod
+
+                evgrid_mod.watch(engine.learning.state.setdefault("ev_grid", {}), f, __import__("time").time())  # #346
                 try:  # the battery's own kWh counters, once they have shown they agree with its power (battcount.py)
                     counted = engine.batt_counters.step(ha.states, f.get("battery"), __import__("time").time(),
                                                         max(b.max_charge_kw, b.max_discharge_kw))

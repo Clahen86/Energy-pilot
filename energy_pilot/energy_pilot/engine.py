@@ -618,6 +618,11 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
     extra = sorted({round(v, 4) for v in req.values() if b.min_soc < v < b.max_soc} - set(levels))
     if extra:
         levels = sorted(set(levels) | set(extra))
+    if soc_now is not None and soc_now < b.min_soc - step_pct / 2 and soc_now >= 0:
+        # Below its floor now (8 % with 20 % set, #346): the plan starts from the real level, not the floor - else it
+        # bought 1 kWh too little for the night. Those levels can only be climbed out of, never discharged into.
+        below = [round(soc_now + i * step_pct, 4) for i in range(int((b.min_soc - soc_now) / step_pct) + 1)]
+        levels = sorted(set(levels) | {v for v in below if v < b.min_soc - 1e-9})
     n, m = len(hours), len(levels)
     INF = float("inf")
     pct_step = step_pct / 100 * b.capacity_kwh  # kWh between two levels
@@ -651,6 +656,8 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
                 delta = kwh(nxt) - kwh(lv)  # + stored, - taken out (energy in the battery)
                 if forced[i] == "hold" and k != j or forced[i] == "charge" and delta < 0 or forced[i] == "sell" and delta > 0:
                     continue  # the user's own hour: only what they chose
+                if delta < 0 and nxt < b.min_soc - 1e-9:
+                    continue  # never down below the floor (levels under it are only there to climb out of)
                 topup = False
                 if delta > 0:
                     share = next((sh for lvl, sh in sorted(b.taper, reverse=True) if lv >= lvl), 1.0)

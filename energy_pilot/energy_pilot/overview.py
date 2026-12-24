@@ -17,6 +17,13 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from . import evgrid as _evgrid
+
+# The house's main meter (France's Linky): its apparent power - SINSTS (standard mode) or PAPP (historic mode)
+_MAINS_RE = re.compile(r"linky|teleinfo|t[ée]l[ée]info|zlinky|lixee")
+_MAINS_POWER_RE = re.compile(r"sinsts|\bpapp\b|_papp\b|apparent|puissance.?app")
+_MAINS_NOT_RE = re.compile(r"inject|sinsti|max|_max|record|smaxsn|\bpref\b|pcoup")
+
 # Known names first (the user's own setup), then words to look for.
 GRID_SELL_PLUS = {"goodwe", "huawei_solar"}  # integrations whose grid power is plus when selling (Huawei's power meter, #203)
 # Where a price can live: a sensor, a helper, Octopus' rate events - never an update, a button or a switch.
@@ -412,6 +419,42 @@ class Overview:
         if "sell_sun" in self.settings:
             return bool(self.settings["sell_sun"])
         return str(self.settings.get("first_seen") or "") >= "2026-11-17"
+
+    def mains_meter(self) -> str | None:
+        """The house's own main meter when Home Assistant has one (a Linky through Teleinfo or a ZLinky): its apparent
+        power sees the whole house, the car included, wherever the inverter's meter sits - the fuse guard's floor
+        (#346). Looked up again every 10 minutes; never the grid meter already chosen."""
+        import time as _t
+
+        at, got = getattr(self, "_mains_meter", (0.0, None))
+        if _t.time() - at > 600:
+            got = None
+            chosen = set(self.role_all("grid_power")) if hasattr(self, "role_all") else set()
+            for e, x in (self.ha.states or {}).items():
+                if not e.startswith("sensor.") or e in chosen:
+                    continue
+                a = x.get("attributes") or {}
+                text = f"{e} {a.get('friendly_name') or ''}".lower()
+                if a.get("unit_of_measurement") in ("VA", "kVA", "W", "kW") and _MAINS_RE.search(text) and _MAINS_POWER_RE.search(text) \
+                        and not _MAINS_NOT_RE.search(text):
+                    got = e
+                    break
+            self._mains_meter = (_t.time(), got)
+        return got
+
+    def mains_power(self, st: dict[str, Any]) -> float | None:
+        """The main meter's power now (W), or None."""
+        e = self.mains_meter()
+        if not e:
+            return None
+        x = st.get(e) or {}
+        try:
+            v = float(x.get("state"))
+        except (TypeError, ValueError):
+            return None
+        if (x.get("attributes") or {}).get("unit_of_measurement") in ("kVA", "kW"):
+            v *= 1000
+        return v if 0 <= v < 100000 else None
 
     def phase_meters(self) -> list[str] | None:
         """The grid meter's three phase currents, found by themselves (phases.py) - looked up again every 10 minutes."""
@@ -977,6 +1020,9 @@ class Overview:
         if house is not None and ev and self.engine and (self.engine.ev_in_house()
                                                          or (from_car and self.settings.get("ev_in_house") is None)):
             house = max(0.0, house - ev)  # the car is in the house's sensor: it is shown (and planned) on its own
+        ev_grid_added = False
+        if grid is not None and ev and ev > 0 and self.engine and _evgrid.outside(self.engine.learning.state.get("ev_grid")):
+            grid, ev_grid_added = grid + ev, True  # the grid meter doesn't see the car (#346): it's bought beside it
         measured_grid = grid is not None  # from a meter, not worked out from the others below
         if grid is None and None not in (pv, house):
             grid = (house or 0) + (ev or 0) + (batt or 0) + wpow - (pv or 0)
@@ -985,7 +1031,7 @@ class Overview:
         return {
             "pv": pv, "sun": sun, "other": other, "house": house, "battery": batt, "soc": soc, "grid": grid, "ev": ev, "plug": plug,
             "batteries": packs, "cars": cars, "grid_measured": measured_grid, "ev_est": ev_est, "watched": seen or None,
-            "extra": self._extra_now(st),
+            "extra": self._extra_now(st), "ev_grid_added": ev_grid_added, "mains": self.mains_power(st),
             "has": {"pv": pv is not None, "battery": soc is not None or batt is not None, "grid": grid is not None,
                     "ev": r["ev_power"] is not None or r["ev_plug"] is not None},
         }

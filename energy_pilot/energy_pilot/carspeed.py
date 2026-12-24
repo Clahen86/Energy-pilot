@@ -37,6 +37,26 @@ def car_draw(flow: dict[str, Any], s: dict[str, Any]) -> float:
     return max(ev, min(rest, float(s.get("charger_kw") or 7.4) * 1000))
 
 
+def _others(flow: dict[str, Any], house: float, batt_in: float, pv: float | None, car_now: float) -> float:
+    """What the grid gives besides the car (W): the grid meter less the car. A meter that can't have the car in it (a
+    charger wired before the inverter's own meter, #346: 0.5 kW shown while the car took 6 kW - the car was given the
+    whole fuse) is passed over for the house + battery - sun. The house's main meter (a Linky),
+    when there is one, sees all of it."""
+    from .evgrid import missing
+
+    grid = flow.get("grid")
+    if grid is None:
+        others = house + batt_in - (pv or 0.0)
+    else:
+        others = grid - car_now
+        watched = sum(float(x.get("power") or 0.0) for x in flow.get("watched") or [])
+        if missing(float(grid), car_now, pv, flow.get("battery"), watched):
+            others = house + float(flow.get("battery") or 0.0) + watched - (pv or 0.0)  # the meter misses the car
+    if flow.get("mains") is not None:
+        others = max(others, float(flow["mains"]) - car_now)
+    return others
+
+
 def decide(flow: dict[str, Any], s: dict[str, Any], planned: bool, manual: bool, need_kwh: float,
            sun_was_on: bool) -> dict[str, Any]:
     """{"charge": bool, "current": A, "sun": bool, "why": str}."""
@@ -96,14 +116,18 @@ def decide(flow: dict[str, Any], s: dict[str, Any], planned: bool, manual: bool,
     limit = s.get("import_limit_kw")
     if charge and limit and s.get("ev_fuse_guard", True) and house is not None:
         car_now = car_draw(flow, s)
-        grid = flow.get("grid")
-        others = (grid - car_now) if grid is not None else (house + batt_in - (pv or 0.0))
+        others = _others(flow, house, batt_in, pv, car_now)
         if car_first or why.startswith("planned"):
             # "Car first" (#171), and always in the car's planned hours (#241): the house battery's grid charging gives
             # way to the car (it turns itself down under the same limit within a minute) - it isn't counted against the
             # car, so the car isn't the one held back. A car that can only be switched on or off (a Zappi) was stopped
             # by the fuse, the battery took the room, and the car never got going again - all night.
             others -= min(max(0.0, flow.get("battery") or 0.0), max(0.0, others))
+            if not car_first and not s.get("onoff"):
+                # ... but what the plan gave the battery in this slot is kept for it (#346): the plan split the room
+                # between them, and the car at full speed left the battery nothing - it stayed at 8 % all night. A car
+                # that can only be on or off (#241) still goes first.
+                others += max(0.0, float(s.get("batt_keep_w") or 0.0))
         room = float(limit) * 1000 - others
         fit = int(room // per_a)
         if fit < lo:
@@ -125,8 +149,7 @@ def decide(flow: dict[str, Any], s: dict[str, Any], planned: bool, manual: bool,
     peak = s.get("peak_kw")
     if charge and peak and not manual and house is not None:
         car_now = car_draw(flow, s)
-        grid = flow.get("grid")
-        others = (grid - car_now) if grid is not None else (house + batt_in - (pv or 0.0))
+        others = _others(flow, house, batt_in, pv, car_now)
         fit = int((float(peak) * 1000 - others) // per_a)
         if fit < amps and lo < max_a:
             amps, why = max(lo, fit), why + "+peak"

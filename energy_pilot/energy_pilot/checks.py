@@ -147,6 +147,12 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     if chosen is not None and seen is not None and bool(chosen) != bool(seen):
         out.append({"key": "ev_house", "level": "info", "vals": {"seen": bool(seen)}, "fix": {"ev_in_house": None}, "goto": "car"})
 
+    # 3a2. The grid meter doesn't see the car (#346): told, and the car is added to the grid by itself (evgrid.py)
+    from .evgrid import outside
+
+    if outside(((getattr(getattr(engine, "learning", None), "state", None) or {}).get("ev_grid"))):
+        out.append({"key": "ev_grid", "level": "info", "vals": {}, "goto": "car"})
+
     # 3b. The car is in control but nothing tells whether a car is plugged in: it is held off (#195) - said, not silent.
     ctl = getattr(engine.ov, "controller", None)
     try:

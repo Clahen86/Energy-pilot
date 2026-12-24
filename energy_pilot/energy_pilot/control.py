@@ -1922,6 +1922,7 @@ class Controller:
         res = (self.engine.result or {}) if self.engine else {}
         out: dict[str, dict[str, Any]] = {}
         f = self.ov.flow()
+        self._batt_keep_w = 0.0  # set below when the battery charges from the grid as planned
         b = res.get("battery")
         expired = False
         if b and b.get("steps"):
@@ -2034,6 +2035,9 @@ class Controller:
                 run_h = run[1] - (slot_h - left_h)
                 if run_h > 0:
                     charge_kw = min(bat.max_charge_kw, max(0.5, math.ceil((run[0] - (f["soc"] or 0)) / 100 * bat.capacity_kwh / run_h * 10) / 10))
+            # What the plan (or the floor) wants the battery to take from the grid now, before the fuse below: the
+            # car's planned hours leave it this room (carspeed.py), so both charge as the plan split them (#346)
+            self._batt_keep_w = charge_kw * 1000 if intent == "charge" and (low or step.get("action") == "charge_grid") else 0.0
             if intent == "charge" and bat.import_limit_kw and f.get("house") is not None:
                 # The plan counted on what the house was expected to use; the oven and the kettle on at once can take
                 # the house over the import limit (the main fuse, a contract's cap) while the battery charges. The
@@ -2047,6 +2051,9 @@ class Controller:
                         and ev_apart < 500):
                     ev_apart = max(ev_apart, float((getattr(self.ov, "settings", None) or {}).get("charger_kw") or 7.4) * 1000)
                 use_kw = max(0.0, float(f.get("house") or 0.0) + ev_apart - float(f.get("pv") or 0.0)) / 1000
+                if f.get("mains") is not None:
+                    # the house's main meter (a Linky) sees it all: what it shows, less what the battery takes now
+                    use_kw = max(use_kw, (float(f["mains"]) - max(0.0, float(f.get("battery") or 0.0))) / 1000)
                 room = bat.import_limit_kw - use_kw - 0.2  # a little margin for the next minute
                 if room < charge_kw:
                     if room < 0.3:
@@ -2187,6 +2194,7 @@ class Controller:
             st["phase_room_a"] = getattr(self.ov, "phase_room_a", lambda: None)()  # the main fuse per phase (carspeed.py)
             st["min_a"] = self.min_amps("car")
             st["car_on"] = ((getattr(self, "last", None) or {}).get("car") or {}).get("intent") in ("charge", "sun")  # told to charge (carspeed.car_draw)
+            st["batt_keep_w"] = float(getattr(self, "_batt_keep_w", 0.0) or 0.0)  # the battery's planned share (carspeed.py)
             st.update(self._phase_settings("car", st))
             d = self._dwell("car", st["onoff"], self._cloud_grace(decide(f, st, hour in planned, manual, need, self._sun_on and self._short_ok("car")), st["onoff"]))
             self._sun_on, self.car_why = d["sun"], d["why"]

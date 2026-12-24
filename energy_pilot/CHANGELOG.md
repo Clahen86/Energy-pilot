@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.47.0 – 2026-12-25
+- The main fuse when the grid meter doesn't see the car: some chargers are wired before the inverter's own meter, so it showed 0.5 kW while the car took 6 kW - the car was given full power over the import limit. Energy Pilot now notices by itself, adds the car to the grid and tells you under the setup checks (#346)
+- A house main meter (Linky through Teleinfo or a ZLinky) is found by itself and used to keep the main fuse - it sees the whole house, the car included
+- The car and the battery share the night as planned: when the plan charges both under the import limit, the car leaves the battery its planned share instead of taking it all. "Car first" and on/off chargers still go first (#346)
+- A battery below its minimum: the plan now starts from its real level (8 %, not the 20 % minimum), so it buys enough to bring it up (#346)
+
 ## 1.46.0 – 2026-12-24
 - Away is now really saved: in 1.45.0 and 1.45.1 turning it on was forgotten at once, so the switch stayed off and the "Home again" date never showed
 - A heat pump (or other big load) with its own power meter now shows as its own circle in the energy flow, in the app and on the dashboard card: choose its meter under Settings → The grid → "Extra load's power" (#341)
