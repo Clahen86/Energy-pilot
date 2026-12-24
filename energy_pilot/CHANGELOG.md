@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.45.2 – 2026-12-24
+- Away is now really saved: in 1.45.0 and 1.45.1 turning it on was forgotten at once, so the switch stayed off and the "Home again" date never showed
+
 ## 1.45.1 – 2026-12-24
 - The Away card is tidier: every date box has its label ("From", "Home again"), and the boxes fit the card on a phone
 

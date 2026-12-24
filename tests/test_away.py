@@ -65,3 +65,17 @@ def test_bad_stored_periods_are_left_out():
     s = {"away": [{"from": "x"}, "y", {"from": "2026-12-20", "to": "2026-12-22"}, {"from": "2026-12-23T08:00", "to": "2026-12-27"}]}
     assert away.keep(s, NOW) == [{"from": "2026-12-23T08:00", "to": "2026-12-27"}]
     assert away.state(s, NOW)["on"]
+
+
+def test_kept_by_the_settings_store(tmp_path):
+    """The button's periods really are saved (1.45.0 dropped them: "away" wasn't a known setting)."""
+    from energy_pilot.overview import Overview
+
+    class HA:
+        states, config = {}, {"time_zone": "Europe/Copenhagen"}
+
+    o = Overview(HA(), tmp_path)
+    o.save({"away": away.change(o.settings, {"on": True}, NOW)}, "app")
+    assert away.state(o.settings, NOW)["on"]
+    o2 = Overview(HA(), tmp_path)  # after a restart too
+    assert away.state(o2.settings, NOW)["on"]
