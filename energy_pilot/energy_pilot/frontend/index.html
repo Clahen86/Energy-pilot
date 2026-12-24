@@ -1183,7 +1183,8 @@ const CUR = () => (data && data.currency) || "DKK";
 const SYM = () => ({ DKK: "kr", SEK: "kr", NOK: "kr", EUR: "€", GBP: "£", CHF: "CHF", PLN: "zł", CZK: "Kč", HUF: "Ft" }[CUR()] || CUR());
 const kr = (v) => v == null ? "–" : ["€", "£"].includes(SYM()) ? `${SYM()}${num(v, 2)}` : `${num(v, 2)} ${SYM()}`;
 // A saving with its unsure part (ledger.py): "280–340 kr" - one figure when the range is under one unit.
-const span = (v, lo, hi) => lo == null || hi == null || hi - lo < 1 ? kr(v) : ["€", "£"].includes(SYM()) ? `${SYM()}${num(Math.round(lo), 0)}–${num(Math.round(hi), 0)}` : `${num(Math.round(lo), 0)}–${num(Math.round(hi), 0)} ${SYM()}`;
+// a range: each end with its money sign and spaces round the dash - "€-2–0" read as one odd number (#334)
+const span = (v, lo, hi) => lo == null || hi == null || hi - lo < 1 ? kr(v) : `${krR(lo)} – ${krR(hi)}`;
 const krR = (v) => v == null ? "–" : ["€", "£"].includes(SYM()) ? `${SYM()}${num(Math.round(v), 0)}` : `${num(Math.round(v), 0)} ${SYM()}`;  // whole money: a month's cost
 // Short words for what happened to a tap: saved, not saved, can't reach Energy Pilot (it is restarting or updating).
 const T_TOAST = {

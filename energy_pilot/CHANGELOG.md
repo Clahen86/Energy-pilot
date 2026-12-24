@@ -13,6 +13,7 @@ Newest first. Each version lists what changed since the one before.
 - A battery below its minimum: the plan now starts from its real level (8 %, not the 20 % minimum), so it buys enough to bring it up (#346)
 - When the price integration is gone (after a power cut Home Assistant can start before the router, and Octopus Energy never comes back), the last days' prices are used until it's back - the battery keeps following a plan. The plan says which integration isn't answering and how to reload it (#344)
 - The heat pump's circle in the energy flow, in the app and on the dashboard card, also shows when its power meter was picked under "Extra load (forecast)" instead of "Extra load's power" - the two fields sit one above the other (#341)
+- Savings: a range like "€-2–0" now reads "€-2 – €0" (#334)
 - The card's price corner shows the price of the quarter hour now, like the app - not the hour's average (#339)
 - Intelligent Octopus Go with the car only in Octopus' app (no charger in Home Assistant): Octopus' cheap car slot in the day (9:00-9:30) is now used to charge the battery while it runs - Octopus' own dispatching sensor tells it is on. Before, the slot was always counted at the peak price (#345)
 
