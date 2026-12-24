@@ -657,6 +657,8 @@ class SelfTest:
             # using it all - the control worked, selling is just limited here (#61). Not a fault.
             self._result(part, intent, "skipped", why="export_limited", seen={k: f.get(k) for k in ("battery", "grid") if f})
             return
+        if part == "battery" and intent == "charge" and why == "no_reaction" and _charge_unseen(f):
+            why = "charge_unseen"  # the grid gave more than the house used, the battery read 0: a sensor of one direction (#325)
         from .control import predbat_steers
         if part == "battery" and why in ("no_reaction", "rejected") and predbat_steers(getattr(getattr(self.ctl, "ha", None), "states", None) or {}):
             why = "predbat"  # Predbat steers the battery too and writes its own mode back (#212)
@@ -1024,6 +1026,15 @@ def _discharged_only(f: dict[str, Any] | None) -> bool:
     covers = f.get("grid") is not None and (f.get("house") or 0) >= 300 \
         and abs(f["grid"]) <= 150 and (f.get("pv") or 0) < (f.get("house") or 0) / 2
     return (f.get("battery") or 0) <= -300 or covers
+
+
+def _charge_unseen(f: dict[str, Any] | None) -> bool:
+    """Asked to charge, the battery's power read about 0 - but the grid gave clearly more than the house and the
+    sun's lack explain: something took it, and with no car charging, that is the battery. Its sensor shows only one
+    direction (a Fronius "Entladeleistung", 0 while it charges, #325)."""
+    if not f or f.get("grid") is None or abs(f.get("battery") or 0) >= 100 or (f.get("ev") or 0) > 100:
+        return False
+    return f["grid"] - (f.get("house") or 0) + (f.get("pv") or 0) >= 400
 
 
 def power_still(states: dict[str, Any], entity: str | None, since: float) -> bool:

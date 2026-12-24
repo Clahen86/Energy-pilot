@@ -543,7 +543,14 @@ class Overview:
         e = self.role("battery_power") or ""
         m = re.match(r"^(sensor\..*(?:battery|bat)_)(dis)?charge(_power)?$", e)  # Fox ESS cloud: "bat_charge_power" (#151)
         if not m:
-            return None
+            # Fronius in German: "Ladeleistung" and "Entladeleistung", each 0 or more (#325)
+            g = re.match(r"^(sensor\..*?_?)(ent)?ladeleistung(_\d+)?$", e)
+            if not g:
+                return None
+            other = g.group(1) + ("" if g.group(2) else "ent") + "ladeleistung" + (g.group(3) or "")
+            if other not in self.ha.states:
+                return None
+            return (other, e) if g.group(2) else (e, other)
         other = m.group(1) + ("" if m.group(2) else "dis") + "charge" + (m.group(3) or "")
         if other not in self.ha.states:
             return None

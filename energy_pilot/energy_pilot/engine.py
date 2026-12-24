@@ -392,6 +392,8 @@ def target_levels(hours: list[Hour], targets: tuple, at: tuple = (), pct_per_h: 
             continue
         if t.tzinfo is None:
             t = t.replace(tzinfo=start.tzinfo)  # a time without its zone (a storm warning's "from"): the home's (#102)
+        elif start.tzinfo is None:
+            continue  # a zone on the time but none on the hours (a replay): nothing to set it against (#326)
         if start < t <= end:
             i = max(1, max(x for x in range(len(bounds)) if bounds[x] <= t))
             req[i] = max(req.get(i, 0.0), float(soc))
@@ -1634,7 +1636,9 @@ class Engine:
                                     dynamic_export_kw(self.ha.states) if live else None),
             taper=self.batt_learn.taper() or self._shared_taper(),  # its own once seen, else what others' show
             grid_max_soc=grid_max,
-            targets=targets, at=storm_at,
+            # (a replay of past days gets no times still to come: a storm, a "charge to X by", the balancing charge -
+            # they belong to now, and the nightly test's days have no time zone to set them against, #326)
+            targets=targets, at=storm_at if live else (),
             force={k: v for k, v in (s.get("manual") or {}).items() if v in ("charge", "sell", "hold")},
             peak_kw=(pt := self.power_tariff()) and pt["limit_kw"],
             peak_price=pt["price_per_kw"] if pt else 0.0,

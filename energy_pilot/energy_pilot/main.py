@@ -99,6 +99,9 @@ async def main() -> None:
             await asyncio.sleep(9)
 
     asyncio.create_task(loop_lag())
+    from .timing import watch as _watch
+
+    _watch(asyncio.get_running_loop())  # where the app stands still, when it does (timing.py)
     engine = Engine(ha, overview)
     overview.engine = engine
     controller = Controller(ha, overview, engine)

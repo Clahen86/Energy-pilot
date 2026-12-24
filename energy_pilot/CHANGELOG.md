@@ -6,6 +6,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.42.3 – 2026-12-24
+- Fronius in German: a battery power of "Entladeleistung" (0 while charging) is paired with "Ladeleistung" by itself, so charging is seen
+- The setup check says when the battery power shows one direction only, and names the sensor that shows both
+- The self-test says when the battery probably charged but its sensor read 0 (the grid gave more than the house used)
+- The nightly test of its own settings no longer stops when the balancing charge is due (a time zone mix-up)
+- A watch notes where the app stands still when it does (more than 2 s), in the diagnostics, so a slow app can be fixed where it is slow
+
 ## 1.42.2 – 2026-12-23
 - The rain in the energy flow looks exactly like the dashboard's: soft, with a faint bluish tail, fading out from a third of the way down
 

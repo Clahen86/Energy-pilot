@@ -109,6 +109,22 @@ def fits_role(role: str, entity_id: str, a: dict, platform: str | None) -> bool:
 # "power_load_consumed" is the house as a positive number (Fronius' own "power_load" counts it negative).
 BY_KEY = {"fronius|power_grid": "grid_power", "fronius|power_load_consumed": "house_power", "fronius|power_battery": "battery_power",
           "fronius|power_photovoltaics": "pv_power", "fronius|state_of_charge": "battery_soc"}
+# A battery power of one direction only: Fronius' own charge/discharge parts, or a name that says only one (#325)
+ONE_WAY_KEYS = {"fronius|power_battery_discharge", "fronius|power_battery_charge"}
+_ONE_WAY = re.compile(r"(^|[._ ])(entladeleistung|ladeleistung|discharg(e|ing)[_ ]power|charg(e|ing)[_ ]power|afladningseffekt|opladningseffekt)$", re.I)
+_BOTH = re.compile(r"charge[_ ]?(and[_ ]?)?discharge|lade[_ ]?(und[_ ]?)?entlade|lade_entlade", re.I)
+
+
+def one_way(entity: str, reg: dict, name: str | None = None) -> bool:
+    """The sensor shows only charging or only discharging - never a battery's power both ways."""
+    if f"{reg.get('platform')}|{reg.get('translation_key')}" in ONE_WAY_KEYS:
+        return True
+    for t in (entity, name or ""):
+        if t and _ONE_WAY.search(t.strip()) and not _BOTH.search(t):
+            return True
+    return False
+
+
 # A power factor (cos φ) is a number from -1 to 1, never watts
 POWER_FACTOR = re.compile(r"power_?factor|leistungsfaktor|cos_?phi|effektfaktor|facteur_de_puissance|arbeidsfactor|fattore_di_potenza|wspolczynnik_mocy", re.I)
 # Settings, not measurements: a limit, a reference, a rating (any language the integrations use)

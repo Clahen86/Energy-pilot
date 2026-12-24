@@ -95,6 +95,20 @@ def run(ov: Any, now: datetime | None = None) -> list[dict[str, Any]]:
     if any(BY_KEY.get(f"{x.get('platform')}|{x.get('translation_key')}") for x in reg.values() if isinstance(x, dict)):
         out.append({"key": "swap", "ok": not swapped, "vals": {"list": ", ".join(swapped[:3])}, "goto": "roles" if swapped else None})
 
+    # 2d. A battery power that shows one direction only (a Fronius "Entladeleistung": 0 while it charges, #325) - only
+    # said when it is so, with the sensor that shows both when the integration has one
+    from .detect import one_way
+
+    bp = roles.get("battery_power")
+    paired = getattr(ov, "battery_pair", None)
+    if isinstance(bp, str) and bp and not (callable(paired) and paired()) and one_way(bp, reg.get(bp) or {}, (st.get(bp) or {}).get("attributes", {}).get("friendly_name")):
+        x = reg.get(bp) or {}
+        right = next((k for k, y in reg.items() if isinstance(y, dict) and y.get("platform") == x.get("platform")
+                      and y.get("translation_key") == "power_battery" and k in st), None) if x.get("platform") else None
+        out.append({"key": "oneway", "ok": False, "goto": "roles",
+                    "vals": {"name": (st.get(bp) or {}).get("attributes", {}).get("friendly_name") or bp,
+                             "right": ((st.get(right) or {}).get("attributes", {}).get("friendly_name") or right) if right else ""}})
+
     # 3. The battery level
     soc = f.get("soc")
     if roles.get("battery_soc"):
