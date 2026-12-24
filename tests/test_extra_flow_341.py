@@ -33,3 +33,16 @@ def test_nothing_without_the_role_or_a_reading(tmp_path):
     e = "sensor.wp"
     o = _ov(tmp_path, {e: {"state": "unavailable", "attributes": {"unit_of_measurement": "W"}}}, {"extra_load_power": e})
     assert o._extra_now(o.ha.states) is None
+
+
+def test_its_meter_picked_as_the_forecast_still_shows(tmp_path):
+    # the tester's own setup in 1.46.0: the meter under "Extra load (forecast)", its power field left empty
+    e = "sensor.keller_stiebel_eltron_wpmsystem_inverter_aufnahmeleistung"
+    st = {e: {"state": "0.0", "attributes": {"unit_of_measurement": "kW", "device_class": "power",
+                                              "friendly_name": "Stiebel Eltron Inverter Aufnahmeleistung"}}}
+    o = _ov(tmp_path, st, {"extra_load": e, "extra_load_power": ""})
+    assert o._extra_now(o.ha.states) == {"power": 0, "heat": True}
+    assert o.role_all("extra_load_power") == []  # the plan takes nothing out of the house for it
+    # a real forecast in that field isn't a meter
+    f = {"sensor.hp_forecast": {"state": "3", "attributes": {"unit_of_measurement": "kWh", "hourly_kwh": [0.5, 0.4]}}}
+    assert _ov(tmp_path, f, {"extra_load": "sensor.hp_forecast"})._extra_now(f) is None

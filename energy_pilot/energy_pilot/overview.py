@@ -24,6 +24,11 @@ _MAINS_RE = re.compile(r"linky|teleinfo|t[ée]l[ée]info|zlinky|lixee")
 _MAINS_POWER_RE = re.compile(r"sinsts|\bpapp\b|_papp\b|apparent|puissance.?app")
 _MAINS_NOT_RE = re.compile(r"inject|sinsti|max|_max|record|smaxsn|\bpref\b|pcoup")
 
+def _is_power_state(s: dict[str, Any] | None) -> bool:
+    a = (s or {}).get("attributes") or {}
+    return a.get("device_class") == "power" or str(a.get("unit_of_measurement") or "").lower() in ("w", "kw")
+
+
 # Known names first (the user's own setup), then words to look for.
 GRID_SELL_PLUS = {"goodwe", "huawei_solar"}  # integrations whose grid power is plus when selling (Huawei's power meter, #203)
 # Where a price can live: a sensor, a helper, Octopus' rate events - never an update, a button or a switch.
@@ -1076,7 +1081,16 @@ class Overview:
     def _extra_now(self, st: dict[str, Any]) -> dict[str, Any] | None:
         """The extra load's own meter (a heat pump, role extra_load_power) for the flow: part of the house, shown on
         its own (#341). None when none is chosen or it can't be read."""
-        ents = self.role_all("extra_load_power") if (self.settings.get("roles") or {}).get("extra_load_power") else []
+        roles = self.settings.get("roles") or {}
+        ents = self.role_all("extra_load_power") if roles.get("extra_load_power") else []
+        if not ents and (pick := roles.get("extra_load")):
+            # Its power meter picked as the forecast instead (#341: the two fields sit one above the other): shown in
+            # the flow all the same - only here, the plan still has no forecast for it and takes nothing out of the house
+            from . import extraload
+
+            st_ = self.ha.states or {}
+            ents = [e for e in (pick if isinstance(pick, list) else [pick]) if isinstance(e, str) and e in st_
+                    and not extraload.usable(st_[e]) and _is_power_state(st_[e])]
         vals = [w for e in ents if (w := _watts(st.get(e))) is not None]
         if not vals:
             return None
