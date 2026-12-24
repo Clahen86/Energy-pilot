@@ -3037,8 +3037,9 @@ class Engine:
         base_now = (hours[0].price, hours[0].sell) if hours else (None, None)
         if _pd.apply(hours, now, self.ha.states):
             self.notes.append("power_down")
-        if _pd.apply_free(hours, now, self.ha.states):
-            self.notes.append("power_up")
+        if (fr := _pd.apply_free(hours, now, self.ha.states, getattr(self.ov, "settings", None))):
+            own = _pd.own_free(getattr(self.ov, "settings", None), now.tzinfo)
+            self.notes.append("free_own" if own and own[0] in fr else "power_up")
         # Axle Energy grid events (UK): paid export - the battery is full for it; Axle runs it meanwhile (axle.py).
         from . import axle as _axle
 

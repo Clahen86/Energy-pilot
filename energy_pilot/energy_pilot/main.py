@@ -417,7 +417,7 @@ async def main() -> None:
                 from . import axle as _ax, powerdown as _pdn
 
                 try:
-                    if price is not None and price > 0 and any(ss["start"] <= now < ss["end"] for ss in _pdn.free_sessions(ha.states, now.tzinfo)):
+                    if price is not None and price > 0 and any(ss["start"] <= now < ss["end"] for ss in _pdn.free_sessions(ha.states, now.tzinfo, overview.settings)):
                         price = 0.0
                     from .engine import iog_cheap_now  # Octopus' car slot now: the whole house on the cheap rate (#204)
                     if price is not None and (iog := iog_cheap_now(ha.states, now, float(f.get("ev") or 0.0), prices, overview.settings)) is not None:

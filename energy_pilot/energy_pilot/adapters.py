@@ -1156,7 +1156,8 @@ PROFILES: dict[str, dict[str, Any]] = {
         "optional": [r"number\..*max_charge_power_from_grid$"],
         # Refused on some firmware (Modbus exception 0x01 on register 3312, #282): left out from then on - Energy
         # Pilot ends the charge at the target itself
-        "may_refuse": [r"number\..*charge_stop_soc_from_grid$"],
+        # and on some its max charge power from grid too (register 3311, #333)
+        "may_refuse": [r"number\..*charge_stop_soc_from_grid$", r"number\..*max_charge_power_from_grid$"],
     },
     "solax_modbus_growatt": {
         "name": "Growatt (SolaX Modbus, VPP)", "platform": "solax_modbus", "match": r"vpp_remote_control",

@@ -90,8 +90,27 @@ async def join(ha: Any, states: dict[str, Any], now: datetime, done: set[str]) -
 FREE = ("_octoplus_power_up_events", "_octoplus_free_electricity_session_events")
 
 
-def free_sessions(states: dict[str, Any], tz: Any = None) -> list[dict[str, Any]]:
-    """The free sessions (start, end): the new Power Up entity first; the old one only when there is no new."""
+def own_free(settings: dict[str, Any] | None, tz: Any = None) -> list[dict[str, Any]]:
+    """Free power at a time the user chose in the supplier's app and typed in (Eneco's free half hour, #248)."""
+    s = _t((settings or {}).get("free_at"))
+    if not s:
+        return []
+    if s.tzinfo is None and tz is not None:
+        s = s.replace(tzinfo=tz)
+    try:
+        mins = float((settings or {}).get("free_min") or 30)
+    except (TypeError, ValueError):
+        mins = 30.0
+    return [{"start": s, "end": s + timedelta(minutes=max(5.0, min(mins, 24 * 60)))}]
+
+
+def free_sessions(states: dict[str, Any], tz: Any = None, settings: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """The free sessions (start, end): the user's own first, then the new Power Up entity; the old one only when there
+    is no new."""
+    return own_free(settings, tz) + _octopus_free(states, tz)
+
+
+def _octopus_free(states: dict[str, Any], tz: Any = None) -> list[dict[str, Any]]:
     for suffix in FREE:
         ents = [e for e in states if e.startswith("event.octopus_energy_") and e.endswith(suffix)]
         if not ents:
@@ -108,10 +127,10 @@ def free_sessions(states: dict[str, Any], tz: Any = None) -> list[dict[str, Any]
     return []
 
 
-def apply_free(hours: list[Any], now: datetime, states: dict[str, Any]) -> list[dict[str, Any]]:
+def apply_free(hours: list[Any], now: datetime, states: dict[str, Any], settings: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """The part of each slot inside a free session costs nothing. Returns the sessions in the plan."""
     used = []
-    for ss in free_sessions(states, now.tzinfo):
+    for ss in free_sessions(states, now.tzinfo, settings):
         try:
             if ss["end"] <= now:
                 continue

@@ -5220,6 +5220,18 @@ const T_EFF = {
   pl: { t: "Sprawność (w obie strony)", h: "Ile energii odzyskujesz. Puste = wyuczone ({x} teraz). Zmierz ponownie po poprawieniu czujnika.", again: "Zmierz ponownie", done: "Pomiar od nowa od teraz" },
 };
 // The surcharge and the transfer typed as they are on the bill, VAT included: Energy Pilot takes the VAT out (#306)
+// Free power at a time chosen in the supplier's own app (Eneco's free half hour, #248): planned as costing nothing
+const T_FREE = {
+  da: { t: "Gratis strøm", h: "Har dit elselskab givet dig gratis strøm på et tidspunkt, du har valgt i deres app? Skriv det her, så lader batteriet og bilen mest muligt i den tid" },
+  en: { t: "Free power", h: "Does your supplier give you free power at a time you picked in their app? Enter it here, and the battery and the car charge as much as they can then" },
+  de: { t: "Gratisstrom", h: "Gibt dir dein Anbieter Gratisstrom zu einer Zeit, die du in seiner App gewählt hast? Trag sie hier ein, dann laden Batterie und Auto in dieser Zeit so viel wie möglich" },
+  fr: { t: "Électricité gratuite", h: "Votre fournisseur vous offre de l'électricité gratuite à une heure choisie dans son appli ? Indiquez-la ici : la batterie et la voiture se chargent au maximum pendant ce temps" },
+  nl: { t: "Gratis stroom", h: "Geeft je leverancier je gratis stroom op een tijd die je in hun app hebt gekozen? Vul die hier in, dan laden de batterij en de auto in die tijd zoveel mogelijk" },
+  sv: { t: "Gratis el", h: "Ger ditt elbolag dig gratis el vid en tid du valt i deras app? Skriv in den här, så laddar batteriet och bilen så mycket som möjligt då" },
+  nb: { t: "Gratis strøm", h: "Gir strømselskapet deg gratis strøm på et tidspunkt du har valgt i appen deres? Skriv det inn her, så lader batteriet og bilen mest mulig i den tiden" },
+  it: { t: "Energia gratis", h: "Il tuo fornitore ti dà energia gratis in un orario scelto nella sua app? Inseriscilo qui: in quel periodo la batteria e l'auto si caricano il più possibile" },
+  pl: { t: "Darmowy prąd", h: "Sprzedawca daje ci darmowy prąd w czasie wybranym w jego aplikacji? Wpisz go tutaj, a magazyn i samochód naładują się wtedy jak najwięcej" },
+};
 const T_VATIN = {
   da: { t: "Tallene ovenfor er med moms", h: "Slå til, hvis du har skrevet afgifter og nettarif, som de står på regningen med moms – så trækker Energy Pilot momsen fra" },
   en: { t: "The numbers above include VAT", h: "Turn on if you typed the surcharge and the transport as they are on your bill, VAT included – Energy Pilot takes the VAT out" },
@@ -5367,7 +5379,8 @@ function styleView() {
       ${settings.country === "BE" && settings.be_catalog ? (() => { const k = T_BE[L] || T_BE.en;
         const buy = (settings.be_buy_catalog || []).length ? row(k.buy, k.buyH, `<select data-sldeal="be_buy"><option value="">${k.none}</option>${settings.be_buy_catalog.map((p) => `<option value="${esc(p.id)}" ${String(v.be_buy || "") === p.id ? "selected" : ""}>${esc(p.company)} – ${esc(p.name)}</option>`).join("")}</select>`) : "";
         return buy + row(k.sell, k.sellH, `<select data-sldeal="be_sell"><option value="">${k.none}</option>${settings.be_catalog.map((p) => `<option value="${esc(p.id)}" ${String(v.be_sell || "") === p.id ? "selected" : ""}>${esc(p.company)} – ${esc(p.name)}</option>`).join("")}</select>`); })() : ""}
-      ${settings.roles.price && settings.bare_spot && v.price_source !== "tou" ? extraIn() + (settings.country === "BE" && !v.be_buy ? row((T_BEF[L] || T_BEF.en).b, (T_BEF[L] || T_BEF.en).bh, numIn("price_mult", "1", "0.01", "×")) : "") : ""}`)}
+      ${settings.roles.price && settings.bare_spot && v.price_source !== "tou" ? extraIn() + (settings.country === "BE" && !v.be_buy ? row((T_BEF[L] || T_BEF.en).b, (T_BEF[L] || T_BEF.en).bh, numIn("price_mult", "1", "0.01", "×")) : "") : ""}${settings.country === "NL" || v.free_at ? (() => { const k = T_FREE[L] || T_FREE.en;
+        return row(k.t, k.h, `<span class="times2"><input type="datetime-local" data-text="free_at" value="${esc(String(v.free_at || "").slice(0, 16))}">${numIn("free_min", "30", "5", "min")}</span>`); })() : ""}`)}
     ${section("bolt", T.gen.secOff, T.gen.secOffH, `${row(T.gen.offgrid, T.gen.offgridH, tog("offgrid"))}
       ${v.offgrid ? `${row(T.gen.reserve, T.gen.reserveH, numIn("reserve_soc", 30, "5", "%"))}
         ${row(T.gen.emergency, T.gen.emergencyH, numIn("emergency_soc", 20, "5", "%"))}
