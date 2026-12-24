@@ -194,6 +194,8 @@ class Curtail:
 
     async def tick(self) -> None:
         c = self.cfg
+        if not self.testing:
+            self._mend_huawei_test()
         if c.get("on") and not c.get("entity") and (sg := self.suggest()):
             self.ov.save({"curtail": {**c, **sg}})  # turned on: chosen from the brand (it can be changed)
             c = self.cfg
@@ -370,6 +372,19 @@ class Curtail:
         return [{"key": "curtail_no_effect", "level": "warn", "vals": {"e": str(c.get("entity") or "")}, "label": "turn_off",
                  "fix": {"curtail": {**c, "on": False}}}]
 
+    def _mend_huawei_test(self) -> None:
+        """A stop-selling test before 1.46.0 left a Huawei at 0 W to the grid (nothing was kept to put back, #338): put
+        back once now - "reset" goes into what the next round puts back, and the test is marked as mended."""
+        t = self.ov.settings.get("curtail_test") or {}
+        bad = [e for e, v in (t.get("saved") or {}).items() if e.startswith(HUAWEI) and v is None]
+        if not bad:
+            return
+        left = dict(self.ov.settings.get("curtail_saved") or {})
+        for e in bad:
+            left.setdefault(e, "reset")
+        _LOGGER.info("Putting back what the stop-selling test left at 0 W (%s)", ", ".join(bad))
+        self.ov.save({"curtail_saved": left, "curtail_test": {**t, "saved": {**t["saved"], **{e: "reset" for e in bad}}}})
+
     def _shows(self, e: str, v: Any) -> bool | None:
         """Does the entity show this value now? None: it can't tell (gone, unknown)."""
         if e.startswith(HUAWEI):
@@ -433,7 +448,9 @@ class Curtail:
             res["result"] = "no_sun"  # nothing is sold right now - nothing to see
         else:
             self.testing = True
-            saved = {e: (self.ha.states.get(e) or {}).get("state") for e, _v in self.targets()}
+            # (Huawei's power control is a service with no state: "reset" is what puts it back - as a real stop keeps it.
+            # Saved as nothing, the test left the inverter at 0 W to the grid for good, #338)
+            saved = {e: ("reset" if e.startswith(HUAWEI) else (self.ha.states.get(e) or {}).get("state")) for e, _v in self.targets()}
             res["saved"] = saved
             try:
                 sent = [await self._set(e, v) for e, v in self.targets()]

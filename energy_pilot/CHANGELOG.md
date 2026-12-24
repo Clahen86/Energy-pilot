@@ -13,6 +13,7 @@ Newest first. Each version lists what changed since the one before.
 - Dashboard card: a new option "Show the power price in the picture" puts the price now in the corner of the energy flow, green, yellow or red (#339)
 - With more than one inverter, the one you chose is shown as a plain line instead of a yellow question (#339)
 - SolPlanet is now marked as tested on a real system (#339)
+- Huawei: the stop-selling test left the inverter at 0 W to the grid afterwards. It now puts it back, and an inverter an earlier test left like that is put back by itself after the update (#338)
 
 ## 1.45.1 – 2026-12-24
 - The Away card is tidier: every date box has its label ("From", "Home again"), and the boxes fit the card on a phone
