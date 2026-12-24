@@ -629,9 +629,12 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             a = s.get("attributes") or {}
             named = words.search(e) or words.search(str(a.get("friendly_name") or ""))
             plug_class = a.get("device_class") in ("plug", "battery_charging")  # what HA itself calls it, any language
-            if not (e.startswith("binary_sensor.") or e.startswith("sensor.")) or e in chargers_own or not (named or plug_class):
-                continue
             plat = (reg.get(e) or {}).get("platform")
+            # (a car's own cable taken as the charger's plug, when the charger has none - an Emaldo box with a Tesla,
+            # #321: it is still that car's, and the car must be able to pick it)
+            if not (e.startswith("binary_sensor.") or e.startswith("sensor.")) or (e in chargers_own and plat not in car_platforms) \
+                    or not (named or plug_class):
+                continue
             if plat in CHARGERS or plat in ("ocpp", "evcc_intg"):
                 continue  # the charger already tells that a car is in it
             # A car integration not known here (BMW CarData) or a template of the owner's own (#123): offered too,

@@ -998,6 +998,11 @@ class Overview:
         from . import chargers
 
         plug = self._plug_now(r["ev_plug"], chargers.plug_value(st.get(r["ev_plug"]))) if r["ev_plug"] else None
+        own_plugs = [c.get("plug") for c in self.settings.get("cars") or [] if isinstance(c, dict) and c.get("plug")]
+        if r["ev_plug"] and len(own_plugs) >= 2 and r["ev_plug"] in own_plugs:
+            # The charger's "plugged in" is one car's own cable (the charger has none, #321: a Tesla's in an Emaldo
+            # box): with the other car in, that one says "not plugged" - any of the cars' own cables tells instead
+            plug = any(self._plug_now(e, chargers.plug_value(st.get(e))) for e in own_plugs if e in st) or plug
         if plug is None:
             # No plug sensor on the charger, but the cars all have the same one (SmartEVSE's "Car connected" set on
             # each car, #245 reports): that one tells for the charger. Unknown/unavailable: as before.
