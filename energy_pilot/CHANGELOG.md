@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.45.1 – 2026-12-24
+- The Away card is tidier: every date box has its label ("From", "Home again"), and the boxes fit the card on a phone
+
 ## 1.45.0 – 2026-12-24
 - Away: a new "Away" card on the front page (under "Show more" until you use it). Tap "Away now", or pick the day you're home again or a later holiday, and the plan counts on standby use only while you're away. The day you come home is planned as normal
 - The same Away switch and "Home again" date are on the dashboard card (status and overview) and in Home Assistant with the companion 1.14.0

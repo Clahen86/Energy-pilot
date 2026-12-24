@@ -282,6 +282,14 @@
   .chkrow.warn p { color:var(--warn); } .chkbtns { display:flex; gap:14px; }
   .bathead { margin:14px 0 2px; font-size:13px; color:var(--faint); text-transform:uppercase; letter-spacing:.06em; }
   .batbox { border-top:1px solid var(--line2); margin-top:12px; padding-top:4px; }
+  .awayg { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; } .awayg.one { grid-template-columns:1fr; }
+  .awayg label { min-width:0; } .awayg input[type=date] { min-width:0; }
+  .awayg label span { display:block; font-size:12px; font-weight:600; color:var(--muted); margin-bottom:5px; }
+  .awayg input[type=date] { width:100%; box-sizing:border-box; min-height:46px; font:600 15px system-ui; color:var(--text); background:var(--surface2); border:1px solid var(--line); border-radius:12px; padding:10px 12px; color-scheme:dark; }
+  @media (prefers-color-scheme: light) { .awayg input[type=date] { color-scheme:light; } }
+  .awaysep { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); font-size:13px; font-weight:650; color:var(--muted); }
+  .awaylist { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; } .awaylist > span { display:inline-flex; align-items:center; gap:4px; background:var(--surface2); border:1px solid var(--line); border-radius:999px; padding:4px 4px 4px 12px; font-size:13px; }
+  .awayx { border:0; background:transparent; color:var(--muted); font:inherit; font-size:14px; width:28px; height:28px; border-radius:50%; cursor:pointer; } .awayx:hover { background:var(--line2); color:var(--text); }
   .ghostbtn { width:100%; margin-top:16px; padding:12px; border-radius:14px; border:1px solid var(--line2); background:transparent; color:var(--text); font:inherit; font-weight:600; cursor:pointer; }
   .hero { text-align:center; padding:26px 10px 6px; }
   .hero h2 { font-size:26px; letter-spacing:-.03em; margin:16px 0 8px; font-weight:700; }
@@ -2848,13 +2856,18 @@ function awayCard() {
   if (!a) return "";
   const day = (x) => new Date(x + "T12:00").toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
   const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
-  const ahead = (a.periods || []).map((p) => `<span class="times2"><span>${esc(k.ahead.replace("{a}", day(p.from)).replace("{b}", p.to ? day(p.to) : "…"))}</span><button class="link" data-awaydel="${esc(p.from)}" aria-label="✕">✕</button></span>`).join("");
+  const field = (lbl, attr, val = "") => `<label><span>${esc(lbl)}</span><input type="date" ${attr} min="${tomorrow}" value="${esc(val)}"></label>`;
+  const list = (a.periods || []).length ? `<div class="awaylist">${a.periods.map((p) => `<span>${esc(k.ahead.replace("{a}", day(p.from)).replace("{b}", p.to ? day(p.to) : "…"))}<button class="awayx" data-awaydel="${esc(p.from)}" aria-label="✕">✕</button></span>`).join("")}</div>` : "";
   if (a.on) return `<div class="card fade" style="border-color:var(--sun)"><div class="eyebrow"><span>🧳 ${esc(a.until ? k.on.replace("{d}", day(a.until)) : k.onOpen)}</span></div>
-    <p class="muted">${esc(k.sub)}</p><div class="times2"><span>${esc(k.home)}</span><input type="date" data-awayuntil min="${tomorrow}" value="${esc(a.until || "")}"><button class="cta" data-awayoff>${esc(k.back)}</button></div>${ahead ? `<div class="btargets">${ahead}</div>` : ""}</div>`;
-  if (!awayForm) return `<div class="card fade"><div class="eyebrow"><span>🧳 ${esc(k.t)}</span><button class="link" data-awayopen>${esc(k.now)} →</button></div>${ahead ? `<div class="btargets">${ahead}</div>` : `<p class="muted">${esc(k.ask)}</p>`}</div>`;
+    <p class="muted">${esc(k.sub)}</p><div class="awayg one">${field(k.home, "data-awayuntil", a.until || "")}</div>
+    <button class="ghostbtn" data-awayoff>${esc(k.back)}</button>${list}</div>`;
+  if (!awayForm) return `<div class="card fade"><div class="eyebrow"><span>🧳 ${esc(k.t)}</span><button class="link" data-awayopen>${esc(k.now)} →</button></div>${list || `<p class="muted">${esc(k.ask)}</p>`}</div>`;
   return `<div class="card fade"><div class="eyebrow"><span>🧳 ${esc(k.t)}</span></div><p class="muted">${esc(k.ask)}</p>
-    <div class="times2"><span>${esc(k.home)} (${esc(k.opt)})</span><input type="date" data-awaynewuntil min="${tomorrow}"><button class="cta" data-awaynow>${esc(k.now)}</button></div>
-    <div class="times2" style="margin-top:8px"><span>${esc(k.later)}</span><input type="date" data-awayfrom min="${tomorrow}"><input type="date" data-awayto min="${tomorrow}"><button class="link" data-awayadd>${esc(k.ok)}</button></div>${ahead ? `<div class="btargets">${ahead}</div>` : ""}</div>`;
+    <div class="awayg one">${field(`${k.home} (${k.opt})`, "data-awaynewuntil")}</div>
+    <button class="cta" style="max-width:none;margin:12px 0 0" data-awaynow>${esc(k.now)}</button>
+    <div class="awaysep">${esc(k.later.replace(/^\+\s*/, ""))}</div>
+    <div class="awayg">${field(k.from, "data-awayfrom")}${field(k.home, "data-awayto")}</div>
+    <button class="ghostbtn" style="margin-top:12px" data-awayadd>${esc(k.ok)}</button>${list}</div>`;
 }
 // Your own order of the cards on the front page (and the ones you'd rather not see): "Arrange cards" at the bottom
 // gives each card ↑/↓ and an eye. Kept in Energy Pilot (settings.home_cards; .wide for large screens), so it is the

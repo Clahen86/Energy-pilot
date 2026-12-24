@@ -965,6 +965,7 @@ const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display
   .rt { margin-top:10px; font-size:13px; color:var(--secondary-text-color); line-height:1.35; } .rt b { color:var(--primary-text-color); font-weight:600; }
   .rt.st { margin-top:6px; padding:7px 10px; border-radius:10px; background:color-mix(in srgb, var(--warning-color, #f5a623) 14%, transparent); color:var(--primary-text-color); }
   .bar { height:4px; border-radius:2px; background:var(--secondary-background-color); margin-top:10px; overflow:hidden; } .bar span { display:block; height:100%; background:#a78bfa; border-radius:2px; transition:width 1s; }
+  .ctl input[type=date] { font:inherit; font-size:14px; color:var(--primary-text-color); background:var(--secondary-background-color, rgba(127,127,127,.15)); border:1px solid var(--divider-color); border-radius:9px; padding:6px 8px; }
   .ctl { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 0 0; margin-top:10px; border-top:1px solid var(--divider-color); }
   .ctl b { font-weight:600; font-size:14px; }
   .tg { width:46px; height:28px; border-radius:14px; border:0; background:var(--dp-off, var(--disabled-color, #bbb)); position:relative; cursor:pointer; flex:none; }
