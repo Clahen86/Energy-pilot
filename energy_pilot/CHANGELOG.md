@@ -14,6 +14,7 @@ Newest first. Each version lists what changed since the one before.
 - When the price integration is gone (after a power cut Home Assistant can start before the router, and Octopus Energy never comes back), the last days' prices are used until it's back - the battery keeps following a plan. The plan says which integration isn't answering and how to reload it (#344)
 - The heat pump's circle in the energy flow, in the app and on the dashboard card, also shows when its power meter was picked under "Extra load (forecast)" instead of "Extra load's power" - the two fields sit one above the other (#341)
 - Two cars on one charger without its own "plugged in" sensor (an Emaldo box): a car's own cable, taken as the charger's, can now be picked for that car, and the charger counts as plugged in when any of the cars' cables says so (#321)
+- The extra load's own meter (a heat pump) is only taken out of the learned house use when its forecast is chosen too - with only the meter, the plan counted the heat pump nowhere (#119)
 - Savings: a range like "€-2–0" now reads "€-2 – €0" (#334)
 - The card's price corner shows the price of the quarter hour now, like the app - not the hour's average (#339)
 - Intelligent Octopus Go with the car only in Octopus' app (no charger in Home Assistant): Octopus' cheap car slot in the day (9:00-9:30) is now used to charge the battery while it runs - Octopus' own dispatching sensor tells it is on. Before, the slot was always counted at the peak price (#345)

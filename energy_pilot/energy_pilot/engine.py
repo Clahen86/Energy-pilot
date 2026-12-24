@@ -2064,9 +2064,19 @@ class Engine:
         utc = {h.astimezone(timezone.utc) for h in hours}
         return [(t, kw) for t, kw in rows if t.astimezone(timezone.utc) not in utc] if utc else rows
 
+    def _extra_meter(self) -> list[str]:
+        """The extra load's own meter - only while its forecast is chosen too. Without one it stays in the house's use
+        and is learned with it (#119 reports: an all-electric home's heat pump, most of the night's use, was taken out
+        and planned nowhere); its meter is then only shown in the flow."""
+        from . import extraload
+
+        if not any(extraload.usable(self.ha.states.get(e)) for e in self.ov.role_all("extra_load")):
+            return []
+        return self.ov.role_all("extra_load_power")
+
     def house_without_extra(self, house_w: float | None) -> float | None:
         """The house's use now (W) without the extra load's own meter - for the house's own history."""
-        if house_w is None or not (ents := self.ov.role_all("extra_load_power")):
+        if house_w is None or not (ents := self._extra_meter()):
             return house_w
         from .overview import _watts
 
@@ -2075,7 +2085,7 @@ class Engine:
 
     async def _extra_rows(self, days: int) -> dict[datetime, float]:
         """kW per hour of the extra load's own meter (nothing when none is chosen)."""
-        ents = self.ov.role_all("extra_load_power")
+        ents = self._extra_meter()
         return await self._hourly_sum(ents, days) if ents else {}
 
     async def _minus_extra(self, rows: list[tuple[datetime, float]], days: int) -> list[tuple[datetime, float]]:

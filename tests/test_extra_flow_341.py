@@ -46,3 +46,21 @@ def test_its_meter_picked_as_the_forecast_still_shows(tmp_path):
     # a real forecast in that field isn't a meter
     f = {"sensor.hp_forecast": {"state": "3", "attributes": {"unit_of_measurement": "kWh", "hourly_kwh": [0.5, 0.4]}}}
     assert _ov(tmp_path, f, {"extra_load": "sensor.hp_forecast"})._extra_now(f) is None
+
+
+def test_without_a_forecast_the_heat_pump_stays_in_the_house_use():
+    # #119: with only its meter chosen, the plan must still count the heat pump - as part of the house
+    from types import SimpleNamespace
+
+    from energy_pilot.engine import Engine
+
+    meter = "sensor.hp_power"
+    states = {meter: {"state": "2000", "attributes": {"unit_of_measurement": "W"}},
+              "sensor.hp_forecast": {"state": "3", "attributes": {"hourly_kwh": [0.5, 0.4]}}}
+    roles = {"extra_load_power": [meter], "extra_load": []}
+    e = Engine.__new__(Engine)
+    e.ha = SimpleNamespace(states=states)
+    e.ov = SimpleNamespace(role_all=lambda r: roles.get(r, []))
+    assert e.house_without_extra(3000) == 3000
+    roles["extra_load"] = ["sensor.hp_forecast"]  # with its own forecast: planned from that, taken out of the house
+    assert e.house_without_extra(3000) == 1000
