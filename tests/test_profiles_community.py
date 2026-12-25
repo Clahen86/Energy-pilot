@@ -24,8 +24,9 @@ def test_growatt_cloud_profile_found_and_steps():
 
 def test_foxess_hold_keeps_self_use():
     ents = ["select.foxh3pro_work_mode", "number.foxh3pro_min_soc_on_grid", "number.foxh3pro_force_charge_power"]
-    hold = resolve(PROFILES["foxess_modbus"]["hold"], ents, {"soc": 61, "min_soc": 10})
-    assert {"domain": "number", "service": "set_value", "data": {"entity_id": "number.foxh3pro_min_soc_on_grid", "value": 61}} in hold
+    hold = resolve(PROFILES["foxess_modbus"]["hold"], ents, {"soc": 61, "soc_hold": 59, "min_soc": 10})
+    # 2 points under the level now: at the level itself the Fox charged from the grid at full power (#347)
+    assert {"domain": "number", "service": "set_value", "data": {"entity_id": "number.foxh3pro_min_soc_on_grid", "value": 59}} in hold
     assert not any(c["data"].get("option") == "Back-up" for c in hold)
 
 
@@ -38,3 +39,12 @@ def test_foxess_force_power_in_kw():
     assert out[0]["data"] == {"entity_id": "number.fox_ess_h1_min_soc_on_grid", "value": 10}
     out = resolve(PROFILES["foxess_modbus"]["charge"], ents, {"power_w": 2500, "power_kw": 2.5, "target": 90})
     assert {"entity_id": "number.fox_ess_h1_force_charge_power", "value": 2.5} in [c["data"] for c in out]
+
+
+def test_hold_level_is_under_the_level_now_never_under_the_minimum():
+    import math
+
+    from energy_pilot.control import HOLD_BELOW
+
+    assert int(max(10, math.floor(16.6) - HOLD_BELOW)) == 14  # #347: 16.6 % rounded up to 17 made the Fox charge
+    assert int(max(10, math.floor(11.0) - HOLD_BELOW)) == 10

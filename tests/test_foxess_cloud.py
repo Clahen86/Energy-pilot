@@ -16,12 +16,12 @@ def test_cloud_is_told_from_modbus():
 
 
 def test_cloud_steps():
-    ctx = {"serial": "60JH50203B2A038", "target": 95, "min_soc": 10, "soc": 60, "power_w": 3000,
+    ctx = {"serial": "60JH50203B2A038", "target": 95, "min_soc": 10, "soc": 60, "soc_hold": 58, "power_w": 3000,
            **A.alpha_windows(datetime(2026, 11, 24, 1, 7), datetime(2026, 11, 24, 0, 30), datetime(2026, 11, 24, 3, 0))}
     p = A.PROFILES["foxess"]
     hold = A.resolve(p["hold"], CLOUD, ctx)
     assert [c["service"] for c in hold] == ["turn_off", "set_value", "select_option"]  # the scheduler off before the mode
-    assert hold[1]["data"]["value"] == 60
+    assert hold[1]["data"]["value"] == 58  # under the level now, or the Fox charges from the grid (#347)
     (charge,) = A.resolve(p["charge"], CLOUD, ctx)
     assert (charge["domain"], charge["service"]) == ("foxess", "set_schedule")
     g = charge["data"]["groups"][0]

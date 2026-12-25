@@ -1045,7 +1045,8 @@ PROFILES: dict[str, dict[str, Any]] = {
         # (what the users' own profiles did instead). Normal puts the minimum back.
         # "Self Use" in foxess_modbus, "Self-Use" in other Fox integrations: either is picked.
         "normal": [(r"number\..*min_soc_on_grid$", "number", "{min_soc}"), (r"select\..*work_mode$", "select", "re:^self.?use$")],
-        "hold": [(r"number\..*min_soc_on_grid$", "number", "{soc}"), (r"select\..*work_mode$", "select", "re:^self.?use$")],
+        # (2 points under the level now: at the level itself, rounded up, the Fox charged from the grid at full power, #347)
+        "hold": [(r"number\..*min_soc_on_grid$", "number", "{soc_hold}"), (r"select\..*work_mode$", "select", "re:^self.?use$")],
         # Force charge/discharge power is in kW in foxess_modbus (0-5 kW on an H1-5.0) - watts were refused.
         "charge": [(r"number\..*force_charge_power$", "number", "{power_kw}"), (r"number\..*force_charge_max_soc$", "number", "{target}"),
                    (r"select\..*work_mode$", "select", "Force Charge")],
@@ -1067,7 +1068,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "source": "integration",
         "normal": [(r"switch\..*_mode_scheduler$", "off", None), (r"number\..*_min_soc_on_grid$", "number", "{min_soc}"),
                    (r"select\..*_work_mode$", "select", "re:^self.?use$")],
-        "hold": [(r"switch\..*_mode_scheduler$", "off", None), (r"number\..*_min_soc_on_grid$", "number", "{soc}"),
+        "hold": [(r"switch\..*_mode_scheduler$", "off", None), (r"number\..*_min_soc_on_grid$", "number", "{soc_hold}"),
                  (r"select\..*_work_mode$", "select", "re:^self.?use$")],
         "charge": [("foxess.set_schedule", "service", {"device_sn": "{serial}", "enable": True, "is_default": False, "groups": [
             {"enable": 1, "startHour": "{lease_from_h}", "startMinute": "{lease_from_m}", "endHour": "{lease_to_h}", "endMinute": "{lease_to_m}",

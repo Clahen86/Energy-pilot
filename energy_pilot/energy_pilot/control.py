@@ -60,6 +60,9 @@ def _chosen_device(p: dict, entities: list[dict]) -> tuple[str, str, list[str]] 
     return best, es[0].get("platform"), [e["entity_id"] for e in es]
 
 
+# A hold that keeps the battery through its own minimum (Fox ESS's "Min SoC on Grid"): set a little under the level now.
+# At the level itself (rounded up) the Fox charged from the grid at full power to get back above it (#347).
+HOLD_BELOW = 2
 _LOGGER = logging.getLogger(__name__)
 EMMA_CHARGE_MIN = 20  # a charge behind a Huawei EMMA runs this long and is renewed while the plan charges (#278)
 CUR_REFUSED_S = 15 * 60  # a charger current refused: tried again after this long (#162)
@@ -2103,7 +2106,8 @@ class Controller:
             out["battery"] = {"intent": intent, "ctx": {
                 "emma_min": EMMA_CHARGE_MIN, "emma_device": getattr(self, "emma_device", None) or "",
                 **self._solarman_ctx(),
-                "grid_charge": bool(bat.grid_charge), "min_soc": round(bat.min_soc), "soc": round(max(f["soc"] or bat.min_soc, bat.min_soc)), "soc_floor": int(max(f["soc"] or bat.min_soc, bat.min_soc)), "target": round(b.get("target") or step["soc"]),
+                "grid_charge": bool(bat.grid_charge), "min_soc": round(bat.min_soc), "soc": round(max(f["soc"] or bat.min_soc, bat.min_soc)), "soc_floor": int(max(f["soc"] or bat.min_soc, bat.min_soc)),
+                "soc_hold": int(max(bat.min_soc, math.floor(f["soc"] if f["soc"] is not None else bat.min_soc) - HOLD_BELOW)), "target": round(b.get("target") or step["soc"]),
                 "rate": round(100 * charge_kw / ((bat.max_discharge_kw if intent == "export" else bat.max_charge_kw) or 1)), "power_w": round(charge_kw * 1000),
                 "max_power_w": min(round(bat.max_discharge_kw * 1000), house_cap) if house_cap else round(bat.max_discharge_kw * 1000),
                 "max_charge_w": round(bat.max_charge_kw * 1000),
@@ -2423,7 +2427,8 @@ class Controller:
             own = packs[i]["soc"] if i < len(packs) and packs[i].get("soc") is not None else ctx["soc"]
             info = {"device": getattr(self, "battery_device", None) or "", "serial": getattr(self, "battery_serial", "") or ""} if i == 0 \
                 else self.bat_info.get(part) or {}
-            c = {**ctx, "soc": round(max(own, ctx.get("min_soc") or 0)), "soc_floor": int(max(own, ctx.get("min_soc") or 0)), "power_w": round(ctx["power_w"] * share), "power_kw": round(ctx["power_kw"] * share, 2),
+            c = {**ctx, "soc": round(max(own, ctx.get("min_soc") or 0)), "soc_floor": int(max(own, ctx.get("min_soc") or 0)),
+                 "soc_hold": int(max(ctx.get("min_soc") or 0, math.floor(own) - HOLD_BELOW)), "power_w": round(ctx["power_w"] * share), "power_kw": round(ctx["power_kw"] * share, 2),
                  "max_power_w": round(ctx["max_power_w"] * dshare), "max_power_kw": round(ctx["max_power_kw"] * dshare, 2),
                  "max_charge_w": round(ctx["max_charge_w"] * cshare), "max_charge_kw": round(ctx["max_charge_kw"] * cshare, 2),
                  "export_w": int(round(ctx.get("export_w", 0) * dshare / 50) * 50),
