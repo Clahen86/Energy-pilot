@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.50.3 – 2026-12-25
+- Dashboard card plan: "Cheapest tomorrow: 21 · 22 · 23" with their prices, the power price now as a number, tap or hover an hour for its time, price and what the plan does, and the car's name (#274)
+
 ## 1.50.2 – 2026-12-25
 - Two chargers: each car's charges are counted on their own, with its name - the second car's power ran into the first's charge, and it ended only when the first was unplugged. "What it cost" shows each car's month, and the plan names the car also when only one charges (#274)
 

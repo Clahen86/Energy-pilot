@@ -48,6 +48,12 @@ const PTAG_T = { da: ["Elpris nu", "Vis elprisen i billedet"], en: ["Power price
 // the price's level today, under its number in the design's box
 const PEAK_T = { da: "Månedens top", en: "Month's peak", de: "Monatsspitze", fr: "Pointe du mois", nl: "Maandpiek", sv: "Månadens topp",
   nb: "Månedens topp", it: "Picco del mese", pl: "Szczyt miesiąca" };
+// The plan's header: the cheapest hours ahead, with their day and price (#274: "21:00 · 22:00 · 23:00" said nothing)
+const CHEAP_T = { da: ["Billigst", "i dag", "i morgen", "Elpris nu", "lader", "Batteriet lader"], en: ["Cheapest", "today", "tomorrow", "Power price now", "charges", "Battery charges"],
+  de: ["Am günstigsten", "heute", "morgen", "Strompreis jetzt", "lädt", "Batterie lädt"], fr: ["Le moins cher", "aujourd'hui", "demain", "Prix actuel", "charge", "La batterie charge"],
+  nl: ["Goedkoopst", "vandaag", "morgen", "Stroomprijs nu", "laadt", "Batterij laadt"], sv: ["Billigast", "i dag", "i morgon", "Elpris nu", "laddar", "Batteriet laddar"],
+  nb: ["Billigst", "i dag", "i morgen", "Strømpris nå", "lader", "Batteriet lader"], it: ["Più economico", "oggi", "domani", "Prezzo ora", "in carica", "Batteria in carica"],
+  pl: ["Najtaniej", "dziś", "jutro", "Cena teraz", "ładuje się", "Magazyn się ładuje"] };
 const PLVL_T = { da: ["Billig", "Normal", "Dyr"], en: ["Cheap", "Normal", "Dear"], de: ["Günstig", "Normal", "Teuer"], fr: ["Bon marché", "Normal", "Cher"],
   nl: ["Goedkoop", "Normaal", "Duur"], sv: ["Billigt", "Normalt", "Dyrt"], nb: ["Billig", "Normal", "Dyr"], it: ["Economico", "Normale", "Caro"], pl: ["Tanio", "Normalnie", "Drogo"] };
 const SAVE_KEYS = { today: "saved_today", yesterday: "saved_yesterday", month: "saved_month", year: "saved_year", total: "saved_total" };
@@ -946,14 +952,29 @@ ${this._carSel(1)}
     const pts = (k) => hrs.map((h, i) => h[k] != null ? `${(i * W + W / 2).toFixed(1)},${(y0 - (h[k] / emax) * ph).toFixed(1)}` : null).filter(Boolean);
     const soc = hrs.map((h, i) => h.soc != null ? `${(i * W + W / 2).toFixed(1)},${(y0 - (h.soc / 100) * ph).toFixed(1)}` : null).filter(Boolean);
     const L = t.leg, dot = (c, x) => `<span><i style="background:${c}"></i>${x}</span>`;
-    const legend = `<div class="lg">${dot("linear-gradient(90deg,hsl(150 70% 52%),hsl(0 70% 60%))", L.price)}${dot("var(--sun)", L.sun)}${dot("var(--ep-house)", L.house)}${soc.length > 1 ? dot("var(--batt)", L.soc) : ""}${hrs.some((h) => h.car) ? dot("var(--car)", L.car) : ""}${hrs.some((h) => h.export) ? dot("var(--grid)", L.export) : ""}</div>`;
+    // the cars by name (#274): the first charger's car and the extra chargers' - also with only one charging
+    const carName = (p) => (p === "car" ? a.ev?.car?.name : (a.cars || [])[Number(String(p).slice(3)) - 2]?.name) || "";
+    const parts = [...new Set(hrs.flatMap((h) => Object.keys(h.car_by || {}).filter((k) => h.car_by[k] > 0)))];
+    const carLeg = parts.map(carName).filter(Boolean).join(" / ") || L.car;
+    this._planTip = hrs.map((h) => ({ t: h.t, price: h.price, q: h.q, charge: h.charge, export: h.export,
+      cars: Object.keys(h.car_by || {}).filter((k) => h.car_by[k] > 0).map(carName).filter(Boolean), car: !!h.car }));
+    const legend = `<div class="lg">${dot("linear-gradient(90deg,hsl(150 70% 52%),hsl(0 70% 60%))", L.price)}${dot("var(--sun)", L.sun)}${dot("var(--ep-house)", L.house)}${soc.length > 1 ? dot("var(--batt)", L.soc) : ""}${hrs.some((h) => h.car) ? dot("var(--car)", esc(carLeg)) : ""}${hrs.some((h) => h.export) ? dot("var(--grid)", L.export) : ""}</div>`;
     const sun = pts("sun"), house = pts("house"), nx = ni >= 0 ? ni * W + (now.getMinutes() / 60) * W : null;
-    return `<div class="${inline ? "sec" : "pad"}"><div class="eyebrow">${t.plan}<span>${(a.cheapest || []).slice(0, 3).map((c) => new Date(c).getHours().toString().padStart(2, "0") + ":00").join(" · ")}</span></div>
+    const ck = CHEAP_T[lang(this._hass)] || CHEAP_T.en, today = new Date().toDateString();
+    const cheap = (a.cheapest || []).slice(0, 3).map((c) => new Date(c)).sort((x, y) => x - y);
+    const cday = cheap.length ? (cheap.every((d) => d.toDateString() === today) ? ck[1] : cheap.every((d) => d.toDateString() !== today) ? ck[2] : "") : "";
+    const cprices = cheap.map((d) => hrs.find((h) => new Date(h.t).getTime() === d.getTime())?.price).filter((x) => x != null);
+    const crange = cprices.length ? ` (${this._n(Math.min(...cprices), 2)}${Math.max(...cprices) - Math.min(...cprices) > 0.005 ? "–" + this._n(Math.max(...cprices), 2) : ""})` : "";
+    const cheapTxt = cheap.length ? `${ck[0]}${cday ? " " + cday : ""}: ${cheap.map((d) => String(d.getHours()).padStart(2, "0")).join(" · ")}${crange}` : "";
+    const pn = this._priceNow();
+    const nowRow = pn ? `<div class="pnow"><i style="background:${pn.col};color:${pn.col}"></i><b style="color:${pn.col}">${this._n(pn.v, 2)}</b><span>${pn.unit ? esc(pn.unit) + " · " : ""}${esc(ck[3])}</span></div>` : "";
+    return `<div class="${inline ? "sec" : "pad"}"><div class="eyebrow">${t.plan}<span>${esc(cheapTxt)}</span></div>${nowRow}
       <div class="pw"><svg width="${width}" height="${H}" viewBox="0 0 ${width} ${H}"><defs><linearGradient id="s${this._uid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f5b544" stop-opacity=".35"/><stop offset="1" stop-color="#f5b544" stop-opacity="0"/></linearGradient></defs>
         ${bars}${sun.length > 1 ? `<polygon points="${sun[0].split(",")[0]},${y0} ${sun.join(" ")} ${sun[sun.length - 1].split(",")[0]},${y0}" fill="url(#s${this._uid})"/><polyline points="${sun.join(" ")}" fill="none" stroke="#f5b544" stroke-width="1.8"/>` : ""}
         ${house.length > 1 ? `<polyline points="${house.join(" ")}" fill="none" stroke="var(--ep-house)" stroke-width="1.4" stroke-dasharray="4 3" opacity=".8"/>` : ""}
         ${soc.length > 1 ? `<polyline points="${soc.join(" ")}" fill="none" stroke="var(--batt)" stroke-width="2.2" stroke-linejoin="round"/>` : ""}
-        ${nx != null ? `<line x1="${nx}" x2="${nx}" y1="2" y2="${y0}" stroke="var(--primary-text-color)" stroke-width="1.3"/>` : ""}</svg></div>${legend}</div>`;
+        ${nx != null ? `<line x1="${nx}" x2="${nx}" y1="2" y2="${y0}" stroke="var(--primary-text-color)" stroke-width="1.3"/>` : ""}
+        ${hrs.map((h, i) => `<rect class="hit" data-ph="${i}" x="${i * W}" y="0" width="${W}" height="${H}" fill="transparent"/>`).join("")}</svg><div class="ptip" hidden></div></div>${legend}</div>`;
   }
 
   _wire() {
@@ -977,6 +998,26 @@ ${this._carSel(1)}
       pw.scrollLeft = Math.max(0, Number(nl.getAttribute("x1")) * scale - pw.clientWidth / 3);
     };
     requestAnimationFrame(() => toNow());
+    // A tap or the mouse on an hour: its time, its price (the quarter's when it has quarters) and what the plan does
+    const tip = r.querySelector(".ptip"), pwEl = r.querySelector(".pw");
+    if (tip && pwEl) {
+      const ck = CHEAP_T[lang(h)] || CHEAP_T.en, L = this.t.leg;
+      const show = (el) => {
+        const x = (this._planTip || [])[Number(el.dataset.ph)];
+        if (!x) return;
+        const d = new Date(x.t), hh = String(d.getHours()).padStart(2, "0");
+        const what = [...x.cars.map((n) => `${n} ${ck[4]}`), ...(x.car && !x.cars.length ? [L.car] : []),
+          ...(x.charge ? [ck[5]] : []), ...(x.export ? [L.export] : [])];
+        const unit = this._priceNow()?.unit || "";
+        tip.innerHTML = `<b>${hh}:00</b>${x.price != null ? ` · <b>${this._n(x.price, 2)}</b> ${esc(unit)}` : ""}${what.length ? `<br>${esc(what.join(" · "))}` : ""}`;
+        tip.hidden = false;
+        const box = pwEl.getBoundingClientRect(), b = el.getBoundingClientRect();
+        const sl = pwEl.scrollLeft;  // (the box lives in the scrolled strip: kept inside what is seen)
+        tip.style.left = `${Math.max(sl + 4, Math.min(sl + box.width - tip.offsetWidth - 4, b.left - box.left + sl + b.width / 2 - tip.offsetWidth / 2))}px`;
+      };
+      pwEl.querySelectorAll(".hit").forEach((el) => { el.onpointerenter = () => show(el); el.onclick = () => show(el); });
+      pwEl.onpointerleave = (e) => { if (e.pointerType === "mouse") tip.hidden = true; };
+    }
   }
 }
 
@@ -991,6 +1032,12 @@ const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display
   .title { font-size:16px; font-weight:600; padding:12px 16px 0; }
   .ic { stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vertical-align:-3px; }
   .pwrap { position:relative; container-type:inline-size; }
+  .pnow { display:flex; align-items:baseline; gap:6px; margin:2px 0 6px; } .pnow i { width:7px; height:7px; border-radius:50%; box-shadow:0 0 8px currentColor; align-self:center; }
+  .pnow b { font-size:20px; font-weight:750; font-variant-numeric:tabular-nums; } .pnow span { font-size:12px; color:var(--secondary-text-color); }
+  .pw { position:relative; } .pw .hit { cursor:pointer; }
+  .ptip { position:absolute; top:6px; z-index:3; pointer-events:none; padding:6px 9px; border-radius:10px; background:var(--card-background-color, #1c1f26);
+    border:1px solid var(--divider-color, rgba(127,127,127,.3)); box-shadow:0 4px 14px rgba(0,0,0,.25); font-size:12px; line-height:1.35; white-space:nowrap; }
+  .ptip b { font-variant-numeric:tabular-nums; }
   .ptag { position:absolute; top:clamp(8px, 3cqw, 12px); left:clamp(10px, 3.5cqw, 14px); z-index:2; pointer-events:none; line-height:1.1; }
   .ptag .ptl { display:flex; align-items:center; gap:6px; font-size:clamp(9px, 2.7cqw, 10.5px); font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--secondary-text-color); }
   .ptag .ptl i { width:7px; height:7px; border-radius:50%; box-shadow:0 0 8px currentColor; }
