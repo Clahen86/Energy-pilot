@@ -3988,7 +3988,7 @@ function planSvg(plan) {
     .slice(Math.max(0, ghIdx[0] - 1), ghIdx[ghIdx.length - 1] + 2) : [];
   // Two cars or more (#274): each its own colour and name - the strip under the hour and its own area
   const carParts = [...new Set(hrs.flatMap((h) => Object.keys(h.car_by || {}).filter((p) => h.car_by[p] > 0)))].sort((a, b) => (a === "car" ? -1 : b === "car" ? 1 : a.localeCompare(b, undefined, { numeric: true })));
-  const multi = carParts.length > 1, slotsN = multi ? carSlots() : [];
+  const multi = carParts.length > 1, slotsN = carParts.length ? carSlots() : [];
   const CAR_COLS = ["var(--car)", "#fb923c", "#2dd4bf", "#a3e635"];
   const carCol = (p) => CAR_COLS[Math.max(0, carParts.indexOf(p)) % CAR_COLS.length];
   const carName = (p) => (slotsN[p === "car" ? 0 : Number(p.slice(3)) - 1] || {}).name || T.legCar;
@@ -4020,7 +4020,7 @@ function planSvg(plan) {
     <div class="tip" id="tip">${T.tapHour}</div>
     <div class="legend"><span><i style="background:linear-gradient(90deg,hsl(150 70% 52%),hsl(0 70% 60%))"></i>${T.legPrice}</span><span><i style="background:var(--sun)"></i>${T.legSun}</span>
       <span><i style="background:var(--house)"></i>${T.legHouse}</span><span><i style="background:var(--batt)"></i>${T.legSoc}</span>
-      ${multi ? carParts.map((p) => `<span><i style="background:${carCol(p)}"></i>${esc(carName(p))}</span>`).join("") : hrs.some((h) => h.car) ? `<span><i style="background:var(--car)"></i>${T.legCar}</span>` : ""}
+      ${multi ? carParts.map((p) => `<span><i style="background:${carCol(p)}"></i>${esc(carName(p))}</span>`).join("") : hrs.some((h) => h.car) ? `<span><i style="background:var(--car)"></i>${esc(carParts.length === 1 ? carName(carParts[0]) : T.legCar)}</span>` : ""}
       ${hrs.some((h) => h.car_ghost) ? `<span><i style="background:none;border:1.5px dashed var(--car)"></i>${(T_GHOST[L] || T_GHOST.en).leg}</span>` : ""}
       ${hrs.some((h) => h.export) ? `<span><i style="background:var(--grid)"></i>${T.legExport}</span>` : ""}</div>
     ${plan.cheapest.length ? `<div class="eyebrow" style="margin:16px 0 8px"><span>${T.cheapest}</span></div><div class="chips">${plan.cheapest.map((t) => cheapChip(t, plan)).join("")}${soonChip(plan)}</div>` : ""}`;
@@ -4388,8 +4388,11 @@ function usesCard() {
     return `<tr><td>${esc(when(r))}</td><td>${esc(r.kind === "car" ? (r.name || x.car) : (r.name || "–"))}</td><td>${num(r.kwh, 1)} kWh</td><td>${kr(r.cost)}${r.avg != null ? `<br><span class="muted">${kr(r.avg)}/kWh</span>` : ""}</td><td class="muted">${esc(src)}</td></tr>`;
   }).join("");
   const month = cm?.n ? `<div style="margin:6px 0"><b>${esc(x2.m.replace("{n}", cm.n).replace("{k}", num(cm.kwh, 1)).replace("{c}", kr(cm.cost)).replace("{a}", cm.avg != null ? kr(cm.avg) : "–"))}</b></div>` : "";
+  // two cars or more (#274): each its own month - charges, kWh, cost and the average price
+  const byCar = cm?.by && Object.keys(cm.by).length > 1 ? `<div class="muted" style="margin:2px 0 6px">${Object.entries(cm.by).map(([n, v]) =>
+    `<div><b>${esc(n)}</b>: ${v.n} × · ${num(v.kwh, 1)} kWh · ${kr(v.cost)}${v.avg != null ? ` · ${kr(v.avg)}/kWh` : ""}</div>`).join("")}</div>` : "";
   return `<div class="card fade"><details class="more" style="margin-left:0" data-adv="uses" ${advOpen.has("uses") ? "open" : ""}><summary>${esc(x.t)}</summary>
-    ${month}<div class="muted" style="margin:6px 0">${esc(x.tot.replace("{k}", num(u.kwh, 1)).replace("{c}", kr(u.cost)))} · ${esc(x.h)}</div>
+    ${month}${byCar}<div class="muted" style="margin:6px 0">${esc(x.tot.replace("{k}", num(u.kwh, 1)).replace("{c}", kr(u.cost)))} · ${esc(x.h)}</div>
     <div style="overflow-x:auto"><table class="ptable">${rows}</table></div>
     <a class="muted" href="api/uses.csv" download style="display:inline-block;margin-top:8px;font-size:13px">${esc(x2.csv)}</a></details></div>`;
 }

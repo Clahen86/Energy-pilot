@@ -438,8 +438,16 @@ async def main() -> None:
                 try:  # what the car's charge costs, with the sun's and the battery's share (uselog.py)
                     from . import chargers as _chg
 
-                    one = not _chg.extras(st)  # with more chargers the car's power is theirs together: no one car's name
-                    engine.uselog.tick(now, f, price, sell, str(((overview.ev() or {}).get("car") or {}).get("name") or "") if one else "")
+                    main_name = str(((overview.ev() or {}).get("car") or {}).get("name") or "")
+                    more = f.get("cars") or []
+                    if more and _chg.extras(st):
+                        # each charger its own charge (#274): the first takes what's left of the cars' power together
+                        first = float(f.get("ev") or 0.0) - sum(float(c.get("power") or 0.0) for c in more)
+                        parts = [("car", main_name, max(0.0, first), f.get("plug"))]
+                        parts += [(f"car{i + 2}", str(c.get("name") or ""), c.get("power"), c.get("plug")) for i, c in enumerate(more)]
+                        engine.uselog.tick_all(now, f, price, sell, parts)
+                    else:
+                        engine.uselog.tick(now, f, price, sell, main_name)
                 except Exception:  # noqa: BLE001
                     logging.getLogger("energy_pilot.uselog").debug("Use log failed", exc_info=True)
                 try:  # the owner's own plan against Energy Pilot's, while the battery is in shadow (rival.py)

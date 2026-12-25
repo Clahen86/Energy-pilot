@@ -67,18 +67,31 @@ class UseLog:
 
     def tick(self, now: datetime, flow: dict[str, Any], price: float | None, sell: float, car_name: str = "") -> None:
         """Every round: the car's charge measured from its power, priced as the house pays that moment."""
+        self.tick_all(now, flow, price, sell, [("car", car_name, flow.get("ev"), flow.get("plug"))])
+
+    def tick_all(self, now: datetime, flow: dict[str, Any], price: float | None, sell: float,
+                 parts: list[tuple[str, str, float | None, bool | None]]) -> None:
+        """Each charger its own charge (#274): (key, the car's name, its power, its plug). With one counter for all,
+        the second car's power ran into the first's charge, and it ended only when the first was unplugged - 212 kWh
+        over two days, all under one name."""
         prev, self._last = self._last, now
         if prev is None:
             return
         dt = (now - prev).total_seconds()
         if not 0 < dt <= 600:
             return
-        w = float(flow.get("ev") or 0.0)
-        cur = self.s.get("car")
+        for key, name, w, plug in parts:
+            self._tick_one("car" if key == "car" else f"car:{key}", now, dt, flow, price, sell, name, float(w or 0.0), plug)
+
+    def _tick_one(self, slot: str, now: datetime, dt: float, flow: dict[str, Any], price: float | None, sell: float,
+                  car_name: str, w: float, plug: bool | None) -> None:
+        cur = self.s.get(slot)
         if cur is None and w >= START_W:
-            cur = self.s["car"] = {"start": now.isoformat(), "kwh": 0.0, "cost": 0.0, "sun": 0.0, "batt": 0.0, "quiet": 0.0}
+            cur = self.s[slot] = {"start": now.isoformat(), "kwh": 0.0, "cost": 0.0, "sun": 0.0, "batt": 0.0, "quiet": 0.0}
         if cur is None:
             return
+        if car_name:
+            cur["name"] = car_name  # the car in it (it may be told only after the charge began)
         kwh = max(0.0, w) / 1000 * dt / 3600
         sun, batt = shares(flow)
         cur["kwh"] += kwh
@@ -89,13 +102,12 @@ class UseLog:
         if now.timestamp() - float(self.s.get("_saved") or 0) > 600:  # a charge under way kept over a restart
             self.s["_saved"] = now.timestamp()
             self.save()
-        plug = flow.get("plug")
         if plug is True:
             cur["plugged"] = True  # it runs on through the pauses until the car is unplugged
         done = plug is False if cur.get("plugged") and plug is not None else cur["quiet"] >= QUIET_S
         if done:
-            self.s["car"] = None
-            self.add("car", car_name, cur["start"], now, cur["kwh"], cur["cost"], cur["sun"], cur["batt"])
+            self.s[slot] = None
+            self.add("car", cur.get("name") or car_name, cur["start"], now, cur["kwh"], cur["cost"], cur["sun"], cur["batt"])
 
     def summary(self, days: int = 30, now: datetime | None = None) -> dict[str, Any] | None:
         runs = self.s.get("runs") or []
@@ -112,6 +124,14 @@ class UseLog:
             k = sum(r["kwh"] for r in car)
             c = sum(r["cost"] for r in car)
             out["car_month"] = {"n": len(car), "kwh": round(k, 1), "cost": round(c, 2), "avg": round(c / k, 3) if k else None} if car else None
+            names = sorted({r.get("name") for r in car if r.get("name")})
+            if out["car_month"] and len(names) > 1:  # two cars or more (#274): each its own month
+                by = {}
+                for n in names:
+                    rs = [r for r in car if r.get("name") == n]
+                    kk, cc = sum(r["kwh"] for r in rs), sum(r["cost"] for r in rs)
+                    by[n] = {"n": len(rs), "kwh": round(kk, 1), "cost": round(cc, 2), "avg": round(cc / kk, 3) if kk else None}
+                out["car_month"]["by"] = by
         return out
 
     def csv(self) -> str:
