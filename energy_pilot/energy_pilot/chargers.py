@@ -268,6 +268,8 @@ def switch_options(registry: list[dict[str, Any]], devices: dict[str, dict[str, 
         dev = e.get("device_id") or ""
         if dev and dev in skip_devices:
             continue
+        if e.get("platform") == "energy_pilot":
+            continue  # Energy Pilot's own "Charge now" - it would switch itself (#348)
         name = str((states[eid].get("attributes") or {}).get("friendly_name") or eid)
         text = (eid.split(".", 1)[1] + " " + name.lower().replace(" ", "_"))
         if NOT_CHARGER.search(text):

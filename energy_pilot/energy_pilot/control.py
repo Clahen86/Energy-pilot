@@ -986,7 +986,9 @@ class Controller:
             chosen = {p: (None if p in gone else sw) for p, sw in chosen.items()}
         for part, sw in chosen.items():
             reg = by_id.get(sw or "")
-            if not reg:
+            if not reg or reg.get("platform") == "energy_pilot":
+                # (Energy Pilot's own "Charge now" chosen as the charger's switch: it only switched itself and the
+                # charger's own Start/Stop were never used - a Growatt THOR, #348; its own controls are found instead)
                 continue
             dev = reg.get("device_id")
             # A known charger integration (Wallbox, Zaptec, Peblar …) keeps its own way even with its switch chosen by

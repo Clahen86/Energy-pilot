@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.48.2 – 2026-12-25
+- Car: Energy Pilot's own "Charge now" switch can no longer be chosen as the charger's switch - it only switched itself. A charger with Start/Stop buttons (Growatt THOR) is now started and stopped by them (#348)
+- Self-test: a battery that always gives a little (an Emaldo at 0.1-0.2 kW) passes "hold" when it gives the same as before the step (#349)
+
 ## 1.48.1 – 2026-12-25
 - Octopus Energy: the standing charge a day is read from the integration for "My bill" when none is typed in - a new one counts by itself (#347)
 
