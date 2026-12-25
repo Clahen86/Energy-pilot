@@ -1552,7 +1552,9 @@ PROFILES: dict[str, dict[str, Any]] = {
     # Emaldo (Power Core, Power Store …) through wertigpar's "Emaldo Battery" (HACS, domain emaldo; #321): a 15-minute
     # slot override over the cloud's encrypted channel. Charging and holding are written for the lease's window only,
     # the old overrides cleared first - should Energy Pilot stop, the slots run out and Emaldo's own AI takes over.
-    # Normal is the AI's plan (all overrides cleared). "charge-100" charges on; Energy Pilot ends it at the target
+    # Normal is "discharge-low" over the lease: the battery covers the house down to Emaldo's own low marker, and the sun
+    # still charges it (Emaldo's own words, #352) - the AI's plan in its place kept the power while the house bought from
+    # the grid. "charge-100" charges on; Energy Pilot ends it at the target
     # itself (the markers are the AI's own range - left alone). Its discharge covers only the house: no selling here.
     "emaldo": {
         "name": "Emaldo (cloud)",
@@ -1560,7 +1562,10 @@ PROFILES: dict[str, dict[str, Any]] = {
         "platform": "emaldo",
         "source": "integration",
         "reassert_s": 900,
-        "normal": [("emaldo.reset_to_internal", "service", {"all": True})],
+        "normal": [("emaldo.reset_to_internal", "service", {"all": True}),
+                   ("emaldo.set_slot_range", "service", {"start_time": "{lease_from}", "end_time": "{lease_to}", "action": "discharge-low"})],
+        # Energy Pilot letting go (shadow, stopped): every override cleared - Emaldo's AI takes over at once
+        "hand_back": [("emaldo.reset_to_internal", "service", {"all": True})],
         "hold": [("emaldo.reset_to_internal", "service", {"all": True}),
                  ("emaldo.set_slot_range", "service", {"start_time": "{lease_from}", "end_time": "{lease_to}", "action": "idle"})],
         "charge": [("emaldo.reset_to_internal", "service", {"all": True}),

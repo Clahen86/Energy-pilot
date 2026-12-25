@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.50.1 – 2026-12-25
+- Emaldo: when the plan uses the battery, Energy Pilot sets "discharge-low" so it covers the house (the sun still charges it) - Emaldo's AI kept the power while the house bought from the grid. Switched to shadow, the AI takes over at once (#352)
+
 ## 1.50.0 – 2026-12-25
 - Prices: tomorrow's guess can also use the wind and sun where your bidding zone makes its power (21 zones) - tested on 120 days it missed 14 % less in DK1 and 17 % less in Germany. It only gets a say where it hits better than the guess before, so it never makes it worse
 - Huawei behind an EMMA: Energy Pilot clears its own TOU charge period when a charge ends, and the self-test never puts the EMMA back on Time of use - a period left behind charged from the grid at full power, also after a restart (#278)

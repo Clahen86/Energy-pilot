@@ -275,7 +275,14 @@ class Controller:
         async with self._lock():
             want = self.intents(letting_go=True).get(part)
             if want:
-                calls = self._with_owner(part, self.calls(part, {**want, "intent": "normal"}) + self._restore(part, "normal"))
+                # A battery whose own planner takes over when Energy Pilot's orders are cleared (an Emaldo's AI, #352): its
+                # "hand_back" at once - its normal would run on for the rest of the lease after the switch to shadow
+                try:
+                    hb = (adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("hand_back")
+                except AttributeError:  # (not discovered yet: the normal way)
+                    hb = None
+                own = adapters.resolve(hb, self._pool(part), want.get("ctx") or {}) if hb else self.calls(part, {**want, "intent": "normal"})
+                calls = self._with_owner(part, own + self._restore(part, "normal"))
                 await self._hand_back_or_later(part, calls, self.__dict__.pop("_owner_calls", None))
 
     async def _hand_back_or_later(self, part: str, calls: list[dict[str, Any]], owner: list[dict[str, Any]] | None) -> None:
