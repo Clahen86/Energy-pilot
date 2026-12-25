@@ -138,9 +138,11 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     from . import batteries
 
     learned = engine.batt_learn.capacity()
-    if learned and not batteries.extras(st) and st.get("battery_kwh") and abs(float(st["battery_kwh"]) - learned) / learned > 0.05:
+    sure = getattr(engine.batt_learn, "reliable", lambda: True)()  # long runs, full within two weeks (#214)
+    if learned and sure and not st.get("capacity_ok") and not batteries.extras(st) and st.get("battery_kwh") \
+            and abs(float(st["battery_kwh"]) - learned) / learned > 0.05:
         out.append({"key": "capacity", "level": "info", "vals": {"set": float(st["battery_kwh"]), "learned": round(learned, 1)},
-                    "fix": {"battery_kwh": None}, "goto": "battery"})
+                    "fix": {"battery_kwh": None}, "dismiss": {"capacity_ok": True}, "keep": True, "goto": "battery"})
 
     # 3. Is the car part of the house use? The user's choice says otherwise than what it has seen.
     chosen, seen = st.get("ev_in_house"), engine.ev_detected

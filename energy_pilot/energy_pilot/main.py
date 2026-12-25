@@ -514,7 +514,9 @@ async def main() -> None:
                             conf[conf.index(c)] = {**c, "trip": False}
                             overview.save({"chargers": conf})
                 engine._was_plugged_extra = {i: bool(x.get("plug")) for i, x in enumerate(extra)}
-                engine.batt_learn.see(f.get("battery"), f.get("soc"), 30 / 3600, packs=f.get("batteries"))
+                bc = getattr(engine, "batt_counters", None)
+                ratio = (float(bc.s.get("ratio_in", 1.0)), float(bc.s.get("ratio_out", 1.0))) if bc is not None and bc.verified else None
+                engine.batt_learn.see(f.get("battery"), f.get("soc"), 30 / 3600, packs=f.get("batteries"), ratio=ratio)
                 if f.get("grid_measured"):
                     engine.ac_steps.see(__import__("time").time(), f)  # only on a real grid meter: a worked-out grid jumps by 1:1
                     # a sun or car sensor that is set up but has no value now is unknown, not zero (cycles.py)

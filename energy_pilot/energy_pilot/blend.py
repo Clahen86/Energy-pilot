@@ -367,6 +367,13 @@ def temp_band(temp: float) -> str:
 TAPER_BANDS = (98, 95, 90, 85)  # levels where charging is watched on its own (highest first)
 
 
+RUN_MIN = 25  # points a run must move to count as a long one
+RUNS_KEPT = 20
+RUNS_SURE = 10  # long runs each way before a size is suggested
+FULL_WEIGHT = 3.0  # a run that starts or ends full counts this many times
+FULL_DAYS = 14  # full within this many days, or the level may have drifted
+
+
 class BatteryLearner:
     """The battery's real usable capacity and efficiency - from what goes in and out against what the level shows.
 
@@ -383,7 +390,9 @@ class BatteryLearner:
         self.s.setdefault("seg", None)
 
     def see(self, batt_w: float | None, soc: float | None, hours: float, capacity: float | None = None,
-            packs: list[dict[str, Any]] | None = None) -> None:
+            packs: list[dict[str, Any]] | None = None, ratio: tuple[float, float] | None = None) -> None:
+        """ratio: the battery's own kWh counters against its power (battcount.py), when they are trusted - what
+        really went in and out per kWh the power says."""
         if batt_w is None or soc is None:
             return
         seg = self.s.get("seg")
@@ -395,11 +404,20 @@ class BatteryLearner:
                 if 0.02 <= per <= 1.0:  # 2 - 100 kWh batteries
                     key = seg["way"] + "_pp"
                     self.s[key] = (self.s.get(key) or [])[-19:] + [round(per, 4)]
+                    if moved >= RUN_MIN:
+                        # A long run (#214): the level shows whole percents, so a 10-point run can be 10 % off - long
+                        # ones are added up, and those that start or end full (where the battery sets its level
+                        # right) count the most.
+                        full = max(float(seg["soc"]), float(soc), float(seg.get("top") or 0)) >= 99
+                        rk = seg["way"] + "_runs"
+                        self.s[rk] = (self.s.get(rk) or [])[-(RUNS_KEPT - 1):] + [[round(seg["kwh"], 3), round(moved, 1), full]]
             seg = None
         if way and seg is None:
-            seg = {"way": way, "soc": soc, "kwh": 0.0}
+            seg = {"way": way, "soc": soc, "kwh": 0.0, "top": soc}
         if seg:
-            seg["kwh"] += abs(batt_w) / 1000 * hours
+            r = (ratio[0] if way == "in" else ratio[1]) if ratio and way else 1.0
+            seg["kwh"] += abs(batt_w) / 1000 * hours * (r if 0.8 <= r <= 1.25 else 1.0)
+            seg["top"] = max(float(seg.get("top") or soc), soc)
         self.s["seg"] = seg
         if packs and len(packs) > 1:
             # More than one battery (#192): the level the plan sees is theirs together, and one battery full with the
@@ -487,13 +505,35 @@ class BatteryLearner:
             return None
         return median(a), median(b), min(len(a), len(b))
 
+    def _runs_pp(self, way: str) -> tuple[float, int] | None:
+        """kWh per point from the long runs one way: added up, a run touching full counting FULL_WEIGHT times."""
+        runs = [r for r in self.s.get(way + "_runs") or [] if isinstance(r, list) and len(r) == 3 and r[1] > 0]
+        if len(runs) < 3:
+            return None
+        w = [FULL_WEIGHT if r[2] else 1.0 for r in runs]
+        return sum(x * r[0] for x, r in zip(w, runs)) / sum(x * r[1] for x, r in zip(w, runs)), len(runs)
+
     def capacity(self) -> float | None:
-        """Usable kWh, once it has seen at least three runs each way."""
+        """Usable kWh: from the long runs once there are three each way, else from the short ones (three each way)."""
+        a, b = self._runs_pp("in"), self._runs_pp("out")
+        if a and b:
+            cap = (a[0] * b[0]) ** 0.5 * 100
+            return round(cap, 1) if 2 <= cap <= 100 else None
         m = self._medians()
         if not m:
             return None
         cap = (m[0] * m[1]) ** 0.5 * 100
         return round(cap, 1) if 2 <= cap <= 100 else None
+
+    def reliable(self) -> bool:
+        """Sure enough to suggest it (#214): RUNS_SURE long runs each way, and full within FULL_DAYS - a level that
+        hasn't been set right at full for long drifts, and the size with it."""
+        a, b = self._runs_pp("in"), self._runs_pp("out")
+        if not (a and b and a[1] >= RUNS_SURE and b[1] >= RUNS_SURE):
+            return False
+        if self.s.get("full_unseen") or "last_full" not in self.s:
+            return False
+        return (time.time() - float(self.s["last_full"])) / 86400 <= FULL_DAYS
 
     def efficiency(self, datasheet: float) -> float:
         m = self._medians()
