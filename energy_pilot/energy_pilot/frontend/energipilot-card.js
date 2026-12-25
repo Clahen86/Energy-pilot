@@ -46,6 +46,8 @@ const PTAG_T = { da: ["Elpris nu", "Vis elprisen i billedet"], en: ["Power price
   fr: ["Prix actuel", "Afficher le prix dans l'image"], nl: ["Stroomprijs nu", "Stroomprijs in het beeld tonen"], sv: ["Elpris nu", "Visa elpriset i bilden"],
   nb: ["Strømpris nå", "Vis strømprisen i bildet"], it: ["Prezzo ora", "Mostra il prezzo nell'immagine"], pl: ["Cena prądu teraz", "Pokaż cenę prądu na obrazku"] };
 // the price's level today, under its number in the design's box
+const PEAK_T = { da: "Månedens top", en: "Month's peak", de: "Monatsspitze", fr: "Pointe du mois", nl: "Maandpiek", sv: "Månadens topp",
+  nb: "Månedens topp", it: "Picco del mese", pl: "Szczyt miesiąca" };
 const PLVL_T = { da: ["Billig", "Normal", "Dyr"], en: ["Cheap", "Normal", "Dear"], de: ["Günstig", "Normal", "Teuer"], fr: ["Bon marché", "Normal", "Cher"],
   nl: ["Goedkoop", "Normaal", "Duur"], sv: ["Billigt", "Normalt", "Dyrt"], nb: ["Billig", "Normal", "Dyr"], it: ["Economico", "Normale", "Caro"], pl: ["Tanio", "Normalnie", "Drogo"] };
 const SAVE_KEYS = { today: "saved_today", yesterday: "saved_yesterday", month: "saved_month", year: "saved_year", total: "saved_total" };
@@ -442,7 +444,7 @@ class EnergipilotCard extends HTMLElement {
       things: [...(f?.extra?.power > 100 ? [{ id: "extra_load", status: "running", name: (XL_T[lang] || XL_T.en)[f.extra.heat ? 0 : 1] }] : []),
         ...(attrs.engine?.things || attrs.things || [])], num: (v, d) => this._n(v, d),
       gridW: (f) => quiet(f.grid, f.gn), quiet, NOISE_W, BATT_NOISE_W, flowPaths,
-      watchedOne: (f) => f.watched, sunCap: (f) => this._sunCap(f), price: () => this._scenePrice() };
+      watchedOne: (f) => f.watched, sunCap: (f) => this._sunCap(f), price: () => this._scenePrice(), peak: () => this._scenePeak() };
   }
 
   _updateScene() {
@@ -523,9 +525,9 @@ class EnergipilotCard extends HTMLElement {
     const ep = this._hass?.states[SENSOR], t = this.t, v = this._config.view;
     let body;
     if (!ep) body = `<div class="empty">${ic("bolt", 22)}<div>${t.noData}</div></div>`;
-    else body = v === "plan" ? this._planHtml() : v === "car" ? this._carHtml() + this._moreCars() : v === "battery" ? this._batteryHtml() : v === "flow" ? `<div class="pwrap">${this._priceTag()}${this._flowHtml()}</div>`
+    else body = v === "plan" ? this._planHtml() : v === "car" ? this._carHtml() + this._moreCars() : v === "battery" ? this._batteryHtml() : v === "flow" ? `<div class="pwrap">${this._priceTag()}${this._peakTag()}${this._flowHtml()}</div>`
       : v === "savings" ? this._savingsHtml() : v === "status" ? this._statusCard() : v === "bill" ? this._billHtml()
-      : `<div class="pwrap">${this._priceTag()}${this._flowHtml()}</div>${this._statusHtml()}${this._awayOv()}${this._savingsHtml(true)}${this._batteryHtml(true)}${this._carHtml(true)}${this._moreCars(true)}${this._planHtml(true)}`;
+      : `<div class="pwrap">${this._priceTag()}${this._peakTag()}${this._flowHtml()}</div>${this._statusHtml()}${this._awayOv()}${this._savingsHtml(true)}${this._batteryHtml(true)}${this._carHtml(true)}${this._moreCars(true)}${this._planHtml(true)}`;
     const previousScene = this.shadowRoot.querySelector(".flow.design");
     const scenes = this._design() && window.EPScenes;
     this.shadowRoot.innerHTML = `<style>${CSS}${scenes?.css || ""}</style><ha-card>${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${body}</ha-card>`;
@@ -587,6 +589,24 @@ class EnergipilotCard extends HTMLElement {
     if (!p) return "";
     const k = PTAG_T[lang(this._hass)] || PTAG_T.en;
     return `<div class="ptag"><div class="ptl"><i id="ptag-dot" style="background:${p.col};color:${p.col}"></i>${esc(k[0])}</div><div class="ptv"><b id="ptag-v" style="color:${p.col}">${this._n(p.v, 2)}</b><span>${esc(p.unit)}</span></div></div>`;
+  }
+  // A power (capacity) tariff (#350): this month's peak so far against its limit - green, yellow from 80 %, red over
+  _peakNow() {
+    const p = this._hass.states[SENSOR]?.attributes?.month_peak;
+    if (!p || p.kw == null) return null;
+    const r = p.limit ? p.kw / p.limit : null, col = r == null ? "#8b93a3" : r > 1.01 ? "#ff6b6b" : r >= 0.8 ? "#f5b544" : "#3ddc97";
+    return { kw: p.kw, limit: p.limit, col, lbl: PEAK_T[lang(this._hass)] || PEAK_T.en };
+  }
+  _peakTag() {
+    // In a design the peak is a line in the price box (scenes.js) - the corner is the plain flow's
+    if (!this._priceOn() || this._design()) return "";
+    const p = this._peakNow();
+    if (!p) return "";
+    return `<div class="ptag pk"><div class="ptl">${esc(p.lbl)}<i style="background:${p.col};color:${p.col}"></i></div><div class="ptv"><b style="color:${p.col}">${this._n(p.kw, 1)}</b><span>${p.limit != null ? `/ ${this._n(p.limit, 1)} kW` : "kW"}</span></div></div>`;
+  }
+  _scenePeak() {
+    const p = this._priceOn() ? this._peakNow() : null;
+    return p ? `${p.lbl} ${this._n(p.kw, 1)}${p.limit != null ? " / " + this._n(p.limit, 1) : ""} kW` : "";
   }
   _scenePrice() {
     if (!this._priceOn()) return null;
@@ -665,7 +685,7 @@ class EnergipilotCard extends HTMLElement {
     const [pv, pvu] = this._split(f.pv), [ho, hou] = this._split(f.house), [gr, gru] = this._split(f.grid), [ev, evu] = this._split(f.ev);
     const ring = `<circle r="${r}" fill="none" stroke="#a78bfa" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - (f.soc || 0) / 100)}" transform="rotate(-90)" id="soc"/>`;
     const sc = cardSceneInfo(this._hass, this._config);
-    return `<div class="flow">${cardSceneSvg(sc)}<svg class="dia" viewBox="-20 -20 400 352"><defs><filter id="sc-blur2" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="2"/></filter><filter id="sc-blur4" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter><filter id="g${this._uid}" filterUnits="userSpaceOnUse" x="-40" y="-40" width="480" height="430"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+    return `<div class="flow">${cardSceneSvg(sc)}<svg class="dia" viewBox="-20 -20 400 ${h.ev || f.watched || f.extra ? 352 : 240}"><defs><filter id="sc-blur2" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="2"/></filter><filter id="sc-blur4" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter><filter id="g${this._uid}" filterUnits="userSpaceOnUse" x="-40" y="-40" width="480" height="430"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
       ${h.pv ? '<path class="base" d="M180 74 L180 116"/>' : ""}${h.grid ? '<path class="base" d="M286 150 L214 150"/>' : ""}
       ${h.battery ? '<path class="base" d="M74 150 L146 150"/>' : ""}${h.ev ? '<path class="base" d="M180 184 L180 228"/>' : ""}
       ${flowBeams(f, "g" + this._uid)}
@@ -974,6 +994,7 @@ const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display
   .ptag { position:absolute; top:clamp(8px, 3cqw, 12px); left:clamp(10px, 3.5cqw, 14px); z-index:2; pointer-events:none; line-height:1.1; }
   .ptag .ptl { display:flex; align-items:center; gap:6px; font-size:clamp(9px, 2.7cqw, 10.5px); font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--secondary-text-color); }
   .ptag .ptl i { width:7px; height:7px; border-radius:50%; box-shadow:0 0 8px currentColor; }
+  .ptag.pk { left:auto; right:clamp(10px, 3.5cqw, 14px); text-align:right; } .ptag.pk .ptl, .ptag.pk .ptv { justify-content:flex-end; }
   .ptag .ptv { margin-top:4px; display:flex; align-items:baseline; gap:4px; } .ptag .ptv b { font-size:clamp(17px, 6.2cqw, 24px); font-weight:750; font-variant-numeric:tabular-nums; }
   .ptag .ptv span { font-size:clamp(10px, 3cqw, 12px); font-weight:600; color:var(--secondary-text-color); }
   .flow { padding:8px 10px 0; position:relative; overflow:hidden; } .flow svg.dia { width:100%; height:auto; display:block; overflow:visible; position:relative; }

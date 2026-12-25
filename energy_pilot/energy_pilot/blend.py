@@ -84,6 +84,27 @@ class Mixer:
         earned = s["cdays"] >= MIN_DAYS[kind] and s["moved"] < s["own"]
         s["wc"] = round(float(s.get("wc", 0.0)) + STEP * ((alpha if earned else 0.0) - float(s.get("wc", 0.0))), 3)
 
+    def zone_share(self, kind: str) -> float:
+        return float((self.state.get(kind) or {}).get("wz", 0.0))
+
+    def update_zone(self, kind: str, err_base: float | None, err_zone: float | None, days: int) -> None:
+        """The guess from the zone's own wind and sun (zonewx.py) against the guess as it was, scored on the same hours
+        each night. A say only after MIN_DAYS such nights and only while it hits better here - then a share by inverse
+        squared error, moved a third of the way a night; back to nothing by itself when it stops helping. So it can
+        never make the guess worse than before."""
+        if err_base is None or err_zone is None:
+            return
+        s = self.state.setdefault(kind, {"w": 0.0, "simple": None, "ml": None, "days": 0})
+        smooth = lambda old, new: new if old is None else round(0.8 * old + 0.2 * new, 4)  # noqa: E731
+        s["zbase"] = smooth(s.get("zbase"), err_base)
+        s["zone"] = smooth(s.get("zone"), err_zone)
+        s["zdays"] = int(s.get("zdays", 0)) + 1
+        target = 0.0
+        if s["zdays"] >= MIN_DAYS[kind] and days >= MIN_DAYS[kind] and s["zone"] < s["zbase"]:
+            ib, iz = 1 / max(1e-6, s["zbase"]) ** 2, 1 / max(1e-6, s["zone"]) ** 2
+            target = iz / (ib + iz)
+        s["wz"] = round(float(s.get("wz", 0.0)) + STEP * (target - float(s.get("wz", 0.0))), 3)
+
     @staticmethod
     def mix(simple: float | None, ml: float | None, w: float) -> float | None:
         if ml is None or w <= 0:
@@ -186,6 +207,10 @@ class PriceModel:
         except (OSError, ValueError):
             pass
         self.model: Any = None
+        self.zone_model: Any = None  # the same, with the zone's wind and sun (zonewx.py) - only where it hits better
+        self.zone_wx: Any = None
+        self.zone_days = 0
+        self.zone_score: tuple[float | None, float | None] = (None, None)
 
     def save(self) -> None:
         try:
@@ -256,6 +281,30 @@ class PriceModel:
         return [when.hour, when.weekday(), float(is_day_off(when.date())), float(w.get("wind") or 0), float(w.get("sun") or 0),
                 float(w.get("temp") or 10), y, level]
 
+    def _zfeatures(self, when: datetime, w: dict[str, float] | None) -> list[float] | None:
+        base = self._features(when, w)
+        z = self.zone_wx.at(self.key(when)) if self.zone_wx is not None else None
+        return base + z if base is not None and z is not None and len(z) == self.zone_wx.width else None
+
+    def _train_zone(self, tz: Any) -> None:
+        """The zone model - on the hours with the zone's weather (it learns as the archive and the days fill in)."""
+        self.zone_model, self.zone_days = None, 0
+        if self.zone_wx is None:
+            return
+        X, y, days = [], [], set()
+        for k, v in self.hist.items():
+            when = datetime.fromisoformat(k + ":00").replace(tzinfo=tz)
+            if (f := self._zfeatures(when, None)) is not None:
+                X.append(f)
+                y.append(v)
+                days.add(when.date())
+        self.zone_days = len(days)
+        if len(days) < 7:
+            return
+        from sklearn.ensemble import HistGradientBoostingRegressor
+
+        self.zone_model = HistGradientBoostingRegressor(max_iter=200, learning_rate=0.06, max_depth=4, min_samples_leaf=6).fit(X, y)
+
     def train(self, weather: Any, tz: Any) -> int:
         X, y, days = [], [], set()
         for k, v in self.hist.items():
@@ -274,6 +323,10 @@ class PriceModel:
         from sklearn.ensemble import HistGradientBoostingRegressor
 
         self.model = HistGradientBoostingRegressor(max_iter=200, learning_rate=0.06, max_depth=4, min_samples_leaf=6).fit(X, y)
+        try:
+            self._train_zone(tz)
+        except Exception:  # noqa: BLE001 - the guess as before
+            self.zone_model = None
         return len(days)
 
     def ml(self, when: datetime, weather: Any) -> float | None:
@@ -292,34 +345,47 @@ class PriceModel:
             return {}
         return {h: round(float(v), 4) for (h, _), v in zip(rows, self.model.predict([f for _, f in rows]))}
 
-    def estimate(self, hours: list[datetime], weather: Any, share: float) -> dict[datetime, float]:
+    def _zone_many(self, hours: list[datetime]) -> dict[datetime, float]:
+        if self.zone_model is None:
+            return {}
+        rows = [(h, f) for h in hours if (f := self._zfeatures(h, None))]
+        if not rows:
+            return {}
+        return {h: round(float(v), 4) for (h, _), v in zip(rows, self.zone_model.predict([f for _, f in rows]))}
+
+    def estimate(self, hours: list[datetime], weather: Any, share: float, zshare: float = 0.0) -> dict[datetime, float]:
         # The same hours asked again within 10 minutes (every answer to the app and the companion plans): the last
         # answer - the guess for prices not out yet doesn't change that fast (it held the app up 4 s at night, #216)
-        key = (tuple(hours), id(self.model), round(share, 3), int(time.time() // 600))
+        key = (tuple(hours), id(self.model), id(self.zone_model), round(share, 3), round(zshare, 3), int(time.time() // 600))
         if (memo := getattr(self, "_memo", None)) and memo[0] == key:
             return dict(memo[1])
         out = {}
-        mls = self._ml_many(hours, weather)
+        mls, zs = self._ml_many(hours, weather), self._zone_many(hours)
         for h in hours:
-            s, m = self.simple(h), mls.get(h)
-            v = Mixer.mix(s, m, share)
+            s, m, z = self.simple(h), mls.get(h), zs.get(h)
+            base = Mixer.mix(s, m, share)
+            v = Mixer.toward(base, z, zshare)  # the zone guess only as far as it has earned here
             if v is not None:
                 out[h] = v
                 k = self.key(h)
                 if k not in self.hist and k not in self.made:
-                    self.made[k] = {"simple": s, "ml": m}
+                    self.made[k] = {"simple": s, "ml": m, "base": base, "zone": z}
         self._memo = (key, dict(out))
         return out
 
     def score(self, now: datetime) -> tuple[float | None, float | None]:
-        """The forecasts made earlier, against the real prices that came since."""
-        ps, pm = [], []
+        """The forecasts made earlier, against the real prices that came since (the zone guess's: self.zone_score)."""
+        ps, pm, pb, pz = [], [], [], []
         for k in [k for k in self.made if k in self.hist]:
             f, real = self.made.pop(k), self.hist[k]
             if f.get("simple") is not None:
                 ps.append((f["simple"], real))
             if f.get("ml") is not None:
                 pm.append((f["ml"], real))
+            if f.get("base") is not None and f.get("zone") is not None:  # the same hours for both: a fair match
+                pb.append((f["base"], real))
+                pz.append((f["zone"], real))
+        self.zone_score = (mae(pb), mae(pz))
         cut = self.key(now - timedelta(days=3))
         self.made = {k: v for k, v in self.made.items() if k >= cut}
         self.save()

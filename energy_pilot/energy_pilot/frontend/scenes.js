@@ -548,7 +548,7 @@
       battery: [...kwPair(batt == null ? null : power.batt), [power.batt > 0 ? T.charging : power.batt < 0 ? T.discharging : T.idle, f.soc == null ? "" : `${num(f.soc, 0)} %`].filter(Boolean).join(" · ")],
       car: [...kwPair(f.ev == null ? null : power.ev), power.ev > 0 ? T.charging : power.ev < 0 ? T.discharging : f.plug ? T.plugged : T.notPlugged],
       watched: [...kwPair(wt?.power), wt?.soc == null ? T.idle : `${num(wt.soc, 0)} %`],
-      ...(ctx.price?.() ? { price: [num(ctx.price().v, 2), ctx.price().unit || "", ctx.price().cap || ""] } : {}),
+      ...(ctx.price?.() ? { price: [num(ctx.price().v, 2), ctx.price().unit || "", [ctx.price().cap, ctx.peak?.()].filter(Boolean).join(" · ")] } : {}),
     };
   }
 
@@ -726,11 +726,12 @@
         <g opacity="${(1 - cloud / 140).toFixed(2)}"><circle cx="${x}" cy="${y}" r="120" fill="url(#dzmoon)"/><path d="M${x + 6} ${y - 30}a30 30 0 1 0 22 50a24 24 0 1 1 -22 -50z" fill="#f2f5ff"/></g>`;
     }
     const veil = cloud > 40 || /rain|pouring|snow|fog|lightning/.test(sc?.condition || "") ? `<div class="dz-shade" style="background:linear-gradient(180deg,rgba(120,130,150,${(cloud / 100 * .38).toFixed(2)}),rgba(60,70,90,${(cloud / 100 * .18).toFixed(2)}) 55%,transparent)"></div>` : "";
+    // (the price box narrow in a portrait: a peak line under it wraps instead of reaching the grid's box, #350)
     const tag = (id, key, label, small = false) => {
       const at = key === "price" ? PRICE_AT[d]?.[wide ? "w" : "p"] : null;
       const [x, y, side] = at ? [left + at[0] * width, top + at[1] * height] : positions[key] || portraitWatched[d];
       const [val, unit, cap] = values[id];
-      return `<div class="dz-tag${small ? " sm" : ""}${side === "r" ? " r" : ""}" style="left:${(x-left)/width*100}%;top:${(y-top)/height*100}%;--room:${Math.max(18, (side === "r" ? x - left : left + width - x) / width * 100 - 2.5).toFixed(1)}cqw;--tc:${key === "price" ? (ctx.price?.()?.col || "#f5b544") : wiredColors[key] || "#d7dbe3"}"><b>${esc(label)}</b><span class="n-val" id="v-${id}">${val}<span class="n-unit" id="u-${id}">${unit ? " " + unit : ""}</span></span><span class="n-cap" id="c-${id}">${esc(cap)}</span></div>`;
+      return `<div class="dz-tag${small ? " sm" : ""}${side === "r" ? " r" : ""}" style="left:${(x-left)/width*100}%;top:${(y-top)/height*100}%;--room:${(key === "price" && !wide ? 19.5 : Math.max(18, (side === "r" ? x - left : left + width - x) / width * 100 - 2.5)).toFixed(1)}cqw;--tc:${key === "price" ? (ctx.price?.()?.col || "#f5b544") : wiredColors[key] || "#d7dbe3"}"><b>${esc(label)}</b><span class="n-val" id="v-${id}">${val}<span class="n-unit" id="u-${id}">${unit ? " " + unit : ""}</span></span><span class="n-cap" id="c-${id}">${esc(cap)}</span></div>`;
     };
     const Lb = DZ_LBL[lang] || DZ_LBL.en, wt = watchedOne(f);
     const things = dzThings(ctx), [hx, hy] = positions.home;

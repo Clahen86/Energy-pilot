@@ -448,7 +448,13 @@ class SelfTest:
         return (self.ctl.ha.states.get(e or "") or {}).get("state") in (None, "unavailable", "unknown")
 
     async def _restore(self) -> None:
-        saved = self.state.get("saved") or getattr(self, "_mem", None) or {}
+        saved = dict(self.state.get("saved") or getattr(self, "_mem", None) or {})
+        # An EMMA on the owner's own TOU plan: the test wrote its periods over the owner's (the EMMA keeps one plan), so
+        # TOU again would run Energy Pilot's - it charged from the grid at full power, through restarts (#278). Left on
+        # maximum self-consumption, and the owner is told to put the own periods back first.
+        emma_tou = [e for e, v in saved.items() if re.search(r"emma_ess_control_mode$", e) and re.search(r"time.?of.?use", str(v), re.I)]
+        for e in emma_tou:
+            saved.pop(e)
         calls = self._restore_calls(saved)
         result = await self._put_back(calls)
         left = [c["data"]["entity_id"] for c in calls if self.ctl._matches(c) is False]
@@ -459,7 +465,8 @@ class SelfTest:
                      if k.startswith("reg:") and str(result).startswith("failed")]  # said, never silently dropped
         self._mem = {}
         self._save(saved={}, restored={"result": result, "left": [{"entity": e, "value": saved[e]} for e in left] + regs_left,
-                                       "pending": pending or None, "pending_since": time.time() if pending else None})
+                                       "pending": pending or None, "pending_since": time.time() if pending else None,
+                                       "emma_tou": bool(emma_tou) or None})
 
     async def _put_back(self, calls: list[dict[str, Any]]) -> str:
         """Each setting back on its own, within its control's limits: a value the control won't take (SolaX' 6553.5,

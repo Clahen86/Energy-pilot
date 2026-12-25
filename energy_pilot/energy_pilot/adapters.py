@@ -525,7 +525,11 @@ PROFILES: dict[str, dict[str, Any]] = {
                                    (r"^select\..*emma_ess_control_mode$", "select", "re:time.?of.?use")],
                         "hold": [("huawei_solar.set_tou_periods", "service", {"device_id": "{emma_device}", "periods": "{tou_hold}"}),
                                  (r"^select\..*emma_ess_control_mode$", "select", "re:time.?of.?use")],
-                        "normal": [(r"^select\..*emma_ess_control_mode$", "select", r"re:max\w*.?self.?consum")],
+                        # Normal: Energy Pilot's charge period cleared first (only the minute at midnight left), then
+                        # maximum self-consumption - a period left in the plan charged from the grid at full power each
+                        # week once the EMMA was put back on TOU, through restarts too (#278)
+                        "normal": [("huawei_solar.set_tou_periods", "service", {"device_id": "{emma_device}", "periods": "{tou_hold}"}),
+                                   (r"^select\..*emma_ess_control_mode$", "select", r"re:max\w*.?self.?consum")],
                         # The TOU refused (an older integration without it for the EMMA): a timed charge instead, 20
                         # minutes at a time and renewed - the inverter's own timer ends it ("stop" isn't obeyed, #278)
                         "force": {"reassert_s": 600,

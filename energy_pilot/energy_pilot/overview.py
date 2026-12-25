@@ -1411,7 +1411,8 @@ class Overview:
                     if last < t < end and "price" not in hours.get(t.astimezone(tz).strftime("%Y-%m-%dT%H%z"), {})]
             if gaps:
                 eng = self.engine
-                est = eng.price_model.estimate(gaps, eng.weather if eng.weather and eng.weather.hours else None, eng.mixer.share("price"))
+                est = eng.price_model.estimate(gaps, eng.weather if eng.weather and eng.weather.hours else None, eng.mixer.share("price"),
+                                              eng.mixer.zone_share("price") if hasattr(eng.mixer, "zone_share") else 0.0)
                 # Octopus Agile: Agile Predict's forecast for the whole market wins over the own estimate.
                 agile = getattr(eng, "agile_forecast", None) or {}
                 if agile:

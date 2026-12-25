@@ -138,6 +138,8 @@ class Cards:
             # the extra load's own meter (a heat pump, #341): the card shows it on its own, read live from roles
             "extra_heat": bool((o._extra_now(o.ha.states) or {}).get("heat")),
             "extra_power": (o.extra_power_ents() or [None])[0],  # its meter, also when picked in the forecast field
+            # a power (capacity) tariff: this month's peak so far and its limit, to the nearest 0.1 kW - only then (#350)
+            "month_peak": _month_peak(o),
             "grid_noise": o.settings.get("grid_noise"),  # "Hide small grid flows": the card follows it like the app  # (SolaX/Solis PCC count buying as minus: the card turns it like the app)
             # how long the battery lasts (runtime.py) - to the nearest 10 minutes, so it isn't written every round
             "runtime": _runtime(snap.get("runtime")),
@@ -148,7 +150,7 @@ class Cards:
                       if k not in ("elevation", "azimuth", "cloud", "wind")} or None,
         }
         sc = attrs["scene"] or {}
-        key = json.dumps([decision.get("key"), decision.get("target"), attrs["plan"], attrs["ev"], attrs["cars"], attrs["roles"], attrs["solar"], attrs["runtime"], attrs["ev_in_house"], attrs["bill"], attrs["packs"], attrs["extra_power"],
+        key = json.dumps([decision.get("key"), decision.get("target"), attrs["plan"], attrs["ev"], attrs["cars"], attrs["roles"], attrs["solar"], attrs["runtime"], attrs["ev_in_house"], attrs["bill"], attrs["packs"], attrs["extra_power"], attrs["month_peak"],
                           sc.get("time"), sc.get("condition"), sc.get("season"), (sc.get("holiday") or {}).get("key"),
                           sc.get("outdoor") is not None and sc["outdoor"] <= 0],
                          sort_keys=True, default=str)
@@ -202,3 +204,15 @@ def _bill(o) -> dict[str, Any] | None:
 def _cars(cars):
     """The extra cars for the card - their power to the nearest 100 W, so the sensor isn't written every round."""
     return [{**c, "power": round(c["power"], -2) if c.get("power") is not None else None} for c in cars] if cars else None
+
+
+def _month_peak(o: Any) -> dict[str, float] | None:
+    """{kw, limit} for the card's box (as the app's) - None without a power tariff."""
+    try:
+        pt = o.engine.power_tariff() if getattr(o, "engine", None) else None
+        if not pt or pt.get("level_kw") is None:
+            return None
+        lim = pt.get("limit_kw")
+        return {"kw": round(float(pt["level_kw"]), 1), "limit": round(float(lim), 1) if lim is not None else None}
+    except Exception:  # noqa: BLE001 - only for the card
+        return None

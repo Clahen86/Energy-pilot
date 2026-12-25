@@ -2283,6 +2283,30 @@ class Engine:
         if self.service_failed and not was:
             _LOGGER.warning("%s gave no prices through its action - Energy Pilot's own spot prices are used meanwhile", platform)
 
+    async def _zone_weather(self) -> None:
+        """The wind and sun where the bidding zone makes its power (zonewx.py), for tomorrow's price guess - every 6 hours.
+        A zone without places in the list, or no internet: the guess as before."""
+        from . import zonewx
+        from .sources import price_area
+
+        if self.ha.session is None:
+            return
+        st = self.ov.settings
+        area = zonewx.zone_for(st.get("price_area") or price_area(float(self.ha.config.get("latitude") or 56),
+                                                                  float(self.ha.config.get("longitude") or 10), self.ha.config.get("country")))
+        zw = getattr(self, "zone_wx", None)
+        if area is None:
+            self.zone_wx = self.price_model.zone_wx = None
+            return
+        if zw is None or zw.area != area:
+            zw = self.zone_wx = zonewx.ZoneWeather(self.ha.session, area, self.tz, self.ov.file.parent)
+            self.price_model.zone_wx = zw
+        try:
+            await zw.refresh()
+        except Exception:  # noqa: BLE001 - tried again in 6 hours
+            zw._at = time.time()
+            _LOGGER.debug("No zone weather from Open-Meteo", exc_info=True)
+
     async def refresh_sources(self) -> None:
         """Every few minutes: weather (hourly), and own prices/solar forecast where the home has none."""
         from .sources import fetch_prices, price_area, solar_forecast
@@ -2295,6 +2319,7 @@ class Engine:
                     self.net_ok()  # really fetched (it's kept an hour) - not just the kept copy
             except Exception as exc:  # noqa: BLE001
                 self.net_failed("weather", exc)
+        await self._zone_weather()
         st = self.ov.settings
         country = (self.ha.config.get("country") or "").upper()
         from .sources import ZONES, tou_prices
@@ -2835,6 +2860,8 @@ class Engine:
             es, em = self.price_model.score(now)
             if es is not None or em is not None:
                 self.mixer.update("price", es, em, self.price_days)
+            eb, ez = getattr(self.price_model, "zone_score", (None, None))
+            self.mixer.update_zone("price", eb, ez, getattr(self.price_model, "zone_days", 0))
             await self._tune(report["day"])
             self.learning.save()
         if report:

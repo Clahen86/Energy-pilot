@@ -44,7 +44,10 @@ def test_behind_an_emma_by_its_tou_plan():
     assert charge[0]["data"]["periods"].endswith("/+") and len(charge[0]["data"]["periods"].split("/")[1]) == 1  # today only
     hold = c.calls("battery", {"intent": "hold", "ctx": ctx})
     assert hold[0]["data"]["periods"].startswith("00:00-00:01/")
-    assert services(c.calls("battery", {"intent": "normal", "ctx": ctx})) == [("select", "select_option")]
+    normal = c.calls("battery", {"intent": "normal", "ctx": ctx})
+    # (#278 again: its charge period cleared first - one left behind ran each week once the EMMA was back on TOU)
+    assert services(normal) == [("huawei_solar", "set_tou_periods"), ("select", "select_option")]
+    assert normal[0]["data"]["periods"].startswith("00:00-00:01/") and normal[-1]["data"]["option"] == "maximum_self_consumption"
     assert charge[-1]["data"]["option"] == "time_of_use"
     assert "export" not in c.profile_steps()
     assert c._restore("battery", "charge") == []
@@ -97,3 +100,30 @@ def test_a_stored_fix_to_fully_fed_is_never_used():
 
     assert not safe_shared_fix("normal", "maximum_self_consumption", "fully_fed_to_grid")
     assert not safe_shared_fix("hold", "time_of_use", "third_party_dispatch")
+
+
+def test_the_self_test_never_puts_the_emma_back_on_tou(tmp_path):
+    """#278: the owner's EMMA on TOU before the test - put back on TOU it ran the test's charge period (its own periods
+    written over), charging from the grid through restarts. Left on self-consumption, and the owner told."""
+    from energy_pilot.selftest import SelfTest
+
+    t = SelfTest.__new__(SelfTest)
+    sent = []
+    class Ov:
+        settings = {"selftest": {"saved": {"select.emma_ess_control_mode": "time_of_use", "number.batteries_grid_charge_cutoff_soc": "95"}}}
+
+        def save(self, d):
+            self.settings.update(d)
+
+    t.ov = Ov()
+
+    async def put_back(calls):
+        sent.extend(calls)
+        return "ok"
+
+    t._put_back = put_back
+    t.ctl = type("C", (), {"_matches": lambda self, c: True, "ha": type("H", (), {"states": {}})()})()
+    t._followed = lambda: set()
+    asyncio.run(t._restore())
+    assert [c["data"]["entity_id"] for c in sent] == ["number.batteries_grid_charge_cutoff_soc"]  # not the EMMA's mode
+    assert t.state["restored"]["emma_tou"] is True

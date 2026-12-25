@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.50.0 – 2026-12-25
+- Prices: tomorrow's guess can also use the wind and sun where your bidding zone makes its power (21 zones) - tested on 120 days it missed 14 % less in DK1 and 17 % less in Germany. It only gets a say where it hits better than the guess before, so it never makes it worse
+- Huawei behind an EMMA: Energy Pilot clears its own TOU charge period when a charge ends, and the self-test never puts the EMMA back on Time of use - a period left behind charged from the grid at full power, also after a restart (#278)
+- Energy flow: a capacity tariff shows this month's peak as a box like the price, in the app and on the dashboard card - in the designs as a line in the price box (#350)
+- Energy flow: no empty band below it when there's no car, extra load or other battery (#350)
+
 ## 1.49.1 – 2026-12-25
 - App: the designs' drawing code is fetched again when it changes - phones kept an old one, without the new clouds, fog and price box
 

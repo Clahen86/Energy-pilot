@@ -1702,9 +1702,27 @@ function priceCorner() {
   return `<g class="pnow"><text x="-12" y="-4" font-size="9.5" font-weight="700" letter-spacing=".8" fill="var(--muted)">${esc(p.lbl.toUpperCase())}</text>
     <circle cx="-8" cy="12" r="3.2" fill="${p.col}"/><text x="0" y="18" font-size="19" font-weight="750" fill="${p.col}">${esc(num(p.v, 2))}<tspan font-size="10" font-weight="600" fill="var(--muted)" dx="4">${esc(p.unit)}</tspan></text></g>`;
 }
+// A power (capacity) tariff (#350): this month's peak so far against its limit, in the corner opposite the price (in
+// a design: a line in the price box) - green, yellow from 80 % of the limit, red over. Only with such a tariff.
+function peakNow() {
+  const p = data?.month_peak;
+  if (!p || p.kw == null) return null;
+  const r = p.limit ? p.kw / p.limit : null;
+  return { kw: p.kw, limit: p.limit, col: r == null ? "#8b93a3" : r > 1.01 ? "#ff6b6b" : r >= 0.8 ? "#f5b544" : "#3ddc97", lbl: T_PEAK[L] || T_PEAK.en };
+}
+function peakCorner() {
+  const p = peakNow();
+  if (!p) return "";
+  return `<g class="pknow" text-anchor="end"><text x="372" y="-4" font-size="9.5" font-weight="700" letter-spacing=".8" fill="var(--muted)">${esc(p.lbl.toUpperCase())}</text>
+    <text x="372" y="18" font-size="19" font-weight="750" fill="${p.col}">${esc(num(p.kw, 1))}<tspan font-size="10" font-weight="600" fill="var(--muted)" dx="4">${p.limit != null ? `/ ${esc(num(p.limit, 1))} kW` : "kW"}</tspan></text></g>`;
+}
+function scenePeak() {
+  const p = peakNow();
+  return p ? `${p.lbl} ${num(p.kw, 1)}${p.limit != null ? " / " + num(p.limit, 1) : ""} kW` : "";
+}
 function sceneContext(sceneWidth = $("#flow")?.clientWidth || (homeWideLayout.matches ? 600 : 0)) {
   return { sceneWidth, lang: L, T, verbs: T_SETUP[L] || T_SETUP.en, num, gridW, quiet, NOISE_W, BATT_NOISE_W,
-    flowPaths, watchedOne, sunCap, scene: sceneInfo(), things: data?.engine?.things, sceneArt, price: priceNow };
+    flowPaths, watchedOne, sunCap, scene: sceneInfo(), things: data?.engine?.things, sceneArt, price: priceNow, peak: scenePeak };
 }
 
 // The inverter Energy Pilot steers, once chosen among several (#339)
@@ -1734,8 +1752,9 @@ function flowSvg(f) {
   const socRing = `<circle r="${r}" fill="none" stroke="var(--batt)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - soc / 100)}" transform="rotate(-90)" id="socring"/>`;
   const [pv, pvu] = split(f.pv), [ho, hou] = split(f.house), [gr, gru] = split(f.grid), [ev, evu] = split(f.ev);
   const sc = sceneInfo();
-  return `<svg viewBox="-20 -20 400 352"><defs><filter id="sc-blur2" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="2"/></filter><filter id="sc-blur4" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter><filter id="glow" filterUnits="userSpaceOnUse" x="-40" y="-40" width="480" height="430"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-    ${priceCorner()}${h.pv ? '<path class="base" d="M180 74 L180 116"/>' : ""}${h.grid ? '<path class="base" d="M286 150 L214 150"/>' : ""}
+  // only as tall as what is in it: no car, extra load or other battery below - no empty band (#350)
+  return `<svg viewBox="-20 -20 400 ${h.ev || f.extra || watchedOne(f) ? 352 : 240}"><defs><filter id="sc-blur2" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="2"/></filter><filter id="sc-blur4" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter><filter id="glow" filterUnits="userSpaceOnUse" x="-40" y="-40" width="480" height="430"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+    ${priceCorner()}${peakCorner()}${h.pv ? '<path class="base" d="M180 74 L180 116"/>' : ""}${h.grid ? '<path class="base" d="M286 150 L214 150"/>' : ""}
     ${h.battery ? '<path class="base" d="M74 150 L146 150"/>' : ""}${h.ev ? '<path class="base" d="M180 184 L180 228"/>' : ""}
     ${flowBeams(f, "glow")}
     ${h.pv ? node("sun", 180, 40, "var(--sun)", pv, pvu, sunCap(f), "", "above", (f.pv || 0) > 30, sunIcon(sc)) : ""}
@@ -2859,7 +2878,7 @@ function home() {
       d.house_other != null ? `${d.house_other_appdaemon ? (T.xYourAD) : (T.xOtherForecast)}: ${num(d.house_other, 1)} kWh` : (T.xExpected)) : "",
   ].join("");
   const parts = {
-    flow: `<div class="card flow fade${design() ? " design" : ""}" id="flowcard">${design() ? "" : sceneSvg()}<div id="flow">${flowSvg(f)}</div>${peakLine(d)}</div>`,
+    flow: `<div class="card flow fade${design() ? " design" : ""}" id="flowcard">${design() ? "" : sceneSvg()}<div id="flow">${flowSvg(f)}</div>${design() && !priceNow() ? peakLine(d) : ""}</div>`,
     status: `${dec ? `<div class="card status fade" style="--c:${DECCOL[dec.kind]}"><div class="dotc">${icon(DECICON[dec.kind])}</div>
       <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(empty ? (RT[L] || RT.en).empty : dec.text)}</h2><p>${esc(reason)}</p>${(() => { const w = blk || empty || dec.key === "AT_MIN" ? "" : whyNum(d.why_now || nowHour(d), d); return w ? `<p class="muted">${esc(w)}</p>` : ""; })()}${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}${nextLine(d)}
       ${dec.other ? `<p class="muted">${esc(T.otherSays.replace("{x}", dec.other.text.toLowerCase()))}</p>` : ""}
@@ -4995,10 +5014,23 @@ function testCard() {
     const send = repState ? reportBlock(s.report_url || null) : `<button class="stgo" style="margin-top:8px" data-rep-open>${TR.send}</button>`;
     foot = `${bad ? `<div class="stnote warn">${t.failNote}</div>${send}` : fixed ? `<div class="stnote">${t.fixedNote.replace("{n}", fixed)}</div>` : `<div class="stnote">${t.allOk}</div>`}
       ${left.length ? `<div class="stnote warn">${t.left.replace("{x}", left.map((x) => `${esc(x.entity)} = ${esc(x.value)}`).join(", "))}</div>` : `<div class="muted" style="margin-top:8px">${t.back}</div>`}
+      ${s.restored?.emma_tou ? `<div class="stnote warn">${esc(T_EMMATOU[L] || T_EMMATOU.en)}</div>` : ""}
       <button class="ghostbtn" style="margin-top:8px" data-st-clear>${t.again}</button>`;
   }
   return `<div class="card fade stcard">${head}<ul class="ststeps">${rows.join("")}</ul>${foot}${shareRow(s)}</div>`;
 }
+// The EMMA was on the owner's own TOU plan: the test wrote its periods over it, so it is left on maximum self-consumption (#278)
+const T_EMMATOU = {
+  da: "Din EMMA stod på \u201cTime of use\u201d. Testen skrev over dine TOU-perioder, så EMMA står nu på \u201cMaksimalt eget forbrug\u201d. Læg dine egne perioder ind igen i FusionSolar, før du skifter tilbage til TOU.",
+  en: "Your EMMA was on \u201cTime of use\u201d. The test wrote over your TOU periods, so the EMMA is now on \u201cMaximum self-consumption\u201d. Put your own periods back in FusionSolar before you switch back to TOU.",
+  de: "Dein EMMA stand auf \u201eTime of use\u201c. Der Test hat deine TOU-Zeiträume überschrieben, daher steht der EMMA jetzt auf \u201eMaximaler Eigenverbrauch\u201c. Trage deine eigenen Zeiträume in FusionSolar wieder ein, bevor du zurück auf TOU stellst.",
+  fr: "Votre EMMA était sur \u00ab Time of use \u00bb. Le test a écrasé vos périodes TOU, l'EMMA est donc sur \u00ab Autoconsommation maximale \u00bb. Remettez vos propres périodes dans FusionSolar avant de repasser en TOU.",
+  nl: "Je EMMA stond op \u201cTime of use\u201d. De test heeft je TOU-periodes overschreven, dus de EMMA staat nu op \u201cMaximaal eigen verbruik\u201d. Zet je eigen periodes terug in FusionSolar voordat je weer naar TOU schakelt.",
+  sv: "Din EMMA stod på \u201dTime of use\u201d. Testet skrev över dina TOU-perioder, så EMMA står nu på \u201dMaximal egenförbrukning\u201d. Lägg in dina egna perioder igen i FusionSolar innan du byter tillbaka till TOU.",
+  nb: "EMMA-en din sto på \u00abTime of use\u00bb. Testen skrev over TOU-periodene dine, så EMMA står nå på \u00abMaksimalt eget forbruk\u00bb. Legg inn dine egne perioder igjen i FusionSolar før du bytter tilbake til TOU.",
+  it: "Il tuo EMMA era su \u201cTime of use\u201d. Il test ha sovrascritto i tuoi periodi TOU, quindi ora l'EMMA è su \u201cMassimo autoconsumo\u201d. Reinserisci i tuoi periodi in FusionSolar prima di tornare a TOU.",
+  pl: "Twój EMMA był w trybie \u201eTime of use\u201d. Test nadpisał Twoje okresy TOU, więc EMMA jest teraz w trybie \u201eMaksymalne zużycie własne\u201d. Wpisz swoje okresy ponownie w FusionSolar, zanim wrócisz do TOU.",
+};
 // An own profile that passed: one tap sends it to the developer, so others with the same inverter get it (profileshare.py)
 const T_PSHARE = {
   da: { t: "Det virker! Del din opsætning", h: "Så får andre med {m} den af sig selv i næste version. Kun styringerne og testen sendes – ingen navne.", b: "Del", done: "Tak – den er sendt til udvikleren 🙏", err: "Kunne ikke sendes – prøv igen senere" },
