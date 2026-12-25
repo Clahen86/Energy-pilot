@@ -579,7 +579,10 @@ class EnergipilotCard extends HTMLElement {
     const p = this._priceNow();
     if (!p) return "";
     const k = PTAG_T[lang(this._hass)] || PTAG_T.en;
-    return `<div class="ptag"><div class="ptl"><i id="ptag-dot" style="background:${p.col};color:${p.col}"></i>${esc(k[0])}</div><div class="ptv"><b id="ptag-v" style="color:${p.col}">${this._n(p.v, 2)}</b><span>${esc(p.unit)}</span></div></div>`;
+    // Where the sun's box isn't (seen in Dash Pilot): "future" and "nature" have it top left, so the price goes top middle;
+    // "realistic" and the plain flow have the sun in the middle - the price stays top left
+    const mid = ["future", "nature"].includes(this._design() || "");
+    return `<div class="ptag${mid ? " mid" : ""}"><div class="ptl"><i id="ptag-dot" style="background:${p.col};color:${p.col}"></i>${esc(k[0])}</div><div class="ptv"><b id="ptag-v" style="color:${p.col}">${this._n(p.v, 2)}</b><span>${esc(p.unit)}</span></div></div>`;
   }
   _awayOv() { const x = this._awayHtml(); return x ? `<div class="pad">${x}</div>` : ""; }
   _ownId(key, domain) {
@@ -958,6 +961,7 @@ const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display
   .ic { stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vertical-align:-3px; }
   .pwrap { position:relative; container-type:inline-size; }
   .ptag { position:absolute; top:clamp(8px, 3cqw, 12px); left:clamp(10px, 3.5cqw, 14px); z-index:2; pointer-events:none; line-height:1.1; }
+  .ptag.mid { left:50%; transform:translateX(-50%); text-align:center; } .ptag.mid .ptl, .ptag.mid .ptv { justify-content:center; }
   .ptag .ptl { display:flex; align-items:center; gap:6px; font-size:clamp(9px, 2.7cqw, 10.5px); font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--secondary-text-color); }
   .ptag .ptl i { width:7px; height:7px; border-radius:50%; box-shadow:0 0 8px currentColor; }
   .ptag .ptv { margin-top:4px; display:flex; align-items:baseline; gap:4px; } .ptag .ptv b { font-size:clamp(17px, 6.2cqw, 24px); font-weight:750; font-variant-numeric:tabular-nums; }
