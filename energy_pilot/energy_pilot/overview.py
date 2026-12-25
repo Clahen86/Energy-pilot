@@ -340,6 +340,22 @@ class Overview:
             return price
         return min(price, iog) if iog is not None else price
 
+    def free_best(self) -> dict[str, Any] | None:
+        """The best free half hour to pick in the supplier's app (powerdown.best_free, #248) - for Settings → Prices."""
+        from .powerdown import best_free
+
+        eng = self.engine
+        if not eng or not (self.settings.get("free_at") or self.ha.config.get("country") in ("NL", "GB")):
+            return None
+        try:
+            b = eng.settings()
+            mins = float(self.settings.get("free_min") or 30)
+            batt = min(b.max_charge_kw * mins / 60, b.capacity_kwh) if b.capacity_kwh else 0.0
+            tz = ZoneInfo(self.ha.config.get("time_zone") or "UTC")
+            return best_free(getattr(self, "fine_prices", None) or {}, (eng.result or {}).get("house") or [], datetime.now(tz), tz, mins, batt)
+        except Exception:  # noqa: BLE001 - a suggestion only
+            return None
+
     def _hourly_now(self) -> float | None:
         """Billed per hour (price_hourly): the hour's average now, as the plan uses it - not the quarter's price
         from the sensor or Energy Pilot's own prices (a meter that can't measure quarters)."""

@@ -555,7 +555,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "link": ({"name": _req["link"].get("name"), "control": bool(_req["link"].get("control"))}
                                            if "link" in _req else None),
                                   "roles": overview.roles(), "capacity_guess": guess, "area_guess": area,
-                                  "zones": ZONES.get(country, []), "tou_presets": __import__("energy_pilot.sources", fromlist=["TOU_PRESETS"]).TOU_PRESETS, "country": country, "currency": runner.ha.config.get("currency"), "bare_spot": overview.bare_spot(), "phase_meters": overview.phase_meters(), "night_update_ok": __import__("energy_pilot.nightupdate", fromlist=["possible"]).possible(),
+                                  "zones": ZONES.get(country, []), "tou_presets": __import__("energy_pilot.sources", fromlist=["TOU_PRESETS"]).TOU_PRESETS, "country": country, "currency": runner.ha.config.get("currency"), "bare_spot": overview.bare_spot(), "free_best": overview.free_best(), "phase_meters": overview.phase_meters(), "night_update_ok": __import__("energy_pilot.nightupdate", fromlist=["possible"]).possible(),
                                   "sources": {r: overview.source(r) for r in overview.roles()},
                                   # what each sensor in use reads now (#255): a wrong or stuck one is seen at once
                                   "values": _role_values(overview),

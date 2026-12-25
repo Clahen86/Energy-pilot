@@ -628,7 +628,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "normal": [(r"select\..*charger_use_mode$", "select", "Self Use Mode"),
                    (r"number\..*selfuse_discharge_min_soc$", "number", "{min_soc}")],
         "hold": [(r"select\..*charger_use_mode$", "select", "Self Use Mode"),
-                 (r"number\..*selfuse_discharge_min_soc$", "number", "{soc}")],  # the level now (above it could charge from the grid)
+                 (r"number\..*selfuse_discharge_min_soc$", "number", "{soc_hold}")],  # 2 under the level now (at or above it could charge from the grid, #347)
         # An older integration without that number: the hold it had before (no discharge, and no charge either)
         "hold_without": (r"number\..*selfuse_discharge_min_soc$",
                          [(r"select\..*charger_use_mode$", "select", "Manual Mode"), (r"select\..*manual_mode_select(_\d+)?$", "select", "Stop Charge and Discharge")]),
@@ -828,7 +828,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         # "Backup/Reserve - No Grid Charging": the plain Backup/Reserve raises a reserve the grid fills (Predbat's docs)
         "hold": [(r"select\..*energy_storage_control_switch$", "select", "re:backup.*no grid||backup"),
                  (r"switch\..*timed_charge_slot_1_enable$", "off", None), (r"switch\..*timed_discharge_slot_1_enable$", "off", None),
-                 (r"number\..*backup_mode_soc$", "number", "{soc}"),
+                 (r"number\..*backup_mode_soc$", "number", "{soc_hold}"),
                  (r"button\..*update_charge_times$", "press", None), (r"button\..*update_discharge_times$", "press", None)],
         # "Backup/Reserve" itself: "Backup/Reserve - No Grid Charging" comes first in the list and would block the charge
         "charge": [(r"select\..*energy_storage_control_switch$", "select", "re:^backup/reserve$||backup(?!.*no grid)"), (r"switch\..*timed_discharge_slot_1_enable$", "off", None),
@@ -856,7 +856,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "reassert_s": 240,
         "normal": [(_SOLIS_OVR, "select", "Off"),
                    (r"select\..*energy_storage_control_switch$", "select", "Self-Use - No Grid Charging")],
-        "hold": [(_SOLIS_OVR, "select", "Off"), (r"number\..*backup_mode_soc$", "number", "{soc}"),
+        "hold": [(_SOLIS_OVR, "select", "Off"), (r"number\..*backup_mode_soc$", "number", "{soc_hold}"),
                  (r"select\..*energy_storage_control_switch$", "select", "Backup/Reserve - No Grid Charging")],
         "charge": [(r"select\..*energy_storage_control_switch$", "select", "Self-Use - No Timed Charge/Discharge"),
                    (r"number\..*battery_control_override_charge_power$", "number", "{power_w}"), (_SOLIS_OVR, "select", "Force charge")],

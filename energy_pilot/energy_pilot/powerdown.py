@@ -147,3 +147,50 @@ def apply_free(hours: list[Any], now: datetime, states: dict[str, Any], settings
         if hit:
             used.append(ss)
     return used
+
+
+def best_free(prices: dict[datetime, float], house: list[dict[str, Any]], now: datetime, tz: Any, mins: float = 30.0,
+              batt_kwh: float = 0.0) -> dict[str, Any] | None:
+    """The best time to pick for a free half hour in the supplier's app (Eneco, #248): tomorrow's (else the rest of
+    today's) where the house would buy the most money's worth - the battery fills in any of them (worth what that
+    power would cost at the day's cheapest), so the house's use at the price then decides. {"start", "worth"} or None."""
+    if not prices or mins <= 0:
+        return None
+    use: dict[datetime, float] = {}
+    for r in house or []:
+        try:
+            use[datetime.fromisoformat(str(r["t"])).astimezone(tz).replace(minute=0, second=0, microsecond=0)] = float(r["kwh"])
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not use:
+        return None
+    now = now.astimezone(tz)
+    pts = sorted((t.astimezone(tz), float(v)) for t, v in prices.items() if isinstance(v, (int, float)))
+    tomorrow = (now + timedelta(days=1)).date()
+    day = [p for p in pts if p[0].date() == tomorrow] or [p for p in pts if p[0] > now and p[0].date() == now.date()]
+    if not day:
+        return None
+    cheapest = min(v for _t, v in day)
+
+    def price_at(t: datetime) -> float | None:
+        before = [v for s, v in pts if s <= t]
+        return before[-1] if before else None
+
+    best = None
+    start, end = day[0][0].replace(minute=0 if day[0][0].minute < 30 else 30), day[-1][0] + timedelta(minutes=30)
+    t = start
+    while t + timedelta(minutes=mins) <= end:
+        worth, ok, step = 0.0, True, 15
+        for k in range(int(mins // step)):
+            s = t + timedelta(minutes=k * step)
+            p, h = price_at(s), use.get(s.replace(minute=0))
+            if p is None or h is None:
+                ok = False
+                break
+            worth += max(0.0, p) * h * step / 60  # the house's use in this quarter, paid at its price
+        if ok and t > now and (best is None or worth > best[1]):
+            best = (t, worth)
+        t += timedelta(minutes=30)
+    if best is None:
+        return None
+    return {"start": best[0].isoformat(), "worth": round(best[1] + max(0.0, cheapest) * batt_kwh, 2)}

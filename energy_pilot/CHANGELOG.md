@@ -9,7 +9,8 @@ Newest first. Each version lists what changed since the one before.
 ## 1.48.0 – 2026-12-25
 - Energy Pilot never steps aside by itself any more when it thinks something else steers the battery - a wrong sign cost a night's charge. It keeps control and warns, with exactly what it saw: which setting changed to what, or when the battery charged or sold on its own. Also as a Home Assistant notification and on the phones you picked (#215)
 - Card: the power price is shown by default. In the Future, Realistic and Nature designs it is a box of its own like the sun's and the grid's, in green, yellow or red with today's level - turn it off with `price: false`
-- Fox ESS: "hold" sets the on-grid minimum 2 points under the level now. At the level itself (rounded up) the Fox charged from the grid at full power, and Energy Pilot took that for another system steering it (#347)
+- Free power you pick in the supplier's app (Eneco's free half hour): Settings → Prices shows the best time to pick tomorrow and about what it saves - one tap puts it in (#248)
+- Fox ESS, Solis and SolaX: "hold" sets the battery's minimum 2 points under the level now. At the level itself (rounded up) the Fox charged from the grid at full power, and Energy Pilot took that for another system steering it (#347)
 - The battery's measured size is more precise: only long runs count, those starting or ending full the most, with the battery's own kWh counters where it has them. It is only suggested when the battery has been full within two weeks, and "Keep my size" puts the suggestion away for good (#214)
 - Billed per hour ("My supplier bills per hour"): "Price now" and the savings use the hour's average, like the plan - not the quarter's price
 

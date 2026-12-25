@@ -5305,6 +5305,20 @@ const T_EFF = {
 };
 // The surcharge and the transfer typed as they are on the bill, VAT included: Energy Pilot takes the VAT out (#306)
 // Free power at a time chosen in the supplier's own app (Eneco's free half hour, #248): planned as costing nothing
+// The best time to pick in the supplier's app (#248): where the house would buy the most then - one tap to use it
+const T_FREEBEST = {
+  da: { t: "Bedste tidspunkt: {t} – sparer ca. {x}", use: "Brug det" }, en: { t: "Best time to pick: {t} – saves about {x}", use: "Use it" },
+  de: { t: "Beste Zeit: {t} – spart etwa {x}", use: "Übernehmen" }, fr: { t: "Meilleure heure : {t} – économise environ {x}", use: "Utiliser" },
+  nl: { t: "Beste tijd om te kiezen: {t} – bespaart ongeveer {x}", use: "Gebruiken" }, sv: { t: "Bästa tid: {t} – sparar ungefär {x}", use: "Använd" },
+  nb: { t: "Beste tidspunkt: {t} – sparer ca. {x}", use: "Bruk det" }, it: { t: "Orario migliore: {t} – risparmi circa {x}", use: "Usalo" },
+  pl: { t: "Najlepsza pora: {t} – oszczędza ok. {x}", use: "Użyj" },
+};
+document.addEventListener("click", (e) => {  // "Use it": the best time into the free power field, saved like typed
+  const b = e.target.closest?.("[data-freebest]");
+  if (!b) return;
+  const inp = document.querySelector('[data-text="free_at"]');
+  if (inp) { inp.value = b.dataset.freebest; inp.dispatchEvent(new Event("change", { bubbles: true })); }
+});
 const T_FREE = {
   da: { t: "Gratis strøm", h: "Har dit elselskab givet dig gratis strøm på et tidspunkt, du har valgt i deres app? Skriv det her, så lader batteriet og bilen mest muligt i den tid" },
   en: { t: "Free power", h: "Does your supplier give you free power at a time you picked in their app? Enter it here, and the battery and the car charge as much as they can then" },
@@ -5476,7 +5490,11 @@ function styleView() {
         const buy = (settings.be_buy_catalog || []).length ? row(k.buy, k.buyH, `<select data-sldeal="be_buy"><option value="">${k.none}</option>${settings.be_buy_catalog.map((p) => `<option value="${esc(p.id)}" ${String(v.be_buy || "") === p.id ? "selected" : ""}>${esc(p.company)} – ${esc(p.name)}</option>`).join("")}</select>`) : "";
         return buy + row(k.sell, k.sellH, `<select data-sldeal="be_sell"><option value="">${k.none}</option>${settings.be_catalog.map((p) => `<option value="${esc(p.id)}" ${String(v.be_sell || "") === p.id ? "selected" : ""}>${esc(p.company)} – ${esc(p.name)}</option>`).join("")}</select>`); })() : ""}
       ${settings.roles.price && settings.bare_spot && v.price_source !== "tou" ? extraIn() + (settings.country === "BE" && !v.be_buy ? row((T_BEF[L] || T_BEF.en).b, (T_BEF[L] || T_BEF.en).bh, numIn("price_mult", "1", "0.01", "×")) : "") : ""}${["NL", "GB"].includes(settings.country) || v.free_at ? (() => { const k = T_FREE[L] || T_FREE.en;
-        return row(k.t, k.h, `<span class="times2"><input type="datetime-local" data-text="free_at" value="${esc(String(v.free_at || "").slice(0, 16))}">${numIn("free_min", "30", "5", "min")}</span>`); })() : ""}`)}
+        const fb = settings.free_best, kb = T_FREEBEST[L] || T_FREEBEST.en;
+        const tip = fb && fb.start ? (() => { const d = new Date(fb.start), loc = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+          return `<div class="muted" style="font-size:12px;margin-top:4px">${esc(kb.t.replace("{t}", d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })).replace("{x}", kr(fb.worth)))}
+            <button class="link" data-freebest="${esc(loc)}">${esc(kb.use)}</button></div>`; })() : "";
+        return row(k.t, k.h, `<span class="times2"><input type="datetime-local" data-text="free_at" value="${esc(String(v.free_at || "").slice(0, 16))}">${numIn("free_min", "30", "5", "min")}</span>`) + tip; })() : ""}`)}
     ${section("bolt", T.gen.secOff, T.gen.secOffH, `${row(T.gen.offgrid, T.gen.offgridH, tog("offgrid"))}
       ${v.offgrid ? `${row(T.gen.reserve, T.gen.reserveH, numIn("reserve_soc", 30, "5", "%"))}
         ${row(T.gen.emergency, T.gen.emergencyH, numIn("emergency_soc", 20, "5", "%"))}

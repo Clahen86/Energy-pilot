@@ -5,7 +5,7 @@ from energy_pilot import adapters
 GROWATT = ["select.growatt_sph_work_mode_priority", "number.growatt_sph_load_first_stop_discharge", "select.growatt_sph_battery_first_grid_charge",
            "switch.growatt_sph_battery_first_slot_1_enabled", "select.growatt_sph_battery_first_slot_1_start", "select.growatt_sph_battery_first_slot_1_end",
            "number.growatt_sph_battery_first_charge_rate", "number.growatt_sph_battery_first_stop_charge", "select.growatt_blaeser_adfaerd_ved_taending"]
-CTX = {"min_soc": 10, "soc": 62, "soc_floor": 62, "target": 90, "rate": 80, "power_w": 2400, "max_power_w": 3000, "max_charge_w": 3000, "max_charge_kw": 3.0, "max_power_kw": 3.0,
+CTX = {"soc_hold": 60, "min_soc": 10, "soc": 62, "soc_floor": 62, "target": 90, "rate": 80, "power_w": 2400, "max_power_w": 3000, "max_charge_w": 3000, "max_charge_kw": 3.0, "max_power_kw": 3.0,
        "lease_from": "11:15", "lease_to": "12:30"}
 
 
@@ -34,7 +34,7 @@ def test_other_brands_and_custom():
     assert adapters.guess_profile(g4, {"solax_modbus"}) == "solax_modbus"
     hold = adapters.resolve(p["hold"], g4, CTX)
     assert hold[0]["data"]["option"] == "Self Use Mode"
-    assert hold[1]["data"] == {"entity_id": "number.solax_selfuse_discharge_min_soc", "value": 62}
+    assert hold[1]["data"] == {"entity_id": "number.solax_selfuse_discharge_min_soc", "value": 60}  # 2 under the level (#347)
     assert adapters.resolve(p["normal"], g4, CTX)[1]["data"]["value"] == 10
     huawei = adapters.resolve(adapters.PROFILES["huawei_solar"]["charge"], [], {**CTX, "device_id": "abc123"})
     assert huawei == [{"domain": "huawei_solar", "service": "forcible_charge_soc", "data": {"device_id": "abc123", "target_soc": 90, "power": 2400}}]
