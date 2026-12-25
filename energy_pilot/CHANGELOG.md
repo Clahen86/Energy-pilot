@@ -6,6 +6,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.49.0 – 2026-12-25
+- Battery: in an hour planned to charge from the sun, the battery holds when the sun doesn't come and the plan uses it later at a higher price - it gave the house its power instead (#350)
+- Prices: the week of remembered prices and the price history no longer share a file - a restart could wipe the history behind tomorrow's estimates (#350)
+- Designs: clouds and fog are soft painted layers drifting slowly - more real, and lighter for the device than before
+- Designs: the heat pump (extra load) shows as a label by the house while it runs (#341)
+- App: the power price now shows in the energy flow, as on the dashboard card
+
 ## 1.48.2 – 2026-12-25
 - Car: Energy Pilot's own "Charge now" switch can no longer be chosen as the charger's switch - it only switched itself. A charger with Start/Stop buttons (Growatt THOR) is now started and stopped by them (#348)
 - Self-test: a battery that always gives a little (an Emaldo at 0.1-0.2 kW) passes "hold" when it gives the same as before the step (#349)

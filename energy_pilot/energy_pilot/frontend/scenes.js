@@ -150,15 +150,16 @@
     .dz .dz-chip i { width:2cqw; height:2cqw; border-radius:50%; background:#ffcf7a; box-shadow:0 0 2.4cqw #ffcf7a; animation:dzpulse 1.6s ease-in-out infinite; }
     .dz .wx-rain { animation:dzrain var(--t) linear infinite; } @keyframes dzrain { from { transform:translate(0,-160px); } to { transform:translate(-90px,1800px); } }
     .dz .wx-snow { animation:dzsnow var(--t) linear infinite; } @keyframes dzsnow { from { transform:translate(0,-60px); } 50% { transform:translate(30px,830px); } to { transform:translate(-10px,1740px); } }
-    .dz .wx-cloud { animation:dzcloud var(--t) linear infinite; } @keyframes dzcloud { from { transform:translateX(-700px); } to { transform:translateX(1100px); } }
-    .dz .wx-fog { animation:dzfog var(--t) ease-in-out infinite alternate; } @keyframes dzfog { to { transform:translateX(160px); } }
+    /* clouds and fog: painted once (art/scenes/wx-*.webp), only slid sideways - a transform the GPU does alone (#341) */
+    .dz .wx-air { position:absolute; left:0; width:200%; pointer-events:none; background-repeat:repeat-x; background-size:50% 100%;
+      will-change:transform; animation:dzair var(--t) linear infinite; } @keyframes dzair { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+    .dz .wx-air.back { animation-direction:reverse; }
     .dz .wx-flash { animation:dzflash 7s linear infinite; opacity:0; } @keyframes dzflash { 0%, 91%, 94%, 100% { opacity:0; } 92%, 95% { opacity:.55; } }
     @media (prefers-reduced-motion:reduce) {
       .dz .wx-flash { display:none; }
       .dz .dz-sun, .dz .dz-pulse, .dz .dz-chip i,
-      .dz .wx-rain, .dz .wx-snow, .dz .wx-cloud, .dz .wx-fog { animation:none; }
+      .dz .wx-rain, .dz .wx-snow, .dz .wx-air { animation:none; }
       .dz .wx-rain, .dz .wx-snow { transform:translateY(var(--still-y)); }
-      .dz .wx-cloud { transform:translateX(var(--still-x)); }
     }
   `;
   function dzTime(sc) {
@@ -171,13 +172,6 @@
     if (!sc) return "";
     const c = sc.condition || "", cloud = Math.max(0, Math.min(100, Number(sc.cloud) || 0)), rnd = (k) => { const h = Math.sin(k * 127.1 + 311.7) * 43758.5453; return h - Math.floor(h); };
     let out = "";
-    const clouds = /rain|pouring|lightning|snow|fog|cloudy/.test(c) ? Math.max(cloud, c === "partlycloudy" ? 45 : 85) : cloud;
-    if (clouds > 25) {
-      const n = clouds > 70 ? 6 : clouds > 45 ? 4 : 2, col = night ? "#55607a" : /rain|pouring|lightning/.test(c) ? "#b9c0cc" : "#ffffff";
-      out += Array.from({ length: n }, (_, k) => { const y = 40 + rnd(k + 3) * 330, sc2 = .8 + rnd(k + 5) * .9;
-        return `<g class="wx-cloud" style="--t:${(70 + rnd(k) * 60).toFixed(0)}s;animation-delay:-${(rnd(k + 9) * 120).toFixed(0)}s;--still-x:${Math.round(rnd(k + 19) * 1250 - 340)}px" opacity="${(.22 + clouds / 300).toFixed(2)}" filter="url(#dzcloud)">
-          <g transform="translate(0 ${y.toFixed(0)}) scale(${sc2.toFixed(2)})"><ellipse cx="120" cy="40" rx="150" ry="46" fill="${col}"/><ellipse cx="60" cy="20" rx="80" ry="46" fill="${col}"/><ellipse cx="190" cy="10" rx="95" ry="60" fill="${col}"/></g></g>`; }).join("");
-    }
     if (/rain|pouring|lightning-rainy|hail/.test(c)) {
       const n = c === "pouring" ? 140 : 80;
       out += Array.from({ length: n }, (_, k) => { const x = rnd(k) * (W + 200), l = 40 + rnd(k + 2) * 50;
@@ -186,10 +180,28 @@
     if (/snow/.test(c)) {
       out += Array.from({ length: 90 }, (_, k) => `<circle class="wx-snow" cx="${(rnd(k) * W).toFixed(0)}" cy="0" r="${(2.5 + rnd(k + 3) * 5).toFixed(1)}" fill="#fff" opacity="${(.55 + rnd(k + 5) * .4).toFixed(2)}" style="--t:${(7 + rnd(k + 7) * 7).toFixed(1)}s;animation-delay:-${(rnd(k + 2) * 14).toFixed(1)}s;--still-y:${Math.round(rnd(k + 17) * H)}px"/>`).join("");
     }
-    if (c === "fog") {
-      out += [0, 1, 2, 3].map((k) => `<ellipse class="wx-fog" cx="${300 + k * 150}" cy="${520 + k * 230}" rx="700" ry="90" fill="${night ? "#8a94aa" : "#f2f4f8"}" opacity="${night ? .25 : .5}" filter="url(#dzblur)" style="--t:${14 + k * 4}s"/>`).join("");
-    }
     if (/lightning/.test(c)) out += `<rect class="wx-flash" width="${W}" height="${H}" fill="#fff"/>`;
+    return out;
+  }
+  // Clouds and fog over a painted scene: soft painted layers drifting slowly - thicker the cloudier it is, darker at
+  // night and in rain; fog low and thickest near the ground (the future design's glows with faint lines)
+  function designAir(sc, night, d, art) {
+    if (!sc) return "";
+    const c = sc.condition || "", cloud = Math.max(0, Math.min(100, Number(sc.cloud) || 0));
+    const clouds = /rain|pouring|lightning|snow|fog|cloudy/.test(c) ? Math.max(cloud, c === "partlycloudy" ? 45 : 85) : cloud;
+    const layer = (img, css, t, back = false) => `<div class="wx-air${back ? " back" : ""}" style="background-image:url(${art}/${img}.webp?v=1);${css};--t:${t}s"></div>`;
+    let out = "";
+    if (clouds > 25) {
+      const img = night || /rain|pouring|lightning|hail/.test(c) ? "wx-clouds-dark" : "wx-clouds-light";
+      out += layer(img, `top:-3%;height:30%;opacity:${(.3 + clouds / 220).toFixed(2)}`, 260);
+      if (clouds > 60) out += layer(img, `top:5%;height:22%;opacity:${(clouds / 200).toFixed(2)};background-position:37% 0`, 170, true);
+    }
+    if (c === "fog") {
+      const img = d === "future" ? "wx-fog-holo" : night ? "wx-fog-night" : "wx-fog-light";
+      const o = d === "future" ? .6 : 1;  // (the glowing fog lighter: the lines show through)
+      out += layer(img, `bottom:0;height:58%;opacity:${(.6 * o).toFixed(2)}`, 150);
+      out += layer(img, `bottom:-6%;height:34%;opacity:${(.42 * o).toFixed(2)};background-position:61% 0`, 95, true);
+    }
     return out;
   }
   // How the picture itself looks in that weather: greyer and darker in rain, paler in fog, brighter in snow
@@ -722,7 +734,9 @@
     };
     const Lb = DZ_LBL[lang] || DZ_LBL.en, wt = watchedOne(f);
     const things = dzThings(ctx), [hx, hy] = positions.home;
-    const chips = things.length ? `<div class="dz-chips" style="left:${(hx-left)/width*100}%;top:calc(${(hy-top)/height*100}% + ${wide ? 9 : 14}cqw)">${things.map((t) => `<span class="dz-chip"><i></i>${esc(t.name)}</span>`).join("")}</div>` : "";
+    // far right in a portrait (future, nature): from the right edge in, not off it (#341: "Wärmepumpe" cut off)
+    const hxp = (hx - left) / width * 100, edge = !wide && d !== "realistic" && hxp > 55;
+    const chips = things.length ? `<div class="dz-chips${edge ? " r" : ""}" style="${edge ? "right:2%" : `left:${hxp}%`};top:calc(${(hy-top)/height*100}% + ${wide ? 9 : 14}cqw)">${things.map((t) => `<span class="dz-chip"><i></i>${esc(t.name)}</span>`).join("")}</div>` : "";
     const tags = [
       h.pv ? tag("sun", "pv", Lb[0]) : "",
       h.grid ? tag("grid", "grid", Lb[4]) : "",
@@ -738,10 +752,10 @@
     const skyWeather = wide ? `<g transform="translate(${left} ${top})">${designWeather(sc, width, height, night)}</g>`
       : designWeather(sc, W, H, night);
     return `<div class="dz dz-${d}${wide ? " dz-wide" : ""}" style="aspect-ratio:${width}/${height}"><img src="${sceneArt}/${plate}.webp?v=${artVersion}" alt="" decoding="sync" fetchpriority="high" style="${fit}filter:${designFilter(sc)}">${veil}
-      <svg viewBox="${crop.join(" ")}" aria-hidden="true"><defs><filter id="dzblur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4"/></filter><filter id="dzcloud" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="22"/></filter>
+      <svg viewBox="${crop.join(" ")}" aria-hidden="true"><defs>
         <linearGradient id="dz-panel-glint" x1="0%" y1="0%" x2="95%" y2="100%"><stop stop-color="#fff2d6" stop-opacity=".16"/><stop offset=".7" stop-color="#fff2d6" stop-opacity="0"/></linearGradient>
       </defs>
-        ${sky}<g>${lit}</g>${flows}${d === "future" && hasBatt ? batteryLevel(sceneArt) : ""}${skyWeather}</svg>${tags}${chips}</div>`.replace(
+        ${sky}<g>${lit}</g>${flows}${d === "future" && hasBatt ? batteryLevel(sceneArt) : ""}${skyWeather}</svg>${designAir(sc, night, d, sceneArt)}${tags}${chips}</div>`.replace(
       /(?:id="|href="#|url\(#)((?:wired-|dz)[\w-]+)/g, (match, name) => match.replace(name, id + name));
   }
 

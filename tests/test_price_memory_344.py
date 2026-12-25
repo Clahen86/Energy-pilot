@@ -69,3 +69,21 @@ def test_billed_per_hour_the_price_now_is_the_hours_average(tmp_path):
     h = datetime.now(tz).replace(minute=0, second=0, microsecond=0)
     ov.fine_prices = {h: 1.45, h + timedelta(hours=1): 1.2}
     assert ov._hourly_now() == 1.45
+
+
+def test_the_memory_and_the_price_history_keep_their_own_files(tmp_path):
+    # 1.47.0-1.48.2 kept both in energy_pilot_prices.json: each save wiped the other's (#350)
+    import json
+
+    from energy_pilot.blend import PriceModel
+
+    old = tmp_path / "energy_pilot_prices.json"
+    old.write_text(json.dumps({"prices": {"2026-12-24T10:00:00+01:00": 0.27, "2026-12-24T10:15:00+01:00": 0.28}, "entity": "sensor.p"}))
+    pm = PriceModel(tmp_path)
+    assert pm.hist == {"2026-12-24T10": 0.27}  # the history taken back from the memory's week
+    m = PriceMemory(tmp_path / "energy_pilot_price_memory.json")
+    assert len(m.prices) == 2 and m.entity == "sensor.p"  # and the memory from the old file the first time
+    m.save()
+    pm.save()
+    assert json.loads((tmp_path / "energy_pilot_price_memory.json").read_text())["prices"]
+    assert json.loads(old.read_text())["hist"]

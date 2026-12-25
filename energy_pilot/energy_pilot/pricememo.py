@@ -28,7 +28,9 @@ class PriceMemory:
         self._saved = 0.0
         self._dirty = False
         try:
-            raw = json.loads(path.read_text())
+            # (until 1.48.3 kept in the price history's file, which wiped it: taken from there the first time)
+            old = path.parent / "energy_pilot_prices.json"
+            raw = json.loads((path if path.exists() or not old.exists() else old).read_text())
             self.prices = {str(k): float(v) for k, v in (raw.get("prices") or {}).items() if isinstance(v, (int, float))}
             self.entity = raw.get("entity") or None
         except (OSError, ValueError, AttributeError):

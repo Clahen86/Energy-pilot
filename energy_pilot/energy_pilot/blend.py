@@ -173,6 +173,16 @@ class PriceModel:
         try:
             d = json.loads(self.file.read_text())
             self.hist, self.made, self.scale = d.get("hist", {}), d.get("made", {}), d.get("scale")
+            if not self.hist and isinstance(d.get("prices"), dict):
+                # 1.47.0-1.48.2 kept the price memory (pricememo.py) in this same file, each save wiping the other's:
+                # the history taken back from the memory's week (each hour's first slot, as remember() keeps it)
+                for k, v in d["prices"].items():
+                    try:
+                        t = datetime.fromisoformat(k)
+                    except ValueError:
+                        continue
+                    if t.minute == 0 and isinstance(v, (int, float)):
+                        self.hist[self.key(t)] = round(float(v), 4)
         except (OSError, ValueError):
             pass
         self.model: Any = None

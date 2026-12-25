@@ -1329,7 +1329,7 @@ class Overview:
         if memo is None:
             from .pricememo import PriceMemory
 
-            memo = self._price_memo = PriceMemory(self.file.parent / "energy_pilot_prices.json")
+            memo = self._price_memo = PriceMemory(self.file.parent / "energy_pilot_price_memory.json")
         try:
             if prices:
                 memo.keep(prices, self.role("price"), now)

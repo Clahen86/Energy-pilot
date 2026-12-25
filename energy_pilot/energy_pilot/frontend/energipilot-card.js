@@ -424,7 +424,7 @@ class EnergipilotCard extends HTMLElement {
     return !this._sceneFailed && (view === "flow" || view === "overview") && DESIGN_KEYS.slice(1).includes(design) ? design : null;
   }
 
-  _sceneContext() {
+  _sceneContext(f = null) {
     const states = this._hass.states, attrs = states[SENSOR].attributes, scene = attrs.scene || {};
     const sun = states["sun.sun"], weatherId = scene.weather_entity || attrs.weather_entity || attrs.roles?.weather_entity || attrs.roles?.weather;
     const weather = typeof weatherId === "string" && weatherId.startsWith("weather.") ? states[weatherId] : null;
@@ -438,7 +438,9 @@ class EnergipilotCard extends HTMLElement {
     return { sceneWidth: this.shadowRoot.querySelector(".flow.design")?.clientWidth || 0,
       lang, T: lang === "it" ? IT_SCENE_CAPTIONS : this.t, verbs: {uses, produces}, sceneArt: SCENE_ART,
       scene: {time, elevation, azimuth, condition: scene.condition || weather?.state, cloud: scene.cloud ?? weather?.attributes?.cloud_coverage},
-      things: attrs.engine?.things || attrs.things, num: (v, d) => this._n(v, d),
+      // the extra load (a heat pump, #341) as a chip by the home while it runs - the designs have no circle for it
+      things: [...(f?.extra?.power > 100 ? [{ id: "extra_load", status: "running", name: (XL_T[lang] || XL_T.en)[f.extra.heat ? 0 : 1] }] : []),
+        ...(attrs.engine?.things || attrs.things || [])], num: (v, d) => this._n(v, d),
       gridW: (f) => quiet(f.grid, f.gn), quiet, NOISE_W, BATT_NOISE_W, flowPaths,
       watchedOne: (f) => f.watched, sunCap: (f) => this._sunCap(f), price: () => this._scenePrice() };
   }
@@ -447,7 +449,7 @@ class EnergipilotCard extends HTMLElement {
     const host = this.shadowRoot?.querySelector(".flow.design");
     if (!host) return;
     try {
-      const scenes = window.EPScenes, f = this._flow(), ctx = this._sceneContext(), design = this._design();
+      const scenes = window.EPScenes, f = this._flow(), ctx = this._sceneContext(f), design = this._design();
       const sig = scenes.sig(f, design, ctx);
       if (sig !== this._sceneSig || !host.firstElementChild) {
         host.innerHTML = scenes.render(f, design, ctx);

@@ -1682,9 +1682,29 @@ const sceneSize = new ResizeObserver(([entry]) => {
   flowKey = EPScenes.sig(data.flow, dsg, ctx);
   EPScenes.update(flow, data.flow, ctx);
 });
+// The power price now, as on the dashboard card: the slot now within the hour (a quarter or half hour), coloured by
+// where it lies in today's span - a box of its own in the designs, a corner in the plain flow
+const T_PNOW = { da: ["Elpris nu", "Billig", "Normal", "Dyr"], en: ["Power price now", "Cheap", "Normal", "Dear"], de: ["Strompreis jetzt", "Günstig", "Normal", "Teuer"],
+  fr: ["Prix actuel", "Bon marché", "Normal", "Cher"], nl: ["Stroomprijs nu", "Goedkoop", "Normaal", "Duur"], sv: ["Elpris nu", "Billigt", "Normalt", "Dyrt"],
+  nb: ["Strømpris nå", "Billig", "Normal", "Dyr"], it: ["Prezzo ora", "Economico", "Normale", "Caro"], pl: ["Cena prądu teraz", "Tanio", "Normalnie", "Drogo"] };
+function priceNow() {
+  const pl = data?.plan, now = Date.now();
+  const slot = [...(pl?.hours || [])].reverse().find((h) => h.price != null && new Date(h.t).getTime() <= now);
+  if (!slot || now - new Date(slot.t).getTime() > 3600000) return null;
+  const q = Array.isArray(slot.q) && slot.q.length > 1 ? slot.q[Math.min(slot.q.length - 1, Math.floor(new Date().getMinutes() / (60 / slot.q.length)))] : null;
+  const v = q ?? slot.price, x = pl.price_max > pl.price_min ? (v - pl.price_min) / (pl.price_max - pl.price_min) : null;
+  const col = x == null ? "#f5b544" : x < 0.34 ? "#3ddc97" : x > 0.66 ? "#ff6b6b" : "#f5b544", k = T_PNOW[L] || T_PNOW.en;
+  return { v, x, col, unit: `${SYM()}/kWh`, lbl: k[0], cap: x == null ? "" : x < 0.34 ? k[1] : x > 0.66 ? k[3] : k[2] };
+}
+function priceCorner() {
+  const p = priceNow();
+  if (!p) return "";
+  return `<g class="pnow"><text x="-12" y="-4" font-size="9.5" font-weight="700" letter-spacing=".8" fill="var(--muted)">${esc(p.lbl.toUpperCase())}</text>
+    <circle cx="-8" cy="12" r="3.2" fill="${p.col}"/><text x="0" y="18" font-size="19" font-weight="750" fill="${p.col}">${esc(num(p.v, 2))}<tspan font-size="10" font-weight="600" fill="var(--muted)" dx="4">${esc(p.unit)}</tspan></text></g>`;
+}
 function sceneContext(sceneWidth = $("#flow")?.clientWidth || (homeWideLayout.matches ? 600 : 0)) {
   return { sceneWidth, lang: L, T, verbs: T_SETUP[L] || T_SETUP.en, num, gridW, quiet, NOISE_W, BATT_NOISE_W,
-    flowPaths, watchedOne, sunCap, scene: sceneInfo(), things: data?.engine?.things, sceneArt };
+    flowPaths, watchedOne, sunCap, scene: sceneInfo(), things: data?.engine?.things, sceneArt, price: priceNow };
 }
 
 // The inverter Energy Pilot steers, once chosen among several (#339)
@@ -1715,7 +1735,7 @@ function flowSvg(f) {
   const [pv, pvu] = split(f.pv), [ho, hou] = split(f.house), [gr, gru] = split(f.grid), [ev, evu] = split(f.ev);
   const sc = sceneInfo();
   return `<svg viewBox="-20 -20 400 352"><defs><filter id="sc-blur2" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="2"/></filter><filter id="sc-blur4" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter><filter id="glow" filterUnits="userSpaceOnUse" x="-40" y="-40" width="480" height="430"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-    ${h.pv ? '<path class="base" d="M180 74 L180 116"/>' : ""}${h.grid ? '<path class="base" d="M286 150 L214 150"/>' : ""}
+    ${priceCorner()}${h.pv ? '<path class="base" d="M180 74 L180 116"/>' : ""}${h.grid ? '<path class="base" d="M286 150 L214 150"/>' : ""}
     ${h.battery ? '<path class="base" d="M74 150 L146 150"/>' : ""}${h.ev ? '<path class="base" d="M180 184 L180 228"/>' : ""}
     ${flowBeams(f, "glow")}
     ${h.pv ? node("sun", 180, 40, "var(--sun)", pv, pvu, sunCap(f), "", "above", (f.pv || 0) > 30, sunIcon(sc)) : ""}

@@ -1962,6 +1962,11 @@ class Controller:
                 intent = "normal"
             elif intent != "hold":
                 getattr(self, "_sunin", {}).clear()
+            # Sun the plan counted on that doesn't come, in an hour it meant to fill the battery from the sun: "normal"
+            # gave the house the battery instead (a Huawei 824 W at 0.27 €, kept for 0.29 € at 17:00 - #350). A hold
+            # while the plan uses it later at a dearer price; normal again once sun goes out to the grid.
+            if intent == "normal" and self._sun_short(f, b["steps"]):
+                intent = "hold"
             # A car charging on a charger Energy Pilot doesn't control (Clever, a charger with only a meter - #114): the
             # plan never saw it coming, and the battery would empty itself into the car, its power meant for the house.
             # It holds while the car takes more than the sun gives; the plan's own car charging is planned with it.
@@ -3585,6 +3590,35 @@ class Controller:
         return ok
 
     SUNIN_REST_S = 10 * 60  # after holding again, this long before the sun is let in again
+
+    def _sun_short(self, f: dict[str, Any], steps: list[dict[str, Any]]) -> bool:
+        """A "charge from the sun" hour with too little sun: the battery giving the house power the plan keeps for a
+        dearer hour later (before any grid charge). On measured power only."""
+        st = self.__dict__.setdefault("_sunshort", {})
+        step = steps[0] if steps else {}
+        grid, b = f.get("grid"), f.get("battery")
+        if step.get("action") != "charge_sun" or grid is None or b is None or f.get("grid_measured") is False:
+            st.clear()
+            return False
+        price, later = step.get("price"), None
+        for s in steps[1:]:
+            if s.get("action") == "charge_grid":
+                break
+            if s.get("action") in ("discharge", "export"):
+                later = s.get("price")
+                break
+        if price is None or later is None or later <= price + 0.005:
+            st.clear()
+            return False
+        if st.get("on"):
+            if grid < -self.SUNIN_W:  # the sun came after all, more than the house takes: normal, so it fills the battery
+                st.clear()
+                return False
+            return True
+        if b < -self.SUNIN_BACK_W:
+            st["on"] = True
+            return True
+        return False
 
     def _sun_into_hold(self, f: dict[str, Any], bat: Any) -> bool:
         """A hold that keeps the sun out (Solinteg's EMS BattCtrl at 0 kW, #92) while sun the plan didn't foresee goes
