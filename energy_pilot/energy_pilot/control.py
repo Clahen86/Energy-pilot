@@ -710,8 +710,6 @@ class Controller:
             return "supplier"  # Octopus Intelligent Flux runs the battery itself: two at once would fight
         if self.is_battery(part) and self.ov.settings.get("offgrid"):
             return "offgrid"  # no grid to charge from: the inverter runs the battery, the engine runs the generator
-        if self.is_battery(part) and outside.active(self.ov.settings, part):
-            return "outside"  # something else steers this battery: Energy Pilot only follows it (outside.py)
         if part == "generator" and not self.ov.role("generator_switch"):
             return "no_generator"
         if part == "car" and supplier_runs_car(self.ha.states) and not self.ov.settings.get("supplier_car_ok") \
@@ -1352,8 +1350,7 @@ class Controller:
     def follow_on(self, part: str) -> bool:
         """"Energy Pilot covers the house itself" (follow.py): turned on, this battery's profile can, and in control."""
         prof = adapters.PROFILES.get(self.profile_key(part) or "") or {}
-        return (bool(self.ov.settings.get("follow_house")) and bool(prof.get("follow_start")) and self.mode(part) == "control"
-                and not outside.active(self.ov.settings, part))
+        return bool(self.ov.settings.get("follow_house")) and bool(prof.get("follow_start")) and self.mode(part) == "control"
 
     async def follow_tick(self) -> None:
         """Every 10 seconds: the batteries following the house get its import as their discharge (follow.py)."""
@@ -3783,7 +3780,12 @@ class Controller:
             packs = f.get("batteries") or []
             row = packs[i] if i < len(packs) else ({"soc": f.get("soc"), "power": f.get("battery")} if i == 0 else {})
             intent = (self.last.get(part) or {}).get("intent")
+            run = w.runs.get(part)
             if w.acts(part, intent, row.get("power"), f.get("grid"), f.get("sun", f.get("pv")), row.get("soc"), now_t):
+                # what it did, for the warning: charged or sold, how much, from when to now
+                self.__dict__.setdefault("_outside_act", {})[part] = {
+                    "kind": (run or {}).get("kind"), "kw": round(float(row.get("power") or 0.0) / 1000, 1),
+                    "a": round(float((run or {}).get("since") or now_t)), "b": round(now_t)}
                 await self._outside_found(part, "behaviour", now_t)
 
     async def _outside_found(self, part: str, why: str, now_t: float) -> None:
@@ -3794,24 +3796,33 @@ class Controller:
                 cur[part] = {**d, "last": now_t}
                 self.ov.save({"outside_control": cur})
             return
-        _LOGGER.warning("%s: something else is steering it (%s) - Energy Pilot only follows it now", part, why)
-        await self._hand_back_now(part)  # left as the owner had it, never in a forced mode of ours
+        # Energy Pilot keeps control (#215: it stepped aside before, and a wrong sign cost a night's charge): only told,
+        # with what was seen - in the app's warnings and as a message (alerts.py)
+        _LOGGER.warning("%s: something else seems to steer it too (%s) - Energy Pilot keeps control and warns", part, why)
         cur = dict(self.ov.settings.get("outside_control") or {})
         cur[part] = {"since": now_t, "last": now_t, "why": why}
         if what := (self.__dict__.get("_outside_what") or {}).pop(part, None):
-            cur[part]["what"] = what  # which setting changed, from what to what - shown in the report
+            cur[part]["what"] = what  # which setting changed, from what to what
+        if act := (self.__dict__.get("_outside_act") or {}).pop(part, None):
+            cur[part]["act"] = act  # charged or sold on its own: how much, from when to when
         self.ov.save({"outside_control": cur})
-        self._leaving_parts().discard(part)  # blocked now: nothing is written (blocked() says "outside")
-        self.last.pop(part, None)
+
+    def outside_why(self, d: dict[str, Any] | None, lang: str | None = None) -> str:
+        """What was seen, in the owner's language (outside.describe)."""
+        from zoneinfo import ZoneInfo
+
+        cfg = getattr(self.ha, "config", None) or {}
+        code = str(lang or self.ov.settings.get("language") or cfg.get("language") or "en")[:2].lower()
+        code = "nb" if code in ("no", "nn") else code
+        names = {e: str(((self.ha.states.get(e) or {}).get("attributes") or {}).get("friendly_name") or e)
+                 for x in (d or {}).get("what") or [] if isinstance(x, dict) and (e := x.get("e"))}
+        return outside.describe(d, code, ZoneInfo(cfg.get("time_zone") or "UTC"), names)
 
     def _outside_end(self, part: str) -> None:
         """Energy Pilot controls the battery again: its owner's settings written down afresh before the first write."""
         cur = dict(self.ov.settings.get("outside_control") or {})
         cur.pop(part, None)
         changes: dict[str, Any] = {"outside_control": cur}
-        if self.mode(part) == "control":
-            changes["owner_pending"] = sorted(set(self.ov.settings.get("owner_pending") or []) | {part})
-            _LOGGER.info("%s: Energy Pilot controls it again", part)
         self.ov.save(changes)
         self._outside_w().forget(part)
         self.last.pop(part, None)
@@ -3823,11 +3834,11 @@ class Controller:
         now_t = time.time()
         st = self.ov.settings if isinstance(getattr(self.ov, "settings", None), dict) else {}
         for part in ["battery", *self.bat_parts()]:
-            if outside.active(st, part) and self.mode(part) == "control":
-                # one tap: Energy Pilot controls it again, and the signs are ignored for a week
+            if (d := outside.active(st, part)) and self.mode(part) == "control":
+                # one tap: seen - the signs are ignored for a week
                 ok = {**(st.get("outside_ok") or {}), part: round(now_t + outside.IGNORE_S)}
-                out.append({"key": "outside_control", "level": "warn", "vals": {"name": self._bat_name(part)},
-                            "fix": {"outside_ok": ok}, "label": "take_back"})
+                out.append({"key": "outside_control", "level": "warn", "vals": {"name": self._bat_name(part), "why": self.outside_why(d)},
+                            "fix": {"outside_ok": ok}, "label": "got_it"})
         for part, seen in self.drift.items():
             recent = [e for t, e in seen if now_t - t < 3600]
             if self.mode(part) == "control" and len(recent) >= self.OTHER:

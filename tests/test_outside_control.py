@@ -104,7 +104,8 @@ def run_minutes(c, monkeypatch, n, start=1_000_000.0):
         asyncio.run(c.outside_watch())
 
 
-def test_steps_aside_and_tells(monkeypatch):
+def test_keeps_control_and_tells_why(monkeypatch):
+    # #215: Energy Pilot never steps aside by itself - it keeps control and says exactly what it saw
     c = ctl()
     c.last["battery"] = {"intent": "hold", "t": 0}
     c.ov.f = {"soc": 50, "battery": -3000.0, "grid": -3500.0, "sun": 0.0, "grid_measured": True}
@@ -113,33 +114,34 @@ def test_steps_aside_and_tells(monkeypatch):
     c.ov.flow = lambda: {**orig(), "soc": next(socs)}
     run_minutes(c, monkeypatch, 12)
     d = outside.active(c.ov.settings, "battery")
-    assert d and d["why"] == "behaviour"
-    assert c.blocked("battery") == "outside"
-    assert {"entity_id": "select.mode", "option": "Normal"} in c.ha.sent  # let go to normal once, never left held
+    assert d and d["why"] == "behaviour" and d["act"]["kind"] == "sell" and d["act"]["kw"] == -3.0
+    assert c.blocked("battery") is None and c.mode("battery") == "control"  # still in control
+    assert {"entity_id": "select.mode", "option": "Normal"} not in c.ha.sent  # never let go
     chk = [x for x in c.watch_checks() if x["key"] == "outside_control"]
-    assert chk and chk[0]["vals"]["name"] == "1" and chk[0]["label"] == "take_back"
-    # one tap: taken back, the signs ignored for a week
+    assert chk and chk[0]["vals"]["name"] == "1" and chk[0]["label"] == "got_it"
+    assert "sold 3.0 kW to the grid" in c.outside_why(d, "en")
+    # one tap: seen - the signs ignored for a week
     c.ov.save(chk[0]["fix"])
     run_minutes(c, monkeypatch, 1, start=1_000_000.0 + 3600)
-    assert outside.active(c.ov.settings, "battery") is None and c.blocked("battery") is None
-    assert "battery" in c.ov.settings["owner_pending"]  # the owner's settings written down again before writing
+    assert outside.active(c.ov.settings, "battery") is None
     assert not c._outside_listens("battery", 1_000_000.0 + 3 * 86400)
     assert c._outside_listens("battery", 1_000_000.0 + 8 * 86400)
 
 
-def test_ends_by_itself_48_hours_after_the_last_sign(monkeypatch):
+def test_the_warning_ends_by_itself_48_hours_after_the_last_sign(monkeypatch):
     c = ctl()
     c.ov.settings["outside_control"] = {"battery": {"since": 0.0, "last": 1_000_000.0, "why": "settings"}}
     run_minutes(c, monkeypatch, 1, start=1_000_000.0 + 47 * 3600)
-    assert c.blocked("battery") == "outside"
+    assert outside.active(c.ov.settings, "battery") and c.blocked("battery") is None
     run_minutes(c, monkeypatch, 1, start=1_000_000.0 + 49 * 3600)
-    assert c.blocked("battery") is None
+    assert outside.active(c.ov.settings, "battery") is None
 
 
-def test_kept_over_a_restart():
+def test_an_old_note_never_blocks():
     c = ctl()
     c.ov.settings["outside_control"] = {"battery": {"since": time.time(), "last": time.time(), "why": "settings"}}
-    assert c.blocked("battery") == "outside"  # from the settings, nothing in memory needed
+    assert c.blocked("battery") is None
+    assert c.outside_why(c.ov.settings["outside_control"]["battery"], "en") == "it did something other than Energy Pilot asked"
 
 
 def test_changed_back_three_times_steps_aside(monkeypatch):
@@ -211,3 +213,18 @@ def test_a_restart_making_the_controls_unavailable_is_no_outside_change_145(monk
         asyncio.run(c.tick())
     asyncio.run(c.outside_watch())
     assert outside.active(c.ov.settings, "battery") is None
+
+
+def test_a_message_says_why():
+    from datetime import datetime, timezone
+
+    from energy_pilot.alerts import Alerts
+
+    c = ctl()
+    c.ov.settings["outside_control"] = {"battery": {"since": 1.0, "last": time.time(), "why": "behaviour",
+                                                    "act": {"kind": "charge", "kw": 2.3, "a": 1798160000, "b": 1798160600}}}
+    c.ov.controller = c
+    c.ov.settings["language"] = "en"
+    a = Alerts(c.ov)
+    got = [x for x in a.found(datetime.now(timezone.utc)) if x[1] == "outside"]
+    assert got and "charged 2.3 kW from the grid" in got[0][2]["why"]
