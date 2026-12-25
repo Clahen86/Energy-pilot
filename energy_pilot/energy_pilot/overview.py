@@ -340,6 +340,14 @@ class Overview:
             return price
         return min(price, iog) if iog is not None else price
 
+    def _hourly_now(self) -> float | None:
+        """Billed per hour (price_hourly): the hour's average now, as the plan uses it - not the quarter's price
+        from the sensor or Energy Pilot's own prices (a meter that can't measure quarters)."""
+        fine = getattr(self, "fine_prices", None) or {}
+        now = datetime.now(ZoneInfo(self.ha.config.get("time_zone") or "UTC"))
+        past = [k for k in fine if k <= now]
+        return fine[max(past)] if past else None
+
     def _price_now_from_rates(self) -> float | None:
         """An event entity (Octopus' current day rates) has no number as its state: the slot now from its rates."""
         from .pricefeed import now_price
@@ -1718,7 +1726,8 @@ class Overview:
         return {
             "flow": (fl := self.flow()), "decision": self.decision(lang), "plan": (pl := self.plan()), "ev": self.ev(), "cars": self.cars(),
             "runtime": self.runtime(pl, fl),
-            "price": {"now": self._iog_now(_num(price) if _num(price) is not None and not self.bare_spot() else self._price_now_from_rates(), fl),
+            "price": {"now": self._iog_now(self._hourly_now() if self.settings.get("price_hourly") and self._hourly_now() is not None
+                                           else _num(price) if _num(price) is not None and not self.bare_spot() else self._price_now_from_rates(), fl),
                       "unit": ((price or {}).get("attributes") or {}).get("unit_of_measurement")},
             # Home today: the engine's own (what the plan uses); another system's forecast is shown beside it.
             "solar": solar,

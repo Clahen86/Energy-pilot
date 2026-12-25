@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.47.1 – 2026-12-25
+- Billed per hour ("My supplier bills per hour"): "Price now" and the savings use the hour's average, like the plan - not the quarter's price
+
 ## 1.47.0 – 2026-12-25
 - The main fuse when the grid meter doesn't see the car: some chargers are wired before the inverter's own meter, so it showed 0.5 kW while the car took 6 kW - the car was given full power over the import limit. Energy Pilot now notices by itself, adds the car to the grid and tells you under the setup checks (#346)
 - A house main meter (Linky through Teleinfo or a ZLinky) is found by itself and used to keep the main fuse - it sees the whole house, the car included

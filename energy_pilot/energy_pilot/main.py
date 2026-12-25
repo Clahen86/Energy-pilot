@@ -378,6 +378,10 @@ async def main() -> None:
                         logging.getLogger("energy_pilot.selftest").debug("Night check failed", exc_info=True)
                 prices, _ = collect(ha.states, overview.role("price"), engine.own_prices or [], tz, engine.service_prices or [], overview.price_scale() * overview.spot_factor(),
                                      *overview.spot_extra())
+                if overview.settings.get("price_hourly"):
+                    from .overview import hourly_avg
+
+                    prices = hourly_avg(prices)  # billed per hour: the savings count the hour's average, like the plan
                 past = [k for k in prices if k <= now]
                 price = prices[max(past)] if past else None
                 st, b = overview.settings, engine.settings()

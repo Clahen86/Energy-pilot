@@ -55,3 +55,17 @@ def test_the_plan_gets_them_when_the_sensor_is_gone(tmp_path):
     ov.plan()
     assert ov.price_info.get("remembered") and ov.price_info.get("gone") == "Octopus Energy"
     assert not ov.price_info.get("none") and len(ov.fine_prices) == 96
+
+
+def test_billed_per_hour_the_price_now_is_the_hours_average(tmp_path):
+    # a meter that can't measure quarters: "price now" is the hour's average, as the plan uses it
+    class HA:
+        states = {}
+        config = {"time_zone": "Europe/Copenhagen"}
+
+    (tmp_path / "energy_pilot_settings.json").write_text(json.dumps({"roles": {}, "price_hourly": True}))
+    ov = Overview(HA(), tmp_path)
+    tz = ZoneInfo("Europe/Copenhagen")
+    h = datetime.now(tz).replace(minute=0, second=0, microsecond=0)
+    ov.fine_prices = {h: 1.45, h + timedelta(hours=1): 1.2}
+    assert ov._hourly_now() == 1.45
