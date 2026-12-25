@@ -104,6 +104,9 @@ def _bill(overview: Any, g: dict[str, Any], now: Any, country: str | None) -> di
         own_day = overview.settings.get("bill_fixed_day") if own_ok else None
         if isinstance(own_day, (int, float)):
             subs.append({"kind": "own", "name": "", "kr": round(float(own_day) * dim, 2)})
+        elif own_ok and (sc := octopus_standing(getattr(getattr(overview, "ha", None), "states", None) or {})) is not None:
+            # Octopus Energy's own standing charge a day (#347): read from the integration, so a new one counts by itself
+            subs.append({"kind": "supplier", "name": "Octopus", "kr": round(sc * dim, 2)})
         if not any(x["kind"] in ("supplier", "own") for x in subs):
             missing.append("supplier")
         fixed = sum(x["kr"] for x in subs)
@@ -129,6 +132,24 @@ def _bill(overview: Any, g: dict[str, Any], now: Any, country: str | None) -> di
     except Exception:  # noqa: BLE001 - only shown
         logging.getLogger(__name__).debug("Bill failed", exc_info=True)
         return None
+
+
+def octopus_standing(states: dict[str, Any]) -> float | None:
+    """The electricity import meter's standing charge a day, from the Octopus Energy integration (GBP or EUR a day) -
+    None when there is none. An export meter and gas are left out."""
+    for e, st in (states or {}).items():
+        if not (e.startswith("sensor.octopus_energy_electricity_") and e.endswith("_current_standing_charge")) or "export" in e:
+            continue
+        a = (st or {}).get("attributes") or {}
+        if a.get("is_export"):
+            continue
+        try:
+            v = float((st or {}).get("state"))
+        except (TypeError, ValueError):
+            continue
+        if 0 <= v < 10:
+            return v
+    return None
 
 
 def _forecast(b: dict[str, Any]) -> list[dict[str, Any]]:

@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.48.1 – 2026-12-25
+- Octopus Energy: the standing charge a day is read from the integration for "My bill" when none is typed in - a new one counts by itself (#347)
+
 ## 1.48.0 – 2026-12-25
 - Energy Pilot never steps aside by itself any more when it thinks something else steers the battery - a wrong sign cost a night's charge. It keeps control and warns, with exactly what it saw: which setting changed to what, or when the battery charged or sold on its own. Also as a Home Assistant notification and on the phones you picked (#215)
 - Card: the power price is shown by default. In the Future, Realistic and Nature designs it is a box of its own like the sun's and the grid's, in green, yellow or red with today's level - turn it off with `price: false`
