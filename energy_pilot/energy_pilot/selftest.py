@@ -80,7 +80,12 @@ def _expect(intent: str, f: dict[str, Any], base: dict[str, Any]) -> bool | None
     if intent == "hold":
         # not discharging (the sun may still charge it) - a trickle under a tenth of what the house uses is a hold too: a
         # Deye at its SOC target gives ~160 W of a 2 kW load (#184)
-        return b >= -max(150.0, 0.1 * (_used(f) or 0.0))
+        if b >= -max(150.0, 0.1 * (_used(f) or 0.0)):
+            return True
+        # a small steady reading that was there before the step too is the sensor's own offset, not a discharge: an
+        # Emaldo's battery power made from house - grid showed -200 W all evening, idle or not (#349)
+        b0 = base.get("battery")
+        return b0 is not None and b >= -300 and b >= float(b0) - 100
     if intent == "export":
         return b <= -300 and (g is None or g <= -100)
     # normal: the battery covers the house again - not charging from the grid, not selling, and not standing idle while
