@@ -937,9 +937,9 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
     async def index(req: web.Request) -> web.StreamResponse:
         """The page (about 1 MB): read and compressed once, sent with an ETag - opening the app again sends only "not
         changed", and the first time about a fifth of it over the line (#216). The same file, the same page."""
-        f = FRONTEND / "index.html"
+        f, sc = FRONTEND / "index.html", FRONTEND / "scenes.js"
         try:
-            mt = f.stat().st_mtime_ns
+            mt = (f.stat().st_mtime_ns, sc.stat().st_mtime_ns if sc.exists() else 0)
         except OSError:
             return web.FileResponse(f, headers={"Cache-Control": "no-cache"})
         if page.get("mt") != mt:
@@ -947,6 +947,10 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             import hashlib
 
             raw = f.read_bytes()
+            # The designs' renderer is kept a year by the browser (?v=): its version is its own content, so a new one is
+            # fetched the day it changes - a fixed "?v=7" kept phones on the old one for months (1.49.0's clouds)
+            if sc.exists():
+                raw = raw.replace(b"static/scenes.js?v=7", b"static/scenes.js?v=" + hashlib.sha1(sc.read_bytes()).hexdigest()[:10].encode())
             page.update(mt=mt, raw=raw, gz=gzip.compress(raw, 6), etag='"' + hashlib.sha1(raw).hexdigest()[:20] + '"')
         head = {"Cache-Control": "no-cache", "ETag": page["etag"], "Vary": "Accept-Encoding"}
         if req.headers.get("If-None-Match") == page["etag"]:

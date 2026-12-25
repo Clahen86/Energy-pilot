@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.49.1 – 2026-12-25
+- App: the designs' drawing code is fetched again when it changes - phones kept an old one, without the new clouds, fog and price box
+
 ## 1.49.0 – 2026-12-25
 - Battery: in an hour planned to charge from the sun, the battery holds when the sun doesn't come and the plan uses it later at a higher price - it gave the house its power instead (#350)
 - Prices: the week of remembered prices and the price history no longer share a file - a restart could wipe the history behind tomorrow's estimates (#350)
