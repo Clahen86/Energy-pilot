@@ -428,6 +428,9 @@
   // Source colours keep their hue against both the cyan and photographic art.
   // The wide plates extend the same coordinate space beyond the portrait edges.
   // Routing guides, equipment polygons and alpha masks therefore align in both crops.
+  // The power price as a box of its own (the dashboard card): where none of the others sits - between the sun and the
+  // grid at the top in "future" and "nature", top left in "realistic" (its sun is in the middle). Share of the picture.
+  const PRICE_AT = { future: { p: [.43, .015], w: [.46, .02] }, realistic: { p: [.03, .02], w: [.03, .03] }, nature: { p: [.44, .015], w: [.47, .02] } };
   const portraitWatched = { future: [380, 1250], realistic: [375, 1275], nature: [398, 1275] };
   const WIDE = {
     future: { crop: [-473, 140, 1887, 1175], tags: {
@@ -521,7 +524,8 @@
   }
   const sceneStrength = (w) => Math.min(1, Math.log1p(Math.abs(w) / 140) / Math.log1p(9000 / 140));
 
-  function sceneValues(f, power, {num, verbs, watchedOne, T, sunCap}) {
+  function sceneValues(f, power, ctx) {
+    const {num, verbs, watchedOne, T, sunCap} = ctx;
     const kwPair = (w) => w == null ? ["–", ""] : [num(Math.abs(w) / 1000, Math.abs(w) >= 1000 || w === 0 ? 1 : 2), "kW"];
     const { uses, produces } = verbs;
     const wt = watchedOne(f), batt = f.battery ?? f.batt;
@@ -532,6 +536,7 @@
       battery: [...kwPair(batt == null ? null : power.batt), [power.batt > 0 ? T.charging : power.batt < 0 ? T.discharging : T.idle, f.soc == null ? "" : `${num(f.soc, 0)} %`].filter(Boolean).join(" · ")],
       car: [...kwPair(f.ev == null ? null : power.ev), power.ev > 0 ? T.charging : power.ev < 0 ? T.discharging : f.plug ? T.plugged : T.notPlugged],
       watched: [...kwPair(wt?.power), wt?.soc == null ? T.idle : `${num(wt.soc, 0)} %`],
+      ...(ctx.price?.() ? { price: [num(ctx.price().v, 2), ctx.price().unit || "", ctx.price().cap || ""] } : {}),
     };
   }
 
@@ -710,9 +715,10 @@
     }
     const veil = cloud > 40 || /rain|pouring|snow|fog|lightning/.test(sc?.condition || "") ? `<div class="dz-shade" style="background:linear-gradient(180deg,rgba(120,130,150,${(cloud / 100 * .38).toFixed(2)}),rgba(60,70,90,${(cloud / 100 * .18).toFixed(2)}) 55%,transparent)"></div>` : "";
     const tag = (id, key, label, small = false) => {
-      const [x, y, side] = positions[key] || portraitWatched[d];
+      const at = key === "price" ? PRICE_AT[d]?.[wide ? "w" : "p"] : null;
+      const [x, y, side] = at ? [left + at[0] * width, top + at[1] * height] : positions[key] || portraitWatched[d];
       const [val, unit, cap] = values[id];
-      return `<div class="dz-tag${small ? " sm" : ""}${side === "r" ? " r" : ""}" style="left:${(x-left)/width*100}%;top:${(y-top)/height*100}%;--room:${Math.max(18, (side === "r" ? x - left : left + width - x) / width * 100 - 2.5).toFixed(1)}cqw;--tc:${wiredColors[key] || "#d7dbe3"}"><b>${esc(label)}</b><span class="n-val" id="v-${id}">${val}<span class="n-unit" id="u-${id}">${unit ? " " + unit : ""}</span></span><span class="n-cap" id="c-${id}">${esc(cap)}</span></div>`;
+      return `<div class="dz-tag${small ? " sm" : ""}${side === "r" ? " r" : ""}" style="left:${(x-left)/width*100}%;top:${(y-top)/height*100}%;--room:${Math.max(18, (side === "r" ? x - left : left + width - x) / width * 100 - 2.5).toFixed(1)}cqw;--tc:${key === "price" ? (ctx.price?.()?.col || "#f5b544") : wiredColors[key] || "#d7dbe3"}"><b>${esc(label)}</b><span class="n-val" id="v-${id}">${val}<span class="n-unit" id="u-${id}">${unit ? " " + unit : ""}</span></span><span class="n-cap" id="c-${id}">${esc(cap)}</span></div>`;
     };
     const Lb = DZ_LBL[lang] || DZ_LBL.en, wt = watchedOne(f);
     const things = dzThings(ctx), [hx, hy] = positions.home;
@@ -724,6 +730,7 @@
       hasBatt ? tag("battery", "batt", Lb[2]) : "",
       hasCar ? tag("car", "ev", Lb[3]) : "",
       wt ? tag("watched", "watched", wt.name, true) : "",
+      values.price ? tag("price", "price", ctx.price().lbl || "") : "",
     ].join("");
     const id = `ep-scene-${++sceneId}-`;
     const plate = `${d}${wide ? "-wide" : ""}-${time}${variant}`;
@@ -744,7 +751,7 @@
     return JSON.stringify([design, isWide(ctx), ctx.lang, dzTime(sc), f.has, sc?.condition,
       Math.round((sc?.azimuth || 0) / 4), Math.round((sc?.elevation || 0) / 2),
       Math.round((sc?.cloud || 0) / 20), ctx.watchedOne(f)?.name,
-      dzThings(ctx).map(({id, name}) => [id, name]), !!p.pv, Math.round(sceneStrength(p.home) * 8)]);
+      dzThings(ctx).map(({id, name}) => [id, name]), !!p.pv, Math.round(sceneStrength(p.home) * 8), !!ctx.price?.()]);
   }
 
   function update(root, f, ctx) {
@@ -758,6 +765,8 @@
       root.querySelector(".dz #u-" + id).textContent = unit ? " " + unit : "";
       root.querySelector(".dz #c-" + id).textContent = caption;
     }
+    const pt = ctx.price?.(), pb = pt && root.querySelector(".dz #v-price")?.closest(".dz-tag");
+    if (pb) pb.style.setProperty("--tc", pt.col);
     updateBattery(svg, f.soc, power.batt);
     updateWired(svg, f, ctx, power);
   }

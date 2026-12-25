@@ -45,6 +45,9 @@ const XL_T = { da: ["Varmepumpe", "Ekstra forbrug"], en: ["Heat pump", "Extra lo
 const PTAG_T = { da: ["Elpris nu", "Vis elprisen i billedet"], en: ["Power price now", "Show the power price in the picture"], de: ["Strompreis jetzt", "Strompreis im Bild zeigen"],
   fr: ["Prix actuel", "Afficher le prix dans l'image"], nl: ["Stroomprijs nu", "Stroomprijs in het beeld tonen"], sv: ["Elpris nu", "Visa elpriset i bilden"],
   nb: ["Strømpris nå", "Vis strømprisen i bildet"], it: ["Prezzo ora", "Mostra il prezzo nell'immagine"], pl: ["Cena prądu teraz", "Pokaż cenę prądu na obrazku"] };
+// the price's level today, under its number in the design's box
+const PLVL_T = { da: ["Billig", "Normal", "Dyr"], en: ["Cheap", "Normal", "Dear"], de: ["Günstig", "Normal", "Teuer"], fr: ["Bon marché", "Normal", "Cher"],
+  nl: ["Goedkoop", "Normaal", "Duur"], sv: ["Billigt", "Normalt", "Dyrt"], nb: ["Billig", "Normal", "Dyr"], it: ["Economico", "Normale", "Caro"], pl: ["Tanio", "Normalnie", "Drogo"] };
 const SAVE_KEYS = { today: "saved_today", yesterday: "saved_yesterday", month: "saved_month", year: "saved_year", total: "saved_total" };
 const P = {
   heat: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="12" cy="12" r="4.2"/><path d="M12 7.8v8.4M7.8 12h8.4"/>',
@@ -437,7 +440,7 @@ class EnergipilotCard extends HTMLElement {
       scene: {time, elevation, azimuth, condition: scene.condition || weather?.state, cloud: scene.cloud ?? weather?.attributes?.cloud_coverage},
       things: attrs.engine?.things || attrs.things, num: (v, d) => this._n(v, d),
       gridW: (f) => quiet(f.grid, f.gn), quiet, NOISE_W, BATT_NOISE_W, flowPaths,
-      watchedOne: (f) => f.watched, sunCap: (f) => this._sunCap(f) };
+      watchedOne: (f) => f.watched, sunCap: (f) => this._sunCap(f), price: () => this._scenePrice() };
   }
 
   _updateScene() {
@@ -572,17 +575,23 @@ class EnergipilotCard extends HTMLElement {
     if (v == null) return null;
     const unit = (live != null ? this._hass.states[a.roles.price]?.attributes?.unit_of_measurement : "") || "";
     const x = a.price_max > a.price_min ? (v - a.price_min) / (a.price_max - a.price_min) : null;
-    return { v, unit, col: x == null ? "#f5b544" : x < 0.34 ? "#3ddc97" : x > 0.66 ? "#ff6b6b" : "#f5b544" };
+    return { v, unit, x, col: x == null ? "#f5b544" : x < 0.34 ? "#3ddc97" : x > 0.66 ? "#ff6b6b" : "#f5b544" };
   }
+  _priceOn() { return this._config.price !== false && ["flow", "overview"].includes(this._config.view); }  // shown unless turned off
   _priceTag() {
-    if (!this._config.price || !["flow", "overview"].includes(this._config.view)) return "";
+    // In a design the price is a box of its own, like the sun's and the grid's (scenes.js) - the corner is the plain flow's
+    if (!this._priceOn() || this._design()) return "";
     const p = this._priceNow();
     if (!p) return "";
     const k = PTAG_T[lang(this._hass)] || PTAG_T.en;
-    // Where the sun's box isn't (seen in Dash Pilot): "future" and "nature" have it top left, so the price goes top middle;
-    // "realistic" and the plain flow have the sun in the middle - the price stays top left
-    const mid = ["future", "nature"].includes(this._design() || "");
-    return `<div class="ptag${mid ? " mid" : ""}"><div class="ptl"><i id="ptag-dot" style="background:${p.col};color:${p.col}"></i>${esc(k[0])}</div><div class="ptv"><b id="ptag-v" style="color:${p.col}">${this._n(p.v, 2)}</b><span>${esc(p.unit)}</span></div></div>`;
+    return `<div class="ptag"><div class="ptl"><i id="ptag-dot" style="background:${p.col};color:${p.col}"></i>${esc(k[0])}</div><div class="ptv"><b id="ptag-v" style="color:${p.col}">${this._n(p.v, 2)}</b><span>${esc(p.unit)}</span></div></div>`;
+  }
+  _scenePrice() {
+    if (!this._priceOn()) return null;
+    const p = this._priceNow();
+    if (!p) return null;
+    const lg = lang(this._hass), k = PTAG_T[lg] || PTAG_T.en, lv = PLVL_T[lg] || PLVL_T.en;
+    return { ...p, lbl: k[0], cap: p.col === "#3ddc97" ? lv[0] : p.col === "#ff6b6b" ? lv[2] : p.x == null ? "" : lv[1] };
   }
   _awayOv() { const x = this._awayHtml(); return x ? `<div class="pad">${x}</div>` : ""; }
   _ownId(key, domain) {
@@ -961,7 +970,6 @@ const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display
   .ic { stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vertical-align:-3px; }
   .pwrap { position:relative; container-type:inline-size; }
   .ptag { position:absolute; top:clamp(8px, 3cqw, 12px); left:clamp(10px, 3.5cqw, 14px); z-index:2; pointer-events:none; line-height:1.1; }
-  .ptag.mid { left:50%; transform:translateX(-50%); text-align:center; } .ptag.mid .ptl, .ptag.mid .ptv { justify-content:center; }
   .ptag .ptl { display:flex; align-items:center; gap:6px; font-size:clamp(9px, 2.7cqw, 10.5px); font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--secondary-text-color); }
   .ptag .ptl i { width:7px; height:7px; border-radius:50%; box-shadow:0 0 8px currentColor; }
   .ptag .ptv { margin-top:4px; display:flex; align-items:baseline; gap:4px; } .ptag .ptv b { font-size:clamp(17px, 6.2cqw, 24px); font-weight:750; font-variant-numeric:tabular-nums; }
@@ -1051,7 +1059,7 @@ class EnergipilotCardEditor extends HTMLElement {
     const [designLabel, ...designLabels] = DESIGN_T[language(this._hass)] || DESIGN_T.en;
     this._form.computeLabel = (s) => ({ view: t.view, title: t.title, design: designLabel, price: (PTAG_T[lang(this._hass)] || PTAG_T.en)[1] })[s.name];
     this._form.hass = this._hass;
-    this._form.data = { view: "overview", design: "standard", ...this._config };
+    this._form.data = { view: "overview", design: "standard", price: true, ...this._config };
     this._form.schema = [
       { name: "view", selector: { select: { mode: "list", options: Object.entries({ ...t.views, savings: (SAVE_T[lang(this._hass)] || SAVE_T.en).view, status: (STAT_T[lang(this._hass)] || STAT_T.en).view, bill: (BILL_T[lang(this._hass)] || BILL_T.en).view }).map(([value, label]) => ({ value, label })) } } },
       { name: "design", selector: { select: { mode: "list", options: DESIGN_KEYS.map((value, i) => ({ value, label: designLabels[i] })) } } },
