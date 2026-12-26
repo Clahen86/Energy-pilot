@@ -4,6 +4,7 @@ Price integrations keep the coming prices in different places and shapes:
 - Strømligning: "prices" [{start, end, price}] on the current-price sensor, tomorrow on a separate "…tomorrow…" entity
 - Nord Pool: "raw_today" / "raw_tomorrow" [{start, end, value}]
 - Energi Data Service: "raw_today" / "raw_tomorrow" / "forecast" [{hour, price}]
+- Belgian prices (be_electricity_prices): "today" / "tomorrow" [{start, energy, network, taxes, all_in}] or {start, injection}
 - Tibber / Octopus and others: "today" / "tomorrow", lists of numbers or of {startsAt, total}
 All of it is read, from the price sensor and from its "tomorrow" companions of the same integration. Hours still
 missing (tomorrow's prices not in the integration) are filled from Energy Pilot's own spot prices, moved to the level of
@@ -22,7 +23,8 @@ LIST_KEYS = ("prices", "raw_today", "raw_tomorrow", "today", "tomorrow", "foreca
              "prices_tomorrow")  # "forecasts": Amber, "rates": Octopus Energy
 TIME_KEYS = ("start", "startsAt", "starts_at", "hour", "time", "from", "start_time", "valid_from", "datetime", "timestamp",
              "trading_datetime", "start_date")  # "trading_datetime": Warden (New Zealand), "start_date": Zonneplan (#253)
-VALUE_KEYS = ("price", "value", "total", "price_inc_vat", "value_inc_vat", "price_ct_per_kwh", "per_kwh", "electricity_price")
+VALUE_KEYS = ("price", "value", "total", "price_inc_vat", "value_inc_vat", "price_ct_per_kwh", "per_kwh", "electricity_price",
+              "all_in", "injection")  # Belgian prices (be_electricity_prices): all-in buy price, feed-in credit (#217)
 
 
 def _when(value: Any, tz: ZoneInfo) -> datetime | None:
