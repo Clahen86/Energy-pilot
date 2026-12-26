@@ -366,6 +366,7 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     out += nl_2027(engine, st)
     out += be_twice(engine, st)
     out += house_history(engine, st)
+    out += battery_one_way(engine)
     out += read_only(engine, st)
     out += solaredge_storage(engine, st)
     out += custom_fits(engine, st)
@@ -570,6 +571,43 @@ def house_history(engine: Any, st: dict[str, Any]) -> list[dict[str, Any]]:
         elif st.get("own_history") and engine.house_hist.days() < 7:
             return [{"key": "house_own_history", "level": "info", "vals": {"d": str(engine.house_hist.days())}}]
     return []
+
+
+def one_way(rows: list[dict[str, Any]], drop: float = 10.0) -> str | None:
+    """The battery power sensor shows only one way: the level fell (or rose) by `drop` points or more in one stretch
+    while the sensor never showed the battery giving (or taking) - a "charging power" sensor, or one without its sign
+    (#359: a Sungrow fell from 98 to 20 % in an evening while its sensor read 0 W). "discharge" / "charge": the way
+    it doesn't show. None: it showed both, or nothing to tell by."""
+    pts = [(float(r["soc"]), float(r["battery"])) for r in rows if r.get("soc") is not None and r.get("battery") is not None]
+    for way, sign in (("discharge", -1), ("charge", 1)):
+        if any(b * sign > 50 for _, b in pts):
+            continue  # it has shown that way
+        lowest = prev = None  # the level counted the way it moves (down for a discharge): its lowest so far
+        for soc, _ in pts:
+            v = -soc if way == "discharge" else soc
+            # a jump of more than 10 points in one look is a sensor's glitch, not the battery: a new stretch
+            lowest = v if lowest is None or abs(v - prev) > 10 else min(lowest, v)
+            prev = v
+            if v - lowest >= drop:
+                return way
+    return None
+
+
+def battery_one_way(engine: Any) -> list[dict[str, Any]]:
+    """The chosen battery power sensor never shows the battery discharging (or charging) though its level moved that
+    way: the plan and the self-test can't see what the battery does - another sensor is to be chosen."""
+    e = engine.ov.role("battery_power")
+    tl = getattr(engine.ov, "timeline", None)
+    if not e or not tl:
+        return []
+    try:
+        way = one_way(tl.last())
+    except Exception:  # noqa: BLE001
+        return []
+    if not way:
+        return []
+    name = ((engine.ha.states.get(e) or {}).get("attributes") or {}).get("friendly_name") or e
+    return [{"key": f"battery_no_{way}", "level": "warn", "vals": {"sensor": name}, "goto": "roles"}]
 
 
 # The inverter's own lowest battery level: below it the inverter won't discharge, whatever is asked (Deye's
