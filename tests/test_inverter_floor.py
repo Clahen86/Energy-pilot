@@ -47,3 +47,21 @@ def test_solinteg_charge_cutoff_is_not_a_floor():
           "number.solinteg_inverter_min_soc_on_grid": {"state": "15", "attributes": {"unit_of_measurement": "%"}}}
     assert sorted(inverter_floors(st, list(st))) == [("solinteg_inverter_discharge_cutoff_soc", 10.0),
                                                      ("solinteg_inverter_min_soc_on_grid", 15.0)]
+
+
+def test_a_level_the_profile_writes_is_never_offered():
+    """#369: after a restart SolPlanet's SOC min stood at 97 % - Energy Pilot's own charge target - and was offered as the
+    inverter's minimum. A control the profile writes a planned value to is Energy Pilot's own, never the owner's."""
+    from energy_pilot import adapters
+
+    st = {"number.ai_hb_g2_series_soc_min": {"state": "97", "attributes": {"unit_of_measurement": "%"}},
+          "number.ai_hb_g2_series_soc_max": {"state": "100", "attributes": {"unit_of_measurement": "%"}}}
+    p = adapters.PROFILES["solplanet"]
+    ctl = SimpleNamespace(mode=lambda part: "control", entities={"battery": list(st)}, last={},
+                          profile_steps=lambda part="battery": {i: p[i] for i in ("normal", "hold", "charge")})
+    eng = SimpleNamespace(ov=SimpleNamespace(controller=ctl, ha=SimpleNamespace(states=st)))
+    assert inverter_floor(eng, SimpleNamespace(min_soc=10)) == []
+    # a floor the profile doesn't touch (Deye's low SOC) is still offered
+    ctl2 = SimpleNamespace(mode=lambda part: "control", entities={"battery": ENTS}, last={}, profile_steps=lambda part="battery": {})
+    eng2 = SimpleNamespace(ov=SimpleNamespace(controller=ctl2, ha=SimpleNamespace(states=STATES)))
+    assert inverter_floor(eng2, SimpleNamespace(min_soc=10))[0]["vals"]["inv"] == 15

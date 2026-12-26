@@ -651,7 +651,13 @@ def inverter_floor(engine: Any, b: Any) -> list[dict[str, Any]]:
         # Energy Pilot itself raises such a level to hold (Luxpower's on-grid cut-off, as Predbat warns, GH#4013):
         # offering it as the user's minimum would ratchet the minimum up and up
         return []
-    floors = inverter_floors(engine.ov.ha.states, (getattr(ctl, "entities", None) or {}).get("battery") or [])
+    ents = (getattr(ctl, "entities", None) or {}).get("battery") or []
+    floors = inverter_floors(engine.ov.ha.states, ents)
+    # A level the profile itself writes (SolPlanet's SOC min set to the charge's target, 97 %) is Energy Pilot's own
+    # order, never the owner's minimum - after a restart the last order isn't known, and it was offered as "the
+    # inverter's 97 %, use it?" (#369)
+    own = _own_levels(ctl, ents)
+    floors = [(n, v) for n, v in floors if n not in own]
     if not floors:
         return []
     name, v = max(floors, key=lambda x: x[1])
@@ -659,6 +665,23 @@ def inverter_floor(engine: Any, b: Any) -> list[dict[str, Any]]:
         return []
     return [{"key": "inv_floor", "level": "warn", "vals": {"inv": int(v) if float(v).is_integer() else v, "ep": int(b.min_soc or 0), "name": name},
              "fix": {"battery_min_soc": int(round(v))}, "goto": "battery"}]
+
+
+def _own_levels(ctl: Any, ents: list[str]) -> set[str]:
+    """The names (as inverter_floors gives them) of the controls Energy Pilot's profile writes a planned value to."""
+    from . import adapters
+
+    try:
+        steps = ctl.profile_steps("battery") or {}
+    except Exception:  # noqa: BLE001
+        return set()
+    out: set[str] = set()
+    for items in steps.values():
+        for pat, kind, value in items or []:
+            if kind == "number" and "{" in str(value) and (e := adapters._find(pat, ents)):
+                out.add(e.split(".", 1)[-1])
+                out.add(e)
+    return out
 
 
 class FollowWatch:
