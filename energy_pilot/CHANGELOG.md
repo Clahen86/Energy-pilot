@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.51.1 – 2026-12-26
+- Self-test: a step that finds no controls now names what is missing in Home Assistant, and whether to enable it or update the integration (#219)
+
 ## 1.51.0 – 2026-12-26
 - Belgian prices from the be_electricity_prices integration: its all-in price and injection price, with today's and tomorrow's hours, can be picked (#217)
 - Capacity tariff: after a peak the battery goes back to holding as soon as the house is under the peak again - it kept giving 500 W for minutes from the peak reserve (#360)
