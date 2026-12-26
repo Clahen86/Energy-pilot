@@ -108,16 +108,28 @@
   .garage .gchip b { font-size:13.5px; }
   .garage .gchip.on { border-color:color-mix(in srgb,var(--car) 70%,#fff); box-shadow:0 0 14px color-mix(in srgb,var(--car) 45%,transparent); }
   .garage .gchip.on i { color:color-mix(in srgb,var(--car) 60%,#fff); font-style:normal; font-weight:700; }
-  .garage .gglow { position:absolute; width:7%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; pointer-events:none;
-    background:radial-gradient(circle, color-mix(in srgb,var(--car) 70%,#fff) 0%, color-mix(in srgb,var(--car) 35%,transparent) 35%, transparent 70%); animation:gglow 2.4s ease-in-out infinite; }
-  @keyframes gglow { 0%,100% { opacity:.25 } 50% { opacity:.85 } }
-  @media (prefers-reduced-motion: reduce) { .garage .gglow { animation:none; opacity:.5 } }
+  .garage .gcables { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; --gc:var(--car); }
+  .garage .gcables.future { --gc:#67f3ff; }
+  .garage .gcab { fill:none; stroke:var(--gc); stroke-width:7; stroke-linecap:round; opacity:.18; filter:blur(3px); }
+  .garage .gflow { fill:none; stroke:color-mix(in srgb,var(--gc) 50%,#fff); stroke-width:6; stroke-linecap:round; stroke-dasharray:18 82; stroke-dashoffset:100;
+    filter:drop-shadow(0 0 6px var(--gc)); animation:gflow 1.6s linear infinite; will-change:stroke-dashoffset; }
+  @keyframes gflow { to { stroke-dashoffset:0; } }
+  .garage.paused .gflow { animation-play-state:paused; }
+  @media (prefers-reduced-motion: reduce) { .garage .gflow { animation:none; stroke-dasharray:none; opacity:.35; } }
   .evcard { background:radial-gradient(120% 55% at 100% -10%, color-mix(in srgb, var(--car) 16%, transparent), transparent 60%), var(--surface); }
   .evrow, .evcard .ctl { display:flex; align-items:center; gap:12px; padding:12px 0; border:0; background:none; margin:0; }
   .evcard .rtsec > * + * { border-top:1px solid var(--line); }
   .evrow .t { flex:1; min-width:0; } .evrow b { display:block; font-weight:600; font-size:14px; } .evrow span { color:var(--muted); font-size:12px; }
-  .evcard .seg button.on, .evcard .seg.mini button.on { background:color-mix(in srgb,var(--car) 18%,transparent); color:var(--text); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--car) 55%,transparent); }
   .evpair { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; flex:0 1 auto; }
+  /* softer controls on the car card: segments, boxes and selects as soft rounded fields, the chosen one lifted */
+  .evcard .seg { background:var(--surface2); border:0; border-radius:12px; padding:3px; gap:2px; }
+  .evcard .seg button { border-radius:9px; border:0; }
+  .evcard .seg button.on, .evcard .seg.mini button.on { background:var(--surface); color:var(--car); font-weight:700; box-shadow:0 1px 4px rgba(0,0,0,.14), inset 0 0 0 1px color-mix(in srgb,var(--car) 35%,transparent); }
+  .evcard select, .evcard .evtime { background:var(--surface2); border:0; border-radius:12px; padding:8px 12px; }
+  .evplan { margin-top:12px; padding:10px 12px 10px; border-radius:16px; background:var(--surface2); }
+  .evplan > svg { margin-top:16px !important; }
+  .evplan .evavg { font-size:12px; color:var(--muted); margin-top:2px; }
+  .evplan .evavg b { color:var(--car); font-weight:600; }
   .evtime option { background:var(--surface); color:var(--text); }
   .evtime { padding:7px 10px; border-radius:10px; font:600 15px inherit; color:var(--text); background:color-mix(in srgb,var(--text) 5%,transparent); border:1px solid var(--line2); }
   .evnow { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; margin-top:12px; padding:13px; border:0; border-radius:14px; font:600 14px inherit; color:#fff; cursor:pointer;
@@ -3860,6 +3872,45 @@ function carNight(hrs, own, ready, C) {
 const GARAGE_ART = {"future":{"bays":[{"x":11.0,"y":37.62,"w":28.83,"h":33.16,"cx":25.39,"cy":70.46,"gx":14.31,"gy":53.38},{"x":40.31,"y":37.62,"w":24.04,"h":33.16,"cx":52.3,"cy":70.46,"gx":42.85,"gy":54.06}]},
   "realistic":{"night":true,"bays":[{"x":8.67,"y":39.85,"w":29.9,"h":35.07,"cx":23.59,"cy":74.6,"gx":12.23,"gy":57.93},{"x":33.19,"y":39.85,"w":31.7,"h":35.07,"cx":49.01,"cy":74.6,"gx":36.76,"gy":57.85}]},
   "nature":{"night":true,"bays":[{"x":6.89,"y":39.85,"w":34.73,"h":38.26,"cx":24.22,"cy":77.79,"gx":10.78,"gy":58.93},{"x":33.83,"y":39.85,"w":34.13,"h":38.26,"cx":50.87,"cy":77.79,"gx":37.68,"gy":59.0}]}};
+// Each bay's charging cable, traced on the picture (x,y in a 1670 x 941 picture), from the charger to the car: the light runs
+// along it while that car charges - the energy picture's way (a dash moving along a path)
+const GARAGE_CABLE = {
+  future: [[[225, 465], [226, 500], [235, 530], [255, 548], [275, 545], [295, 525], [318, 502]], [[722, 465], [720, 505], [728, 532], [742, 545], [758, 535], [772, 505]]],
+  realistic: [[[208, 495], [206, 540], [214, 580], [232, 592], [258, 580], [280, 555], [298, 528]], [[708, 495], [706, 540], [712, 585], [728, 595], [748, 580], [765, 552], [775, 530]]],
+  nature: [[[190, 512], [184, 555], [192, 588], [215, 588], [245, 565], [275, 545]], [[675, 510], [672, 555], [680, 580], [700, 575], [725, 555], [745, 540]]],
+};
+function cablePath(pts) {
+  // a smooth line through the points (Catmull-Rom as cubic Béziers)
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0]} ${p2[1]}`;
+  }
+  return d;
+}
+const T_EVX = {
+  da: { time: "ca. {h} t {m} min", timeM: "ca. {m} min", avg: "Lader i de <b>billigste timer</b> · {x} i snit", avgS: "{x} i snit for opladningen" },
+  en: { time: "about {h} h {m} min", timeM: "about {m} min", avg: "Charging in the <b>cheapest hours</b> · {x} on average", avgS: "{x} on average for the charge" },
+  de: { time: "ca. {h} Std. {m} Min.", timeM: "ca. {m} Min.", avg: "Lädt in den <b>günstigsten Stunden</b> · {x} im Schnitt", avgS: "{x} im Schnitt für die Ladung" },
+  nl: { time: "ca. {h} u {m} min", timeM: "ca. {m} min", avg: "Laadt in de <b>goedkoopste uren</b> · {x} gemiddeld", avgS: "{x} gemiddeld voor het laden" },
+  sv: { time: "ca {h} h {m} min", timeM: "ca {m} min", avg: "Laddar under de <b>billigaste timmarna</b> · {x} i snitt", avgS: "{x} i snitt för laddningen" },
+  nb: { time: "ca. {h} t {m} min", timeM: "ca. {m} min", avg: "Lader i de <b>billigste timene</b> · {x} i snitt", avgS: "{x} i snitt for ladingen" },
+  fr: { time: "env. {h} h {m} min", timeM: "env. {m} min", avg: "Recharge aux <b>heures les moins chères</b> · {x} en moyenne", avgS: "{x} en moyenne pour la recharge" },
+};
+// The car card's soft ring: the level against the goal (or, without the car's level, this charge against "at most")
+function softRing(soc, tg, ev, C, sx) {
+  const R = 50, CC = 2 * Math.PI * R, f = soc != null ? soc / 100 : ev.cap ? Math.min(1, (ev.session_kwh || 0) / ev.cap) : 0, g = tg != null ? tg / 100 : null;
+  return `<svg viewBox="0 0 120 120" width="122" height="122" style="flex:none"><defs><linearGradient id="evs${sx}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="color-mix(in srgb,var(--car) 55%,#fff)"/><stop offset="1" stop-color="var(--car)"/></linearGradient></defs>
+    <circle cx="60" cy="60" r="${R}" fill="none" stroke="color-mix(in srgb,var(--car) 12%,var(--surface2))" stroke-width="11"/>
+    ${g != null ? `<circle cx="60" cy="60" r="${R}" fill="none" stroke="color-mix(in srgb,var(--car) 26%,transparent)" stroke-width="11" stroke-dasharray="${CC.toFixed(1)}" stroke-dashoffset="${(CC * (1 - g)).toFixed(1)}" transform="rotate(-90 60 60)"/>` : ""}
+    <circle cx="60" cy="60" r="${R}" fill="none" stroke="url(#evs${sx})" stroke-width="11" stroke-linecap="round" stroke-dasharray="${CC.toFixed(1)}" stroke-dashoffset="${(CC * (1 - f)).toFixed(1)}" transform="rotate(-90 60 60)"/>
+    ${soc != null ? `<text x="60" y="64" text-anchor="middle" class="rtn" font-size="28" font-weight="800" fill="var(--text)">${num(soc, 0)}<tspan font-size="14" fill="var(--muted)" dx="1">%</tspan></text>
+      ${tg != null ? `<text x="60" y="81" text-anchor="middle" font-size="9.5" fill="var(--muted)" letter-spacing=".08em">${esc(C.target.replace("{p}", num(tg, 0)).toUpperCase())}</text>` : ""}`
+    : `<text x="60" y="64" text-anchor="middle" class="rtn" font-size="24" font-weight="800" fill="var(--text)">${num(ev.session_kwh || 0, 1)}</text>
+      <text x="60" y="81" text-anchor="middle" font-size="9.5" fill="var(--muted)">${ev.cap ? esc(C.cap.replace("{x}", num(ev.cap, 0))) : "kWh"}</text>`}</svg>`;
+}
 const T_GAR = {
   da: { look: "Bilkortets udseende", lookH: "Garage viser bilerne i en carport, der passer til energibilledets design", std: "Standard", gar: "Garage",
     chg: "Lader {x} kW", wait: "Sat i · venter", out: "Ikke sat i", waitS: "venter" },
@@ -3876,6 +3927,7 @@ const T_GAR = {
   fr: { look: "Aspect de la carte voiture", lookH: "Garage montre les voitures sous un carport assorti au design de l'image d'énergie", std: "Standard", gar: "Garage",
     chg: "Recharge {x} kW", wait: "Branchée · en attente", out: "Non branchée", waitS: "en attente" },
 };
+const garageSeen = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle("paused", !e.isIntersecting)));
 function carLook() {
   const d = design();
   return (settings?.settings?.car_design || data?.settings?.car_design) === "garage" && d && GARAGE_ART[d] ? d : null;
@@ -3920,7 +3972,9 @@ function garageScene(look) {
     return `<img class="${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}-bay${c.bay + 1}.webp?v=1" alt="" loading="lazy" decoding="async" style="left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%">`; };
   const times = A.night ? ["day", "night"] : ["day"];
   const imgs = times.map((t) => `<img class="gbg ${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}.webp?v=1" alt="" decoding="async">${cars.map((c) => layer(t, c)).join("")}`).join("");
-  const glow = cars.filter((c) => c.w).map((c) => { const b = A.bays[c.bay]; return `<i class="gglow" style="left:${b.gx}%;top:${b.gy}%"></i>`; }).join("");
+  const flows = cars.filter((c) => c.w && GARAGE_CABLE[look]?.[c.bay]).map((c) => { const d = cablePath(GARAGE_CABLE[look][c.bay]);
+    return `<path class="gcab" d="${d}"/><path class="gflow" pathLength="100" d="${d}"/>`; }).join("");
+  const glow = flows ? `<svg class="gcables ${look}" viewBox="0 0 1670 941" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${flows}</svg>` : "";
   const chips = cars.map((c) => { const b = A.bays[c.bay];
     return `<div class="gchip ${c.w ? "on" : ""}" style="left:${b.cx}%;top:${Math.min(86, b.cy + 2)}%">${c.soc != null ? `<b class="rtn">${num(c.soc, 0)} %</b><br>` : ""}${c.w ? `<i>⚡ ${num(c.w / 1000, 1)} kW</i>` : esc(G.waitS)}</div>`; }).join("");
   return `<div class="garage ${time === "night" ? "night" : time === "dusk" ? "dusk" : ""}" role="img" aria-label="${esc(G.gar)}">${imgs}${glow}${chips}</div>`;
@@ -3967,11 +4021,16 @@ function carCard(ev, f, X = null) {
   const ready = X ? (X.cf.ready ? String(X.cf.ready).slice(0, 5) : null) : ev.ready && ev.ready !== "00:00:00" ? String(ev.ready).slice(0, 5) : null;
   const need = soc != null && tg != null && soc < tg && ev.car_kwh ? (tg - soc) / 100 * ev.car_kwh : null;
   const big = charging ? [C.nowC, `${num(carW / 1000, 1)} kW`] : !plug ? ["", T.notPlugged] : ready ? [T.readyAt, ready] : first ? [C.from.replace("{t}", "").trim() || "", hm(first)] : ["", C.noPlan];
+  // how long it takes: what's missing at the power it charges with now, or the charger's planned power - only when both are known
+  const XT = T_EVX[L] || T_EVX.en, kwNow = charging ? carW / 1000 : Number((X ? X.cf.kw : null) || data?.settings?.charger_kw || 0);
+  const mins = need != null && kwNow > 0.5 ? Math.round(need / kwNow * 60 / 5) * 5 : null;
+  const dur = mins ? (mins >= 60 ? XT.time.replace("{h}", Math.floor(mins / 60)).replace("{m}", mins % 60) : XT.timeM.replace("{m}", mins)) : "";
   const pills = [need != null ? `<span class="rtpill rtn"><i style="background:var(--car)"></i>+${num(need, 1)} kWh</span>` : "",
+    dur && plug ? `<span class="rtpill rtn">${esc(dur)}</span>` : "",
     first && !charging && plug ? `<span class="rtpill rtn">${esc(C.from.replace("{t}", hm(first)))}</span>` : "",
     !plug ? `<span class="rtpill">${esc(C.plugIn)}</span>` : ""].filter(Boolean).join("");
   const look = X ? null : carLook();
-  const hero = `<div style="display:flex;align-items:center;gap:16px;margin-top:12px">${look ? "" : ring}<div style="min-width:0">
+  const hero = `<div style="display:flex;align-items:center;gap:16px;margin-top:12px">${look ? "" : softRing(soc, tg, ev, C, sx)}<div style="min-width:0">
       ${big[0] ? `<div class="rtkv">${esc(big[0])}</div>` : ""}<div class="rtval rtn" style="font-size:${/\d/.test(big[1]) ? 40 : 24}px;line-height:1.05">${esc(big[1])}</div>
       ${pills ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${pills}</div>` : ""}</div></div>`;
   // charging now: where it comes from - the grid and the house battery feed the car first (the sun the house first), the sun the rest
@@ -3994,7 +4053,13 @@ function carCard(ev, f, X = null) {
   const own = carSlots()[X ? X.i + 1 : 0];
   if (!own.ts.length && q.length) own.ts = q.map((d) => d.getTime());
   else if (!X && !own.ts.length && !(data?.flow?.cars || []).length) { own.ts = slots.map((h) => new Date(h.t).getTime()); own.m = 3600000; }
-  const graph = hrs.length > 3 && plug ? carNight(hrs, own, ready, C) : "";
+  // the average price of this car's own charging hours (the plan's real prices) - only when known
+  const ownHrs = hrs.filter((h) => { const a = new Date(h.t).getTime(); return own.ts.some((t) => t >= a && t < a + 3600000); }).filter((h) => h.price != null);
+  const avg = ownHrs.length ? ownHrs.reduce((a, h) => a + h.price, 0) / ownHrs.length : null;
+  const cur = data?.currency || settings?.currency || "kr";
+  const mode0 = settings?.settings?.ev_mode || data?.settings?.ev_mode || "cheapest";
+  const avgLine = avg != null ? `<div class="evavg">${(mode0 === "cheapest" ? XT.avg : XT.avgS).replace("{x}", esc(`${num(avg, 2)} ${cur}/kWh`))}</div>` : "";
+  const graph = hrs.length > 3 && plug ? `<div class="evplan">${carNight(hrs, own, ready, C)}${avgLine}</div>` : "";
   if (X) return carCardMore(X, { C, hero, flowLine, graph, sess, today, plug, charging, title: own.name });
   // the settings, in clean rows; "charge now" as the big button
   const modes = T.y?.carModes || { cheapest: "Cheapest", solar: "Sun only" }, mode = settings?.settings?.ev_mode || data.settings?.ev_mode || "cheapest";
@@ -6536,6 +6601,7 @@ function wire() {
   document.querySelectorAll("[data-tariff]").forEach((i) => i.onchange = () => saveSet({ tariff: { ...(settings.settings.tariff || {}), [i.dataset.tariff]: i.value === "" ? undefined : Number(i.value.replace(",", ".")) } }));
   document.querySelectorAll("[data-evmode]").forEach((b) => b.onclick = () => saveSet({ ev_mode: b.dataset.evmode }));
   document.querySelectorAll("[data-cardesign]").forEach((b) => b.onclick = () => saveSet({ car_design: b.dataset.cardesign }));
+  document.querySelectorAll(".garage").forEach((g) => garageSeen.observe(g));  // the cable light only while the garage is on screen
   document.querySelectorAll("[data-evhouse]").forEach((b) => b.onclick = () => saveSet({ ev_in_house: { auto: null, yes: true, no: false }[b.dataset.evhouse] }));
   document.querySelectorAll("[data-step]").forEach((b) => b.onclick = () => { step = Number(b.dataset.step); render(); window.scrollTo(0, 0); });
   $("[data-finish]")?.addEventListener("click", async () => { await api("/api/settings", { setup_done: true }); await load(); tab = "home"; localStorage.setItem("ep_tab", tab); render(); });
