@@ -570,6 +570,15 @@ PROFILES: dict[str, dict[str, Any]] = {
                    ("solplanet.set_schedule_slots", "service", {"entity_id": "{sp_sensor}", "day": "{sp_day}", "start_hour": "{sp_h}",
                                                                "start_minute": "{sp_m}", "duration": "{sp_dur}", "mode": "discharge"}),
                    (r"select\..*work_mode$", "select", "re:custom")],
+        # Charging at the planned power (test, setting sp_charge_limited, #369): "Reserve power mode" charges at the
+        # inverter's full power (9 kW against an owner's 5 kW limit) - the same way as selling instead: today's schedule
+        # replaced by one charge slot from now (it ends by itself) at "Schedule Input Power", in "Custom mode".
+        "charge_limited": [(r"number\..*soc_max$", "number", "{target_below_full}"), (r"number\..*soc_min$", "number", "{min_soc}"),
+                           ("solplanet.clear_schedule", "service", {"entity_id": "{sp_sensor}", "day": "all"}),
+                           (r"number\..*schedule_input_power$", "number", "{power_w}"),
+                           ("solplanet.set_schedule_slots", "service", {"entity_id": "{sp_sensor}", "day": "{sp_day}", "start_hour": "{sp_h}",
+                                                                       "start_minute": "{sp_m}", "duration": "{sp_dur}", "mode": "charge"}),
+                           (r"select\..*work_mode$", "select", "re:custom")],
         "optional": ["solplanet.clear_schedule", "solplanet.set_schedule_slots"],
         "no_alternatives": ["export"],  # the self-test tries no other mode for selling (#289)
     },

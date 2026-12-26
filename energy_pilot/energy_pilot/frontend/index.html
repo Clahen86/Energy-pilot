@@ -1832,6 +1832,11 @@ function relayPick(row, cur, attr) {
   return row(R.t, R.h, `<select ${attr}><option value="">${R.none}</option>${opts.map((o) =>
     `<option value="${esc(o.entity_id)}" ${cur === o.entity_id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`);
 }
+// SolPlanet: charging at the planned power instead of "Reserve power mode" at full power - in test (#369)
+const T_SPL = {
+  da: { t: "Ny ladning for SolPlanet (test)", h: "Lader fra nettet med den planlagte effekt (højst din grænse) i stedet for fuld kraft i reservetilstand. Slå fra igen, hvis det ikke virker – og giv besked." },
+  en: { t: "New charging for SolPlanet (test)", h: "Charges from the grid at the planned power (at most your limit) instead of full power in reserve mode. Turn it off if it doesn't work – and let me know." },
+};
 const T_FOL = {
   da: { t: "Energy Pilot dækker selv huset", h: "Til batterier uden egen måler (fx Marstek uden CT eller P1-læser): i de normale timer giver Energy Pilot batteriet husets køb fra nettet som afladning, højst hvert 10. sekund og blidt. Kræver at nettets effekt er valgt under Sensorer" },
   en: { t: "Energy Pilot covers the house itself", h: "For batteries without their own meter (e.g. a Marstek without CT or P1 reader): in the normal hours Energy Pilot gives the battery what the house buys from the grid as its discharge, at most every 10 seconds and gently. Needs the grid power picked under Sensors" }, pl: { t: "Energy Pilot sam pokrywa zużycie domu", h: "Dla magazynów bez własnego licznika (np. Marstek bez przekładnika CT lub czytnika P1): w zwykłych godzinach Energy Pilot stopniowo dostosowuje moc rozładowania do poboru domu z sieci, najwyżej raz na 10 sekund. W sekcji Czujniki wybierz czujnik mocy sieci" },
@@ -5533,6 +5538,7 @@ function styleView() {
         <option value="custom" ${v.inverter_profile === "custom" ? "selected" : ""}>${T.ctl.custom}</option></select>`) : ""}
       ${v.inverter_profile === "custom" ? customEditor(v) : ""}
       ${settings.follow_ok ? row((T_FOL[L] || T_FOL.en).t, (T_FOL[L] || T_FOL.en).h, tog("follow_house")) : ""}
+      ${control?.profile?.key === "solplanet" ? row((T_SPL[L] || T_SPL.en).t, (T_SPL[L] || T_SPL.en).h, tog("sp_charge_limited")) : ""}
       ${batteryList(v, row, numIn)}` : "")}
     ${section("car", y.secCar, y.secCarH, hasCar ? `${fromCharger(row, "main")}${(v.chargers || []).length ? `<h4 class="bathead">${T.chg.n.replace("{n}", 1)}</h4>` : ""}${row(y.carMode + infoB("s_carmode"), "", `<div class="seg mini">${["cheapest", "solar"].map((m) => `<button class="${(v.ev_mode || "cheapest") === m ? "on" : ""}" data-evmode="${m}">${y.carModes[m]}</button>`).join("")}</div>`)}
       ${row(y.charger, data?.ev?.charge_kw_seen ? (y.chargerSeen || "The car was seen taking {x} kW").replace("{x}", num(data.ev.charge_kw_seen, 1)) : y.chargerH, numIn("charger_kw", 7.4, "0.1", "kW"))}

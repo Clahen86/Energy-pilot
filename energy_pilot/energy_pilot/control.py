@@ -1566,6 +1566,8 @@ class Controller:
         gone = set((getattr(self.ov, "settings", None) or {}).get("refused_steps") or []) & set(p.get("may_refuse") or [])
         if part == "battery" and gone:  # a control this inverter refused (#282): left out, the rest still steers
             steps = {i: [s for s in v if s[0] not in gone] for i, v in steps.items()}
+        if part == "battery" and p.get("charge_limited") and (getattr(self.ov, "settings", None) or {}).get("sp_charge_limited"):
+            steps["charge"] = p["charge_limited"]  # charging at the planned power, in test (#369)
         if p.get("hold_without") and not adapters._find(p["hold_without"][0], self._pool(part)):
             steps["hold"] = p["hold_without"][1]  # its integration lacks the control the better hold needs
         return steps
