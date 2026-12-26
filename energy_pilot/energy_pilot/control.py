@@ -479,10 +479,51 @@ class Controller:
             calls = registers.merge(calls, regs["block"], {int(a): int(w) for a, w in raw.items()}, field)
         return calls if differs else []
 
+    OWNER_LAST_S = 7 * 24 * 3600  # what was put back, kept this long - for the report and the user (#358)
+
     def _owner_done(self, part: str) -> None:
         snaps = dict(self.ov.settings.get("owner_settings") or {})
-        if snaps.pop(part, None) is not None:
-            self.ov.save({"owner_settings": snaps})
+        snap = snaps.pop(part, None)
+        if snap is None:
+            return
+        # What was put back is kept for a week (it was gone the moment it was done: a battery left without its night
+        # charge couldn't be explained afterwards, #358) - and said once, so the owner can check it at once
+        now = time.time()
+        last = {k: v for k, v in (self.ov.settings.get("owner_last") or {}).items()
+                if isinstance(v, dict) and now - float(v.get("restored_at") or 0) < self.OWNER_LAST_S}
+        values = self._owner_values(snap)
+        last[part] = {"restored_at": now, "taken_at": snap.get("at"), "values": values}
+        self.ov.save({"owner_settings": snaps, "owner_last": last})
+        if values:
+            _LOGGER.info("%s: the owner's own settings put back: %s", part, ", ".join(f"{e}={v}" for e, v in values.items()))
+            self._say_put_back(part, values)
+
+    def _say_put_back(self, part: str, values: dict[str, Any]) -> None:
+        """One notification in Home Assistant: what Energy Pilot put back when it let go - names as the owner sees them."""
+        states = getattr(getattr(self, "ha", None), "states", None) or {}
+        lang = str(((getattr(getattr(self, "ha", None), "config", None) or {}).get("language") or "en"))[:2]
+        def name(e: str) -> str:
+            return ((states.get(e) or {}).get("attributes") or {}).get("friendly_name") or e
+        lines = [f"- {name(e)}: {v}" for e, v in list(values.items())[:12]]
+        head = {"da": "Energy Pilot har givet styringen tilbage og sat dine egne indstillinger tilbage – tjek, at de passer:",
+                "de": "Energy Pilot hat die Steuerung zurückgegeben und deine eigenen Einstellungen wiederhergestellt – prüfe sie bitte:",
+                "nl": "Energy Pilot heeft de besturing teruggegeven en je eigen instellingen teruggezet – controleer ze even:",
+                "sv": "Energy Pilot har lämnat tillbaka styrningen och återställt dina egna inställningar – kontrollera att de stämmer:",
+                }.get(lang, "Energy Pilot handed control back and put your own settings back – please check them:")
+        msg = head + "\n" + "\n".join(lines)
+        ha = getattr(self, "ha", None)
+        if ha is None or not hasattr(ha, "call_service"):
+            return
+        async def _go() -> None:
+            try:
+                await ha.call_service("persistent_notification", "create", {
+                    "notification_id": f"energy_pilot_put_back_{part}", "title": "Energy Pilot", "message": msg})
+            except Exception:  # noqa: BLE001 - only a note
+                _LOGGER.debug("Couldn't say what was put back", exc_info=True)
+        try:
+            asyncio.get_running_loop().create_task(_go())
+        except RuntimeError:
+            pass  # (no loop: a test)
 
     # ---------- a hand-back that didn't take ----------
 

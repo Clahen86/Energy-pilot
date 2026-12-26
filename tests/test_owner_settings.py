@@ -170,3 +170,29 @@ def test_hints_from_users_reports():
     assert c.hints() == []
     c.ov.settings["inverter_profile"] = "solax_modbus_rc"
     assert c.hints() == ["solax_rc_enable"]
+
+
+def test_what_was_put_back_is_kept_a_week_and_said():
+    """#358: a Luxpower's night charge switch was off after letting go, and nothing showed what had been put back. Now
+    it's kept for a week (the report) and said once in Home Assistant."""
+    said = []
+
+    async def call_service(domain, service, data):
+        said.append((domain, service, data))
+
+    c = C.Controller.__new__(C.Controller)
+    c.ov = OV({"owner_settings": {"battery": {"at": 1, "values": {"switch.lxp_ac_charging": "on", "number.lxp_ac_charge_end_soc": "100"}}},
+               "owner_last": {"car": {"restored_at": 0, "values": {}}}})  # one older than a week: dropped
+    c.ha = SimpleNamespace(states={"switch.lxp_ac_charging": {"attributes": {"friendly_name": "AC charge enable"}}},
+                           config={"language": "en"}, call_service=call_service)
+
+    async def run():
+        c._owner_done("battery")
+        await asyncio.sleep(0)
+
+    asyncio.run(run())
+    assert "battery" not in c.ov.settings["owner_settings"]
+    last = c.ov.settings["owner_last"]
+    assert list(last) == ["battery"] and last["battery"]["values"]["switch.lxp_ac_charging"] == "on"
+    assert said and said[0][:2] == ("persistent_notification", "create")
+    assert "AC charge enable: on" in said[0][2]["message"]

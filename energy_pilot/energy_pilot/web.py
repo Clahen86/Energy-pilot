@@ -369,7 +369,7 @@ def guard(password: str | None, addon: bool | None = None, overview: Any = None)
 
 
 # Kept by Energy Pilot itself - never written from outside (a page, a script): they steer the hand-back and the sharing
-INTERNAL = {"install_id", "hand_back_due", "restore_values", "community", "latest", "trial", "owner_settings", "owner_pending",
+INTERNAL = {"install_id", "hand_back_due", "restore_values", "community", "latest", "trial", "owner_settings", "owner_pending", "owner_last",
             "role_scale_for", "price_scale_for", "telemetry_sent", "first_seen", "first_control", "behind", "app_links"}
 # Numbers a setting can sensibly have: an unreadable one is left out (the old value stays), one outside is brought in.
 RANGES = {"battery_kwh": (0.5, 2000), "battery_min_soc": (0, 100), "import_limit_kw": (0, 1000), "fuse_a": (1, 400),
