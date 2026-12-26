@@ -1720,6 +1720,12 @@ function scenePeak() {
   const p = peakNow();
   return p ? `${p.lbl} ${num(p.kw, 1)}${p.limit != null ? " / " + num(p.limit, 1) : ""} kW` : "";
 }
+// A battery minimum under 5 %: only for a battery with its own reserve (#356: an EcoFlow with a built-in buffer)
+const T_MIN0 = { da: "Kun hvis batteriet selv har en reserve (fx EcoFlow) – ellers kan det tømmes helt.", en: "Only if the battery keeps its own reserve (e.g. EcoFlow) – otherwise it can run completely flat.",
+  de: "Nur wenn die Batterie selbst eine Reserve hat (z. B. EcoFlow) – sonst kann sie ganz leer laufen.", fr: "Seulement si la batterie garde sa propre réserve (p. ex. EcoFlow) – sinon elle peut se vider complètement.",
+  nl: "Alleen als de batterij zelf een reserve heeft (bijv. EcoFlow) – anders kan ze helemaal leeg raken.", sv: "Bara om batteriet har en egen reserv (t.ex. EcoFlow) – annars kan det laddas ur helt.",
+  nb: "Bare hvis batteriet har en egen reserve (f.eks. EcoFlow) – ellers kan det tømmes helt.", it: "Solo se la batteria ha una propria riserva (es. EcoFlow) – altrimenti può scaricarsi del tutto.",
+  pl: "Tylko jeśli magazyn ma własną rezerwę (np. EcoFlow) – inaczej może się całkowicie rozładować." };
 function sceneContext(sceneWidth = $("#flow")?.clientWidth || (homeWideLayout.matches ? 600 : 0)) {
   return { sceneWidth, lang: L, T, verbs: T_SETUP[L] || T_SETUP.en, num, gridW, quiet, NOISE_W, BATT_NOISE_W,
     flowPaths, watchedOne, sunCap, scene: sceneInfo(), things: data?.engine?.things, sceneArt, price: priceNow, peak: scenePeak };
@@ -5487,7 +5493,7 @@ function styleView() {
       ${row(y.export + infoB("s_export"), y.exportH, tog("battery_export"))}
       ${v.battery_export ? row(y.exportLimit, y.exportLimitH, numIn("export_limit_kw", "", "0.1", "kW")) : ""}
       ${v.battery_export ? row(y.noExpCheap + infoB("s_noexp"), y.noExpCheapH, tog("battery_no_export_cheap")) : ""}` : ""}`, "prio")}
-    ${section("battery", y.secBattery, y.secBatteryH, hasBatt ? `${(v.batteries || []).length ? `<div class="muted" style="margin:2px 0 6px">${T.bat.hint}</div>` : ""}${row(y.minSoc + infoB("s_minsoc"), y.minSocH, `<div class="range"><input type="range" min="${/^sigen/.test(v.inverter_profile || control?.profile?.key || "") ? 0 : 5}" max="60" step="1" value="${v.battery_min_soc ?? 10}" data-range="battery_min_soc"><b id="r-battery_min_soc">${v.battery_min_soc ?? 10} %</b></div>`)}
+    ${section("battery", y.secBattery, y.secBatteryH, hasBatt ? `${(v.batteries || []).length ? `<div class="muted" style="margin:2px 0 6px">${T.bat.hint}</div>` : ""}${row(y.minSoc + infoB("s_minsoc"), y.minSocH, `<div class="range"><input type="range" min="0" max="60" step="1" value="${v.battery_min_soc ?? 10}" data-range="battery_min_soc"><b id="r-battery_min_soc">${v.battery_min_soc ?? 10} %</b></div>${(v.battery_min_soc ?? 10) < 5 ? `<div class="muted" style="font-size:12.5px;margin-top:4px">${esc(T_MIN0[L] || T_MIN0.en)}</div>` : ""}`)}
       ${targetsRow()}
       ${(v.batteries || []).length ? `<h4 class="bathead">${T.bat.n.replace("{n}", 1)}${v.battery_name ? ` · ${esc(v.battery_name)}` : ""}</h4>
         ${row(T.bat.name, "", `<input class="pname" data-text="battery_name" value="${esc(v.battery_name || "")}">`)}` : ""}

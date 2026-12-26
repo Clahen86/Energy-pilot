@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.50.4 – 2026-12-26
+- Battery minimum can be set all the way to 0 % for a battery with its own reserve (e.g. EcoFlow) - with a short note under 5 % (#356)
+
 ## 1.50.3 – 2026-12-25
 - Dashboard card plan: "Cheapest tomorrow: 21 · 22 · 23" with their prices, the power price now as a number, tap or hover an hour for its time, price and what the plan does, and the car's name (#274)
 

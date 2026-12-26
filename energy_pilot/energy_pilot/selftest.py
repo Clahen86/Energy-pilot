@@ -92,7 +92,7 @@ def _expect(intent: str, f: dict[str, Any], base: dict[str, Any]) -> bool | None
     # the house buys from the grid with charge left (a limit elsewhere, like Victron's "Max inverter power" at 0)
     soc = f.get("soc")
     # above the user's own floor (+5): at its minimum the battery rests on purpose (a Sungrow at 30 % failed at a fixed 20)
-    floor = max(20.0, float(base.get("min_soc") or 10) + 5)
+    floor = max(20.0, float(base.get("min_soc") if base.get("min_soc") is not None else 10) + 5)
     idle_buying = -150 < b < 150 and (g or 0) > 300 and (soc is None or soc > floor)
     return not (b > 300 and (g or 0) > 300) and not (b < -300 and (g or 0) < -300) and not idle_buying
 
@@ -803,7 +803,7 @@ class SelfTest:
                 from .control import out_w
                 ctx["out_w"] = out_w((self.ov.flow() or {}).get("house"), ctx.get("power_w"))
                 ctx.update(_adapters().alpha_windows(datetime.now()))  # and the selling slot from now
-            min_soc = float(ctx.get("min_soc") or 10)
+            min_soc = float(ctx.get("min_soc") if ctx.get("min_soc") is not None else 10)
             if intent == "export" and soc is not None and soc <= min_soc + 5:
                 self._result("battery", intent, "skipped", why="empty")
                 continue
@@ -1115,5 +1115,5 @@ def _limit(ctx: dict[str, Any], soc: float | None) -> dict[str, Any]:
         out["soc"] = round(soc)
         out["soc_floor"] = int(soc)
         out["target"] = round(min(100, soc + 5))
-    out["_export_target"] = round(max(float(out.get("min_soc") or 10), (soc or 50) - 5))
+    out["_export_target"] = round(max(float(out.get("min_soc") if out.get("min_soc") is not None else 10), (soc or 50) - 5))
     return out
