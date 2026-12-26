@@ -88,6 +88,30 @@
   .pal.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent), 0 0 14px color-mix(in srgb, var(--accent) 35%, transparent); }
   .pal .sw { display:flex; } .pal .sw i { width:16px; height:16px; border-radius:50%; border:2px solid var(--surface2); margin-left:-5px; } .pal .sw i:first-child { margin-left:0; }
   .pal small { font-size:11.5px; font-weight:600; }
+  /* the cars on the car card (#352): a small card per car, and the garage picture with the cars in their bays */
+  .evcars { display:flex; gap:8px; margin:12px 0 2px; overflow-x:auto; scrollbar-width:none; }
+  .evcars::-webkit-scrollbar { display:none; }
+  .evcar { flex:1 1 0; min-width:104px; display:flex; align-items:center; gap:7px; border-radius:16px; padding:8px 8px; background:var(--surface2); border:1.5px solid transparent; min-width:0; }
+  .evcar.on { background:color-mix(in srgb,var(--car) 14%,var(--surface2)); border-color:color-mix(in srgb,var(--car) 55%,transparent); }
+  .evcar svg { flex:none; }
+  .evcar b { display:block; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .evcar span { display:block; font-size:11.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .evcar.on span { color:var(--car); font-weight:600; }
+  .garage { position:relative; margin:12px -16px 0; aspect-ratio:16/9; overflow:hidden; background:#0b0f1a; }
+  .garage img { position:absolute; display:block; pointer-events:none; }
+  .garage .gbg { inset:0; width:100%; height:100%; object-fit:cover; }
+  .garage .gnight { opacity:0; }
+  .garage.dusk .gnight { opacity:.55; }
+  .garage.night .gnight { opacity:1; }
+  .garage .gchip { position:absolute; transform:translate(-50%,0); text-align:center; line-height:1.25; padding:4px 9px; border-radius:10px; font-size:11.5px;
+    background:rgba(10,14,26,.72); color:#fff; border:1px solid rgba(255,255,255,.22); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); white-space:nowrap; }
+  .garage .gchip b { font-size:13.5px; }
+  .garage .gchip.on { border-color:color-mix(in srgb,var(--car) 70%,#fff); box-shadow:0 0 14px color-mix(in srgb,var(--car) 45%,transparent); }
+  .garage .gchip.on i { color:color-mix(in srgb,var(--car) 60%,#fff); font-style:normal; font-weight:700; }
+  .garage .gglow { position:absolute; width:7%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; pointer-events:none;
+    background:radial-gradient(circle, color-mix(in srgb,var(--car) 70%,#fff) 0%, color-mix(in srgb,var(--car) 35%,transparent) 35%, transparent 70%); animation:gglow 2.4s ease-in-out infinite; }
+  @keyframes gglow { 0%,100% { opacity:.25 } 50% { opacity:.85 } }
+  @media (prefers-reduced-motion: reduce) { .garage .gglow { animation:none; opacity:.5 } }
   .evcard { background:radial-gradient(120% 55% at 100% -10%, color-mix(in srgb, var(--car) 16%, transparent), transparent 60%), var(--surface); }
   .evrow, .evcard .ctl { display:flex; align-items:center; gap:12px; padding:12px 0; border:0; background:none; margin:0; }
   .evcard .rtsec > * + * { border-top:1px solid var(--line); }
@@ -3830,6 +3854,77 @@ function carNight(hrs, own, ready, C) {
     ${bars}<line x1="10" y1="64" x2="${W - 10}" y2="64" stroke="var(--line)"/><line x1="10" y1="8" x2="10" y2="64" stroke="var(--text)" stroke-opacity=".2"/><circle cx="10" cy="64" r="3.5" fill="var(--text)"/>${flag}${lab}
     ${mine.length && first ? `<text x="${W / 2}" y="94" text-anchor="middle" font-size="9.5" fill="var(--car)">${esc(C.slots.replace("{a}", hm(first)).replace("{b}", hm(last)))}</text>` : ""}</svg>`;
 }
+// The car card's two looks (car_design): "standard" (the cars as small cards, the ring) or "garage" - a picture of a carport
+// that matches the energy picture's design, with each charger's car standing in its bay. Positions in % of the picture
+// (art/garage, cut from AI pictures by difference with the empty carport). Without a design, the standard look.
+const GARAGE_ART = {"future":{"bays":[{"x":11.0,"y":37.62,"w":28.83,"h":33.16,"cx":25.39,"cy":70.46,"gx":14.31,"gy":53.38},{"x":40.31,"y":37.62,"w":24.04,"h":33.16,"cx":52.3,"cy":70.46,"gx":42.85,"gy":54.06}]},
+  "realistic":{"night":true,"bays":[{"x":8.67,"y":39.85,"w":29.9,"h":35.07,"cx":23.59,"cy":74.6,"gx":12.23,"gy":57.93},{"x":33.19,"y":39.85,"w":31.7,"h":35.07,"cx":49.01,"cy":74.6,"gx":36.76,"gy":57.85}]},
+  "nature":{"night":true,"bays":[{"x":6.89,"y":39.85,"w":34.73,"h":38.26,"cx":24.22,"cy":77.79,"gx":10.78,"gy":58.93},{"x":33.83,"y":39.85,"w":34.13,"h":38.26,"cx":50.87,"cy":77.79,"gx":37.68,"gy":59.0}]}};
+const T_GAR = {
+  da: { look: "Bilkortets udseende", lookH: "Garage viser bilerne i en carport, der passer til energibilledets design", std: "Standard", gar: "Garage",
+    chg: "Lader {x} kW", wait: "Sat i · venter", out: "Ikke sat i", waitS: "venter" },
+  en: { look: "Car card look", lookH: "Garage shows the cars in a carport that matches the energy picture's design", std: "Standard", gar: "Garage",
+    chg: "Charging {x} kW", wait: "Plugged in · waiting", out: "Not plugged in", waitS: "waiting" },
+  de: { look: "Aussehen der Autokarte", lookH: "Garage zeigt die Autos in einem Carport passend zum Design des Energiebilds", std: "Standard", gar: "Garage",
+    chg: "Lädt {x} kW", wait: "Eingesteckt · wartet", out: "Nicht eingesteckt", waitS: "wartet" },
+  nl: { look: "Uiterlijk autokaart", lookH: "Garage toont de auto's in een carport die past bij het ontwerp van het energiebeeld", std: "Standaard", gar: "Garage",
+    chg: "Laadt {x} kW", wait: "Ingeplugd · wacht", out: "Niet ingeplugd", waitS: "wacht" },
+  sv: { look: "Bilkortets utseende", lookH: "Garage visar bilarna i en carport som passar energibildens design", std: "Standard", gar: "Garage",
+    chg: "Laddar {x} kW", wait: "Inkopplad · väntar", out: "Inte inkopplad", waitS: "väntar" },
+  nb: { look: "Bilkortets utseende", lookH: "Garasje viser bilene i en carport som passer til energibildets design", std: "Standard", gar: "Garasje",
+    chg: "Lader {x} kW", wait: "Satt i · venter", out: "Ikke satt i", waitS: "venter" },
+  fr: { look: "Aspect de la carte voiture", lookH: "Garage montre les voitures sous un carport assorti au design de l'image d'énergie", std: "Standard", gar: "Garage",
+    chg: "Recharge {x} kW", wait: "Branchée · en attente", out: "Non branchée", waitS: "en attente" },
+};
+function carLook() {
+  const d = design();
+  return (settings?.settings?.car_design || data?.settings?.car_design) === "garage" && d && GARAGE_ART[d] ? d : null;
+}
+// Every car the house knows, with where it is: in charger n (charging or waiting) or not plugged in
+function carsNow() {
+  const f = data?.flow || {}, ev = data?.ev || {}, extra = f.cars || [], cvs = data?.cars || [], out = [], seen = new Set();
+  const slots = carSlots();
+  if (ev && (ev.car || ev.name || f.plug != null)) {
+    const w = f.ev || 0, id = ev.car?.id;
+    out.push({ bay: 0, name: slots[0]?.name || ev.name || T.carTitle, soc: ev.soc_known ? ev.soc : null, plug: !!f.plug || w > 30, w: w > 30 ? w : 0 });
+    if (id && f.plug) seen.add(id);
+  }
+  extra.forEach((x, i) => { const cv = cvs[i] || {}, w = x.power || 0;
+    out.push({ bay: i + 1, name: slots[i + 1]?.name || x.name, soc: cv.soc_known ? cv.soc : null, plug: !!x.plug || w > 100, w: w > 100 ? w : 0 });
+    if (cv.car?.id && x.plug) seen.add(cv.car.id); });
+  // the cars that aren't in a charger now (the first car's list holds them all)
+  const inCharger = new Set(out.filter((c) => c.plug).map((c) => c.name));
+  for (const c of ev.car?.choices || []) if (!seen.has(c.id) && c.name && !inCharger.has(c.name) && !out.some((o) => o.name === c.name && o.plug)) {
+    if (!out.some((o) => o.name === c.name)) out.push({ bay: null, name: c.name, soc: null, plug: false, w: 0 });
+  }
+  return out;
+}
+function miniRing(p, on) {
+  const C = 2 * Math.PI * 13, f = p == null ? 0 : Math.max(0, Math.min(1, p / 100));
+  return `<svg viewBox="0 0 34 34" width="30" height="30"><circle cx="17" cy="17" r="13" fill="none" stroke="var(--line2)" stroke-width="3.5"/>
+    <circle cx="17" cy="17" r="13" fill="none" stroke="${on ? "var(--car)" : "var(--muted)"}" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - f)).toFixed(1)}" transform="rotate(-90 17 17)"/>
+    <text x="17" y="21" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text)" class="rtn">${p == null ? "–" : num(p, 0)}</text></svg>`;
+}
+// The cars as small cards on top of the car card - only with more than one car
+function carStrip() {
+  const G = T_GAR[L] || T_GAR.en, cars = carsNow();
+  if (cars.length < 2) return "";
+  return `<div class="evcars">${cars.map((c) => { const st = c.w ? `⚡ ${num(c.w / 1000, 1)} kW` : c.plug ? G.wait : G.out;  // (short: three cards share a phone's width)
+    return `<div class="evcar ${c.w ? "on" : ""}">${miniRing(c.soc, !!c.w)}<div style="min-width:0"><b>${esc(c.name || "")}</b><span>${esc(st)}</span></div></div>`; }).join("")}</div>`;
+}
+// The carport: charger 1's car in bay 1, charger 2's in bay 2 - plugged in (charging: a soft glow at the cable), or the bay empty
+function garageScene(look) {
+  const A = GARAGE_ART[look], G = T_GAR[L] || T_GAR.en, sc = sceneInfo(), time = A.night ? (sc?.time || "day") : "day";
+  const base = `${sceneArt.replace("scenes", "garage")}/${look}`, cars = carsNow().filter((c) => c.bay != null && c.bay < A.bays.length && c.plug);
+  const layer = (t, c) => { const b = A.bays[c.bay];
+    return `<img class="${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}-bay${c.bay + 1}.webp?v=1" alt="" loading="lazy" decoding="async" style="left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%">`; };
+  const times = A.night ? ["day", "night"] : ["day"];
+  const imgs = times.map((t) => `<img class="gbg ${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}.webp?v=1" alt="" decoding="async">${cars.map((c) => layer(t, c)).join("")}`).join("");
+  const glow = cars.filter((c) => c.w).map((c) => { const b = A.bays[c.bay]; return `<i class="gglow" style="left:${b.gx}%;top:${b.gy}%"></i>`; }).join("");
+  const chips = cars.map((c) => { const b = A.bays[c.bay];
+    return `<div class="gchip ${c.w ? "on" : ""}" style="left:${b.cx}%;top:${Math.min(86, b.cy + 2)}%">${c.soc != null ? `<b class="rtn">${num(c.soc, 0)} %</b><br>` : ""}${c.w ? `<i>⚡ ${num(c.w / 1000, 1)} kW</i>` : esc(G.waitS)}</div>`; }).join("");
+  return `<div class="garage ${time === "night" ? "night" : time === "dusk" ? "dusk" : ""}" role="img" aria-label="${esc(G.gar)}">${imgs}${glow}${chips}</div>`;
+}
 // x: an extra car (#274) - {i, x: its flow, cv: data.cars[i], cf: its charger's settings, p: its plan}; the same card
 function carCard(ev, f, X = null) {
   const C = T_CAR[L] || T_CAR.en, sx = X ? `c${X.i + 2}` : "", carW = X ? (X.x.power || 0) : (f.ev || 0), plug = X ? !!X.x.plug : f.plug;
@@ -3875,7 +3970,8 @@ function carCard(ev, f, X = null) {
   const pills = [need != null ? `<span class="rtpill rtn"><i style="background:var(--car)"></i>+${num(need, 1)} kWh</span>` : "",
     first && !charging && plug ? `<span class="rtpill rtn">${esc(C.from.replace("{t}", hm(first)))}</span>` : "",
     !plug ? `<span class="rtpill">${esc(C.plugIn)}</span>` : ""].filter(Boolean).join("");
-  const hero = `<div style="display:flex;align-items:center;gap:16px;margin-top:12px">${ring}<div style="min-width:0">
+  const look = X ? null : carLook();
+  const hero = `<div style="display:flex;align-items:center;gap:16px;margin-top:12px">${look ? "" : ring}<div style="min-width:0">
       ${big[0] ? `<div class="rtkv">${esc(big[0])}</div>` : ""}<div class="rtval rtn" style="font-size:${/\d/.test(big[1]) ? 40 : 24}px;line-height:1.05">${esc(big[1])}</div>
       ${pills ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${pills}</div>` : ""}</div></div>`;
   // charging now: where it comes from - the grid and the house battery feed the car first (the sun the house first), the sun the rest
@@ -3915,7 +4011,7 @@ function carCard(ev, f, X = null) {
     : ev.manual != null && !ev.manual && charging ? `<button class="evnow on" data-ev="pause" data-on="1">${stopIc}${esc(P.stop)}</button>`
     : ev.manual != null ? `<button class="evnow ${ev.manual ? "on" : ""}" data-ev="manual" aria-label="${T.chargeNow}"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M13 2.5 5.5 13.5H12l-1 8 7.5-11H12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>${ev.manual ? esc(f.plug || charging ? C.stop : (C.stopWait || C.stop)) : T.chargeNow}</button>` : "";
   return `<div class="card fade evcard"><div class="rthd"><svg viewBox="0 0 64 28" class="rti" style="color:var(--car);width:24px">${CAR_IC}</svg>${esc(carSlots()[0].name || ev.name || T.carTitle)}${ev.session_kwh != null ? `<span class="r rtn" style="font-weight:500;color:var(--muted)">${num(ev.session_kwh, 1)} kWh ${T.session}</span>` : ""}</div>
-    ${hero}${carShort(data?.engine?.car)}${flowLine}${graph}${sess}${today}<div class="rtsec" style="padding-top:4px">${rows}</div>${btn}</div>`;
+    ${look ? garageScene(look) : ""}${carStrip()}${hero}${carShort(data?.engine?.car)}${flowLine}${graph}${sess}${today}<div class="rtsec" style="padding-top:4px">${rows}</div>${btn}</div>`;
 }
 // An extra car's card: the first car's look (#274), its own settings - ready at, its level or "at most", charge now
 function carCardMore(X, o) {
@@ -5540,7 +5636,8 @@ function styleView() {
       ${settings.follow_ok ? row((T_FOL[L] || T_FOL.en).t, (T_FOL[L] || T_FOL.en).h, tog("follow_house")) : ""}
       ${control?.profile?.key === "solplanet" ? row((T_SPL[L] || T_SPL.en).t, (T_SPL[L] || T_SPL.en).h, tog("sp_charge_limited")) : ""}
       ${batteryList(v, row, numIn)}` : "")}
-    ${section("car", y.secCar, y.secCarH, hasCar ? `${fromCharger(row, "main")}${(v.chargers || []).length ? `<h4 class="bathead">${T.chg.n.replace("{n}", 1)}</h4>` : ""}${row(y.carMode + infoB("s_carmode"), "", `<div class="seg mini">${["cheapest", "solar"].map((m) => `<button class="${(v.ev_mode || "cheapest") === m ? "on" : ""}" data-evmode="${m}">${y.carModes[m]}</button>`).join("")}</div>`)}
+    ${section("car", y.secCar, y.secCarH, hasCar ? `${fromCharger(row, "main")}${(v.chargers || []).length ? `<h4 class="bathead">${T.chg.n.replace("{n}", 1)}</h4>` : ""}${row(y.carMode + infoB("s_carmode"), "", `<div class="seg mini">${["cheapest", "solar"].map((m) => `<button class="${(v.ev_mode || "cheapest") === m ? "on" : ""}" data-evmode="${m}">${y.carModes[m]}</button>`).join("")}</div>`)}${(() => { const G = T_GAR[L] || T_GAR.en, cur = v.car_design === "garage" ? "garage" : "standard";
+      return row(G.look, G.lookH, `<div class="seg mini">${[["standard", G.std], ["garage", G.gar]].map(([k, n]) => `<button class="${cur === k ? "on" : ""}" data-cardesign="${k}">${esc(n)}</button>`).join("")}</div>`); })()}
       ${row(y.charger, data?.ev?.charge_kw_seen ? (y.chargerSeen || "The car was seen taking {x} kW").replace("{x}", num(data.ev.charge_kw_seen, 1)) : y.chargerH, numIn("charger_kw", 7.4, "0.1", "kW"))}
       ${row(y.evSize || "Car battery", y.evSizeH || "", numIn("ev_battery_kwh", data?.ev?.car_kwh ?? 60, "0.1", "kWh"))}
       ${row(T.sw.t, T.sw.h, swPick("car", v.ev_switch || "", `data-text="ev_switch"`))}
@@ -6438,6 +6535,7 @@ function wire() {
   $("[data-dso-auto]")?.addEventListener("click", () => saveSet({ tariff: null }));
   document.querySelectorAll("[data-tariff]").forEach((i) => i.onchange = () => saveSet({ tariff: { ...(settings.settings.tariff || {}), [i.dataset.tariff]: i.value === "" ? undefined : Number(i.value.replace(",", ".")) } }));
   document.querySelectorAll("[data-evmode]").forEach((b) => b.onclick = () => saveSet({ ev_mode: b.dataset.evmode }));
+  document.querySelectorAll("[data-cardesign]").forEach((b) => b.onclick = () => saveSet({ car_design: b.dataset.cardesign }));
   document.querySelectorAll("[data-evhouse]").forEach((b) => b.onclick = () => saveSet({ ev_in_house: { auto: null, yes: true, no: false }[b.dataset.evhouse] }));
   document.querySelectorAll("[data-step]").forEach((b) => b.onclick = () => { step = Number(b.dataset.step); render(); window.scrollTo(0, 0); });
   $("[data-finish]")?.addEventListener("click", async () => { await api("/api/settings", { setup_done: true }); await load(); tab = "home"; localStorage.setItem("ep_tab", tab); render(); });
