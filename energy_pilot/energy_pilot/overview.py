@@ -37,6 +37,9 @@ def _is_power_state(s: dict[str, Any] | None) -> bool:
 GRID_SELL_PLUS = {"goodwe", "huawei_solar"}  # integrations whose grid power is plus when selling (Huawei's power meter, #203)
 # Where a price can live: a sensor, a helper, Octopus' rate events - never an update, a button or a switch.
 PRICE_DOMAINS = ("sensor", "input_number", "number", "event")
+# A price by its unit (a currency, with or without "/kWh") or its name - offered as the feed-in price, never picked by itself
+MONEY_UNIT = re.compile(r"^(kr|dkk|sek|nok|øre|öre|€|eur|£|gbp|p|c|ct|cents?|\$|usd|aud|nzd|chf|pln|zł|czk|huf)(\s*/\s*kwh)?$", re.I)
+PRICE_NAME = re.compile(r"pris|price|prijs|preis|prix|tarif|rate", re.I)
 # The meters the battery is steered by: a chosen one that is gone isn't replaced by a guess while Energy Pilot controls.
 GUARDED_ROLES = ("battery_soc", "battery_power", "grid_power", "house_power", "pv_power")
 
@@ -894,8 +897,10 @@ class Overview:
                                                          or unit in ("w", "kw", "mw", "wh", "kwh", "mwh", "a", "v", "%")):
                     continue  # "grid export power" is named like a feed-in price but holds watts (#275)
                 guess = e in spec["known"] or any(w in e for w in spec["words"])
-                if name == "sell_price" and not guess and domain == "sensor" and (dc == "monetary" or "/kwh" in unit
-                                                                                  or "/mwh" in unit):
+                if name == "sell_price" and not guess and (
+                        (domain == "sensor" and (dc == "monetary" or "/kwh" in unit or "/mwh" in unit))
+                        or MONEY_UNIT.match(unit) or PRICE_NAME.search(f"{e} {a.get('friendly_name') or ''}")):
+                    # (an own helper - "spot less 5 øre" in kr, no /kWh - wasn't listed and couldn't be picked, #352)
                     rows.append({"entity_id": e, "name": a.get("friendly_name") or e, "guess": False})
                     continue  # every price sensor can be the feed-in price (an ENTSO-e/Nord Pool one too), none picked by itself
                 if name == "ev_power" and not guess and domain == "sensor" and re.search(r"(battery|charg\w*)_power", e) \
