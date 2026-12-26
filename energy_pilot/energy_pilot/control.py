@@ -1878,17 +1878,23 @@ class Controller:
 
     PEAK_CAP_STEP_W = 500  # the battery's cap over a peak in steps: not a new write for every few watts
 
-    def _peak_cap(self, f: dict[str, Any]) -> int | None:
-        """Over a peak: the battery's power that keeps the grid just under the month's peak - what the house buys over
-        it now, plus what the battery already gives (in 500 W steps, up). None when not known."""
+    def _peak_need_w(self, f: dict[str, Any]) -> float | None:
+        """What the house buys over the month's peak (less its margin) without the battery's giving - 0 or less when
+        it is under. None when not known."""
         try:
             limit_w = float(self.engine.power_tariff()["limit_kw"]) * 1000 - self.PEAK_MARGIN_W
             grid, batt = f.get("grid"), f.get("battery")
             if grid is None:
                 return None
             gives = max(0.0, -float(batt or 0.0))  # (the battery's power: + charging, - giving)
-            need = float(grid) + gives - limit_w
+            return float(grid) + gives - limit_w
         except Exception:  # noqa: BLE001
+            return None
+
+    def _peak_cap(self, f: dict[str, Any]) -> int | None:
+        """Over a peak: the battery's power that keeps the grid just under the month's peak - what the house buys over
+        it now, plus what the battery already gives (in 500 W steps, up). None when not known."""
+        if (need := self._peak_need_w(f)) is None:
             return None
         return max(self.PEAK_CAP_STEP_W, int(math.ceil(need / self.PEAK_CAP_STEP_W) * self.PEAK_CAP_STEP_W))
 
@@ -2020,6 +2026,11 @@ class Controller:
             # is never left to the grid while the battery holds or charges. It runs as normal at once and covers the
             # house, for a few minutes after the peak has gone (#275: hold kept it from shaving a 6 kW peak).
             peak = not low and self._peak_guard(f)
+            # In the minutes after a peak the house under it again: the battery keeps holding (or charging) - it gave
+            # 500 W from the peak reserve for minutes with nothing to cover (#360). The next peak is caught at the
+            # next look, half a minute on - the bill counts the quarter hour.
+            if peak and (need := self._peak_need_w(f)) is not None and need <= 0:
+                peak = False
             if intent in ("hold", "charge") and peak:
                 intent = "normal"
                 # Only what goes over the peak (#279): the battery's power capped at what keeps the grid just under
