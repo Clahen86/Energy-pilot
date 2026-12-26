@@ -147,3 +147,13 @@ def test_a_battery_sensor_counting_the_other_way_is_turned_round():
     run(t)
     charge = next(r for r in store["selftest"]["results"] if r["step"] == "charge")
     assert charge["result"] == "fixed" and store["battery_sign"] == -1
+
+
+def test_no_controls_names_what_is_missing():
+    """#219: the test said only "no controls" - it names the missing controls, as the Control page does."""
+    steps = {**STEPS, "hold": [(r"select\..*battery_hold_mode$", "select", "On")]}
+    t, inv, store = make({"Self Use": 0, "Force Charge": 900, "Force Discharge": -800}, OPTS, steps)
+    t.ctl.missing_help = lambda part="battery": {"name": "X", "missing": ["battery hold mode"]}
+    run(t)
+    hold = next(r for r in store["selftest"]["results"] if r["step"] == "hold")
+    assert hold["why"] == "no_controls" and hold["missing"] == ["battery hold mode"]

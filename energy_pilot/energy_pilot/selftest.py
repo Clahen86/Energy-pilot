@@ -555,7 +555,13 @@ class SelfTest:
             # for the developer: which integration the controls came from and how many there were (no names)
             plat = (getattr(self.ctl, "platforms", None) or {}).get(part) or "?"
             n = len((getattr(self.ctl, "entities", None) or {}).get(part) or [])
-            self._result(part, intent, "failed", why="no_controls", offline=f"{plat}:{n}"[:50])
+            # for the user: which controls are missing, in words - the test said only "no controls" (#219)
+            try:
+                hlp = self.ctl.missing_help(part) if part == "battery" and hasattr(self.ctl, "missing_help") else None
+            except Exception:  # noqa: BLE001
+                hlp = None
+            self._result(part, intent, "failed", why="no_controls", offline=f"{plat}:{n}"[:50],
+                         missing=list((hlp or {}).get("missing") or [])[:6])
             return
         if hasattr(self.ctl, "wait_back"):  # one just gone for a moment (Sigenergy's Remote EMS, #239): back first
             await self.ctl.wait_back(calls)
