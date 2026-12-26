@@ -171,6 +171,9 @@ Two ways of forecasting side by side, and the better one decides:
 - **As it earns it:** ML models for house use, solar (your panels, direction and shade) and tomorrow's prices before
   they're out. They get no say for the first three weeks, then a share that follows how well they hit. If they start
   to miss – a new heat pump, a new car – their share drops again by itself.
+- **Tomorrow's prices from the weather where the power is made:** the price guess follows the wind at your price
+  area's wind farms and the sun over its solar parks, not just the weather at your house – tested on 120 days, it
+  missed 14–17 % less in western Denmark and Germany.
 - **Also learned:** the solar forecast's usual error on cloudy and clear days, a safety margin for the dear hours, and
   the car's habits.
 - **No statistics in Home Assistant?** If your house sensor has no `state_class`, it says so – and can keep the
@@ -284,15 +287,18 @@ Two ways of forecasting side by side, and the better one decides:
   when you have several), and a changing feed-in price can come from a sensor, your own tariff plan (with a daily cap)
   or follow the market price plus your supplier's own extra – or a percentage bonus in the hours you set or from
   sunrise to sunset (the
-  Netherlands from 2027).
+  Netherlands from 2027). Your own price helper works too (in kr, øre, €, £ …), even one that writes its price as
+  text ("6.72 p"). And it tells you when a battery sensor only shows charging or only discharging.
 - **Your own deal** – in Denmark pick your buying and sale deal (from Strømligning), in Belgium your feed-in deal
   (from the Flemish regulator's list): the plan then uses their real prices. Belgium's dynamic deals can also set a
-  factor on the market price for buying and selling, and VAT on selling.
+  factor on the market price for buying and selling, and VAT on selling. The Belgian price integration
+  (be_electricity_prices) can be picked directly: its all-in price and injection price, with the coming hours.
 - **15-minute or hourly billing** – plans in quarters where the market sets them, or in whole hours with *My supplier
   bills per hour*.
 - **Day and night transfer** (outside Denmark) – your grid company's day and night price on top of spot, with your
   country's usual night hours filled in (Finland 22–07, Sweden and Norway 22–06).
-- **Power tariffs** (Belgium, Norway, Sweden) – keeps track of the month's peak and shaves it with the battery.
+- **Power tariffs** (Belgium, Norway, Sweden) – keeps track of the month's peak and shaves it with the battery, with a
+  reserve kept for peaks. The month's peak is shown on the energy flow and the dashboard card.
 - **Off-grid** – the generator becomes the "grid": it starts before the battery reaches your reserve, runs in long runs
   and always at the emergency level.
 - **Octopus Agile** – the coming prices come from Agile Predict until the real ones are out.
@@ -303,7 +309,8 @@ Two ways of forecasting side by side, and the better one decides:
 
 Add them from the card picker – search for *Energipilot* – and pick a view: Everything, Energy flow, **Status** (small, for a
 phone: what it does now, why and what comes next), Battery (with its level the next 24 hours), Today's plan, The car or
-Savings. They follow your Home Assistant theme. The card comes with the companion integration – install it from the
+Savings. The plan shows tomorrow's cheapest hours with their prices and the power price now – tap an hour for its price
+and what the plan does. They follow your Home Assistant theme. The card comes with the companion integration – install it from the
 Marketplace (HACS): [energy-pilot-companion](https://github.com/Clahen86/energy-pilot-companion).
 
 ![Dashboard cards](docs/cards.png)

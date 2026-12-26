@@ -169,6 +169,9 @@ To slags prognoser side om side, og den bedste bestemmer:
 - **Efterhånden:** ML-modeller for husets forbrug, solen (dine paneler, retning og skygge) og morgendagens priser, før
   de er ude. De får intet at sige de første tre uger, derefter en andel, der følger, hvor godt de rammer. Rammer de ved
   siden af – en ny varmepumpe, en ny bil – falder andelen igen af sig selv.
+- **Morgendagens priser fra vejret, hvor strømmen laves:** prisgættet følger vinden ved dit prisområdes vindmøller og
+  solen over dets solparker, ikke kun vejret ved dit hus – testet på 120 dage ramte det 14–17 % bedre i Vestdanmark og
+  Tyskland.
 - **Lærer også:** solprognosens sædvanlige fejl på skyede og klare dage, en sikkerhedsmargin i de dyre timer og bilens vaner.
 - **Ingen statistik i Home Assistant?** Har din forbrugs-sensor ingen `state_class`, siger den til – og kan selv gemme
   historikken med ét tryk.
@@ -278,15 +281,18 @@ To slags prognoser side om side, og den bedste bestemmer:
 - **Særlige opsætninger** – flere solanlæg lægges sammen, batteriets og nettets fortegn findes selv (for hvert batteri,
   når du har flere), og en skiftende salgspris kan komme fra en sensor, din egen tarifplan (med daglig grænse) eller
   følge markedsprisen plus dit elselskabs eget tillæg – eller en procentbonus i de timer, du vælger, eller fra
-  solopgang til solnedgang (Holland fra 2027).
+  solopgang til solnedgang (Holland fra 2027). Din egen pris-hjælper virker også (i kr, øre, €, £ …), selv en der
+  skriver prisen som tekst ("6.72 p"). Og den siger til, hvis en batterisensor kun viser opladning eller kun afladning.
 - **Din egen aftale** – i Danmark vælger du din købs- og salgsaftale (fra Strømligning), i Belgien din salgsaftale
   (fra den flamske myndigheds liste): så bruger planen deres rigtige priser. Belgiens dynamiske aftaler kan også sætte en
-  faktor på markedsprisen for køb og salg og moms på salg.
+  faktor på markedsprisen for køb og salg og moms på salg. Den belgiske pris-integration (be_electricity_prices) kan
+  vælges direkte: dens all-in-pris og salgspris, med de kommende timer.
 - **Kvarters- eller timeafregning** – planlægger i kvarterer, hvor markedet sætter dem, eller i hele timer med *Mit
   elselskab afregner pr. time*.
 - **Overførsel dag og nat** (uden for Danmark) – netselskabets dag- og natpris oveni spotprisen, med landets
   sædvanlige nattimer udfyldt (Finland 22–07, Sverige og Norge 22–06).
-- **Effekttarif** (Belgien, Norge, Sverige) – holder øje med månedens top og barberer den af med batteriet.
+- **Effekttarif** (Belgien, Norge, Sverige) – holder øje med månedens top og barberer den af med batteriet, med en
+  reserve til toppene. Månedens top står på energiflowet og dashboard-kortet.
 - **Off-grid** – generatoren bliver "nettet": den starter, før batteriet når reserven, kører længe ad gangen og altid ved nødgrænsen.
 - **Din egen AppDaemon i skygge** – kører din nuværende opsætning uændret ved siden af og viser, hvor tit de er enige.
 
@@ -295,7 +301,8 @@ To slags prognoser side om side, og den bedste bestemmer:
 
 Tilføj dem fra kortvælgeren – søg efter *Energipilot* – og vælg en visning: Alt, Energiflow, **Status** (lille, til en
 telefon: hvad den gør nu, hvorfor og hvad der sker næste gang), Batteri (med niveauet de næste 24 timer), Dagens plan,
-Bilen eller Besparelse. De følger dit Home Assistant-tema. Kortet følger med integrationen – installér den fra
+Bilen eller Besparelse. Planen viser morgendagens billigste timer med priser og elprisen lige nu – tryk på en time for
+dens pris og hvad planen gør. De følger dit Home Assistant-tema. Kortet følger med integrationen – installér den fra
 Marketplace (HACS): [energy-pilot-companion](https://github.com/Clahen86/energy-pilot-companion).
 
 ![Dashboard-kort](docs/cards.png)
