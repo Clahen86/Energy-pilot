@@ -363,6 +363,7 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
         out.append({"key": "no_soc", "level": "warn", "vals": {}, "goto": "roles"})
 
     out += sell_price_check(engine, hours)
+    out += sell_unreadable(engine)
     out += nl_2027(engine, st)
     out += be_twice(engine, st)
     out += house_history(engine, st)
@@ -811,3 +812,17 @@ def sell_price_check(engine: Any, hours: list) -> list[dict[str, Any]]:
     if getattr(engine, "sell_now_only", False):
         out.append({"key": "sell_now_only", "level": "info", "vals": {}, "goto": "roles"})
     return out
+
+
+def sell_unreadable(engine: Any) -> list[dict[str, Any]]:
+    """The chosen feed-in price can't be read as a price (text like "about 7p", a word): the plan counts 0 for selling
+    and never sells - said, not left silent (#358)."""
+    from .pricefeed import state_price
+
+    e = engine.ov.role("sell_price")
+    s = (engine.ha.states.get(e) or {}) if e else {}
+    st = s.get("state")
+    if not e or st in (None, "", "unknown", "unavailable") or state_price(st) is not None:
+        return []
+    name = (s.get("attributes") or {}).get("friendly_name") or e
+    return [{"key": "sell_unreadable", "level": "warn", "vals": {"sensor": name, "state": str(st)[:30]}, "goto": "roles"}]

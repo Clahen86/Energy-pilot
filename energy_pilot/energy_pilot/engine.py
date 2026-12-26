@@ -2637,12 +2637,12 @@ class Engine:
         for c in companions(self.ha.states, e):  # Octopus: today's and tomorrow's export rates
             out.update(parse((self.ha.states.get(c) or {}).get("attributes") or {}, self.tz,
                              now.replace(hour=0, minute=0, second=0, microsecond=0)))
-        cur = None
-        try:
-            cur = float(s.get("state"))
+        from .pricefeed import state_price
+
+        # (a template sensor's "6.72 p" is read too - it was taken as no price, so selling never paid, #358)
+        cur = state_price(s.get("state"))
+        if cur is not None:
             out.setdefault(now.replace(minute=now.minute // 15 * 15, second=0, microsecond=0), cur)
-        except (TypeError, ValueError):
-            pass
         # A sensor with only the price now (no coming hours): its own value at each hour is remembered, and the coming
         # hours take what it was at the same hour (the last day it was seen) - not the price now all day (#85: a
         # price that swings from 0.20 to 0.40 read as 0.29 all day). The self-check says so (sell_now_only).

@@ -27,6 +27,24 @@ VALUE_KEYS = ("price", "value", "total", "price_inc_vat", "value_inc_vat", "pric
               "all_in", "injection")  # Belgian prices (be_electricity_prices): all-in buy price, feed-in credit (#217)
 
 
+_TEXT_PRICE = re.compile(r"^\s*[£€$]?\s*(-?\d+(?:[.,]\d+)?)\s*(?:(p|c|ct|cents?|pence|øre|öre)|£|€|\$|gbp|eur|usd|aud|nzd|dkk|sek|nok|kr)?"
+                         r"\s*(?:/\s*kwh)?\s*$", re.I)
+
+
+def state_price(state: Any) -> float | None:
+    """A price sensor's state as a number: "0.067", or text with its unit written in - "6.72 p", "12,5 ct" (a
+    template sensor, #358) - pence and cents as pounds and euros. None when it is no price."""
+    if isinstance(state, bool):
+        return None
+    if isinstance(state, (int, float)):
+        return float(state) if math.isfinite(float(state)) else None
+    m = _TEXT_PRICE.match(str(state or ""))
+    if not m:
+        return None
+    v = float(m.group(1).replace(",", "."))
+    return v / 100 if m.group(2) else v
+
+
 def _when(value: Any, tz: ZoneInfo) -> datetime | None:
     if isinstance(value, datetime):
         return value if value.tzinfo else value.replace(tzinfo=tz)
