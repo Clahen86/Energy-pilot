@@ -23,6 +23,11 @@ One app for Home Assistant that finds what you have, learns your home and gets b
 > built from their integration's own code but not yet tried on real hardware. Have one? Run the self-test and
 > [open an issue](https://github.com/Clahen86/Energy-pilot/issues) – one tap in the app shares what's needed.
 
+**Set up in two minutes:** it finds what you have, you check the live numbers, it tests your system (about 10 minutes –
+sped up here) and starts in shadow.
+
+![Setting up Energy Pilot](docs/setup_en.gif)
+
 ## Why Energy Pilot
 
 | | |

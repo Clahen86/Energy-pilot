@@ -23,6 +23,11 @@
 > er bygget ud fra integrationens egen kode, men endnu ikke prøvet på rigtigt udstyr. Har du en? Kør selvtesten og
 > [opret et issue](https://github.com/Clahen86/Energy-pilot/issues) – ét tryk i appen deler det, der skal til.
 
+**Sat op på to minutter:** den finder dine ting, du tjekker de levende tal, den tester dit system (ca. 10 minutter –
+her vist hurtigere) og starter i skygge.
+
+![Sådan sættes Energipilot op](docs/setup_da.gif)
+
 ## Hvorfor Energipilot
 
 | | |
