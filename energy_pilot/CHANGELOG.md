@@ -6,6 +6,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.51.0 – 2026-12-26
+- Belgian prices from the be_electricity_prices integration: its all-in price and injection price, with today's and tomorrow's hours, can be picked (#217)
+- Capacity tariff: after a peak the battery goes back to holding as soon as the house is under the peak again - it kept giving 500 W for minutes from the peak reserve (#360)
+- New check: a battery power sensor that only shows charging (or only discharging) is pointed out - the plan and the self-test couldn't see what the battery did (#359)
+- A sell price written as text ("6.72 p", "12,5 ct") is read, and one that can't be read is pointed out - it counted as 0, so nothing was ever sold (#358)
+- Your own price helpers (a unit like kr, øre, € or £, or "price" in the name) can be picked as the sell price (#352)
+
 ## 1.50.4 – 2026-12-26
 - Battery minimum can be set all the way to 0 % for a battery with its own reserve (e.g. EcoFlow) - with a short note under 5 % (#356)
 
