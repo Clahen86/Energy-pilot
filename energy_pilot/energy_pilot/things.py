@@ -238,7 +238,9 @@ class Things:
                 p.update(self._batt_heat(t, hours, now, charges or set()))
             elif t.get("kind") == "machine":
                 if s.get("armed") and not s.get("running") and not s.get("start_sent"):
-                    p.update(self._machine_start(ok, now, until, minutes, kw, mode, sunny, cost))
+                    # "Start now" (#226): now, whatever the price - its power still counted in the plan from now
+                    p.update({"start": now.isoformat(), "sun": False} if s.get("go_now")
+                             else self._machine_start(ok, now, until, minutes, kw, mode, sunny, cost))
                     if p.get("start"):
                         a = datetime.fromisoformat(p["start"])
                         b = a + timedelta(minutes=minutes or 60)
@@ -793,13 +795,16 @@ class Things:
         if resume and s.get("paused") and not s.get("start_sent") and not p.get("start") \
                 and (now - datetime.fromisoformat(s["paused"])).total_seconds() >= NO_PLAN_S:
             p = {"start": now.isoformat()}  # no time found: it runs now rather than stay off
+        go_now = bool(s.get("go_now"))
+        if go_now and s.get("armed") and not s.get("running") and not s.get("start_sent"):
+            p = {**p, "start": now.isoformat()}  # "Start now" (#226): not waiting for the plan's time
         if s.get("armed") and not s.get("running") and not s.get("start_sent") and p.get("start") \
                 and datetime.fromisoformat(p["start"]) <= now:
             s["start_sent"] = now.isoformat()
             if resume and s.get("paused"):  # the plug on again: the machine goes on where it was
                 self._sent[t["switch"]] = now
                 await ha.call_service("homeassistant", "turn_on", {"entity_id": t["switch"]})
-            elif (st := t.get("start")) and act:  # in shadow the user is only told
+            elif (st := t.get("start")) and (act or go_now):  # in shadow the user is only told - unless they pressed "Start now"
                 domain = st.split(".")[0]
                 if domain == "button":
                     await ha.call_service("button", "press", {"entity_id": st})
@@ -829,6 +834,7 @@ class Things:
                     s["min_now"] = max(0.0, float(s.get("min_now") or 0) - MACHINE_END_S / 60)
                 self._finish(s, now)
                 s["running"], s["armed"], s["start_sent"], s["started"] = False, False, None, None
+                s.pop("go_now", None)  # back to planning by price and sun for the next run
         elif s.get("start_sent") and w is not None:
             sent = datetime.fromisoformat(s["start_sent"])
             remote = t.get("start") or (resume and s.get("paused"))
@@ -865,6 +871,18 @@ class Things:
         return any(isinstance(s, dict) and ((s.get("by_us") and s.get("on_entity")) or (s.get("bh_by_us") and s.get("bh_switch")))
                    for s in self.s.values())
 
+    def start_now(self, tid: str) -> None:
+        """"Start now" (#226): ready and started at once, whatever the price or sun - a planned start is replaced. A
+        machine paused on its plug (it resumes after a power cut) gets its plug back on. Back to normal after the run."""
+        s = self.st(tid)
+        if s.get("running"):
+            return
+        if s.get("paused"):
+            s["paused"], s["resume_now"], s["armed"] = None, True, False
+            return
+        s["armed"], s["go_now"], s["start_sent"] = True, True, None
+        self.replan = True
+
     def arm(self, tid: str, armed: bool, kind: str | None = None) -> None:
         s = self.st(tid)
         if kind == "heatpump":  # Stop - or the contact confirmed again (after it turned the pump down)
@@ -877,6 +895,7 @@ class Things:
         s["armed"] = bool(armed)
         if not armed:
             s["start_sent"] = None
+            s.pop("go_now", None)
             if s.get("paused"):
                 s["paused"], s["resume_now"] = None, True  # cancelled while paused: the plug on again, it runs now
 
@@ -912,7 +931,8 @@ class Things:
                         "status": status, "hours": p.get("hours") or [], "start": p.get("start"), "sun": p.get("sun", False),
                         "slot_h": p.get("slot_h"), "kwh_now": round(float(s.get("kwh_now") or 0), 2), "need_kwh": round(kwh, 2),
                         "minutes": round(minutes), "learned": self.learned(tid), "last": s.get("last"),
-                        "done_at": s.get("done"), "armed": bool(s.get("armed")), "paused": bool(s.get("paused")),
+                        "done_at": s.get("done"), "armed": bool(s.get("armed")), "paused": bool(s.get("paused")), "go_now": bool(s.get("go_now")),
+                        "remote": bool(t.get("start")),
                         "resume": bool(t.get("resume") and t.get("switch") and t.get("power")), "off": p.get("off") or [],
                         "hp": hp if t.get("kind") == "heatpump" else None,
                         "run_h": round(self.ran_today(tid, now) / 60, 1), "temp": s.get("temp") if t.get("kind") in ("heater", "battery_heater") else None, "need_h": self.pump_hours(t) if t.get("kind") == "pump" else None,

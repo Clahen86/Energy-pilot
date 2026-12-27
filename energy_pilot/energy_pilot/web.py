@@ -779,7 +779,10 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         if not overview.engine or not body.get("id"):
             return web.json_response({"error": "bad request"}, status=400)
         kind = next((t.get("kind") for t in overview.settings.get("things") or [] if isinstance(t, dict) and t.get("id") == body["id"]), None)
-        overview.engine.things.arm(str(body["id"]), bool(body.get("armed")), kind)
+        if body.get("now") and kind == "machine":
+            overview.engine.things.start_now(str(body["id"]))  # "Start now" (#226): whatever the price - a person's choice
+        else:
+            overview.engine.things.arm(str(body["id"]), bool(body.get("armed")), kind)
         if kind == "heatpump" and not body.get("armed"):
             await overview.engine.things.hp_release(runner.ha, str(body["id"]))
         overview.engine.run_soon()  # in the background: the answer isn't held up by the plan (#216)

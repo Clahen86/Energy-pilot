@@ -2071,7 +2071,7 @@ function thGuess(name) {
 }
 const T_TH = {
   da: { undismiss: "Vis skjulte forslag igen", all: "Vis alle", fewer: "Vis færre", title: "Kører billigt", st: { charging: "lader", planned: "lader {x}", full: "fuld", idle: "venter", armed: "finder tid", plannedM: "starter {x}", running: "kører", waiting_start: "tryk start", done: "færdig" },
-    sun: "på sol", of: "{a} af {b} kWh", ready: "Klar", cancel: "Annullér", fill: "Tryk Klar, når den er fyldt", noTime: "ingen god tid endnu", spent: "{k} kWh · {c}",
+    sun: "på sol", of: "{a} af {b} kWh", ready: "Klar", cancel: "Annullér", fill: "Tryk Klar, når den er fyldt", startNow: "Start nu", noTime: "ingen god tid endnu", spent: "{k} kWh · {c}",
     sec: "Kører billigt", secH: "Små batterier og maskiner – på sol eller i billige timer. Husbatteriet og bilen kommer altid først.", add: "Tilføj ting", remove: "Fjern",
     name: "Navn", kind: "Slags", kinds: { battery: "Batteri", machine: "Maskine" }, icon: "Ikon",
     sw: "Kontakt", swH: "Den EP tænder og slukker", start: "Fjernstart", startH: "Knap eller kontakt, der starter maskinen. Tom: EP giver besked, når du skal trykke start", none: "– ingen –",
@@ -2080,7 +2080,7 @@ const T_TH = {
     kwh: "Hvor meget", kwhH: "Pr. gang", learned: "lært af {n} gange · {t}", res: "Pause og fortsæt", resH: "Kun hvis maskinen selv kører videre efter strømsvigt", on: "Til", off: "Fra", plug: "Stik", plugH: "Stikket maskinen sidder i", resOn: "Tryk start på maskinen – EP slukker stikket og tænder det igen til billigste tid.", fillRes: "Tryk start på maskinen", resNeed: "Vælg stik og strøm-sensor, så EP kan se starten.", neverOff: "EP starter kun maskinen – den slukkes aldrig midt i et program.",
     found: "Fandt: {name}. Skal EP køre den på sol eller i billige timer?" },
   en: { undismiss: "Show dismissed suggestions again", all: "Show all", fewer: "Show fewer", title: "Runs cheaply", st: { charging: "charging", planned: "charges {x}", full: "full", idle: "waiting", armed: "finding a time", plannedM: "starts {x}", running: "running", waiting_start: "press start", done: "done" },
-    sun: "on sun", of: "{a} of {b} kWh", ready: "Ready", cancel: "Cancel", fill: "Tap Ready when it's loaded", noTime: "no good time yet", spent: "{k} kWh · {c}",
+    sun: "on sun", of: "{a} of {b} kWh", ready: "Ready", cancel: "Cancel", fill: "Tap Ready when it's loaded", startNow: "Start now", noTime: "no good time yet", spent: "{k} kWh · {c}",
     sec: "Runs cheaply", secH: "Small batteries and machines – on the sun or in cheap hours. The house battery and the car always come first.", add: "Add a thing", remove: "Remove",
     name: "Name", kind: "Kind", kinds: { battery: "Battery", machine: "Machine" }, icon: "Icon",
     sw: "Switch", swH: "The one EP turns on and off", start: "Remote start", startH: "Button or switch that starts the machine. Empty: EP tells you when to press start", none: "– none –",
@@ -2088,7 +2088,7 @@ const T_TH = {
     mode: "When may it run?", modes: { sun_cheap: "Sun, else cheap", sun: "Sun only", cheap: "Cheapest time" }, readyBy: "Done by", readyByH: "Empty: within a day",
     kwh: "How much", kwhH: "Per run", learned: "learned from {n} runs · {t}", res: "Pause and resume", resH: "Only if the machine carries on by itself after a power cut", on: "On", off: "Off", plug: "Plug", plugH: "The plug the machine is on", resOn: "Just press start on the machine – EP switches the plug off and on again at the cheapest time.", fillRes: "Press start on the machine", resNeed: "Pick the plug and a power sensor so EP can see the start.", neverOff: "EP only starts a machine – it is never switched off mid-programme.",
     found: "Found: {name}. Should EP run it on the sun or in cheap hours?" }, pl: { undismiss: "Pokaż ponownie odrzucone sugestie", all: "Pokaż wszystko", fewer: "Pokaż mniej", title: "Pracuje w tanich godzinach", st: { charging: "ładowanie", planned: "ładuje {x}", full: "pełny", idle: "oczekiwanie", armed: "szukanie odpowiedniej pory", plannedM: "start {x}", running: "w trakcie pracy", waiting_start: "naciśnij Start", done: "gotowe" },
-    sun: "na energii ze słońca", of: "{a} z {b} kWh", ready: "Gotowe", cancel: "Anuluj", fill: "Gdy się wczyta, stuknij Gotowe", noTime: "jeszcze nie ma dobrej pory", spent: "{k} kWh · {c}",
+    sun: "na energii ze słońca", of: "{a} z {b} kWh", ready: "Gotowe", cancel: "Anuluj", fill: "Gdy się wczyta, stuknij Gotowe", startNow: "Uruchom teraz", noTime: "jeszcze nie ma dobrej pory", spent: "{k} kWh · {c}",
     sec: "Pracuje w tanich godzinach", secH: "Małe magazyny i urządzenia – korzystają z fotowoltaiki lub tanich godzin. Magazyn domowy i auto zawsze mają pierwszeństwo.", add: "Dodaj urządzenie", remove: "Usuń",
     name: "Nazwa", kind: "Rodzaj", kinds: { battery: "Magazyn", machine: "Urządzenie" }, icon: "Ikona",
     sw: "Przełącz", swH: "Urządzenie, które EP włącza i wyłącza", start: "Zdalne uruchamianie", startH: "Przycisk lub przełącznik uruchamiający urządzenie. Puste pole: EP podpowie, kiedy nacisnąć start", none: "– brak –",
@@ -2097,7 +2097,7 @@ const T_TH = {
     kwh: "Ile", kwhH: "Na jedno uruchomienie", learned: "na podstawie {n} uruchomień · {t}", res: "Wstrzymywanie i wznawianie", resH: "Tylko jeśli urządzenie samo wznawia pracę po zaniku zasilania", on: "Wł.", off: "Wył.", plug: "Wtyczka", plugH: "Gniazdko, do którego podłączono urządzenie", resOn: "Po prostu uruchom urządzenie – EP wyłączy gniazdko i włączy je ponownie, gdy prąd będzie najtańszy.", fillRes: "Naciśnij przycisk Start na urządzeniu", resNeed: "Wybierz wtyczkę i czujnik mocy, aby EP wykrywał rozpoczęcie pracy.", neverOff: "EP tylko uruchamia urządzenie – nie wyłącza go w trakcie programu.",
     found: "Wykryto: {name}. Czy EP ma uruchamiać to urządzenie przy produkcji z fotowoltaiki lub w tanich godzinach?" },
   de: { undismiss: "Ausgeblendete Vorschläge wieder zeigen", all: "Alle zeigen", fewer: "Weniger zeigen", title: "Läuft günstig", st: { charging: "lädt", planned: "lädt {x}", full: "voll", idle: "wartet", armed: "sucht Zeit", plannedM: "startet {x}", running: "läuft", waiting_start: "Start drücken", done: "fertig" },
-    sun: "mit Sonne", of: "{a} von {b} kWh", ready: "Bereit", cancel: "Abbrechen", fill: "Tippe Bereit, wenn sie beladen ist", noTime: "noch keine gute Zeit", spent: "{k} kWh · {c}",
+    sun: "mit Sonne", of: "{a} von {b} kWh", ready: "Bereit", cancel: "Abbrechen", fill: "Tippe Bereit, wenn sie beladen ist", startNow: "Jetzt starten", noTime: "noch keine gute Zeit", spent: "{k} kWh · {c}",
     sec: "Läuft günstig", secH: "Kleine Akkus und Geräte – mit Sonne oder in günstigen Stunden. Hausbatterie und Auto kommen immer zuerst.", add: "Gerät hinzufügen", remove: "Entfernen",
     name: "Name", kind: "Art", kinds: { battery: "Akku", machine: "Gerät" }, icon: "Symbol",
     sw: "Schalter", swH: "Den EP ein- und ausschaltet", start: "Fernstart", startH: "Taste oder Schalter, der das Gerät startet. Leer: EP sagt dir, wann du Start drücken sollst", none: "– keiner –",
@@ -2106,7 +2106,7 @@ const T_TH = {
     kwh: "Wie viel", kwhH: "Pro Lauf", learned: "gelernt aus {n} Läufen · {t}", res: "Pausieren und fortsetzen", resH: "Nur wenn das Gerät nach einem Stromausfall von selbst weiterläuft", on: "An", off: "Aus", plug: "Steckdose", plugH: "Die Steckdose, an der das Gerät hängt", resOn: "Einfach am Gerät Start drücken – EP schaltet die Steckdose aus und zur günstigsten Zeit wieder ein.", fillRes: "Am Gerät Start drücken", resNeed: "Steckdose und Strom-Sensor wählen, damit EP den Start sieht.", neverOff: "EP startet ein Gerät nur – es wird nie mitten im Programm ausgeschaltet.",
     found: "Gefunden: {name}. Soll EP es mit Sonne oder in günstigen Stunden laufen lassen?" },
   fr: { undismiss: "Réafficher les suggestions masquées", all: "Tout afficher", fewer: "Afficher moins", title: "Tourne pas cher", st: { charging: "charge", planned: "charge {x}", full: "pleine", idle: "attend", armed: "cherche l'heure", plannedM: "démarre {x}", running: "tourne", waiting_start: "appuyez sur départ", done: "fini" },
-    sun: "au soleil", of: "{a} sur {b} kWh", ready: "Prêt", cancel: "Annuler", fill: "Touchez Prêt une fois chargée", noTime: "pas encore de bon moment", spent: "{k} kWh · {c}",
+    sun: "au soleil", of: "{a} sur {b} kWh", ready: "Prêt", cancel: "Annuler", fill: "Touchez Prêt une fois chargée", startNow: "Démarrer", noTime: "pas encore de bon moment", spent: "{k} kWh · {c}",
     sec: "Tourne pas cher", secH: "Petites batteries et appareils – au soleil ou aux heures creuses. La batterie de la maison et la voiture passent toujours d'abord.", add: "Ajouter", remove: "Retirer",
     name: "Nom", kind: "Type", kinds: { battery: "Batterie", machine: "Appareil" }, icon: "Icône",
     sw: "Interrupteur", swH: "Celui qu'EP allume et éteint", start: "Démarrage à distance", startH: "Bouton ou interrupteur qui démarre l'appareil. Vide : EP vous dit quand appuyer", none: "– aucun –",
@@ -2115,7 +2115,7 @@ const T_TH = {
     kwh: "Combien", kwhH: "Par cycle", learned: "appris de {n} cycles · {t}", res: "Pause et reprise", resH: "Seulement si l'appareil reprend seul après une coupure de courant", on: "Oui", off: "Non", plug: "Prise", plugH: "La prise de l'appareil", resOn: "Lancez simplement l'appareil – EP coupe la prise et la rallume à l'heure la moins chère.", fillRes: "Lancez l'appareil", resNeed: "Choisissez la prise et un capteur de puissance pour que EP voie le départ.", neverOff: "EP ne fait que démarrer un appareil – jamais coupé en plein programme.",
     found: "Trouvé : {name}. EP doit-il le faire tourner au soleil ou aux heures creuses ?" },
   nl: { undismiss: "Verborgen suggesties weer tonen", all: "Alles tonen", fewer: "Minder tonen", title: "Draait goedkoop", st: { charging: "laadt", planned: "laadt {x}", full: "vol", idle: "wacht", armed: "zoekt tijd", plannedM: "start {x}", running: "draait", waiting_start: "druk op start", done: "klaar" },
-    sun: "op zon", of: "{a} van {b} kWh", ready: "Klaar", cancel: "Annuleren", fill: "Tik Klaar als hij gevuld is", noTime: "nog geen goede tijd", spent: "{k} kWh · {c}",
+    sun: "op zon", of: "{a} van {b} kWh", ready: "Klaar", cancel: "Annuleren", fill: "Tik Klaar als hij gevuld is", startNow: "Nu starten", noTime: "nog geen goede tijd", spent: "{k} kWh · {c}",
     sec: "Draait goedkoop", secH: "Kleine accu's en apparaten – op zon of in goedkope uren. De thuisbatterij en de auto gaan altijd voor.", add: "Toevoegen", remove: "Verwijderen",
     name: "Naam", kind: "Soort", kinds: { battery: "Accu", machine: "Apparaat" }, icon: "Pictogram",
     sw: "Schakelaar", swH: "Die EP aan- en uitzet", start: "Start op afstand", startH: "Knop of schakelaar die het apparaat start. Leeg: EP zegt wanneer je op start moet drukken", none: "– geen –",
@@ -2124,7 +2124,7 @@ const T_TH = {
     kwh: "Hoeveel", kwhH: "Per keer", learned: "geleerd van {n} keer · {t}", res: "Pauzeren en hervatten", resH: "Alleen als het apparaat na een stroomonderbreking zelf verdergaat", on: "Aan", off: "Uit", plug: "Stekker", plugH: "De stekker waar het apparaat op zit", resOn: "Druk gewoon op start – EP zet de stekker uit en op het goedkoopste moment weer aan.", fillRes: "Druk op start op het apparaat", resNeed: "Kies de stekker en een stroomsensor zodat EP de start ziet.", neverOff: "EP start een apparaat alleen – het wordt nooit midden in een programma uitgezet.",
     found: "Gevonden: {name}. Moet EP het op zon of in goedkope uren laten draaien?" },
   sv: { undismiss: "Visa dolda förslag igen", all: "Visa alla", fewer: "Visa färre", title: "Körs billigt", st: { charging: "laddar", planned: "laddar {x}", full: "full", idle: "väntar", armed: "letar tid", plannedM: "startar {x}", running: "kör", waiting_start: "tryck start", done: "klar" },
-    sun: "på sol", of: "{a} av {b} kWh", ready: "Redo", cancel: "Avbryt", fill: "Tryck Redo när den är fylld", noTime: "ingen bra tid än", spent: "{k} kWh · {c}",
+    sun: "på sol", of: "{a} av {b} kWh", ready: "Redo", cancel: "Avbryt", fill: "Tryck Redo när den är fylld", startNow: "Starta nu", noTime: "ingen bra tid än", spent: "{k} kWh · {c}",
     sec: "Körs billigt", secH: "Små batterier och maskiner – på sol eller billiga timmar. Husbatteriet och bilen går alltid först.", add: "Lägg till", remove: "Ta bort",
     name: "Namn", kind: "Typ", kinds: { battery: "Batteri", machine: "Maskin" }, icon: "Ikon",
     sw: "Brytare", swH: "Den EP slår på och av", start: "Fjärrstart", startH: "Knapp eller brytare som startar maskinen. Tom: EP säger till när du ska trycka start", none: "– ingen –",
@@ -2133,7 +2133,7 @@ const T_TH = {
     kwh: "Hur mycket", kwhH: "Per gång", learned: "lärt av {n} gånger · {t}", res: "Pausa och fortsätt", resH: "Bara om maskinen själv fortsätter efter strömavbrott", on: "På", off: "Av", plug: "Uttag", plugH: "Uttaget maskinen sitter i", resOn: "Tryck bara start på maskinen – EP slår av uttaget och på igen vid billigaste tid.", fillRes: "Tryck start på maskinen", resNeed: "Välj uttag och effektsensor så att EP ser starten.", neverOff: "EP startar bara maskinen – den stängs aldrig av mitt i ett program.",
     found: "Hittade: {name}. Ska EP köra den på sol eller billiga timmar?" },
   nb: { undismiss: "Vis skjulte forslag igjen", all: "Vis alle", fewer: "Vis færre", title: "Kjører billig", st: { charging: "lader", planned: "lader {x}", full: "full", idle: "venter", armed: "finner tid", plannedM: "starter {x}", running: "kjører", waiting_start: "trykk start", done: "ferdig" },
-    sun: "på sol", of: "{a} av {b} kWh", ready: "Klar", cancel: "Avbryt", fill: "Trykk Klar når den er fylt", noTime: "ingen god tid ennå", spent: "{k} kWh · {c}",
+    sun: "på sol", of: "{a} av {b} kWh", ready: "Klar", cancel: "Avbryt", fill: "Trykk Klar når den er fylt", startNow: "Start nå", noTime: "ingen god tid ennå", spent: "{k} kWh · {c}",
     sec: "Kjører billig", secH: "Små batterier og maskiner – på sol eller i billige timer. Husbatteriet og bilen kommer alltid først.", add: "Legg til", remove: "Fjern",
     name: "Navn", kind: "Type", kinds: { battery: "Batteri", machine: "Maskin" }, icon: "Ikon",
     sw: "Bryter", swH: "Den EP slår av og på", start: "Fjernstart", startH: "Knapp eller bryter som starter maskinen. Tom: EP sier fra når du skal trykke start", none: "– ingen –",
@@ -2142,7 +2142,7 @@ const T_TH = {
     kwh: "Hvor mye", kwhH: "Per gang", learned: "lært av {n} ganger · {t}", res: "Pause og fortsett", resH: "Bare hvis maskinen selv fortsetter etter strømbrudd", on: "På", off: "Av", plug: "Stikk", plugH: "Stikket maskinen står i", resOn: "Trykk bare start på maskinen – EP slår av stikket og på igjen til billigste tid.", fillRes: "Trykk start på maskinen", resNeed: "Velg stikk og effektsensor så EP ser starten.", neverOff: "EP starter bare maskinen – den slås aldri av midt i et program.",
     found: "Fant: {name}. Skal EP kjøre den på sol eller i billige timer?" },
   it: { undismiss: "Mostra di nuovo i suggerimenti nascosti", all: "Mostra tutto", fewer: "Mostra meno", title: "Funziona a basso costo", st: { charging: "in carica", planned: "carica {x}", full: "piena", idle: "in attesa", armed: "cerca un orario", plannedM: "parte {x}", running: "in funzione", waiting_start: "premi avvio", done: "finito" },
-    sun: "col sole", of: "{a} di {b} kWh", ready: "Pronto", cancel: "Annulla", fill: "Tocca Pronto quando è carico", noTime: "ancora nessun buon orario", spent: "{k} kWh · {c}",
+    sun: "col sole", of: "{a} di {b} kWh", ready: "Pronto", cancel: "Annulla", fill: "Tocca Pronto quando è carico", startNow: "Avvia ora", noTime: "ancora nessun buon orario", spent: "{k} kWh · {c}",
     sec: "Funziona a basso costo", secH: "Piccole batterie e macchine – col sole o nelle ore economiche. La batteria di casa e l'auto vengono sempre prima.", add: "Aggiungi un dispositivo", remove: "Rimuovi",
     name: "Nome", kind: "Tipo", kinds: { battery: "Batteria", machine: "Macchina" }, icon: "Icona",
     sw: "Interruttore", swH: "Quello che EP accende e spegne", start: "Avvio remoto", startH: "Pulsante o interruttore che avvia la macchina. Vuoto: EP ti dice quando premere avvio", none: "– nessuno –",
@@ -2307,7 +2307,9 @@ function thingsCard() {
         : x.status === "armed" ? TH.noTime : x.status === "idle" ? (x.resume ? TH.fillRes : TH.fill) : thMin(x.minutes))
       : (x.status === "full" && x.last ? TH.spent.replace("{k}", num(x.last.kwh, 1)).replace("{c}", kr(x.last.cost)) : TH.of.replace("{a}", num(x.kwh_now, 1)).replace("{b}", num(x.need_kwh, 1)));
     const btn = x.kind === "machine" && ["idle", "done", "armed", "planned"].includes(x.status)
-      ? `<button class="thbtn ${x.armed ? "off" : ""}" data-tharm="${esc(x.id)}" data-armed="${x.armed ? 0 : 1}">${x.armed ? TH.cancel : "▶ " + TH.ready}</button>` : "";
+      ? `<button class="thbtn ${x.armed ? "off" : ""}" data-tharm="${esc(x.id)}" data-armed="${x.armed ? 0 : 1}">${x.armed ? TH.cancel : "▶ " + TH.ready}</button>`
+        // "Start now" (#226): only where Energy Pilot can start it (a remote start) - whatever the price
+        + ((x.remote || x.paused) && !x.go_now ? `<button class="thbtn" data-thnow="${esc(x.id)}">⏵ ${TH.startNow}</button>` : "") : "";
     return `<div class="thtile">${thRing(x)}<div><div class="thn">${esc(x.name || TH.kinds[x.kind])}</div><div class="ths">${esc(sub)}</div></div>
       <span class="thpill" style="color:${thColor(x)}">${x.sun && !["full", "done", "idle"].includes(x.status) ? "☀ " : ""}${esc(thStatus(x))}</span>${btn}</div>`;
   };
@@ -2366,6 +2368,7 @@ function wireThings() {
   });
   document.querySelectorAll("[data-trial]").forEach((b) => b.onclick = async () => { b.disabled = true; await api("/api/trial", { action: b.dataset.trial }); await load(); render(); });
   document.querySelectorAll("[data-tharm]").forEach((b) => b.onclick = async () => { await api("/api/things/arm", { id: b.dataset.tharm, armed: b.dataset.armed === "1" }); await load(); render(); });
+  document.querySelectorAll("[data-thnow]").forEach((b) => b.onclick = async () => { b.disabled = true; await api("/api/things/arm", { id: b.dataset.thnow, now: true }); await load(); render(); });
   const ths = () => JSON.parse(JSON.stringify((settings?.settings || data.settings).things || []));
   const save = async (l) => { await api("/api/settings", { things: l }); settings = await api("/api/settings"); await load(); render(); };
   $("[data-thadd]")?.addEventListener("click", () => save([...ths(), { id: Math.random().toString(16).slice(2, 10), kind: "battery", mode: "sun_cheap", name: "" }]));
