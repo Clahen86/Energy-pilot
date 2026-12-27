@@ -10,6 +10,10 @@
 //    When 3 installations found the same fix, it is confirmed and every installation with that brand gets it
 //    (GET /fixes); the developer gets an issue. New app errors also give an issue.
 // 3. Every Monday (cron): one issue with the week's overview.
+// 5. Update Guard's "others' experience" (POST /t kind "update", POST /community): per version, how many installed
+//    it and how many had something stop working after it - no names, only counts from 3 installations up.
+// 6. Replace Device's "learned from others" (POST /t kind "match", POST /matches): which entity kind of an old model
+//    became which of a new model - pairs 2 homes agree on are used first next time.
 // 4. Answers (POST /replies, POST /reply): write a comment on a help report's issue and the app that sent it shows
 //    it to the user (it asks every hour with its own install id - nobody else can read it). The user can write back
 //    from the app: that becomes a new comment on the same issue, and a closed issue opens again.
@@ -58,6 +62,8 @@ export default {
     if (url.pathname === "/replies") return replies(request, env, app);
     if (url.pathname === "/reply") return userReply(request, env, app);
     if (url.pathname === "/sky" && app === "energy-pilot") return sky(request, env);
+    if (url.pathname === "/community" && app === "update-guard") return community(request, env);
+    if (url.pathname === "/matches" && app === "replace-device") return matches(request, env);
     return report(request, env, app);
   },
   async scheduled(_event, env) {
@@ -151,6 +157,10 @@ async function schema(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS hours (install TEXT, day TEXT, data TEXT, PRIMARY KEY (install, day))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS sky (install TEXT PRIMARY KEY, cell TEXT, lat REAL, lon REAL, t INTEGER, ratio REAL, down INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS setups (app TEXT, install TEXT, day TEXT, data TEXT, PRIMARY KEY (app, install))"),
+    // Update Guard: per installation, did something stop working after this version (key: core, app:<slug>, hacs:<domain>)
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS ug_updates (install TEXT, key TEXT, ver TEXT, ok INTEGER, day TEXT, PRIMARY KEY (install, key, ver))"),
+    // Replace Device: which entity kind of the old model became which of the new model (no names, no ids)
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS rd_matches (install TEXT, old TEXT, new TEXT, okey TEXT, nkey TEXT, day TEXT, PRIMARY KEY (install, old, new, okey))"),
   ]);
   try { await env.DB.prepare("ALTER TABLE seen ADD COLUMN version TEXT").run(); } catch { /* there already */ }
   try { await env.DB.prepare("ALTER TABLE tests ADD COLUMN version TEXT").run(); } catch { /* there already */ }
@@ -164,6 +174,8 @@ async function schema(env) {
       env.DB.prepare("CREATE INDEX IF NOT EXISTS sky_lat ON sky (lat)"),
       env.DB.prepare("CREATE INDEX IF NOT EXISTS seen_day ON seen (day)"),
       env.DB.prepare("CREATE INDEX IF NOT EXISTS installs_last ON installs (last_seen)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS ug_key ON ug_updates (key, ver)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS rd_models ON rd_matches (old, new)"),
       env.DB.prepare("CREATE INDEX IF NOT EXISTS m_installs_last ON m_installs (last_seen)"),
       env.DB.prepare("CREATE INDEX IF NOT EXISTS setups_day ON setups (day)"),
       env.DB.prepare("CREATE INDEX IF NOT EXISTS reports_install ON reports (install, app)"),
@@ -658,8 +670,70 @@ async function madplan(env, b, install, day, s) {
 
 // ---------- The other apps (Replace Device, Update Guard, Database Doctor, Heat Pilot) ----------
 // Only errors in the app for now: each new one gets an issue, and a comment on it reaches the installations that had it.
+// Update Guard: how many installed each version and how many had something stop working after it. Only numbers
+// from 3 installations up are given (fewer: too few to mean anything, and nobody can be told apart).
+async function community(request, env) {
+  if (!env.DB) return json({ error: "no_db" }, 503);
+  if (!(await allowed(request, "c", T_PER_HOUR))) return json({ error: "rate" }, 429);
+  let b;
+  try {
+    b = JSON.parse((await request.text()).slice(0, 20_000));
+  } catch {
+    return json({ error: "json" }, 400);
+  }
+  await schema(env);
+  const pairs = (Array.isArray(b.keys) ? b.keys : []).slice(0, 60).map((k) => String(k).slice(0, 130)).filter((k) => k.includes("@"));
+  const counts = {};
+  for (const p of pairs) {
+    const at = p.lastIndexOf("@"), key = p.slice(0, at), ver = p.slice(at + 1);
+    const r = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(ok = 0) AS bad FROM ug_updates WHERE key = ?1 AND ver = ?2").bind(key, ver).first();
+    if (r && r.n >= 3) counts[p] = { n: r.n, bad: r.bad || 0 };
+  }
+  return json({ counts });
+}
+
+// Replace Device: for an old model and a new model, the entity pairs at least 2 homes agree on (and none disagree more).
+async function matches(request, env) {
+  if (!env.DB) return json({ error: "no_db" }, 503);
+  if (!(await allowed(request, "rdm", T_PER_HOUR))) return json({ error: "rate" }, 429);
+  let b;
+  try {
+    b = JSON.parse((await request.text()).slice(0, 5_000));
+  } catch {
+    return json({ error: "json" }, 400);
+  }
+  await schema(env);
+  const rows = (await env.DB.prepare("SELECT okey, nkey, COUNT(*) AS n FROM rd_matches WHERE old = ?1 AND new = ?2 GROUP BY okey, nkey")
+    .bind(String(b.old || "").slice(0, 150), String(b.new || "").slice(0, 150)).all()).results || [];
+  const best = {};
+  for (const r of rows) (best[r.okey] = best[r.okey] || []).push(r);
+  const pairs = {};
+  for (const [k, list] of Object.entries(best)) {
+    list.sort((a, c) => c.n - a.n);
+    if (list[0].n >= 2 && (!list[1] || list[0].n > list[1].n)) pairs[k] = list[0].nkey;
+  }
+  return json({ pairs });
+}
+
 async function otherApp(env, b, install, day, s, app) {
   const A = APPS[app], db = env.DB;
+  if (app === "update-guard" && b.kind === "update") {
+    const key = s(b.key, 80), ver = s(b.ver, 40);
+    if (!key || !ver || !/^(core|app:|hacs:|fw:)/.test(key)) return json({ error: "key" }, 400);
+    await db.prepare("INSERT OR REPLACE INTO ug_updates (install, key, ver, ok, day) VALUES (?1, ?2, ?3, ?4, ?5)")
+      .bind(install, key, ver, b.ok ? 1 : 0, day).run();
+    return json({ ok: true });
+  }
+  if (app === "replace-device" && b.kind === "match") {
+    const old = s(b.old, 150), nw = s(b.new, 150);
+    if (!old || !nw || old === nw) return json({ error: "models" }, 400);
+    for (const p of (Array.isArray(b.pairs) ? b.pairs : []).slice(0, 60)) {
+      if (!Array.isArray(p) || p.length !== 2) continue;
+      await db.prepare("INSERT OR REPLACE INTO rd_matches (install, old, new, okey, nkey, day) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+        .bind(install, old, nw, s(p[0], 120), s(p[1], 120), day).run();
+    }
+    return json({ ok: true });
+  }
   if (b.kind !== "error") return json({ ok: true, ignored: b.kind });
   const hash = A.prefix + s(b.hash, 40 - A.prefix.length), text = s(b.text, 300);
   if (!b.hash) return json({ error: "hash" }, 400);
