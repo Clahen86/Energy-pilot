@@ -6,6 +6,15 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.54.0 – 2026-12-27
+- Guessed prices: before tomorrow's prices are out, a dearer guess now counts with 60 % of the difference instead of being capped – a cheap weekend no longer hides a dearer Monday. At its minimum the app says when tomorrow is still a guess (#223)
+- Light sensor (Settings → Solar, optional): while export is limited, Energy Pilot estimates the sun held back and lets the car and the water heater use it. The flow shows "X kW possible · Y kW used" (#221)
+- Car on the sun is calmer: at least 10 minutes on and 10 off, and the current changes at most every 2 minutes (#392)
+- Car colours: yellow and lime
+- SolaX Gen3: holding the battery no longer sends the inverter to "Idle" (#384)
+- SolPlanet: holding a full battery no longer fails and lets it charge the car (#391)
+- Fixed: the price model could stop learning now and then (#389)
+
 ## 1.53.0 – 2026-12-27
 - Car card: "Show car" – a card can show one car only, so two cards side by side each follow their own car. Pick it at the top of the card, or in the card's settings on a dashboard
 - Garage: a car's colour now goes on the car only – never the charger, cable or carport – in every design. The cars no longer overlap in their bays
