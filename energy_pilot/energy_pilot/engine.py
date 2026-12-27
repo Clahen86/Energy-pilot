@@ -3100,6 +3100,13 @@ class Engine:
         extra = _extra.total(self.ha.states, self.ov.role_all("extra_load"), times, now)
         for h in hours:
             h.house += extra.get(h.start, 0.0)
+        # A run Home Assistant starts by itself (energy_pilot.planned_run, #228): its power on top, so the battery and
+        # the car plan around it (and the main fuse) - Energy Pilot starts nothing.
+        from . import plannedrun as _pr
+
+        runs = _pr.per_slot(self.ov.settings.get("planned_runs"), [(h.start, h.length) for h in hours], now)
+        for h in hours:
+            h.house += runs.get(h.start, 0.0)
         if self.batt_learn.cold_share(self.battery_temp()) < 0.95:
             self.notes.append("cold")
         # Prices per quarter (or half) hour where the market has them: plan in those slots, so the battery and

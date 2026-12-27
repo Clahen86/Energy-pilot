@@ -256,6 +256,19 @@ Two ways of forecasting side by side, and the better one decides:
     finish_by: "2026-12-14 07:00:00" # optional
   response_variable: best            # best.start_time, best.avg_price, best.saving_per_kwh
   ```
+- **Tell it what Home Assistant starts itself:** when your own script starts the dishwasher at that time (Home Connect,
+  Miele …), `energy_pilot.planned_run` lets Energy Pilot show the run on the Now page and count its power in the plan,
+  so the battery and the car plan around it. It starts nothing; the same name again replaces it, and it clears itself
+  when the run is over:
+  ```yaml
+  action: energy_pilot.planned_run
+  data:
+    name: Dishwasher
+    start: "{{ best.start_time }}"
+    minutes: 120
+    kwh: 1.1          # optional – else what it learned for a machine of that name, or about 1 kW
+  ```
+  `cancel: true` with the name removes it.
 - **A settings check** that explains in plain words when a setting spoils the plan, with a one-tap fix.
 - **Ask your AI in your own words** – "can I start the dishwasher now?", "why isn't the battery charging?", "how much did we save this month?". The integration gives Home Assistant's AI assistants (Google, ChatGPT, Claude or a local one) tools to look it up. Turn on **Energy Pilot** once in the assistant's settings. Only reads – without an AI nothing changes.
 - **Ask Energy Pilot** right on the front page – the answer comes from an AI Task you already have in Home Assistant

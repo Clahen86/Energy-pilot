@@ -242,6 +242,32 @@
           "description": "Skal starte inden for så mange timer (standard 24)"
         }
       }
+    },
+    "planned_run": {
+      "name": "Planlagt kørsel",
+      "description": "Fortæl Energy Pilot, at Home Assistant selv starter noget (en opvaskemaskine på det tidspunkt, Bedste starttid gav). Energy Pilot viser det på Nu-siden og regner strømmen med i planen - den starter intet. Samme navn igen erstatter den; den forsvinder selv, når den er færdig.",
+      "fields": {
+        "name": {
+          "name": "Navn",
+          "description": "Hvad der kører, fx Opvaskemaskine"
+        },
+        "start": {
+          "name": "Start",
+          "description": "Hvornår den starter"
+        },
+        "minutes": {
+          "name": "Minutter",
+          "description": "Hvor længe den kører"
+        },
+        "kwh": {
+          "name": "Energi",
+          "description": "Omtrent hvor meget den bruger i alt (kWh) - tom: det lærte eller ca. 1 kW"
+        },
+        "cancel": {
+          "name": "Annuller",
+          "description": "Fjern kørslen med dette navn"
+        }
+      }
     }
   },
   "issues": {

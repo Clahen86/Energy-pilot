@@ -1220,6 +1220,23 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             out["warning"] = "Charging from the grid is off in Energy Pilot: only the sun can fill the battery"
         return web.json_response(out)
 
+    async def planned_run(req: web.Request) -> web.Response:
+        """energy_pilot.planned_run (#228): Home Assistant will start something by itself (a dishwasher at the time
+        best_start gave) - shown on the Now page and counted in the plan. Energy Pilot starts nothing.
+        {"name", "start", "minutes", "kwh"?} - the same name again replaces it; {"name", "cancel": true} drops it."""
+        from . import plannedrun
+
+        body = await req.json() if req.can_read_body else {}
+        now = datetime.now(ZoneInfo(runner.ha.config.get("time_zone") or "UTC"))
+        eng = overview.engine
+        status, out, runs = plannedrun.answer(body, overview.settings.get("planned_runs"), now, overview.settings.get("things"),
+                                              eng.things.need if eng and getattr(eng, "things", None) else None)
+        if runs is not None:
+            overview.save({"planned_runs": runs}, "action")
+            if eng:
+                eng.run_soon()
+        return web.json_response(out, status=status)
+
     async def trial_post(req: web.Request) -> web.Response:
         """"Try control for 24 hours" / "Not now" / "Keep controlling" / "Stop" / "OK" (trial.py)."""
         from . import trial
@@ -1488,6 +1505,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
     app.router.add_get("/api/entity_info", entity_info)
     app.router.add_post("/api/control", control_mode)
     app.router.add_post("/api/charge_to", charge_to)
+    app.router.add_post("/api/planned_run", planned_run)
     app.router.add_post("/api/away", away_post)
     app.router.add_post("/api/control/release", control_release)
     app.router.add_post("/api/trial", trial_post)

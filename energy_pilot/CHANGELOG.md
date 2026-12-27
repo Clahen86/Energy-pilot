@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.56.0 – 2026-12-28
+- New action `energy_pilot.planned_run` (companion 1.16.0): tell Energy Pilot that Home Assistant will start a machine itself – for example the dishwasher at the time `best_start` gave. It shows on the Now page as "planned by Home Assistant" and its power counts in the plan, so the battery and the car don't pile onto it under the main fuse. Energy Pilot starts nothing; the same name again replaces the run, `cancel` removes it, and it clears itself when it is over (#228)
+- A watched battery that gives a fixed power (Tibber's Grid Reward) no longer keeps your batteries waiting while the house buys: after 90 seconds they cover the rest (#227)
+
 ## 1.55.0 – 2026-12-27
 - "Start now" next to "Ready" on washing machines, dryers and dishwashers: starts at once whatever the price, replaces a planned start, still counts in the plan, and goes back to normal planning after the run. Only on machines Energy Pilot can start remotely (#226)
 - Quick taps on the car colours could wipe the whole car list – a queued save now sends nothing when there is nothing new, and an empty car list is never saved (#225)

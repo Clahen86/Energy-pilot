@@ -307,6 +307,8 @@ class Overview:
                          "free_at", "free_min",
                          # away from home (away.py - the "Away" button)
                          "away",
+                         # a run Home Assistant starts by itself, told by energy_pilot.planned_run (plannedrun.py, #228)
+                         "planned_runs",
                          "control", "inverter_profile", "custom_profile", "battery_takeover", "ev_now", "ev_relay", "ev_target", "ev_limit", "ev_sun_target", "ev_trip", "ev_battery_kwh", "charger_phases", "ev_ready", "ev_ready_day", "ev_pause", "chargers_one", "car_not_battery", "supplier_ok", "supplier_car_ok", "not_twins", "ev_switch", "ev_phase_switch",
                          "batteries", "battery_dismissed", "chargers", "charger_dismissed", "battery_targets", "manual", "car_manual", "tariff_current", "tariff_show",
                          # more cars than chargers (carlist.py)
@@ -1657,6 +1659,12 @@ class Overview:
                 "name": self._device_name(r["ev_soc"]),
                 "entities": {k: r[k] for k in ("ev_manual", "ev_ready", "ev_cap", "ev_soc")}}
 
+    def _planned_runs(self) -> list[dict[str, Any]]:
+        """What Home Assistant will start by itself (energy_pilot.planned_run, #228) - for the Now page."""
+        from . import plannedrun
+
+        return plannedrun.view(self.settings.get("planned_runs"), datetime.now(ZoneInfo(self.ha.config.get("time_zone") or "UTC")))
+
     def _carlist(self) -> list[dict[str, Any]]:
         """Every car with where it is (home / away / not known) and its colour - for the garage on the car card."""
         try:
@@ -1768,6 +1776,7 @@ class Overview:
         return {
             "flow": (fl := self.flow()), "decision": self.decision(lang), "plan": (pl := self.plan()), "ev": self.ev(), "cars": self.cars(),
             "carlist": self._carlist(),
+            "planned_runs": self._planned_runs(),
             "runtime": self.runtime(pl, fl),
             "price": {"now": self._iog_now(self._hourly_now() if self.settings.get("price_hourly") and self._hourly_now() is not None
                                            else _num(price) if _num(price) is not None and not self.bare_spot() else self._price_now_from_rates(), fl),

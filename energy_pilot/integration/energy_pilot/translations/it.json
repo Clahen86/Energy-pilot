@@ -242,6 +242,32 @@
           "description": "Deve partire entro queste ore (predefinito 24)"
         }
       }
+    },
+    "planned_run": {
+      "name": "Ciclo pianificato",
+      "description": "Dice a Energy Pilot che Home Assistant avvierà qualcosa da solo (una lavastoviglie all'ora data da Miglior orario di avvio). Energy Pilot lo mostra nella pagina Ora e conta la sua potenza nel piano - non avvia nulla. Lo stesso nome lo sostituisce; sparisce quando è finito.",
+      "fields": {
+        "name": {
+          "name": "Nome",
+          "description": "Cosa funziona, es. Lavastoviglie"
+        },
+        "start": {
+          "name": "Inizio",
+          "description": "Quando inizia"
+        },
+        "minutes": {
+          "name": "Minuti",
+          "description": "Quanto dura"
+        },
+        "kwh": {
+          "name": "Energia",
+          "description": "Circa quanto consuma in tutto (kWh) - vuoto: appreso o circa 1 kW"
+        },
+        "cancel": {
+          "name": "Annulla",
+          "description": "Rimuovi il ciclo con questo nome"
+        }
+      }
     }
   },
   "issues": {

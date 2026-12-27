@@ -242,6 +242,32 @@
           "description": "Måste starta inom så många timmar (standard 24)"
         }
       }
+    },
+    "planned_run": {
+      "name": "Planerad körning",
+      "description": "Berätta för Energy Pilot att Home Assistant själv startar något (en diskmaskin vid tiden från Bästa starttid). Energy Pilot visar det på Nu-sidan och räknar med effekten i planen - den startar inget. Samma namn igen ersätter den; den försvinner när den är klar.",
+      "fields": {
+        "name": {
+          "name": "Namn",
+          "description": "Vad som går, t.ex. Diskmaskin"
+        },
+        "start": {
+          "name": "Start",
+          "description": "När den startar"
+        },
+        "minutes": {
+          "name": "Minuter",
+          "description": "Hur länge den går"
+        },
+        "kwh": {
+          "name": "Energi",
+          "description": "Ungefär hur mycket den använder totalt (kWh) - tomt: inlärt eller ca 1 kW"
+        },
+        "cancel": {
+          "name": "Avbryt",
+          "description": "Ta bort körningen med det här namnet"
+        }
+      }
     }
   },
   "issues": {

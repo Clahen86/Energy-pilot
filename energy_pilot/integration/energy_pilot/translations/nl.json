@@ -242,6 +242,32 @@
           "description": "Moet binnen zoveel uur starten (standaard 24)"
         }
       }
+    },
+    "planned_run": {
+      "name": "Geplande run",
+      "description": "Laat Energy Pilot weten dat Home Assistant zelf iets start (een vaatwasser op de tijd van Beste starttijd). Energy Pilot toont het op de Nu-pagina en telt het verbruik mee in het plan - het start niets. Dezelfde naam vervangt het; het verdwijnt als het klaar is.",
+      "fields": {
+        "name": {
+          "name": "Naam",
+          "description": "Wat er draait, bv. Vaatwasser"
+        },
+        "start": {
+          "name": "Start",
+          "description": "Wanneer het start"
+        },
+        "minutes": {
+          "name": "Minuten",
+          "description": "Hoe lang het draait"
+        },
+        "kwh": {
+          "name": "Energie",
+          "description": "Ongeveer hoeveel het in totaal gebruikt (kWh) - leeg: geleerd of ca. 1 kW"
+        },
+        "cancel": {
+          "name": "Annuleren",
+          "description": "De run met deze naam verwijderen"
+        }
+      }
     }
   },
   "issues": {

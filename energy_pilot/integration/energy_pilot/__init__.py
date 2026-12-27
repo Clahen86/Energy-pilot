@@ -61,6 +61,8 @@ class SceneStaticView(HomeAssistantView):
     _art_name = re.compile(
         r"(?:future|realistic|nature)-(?:"
         r"(?:wide-)?(?:day|dusk|night)(?:-nocar|-nobatt|-none)?|mask-(?:pv|grid|batt|ev|home|level-[1-5]))\.webp"
+        # the clouds and fog drifting over the designs (Energy Pilot 1.49.0)
+        r"|wx-(?:clouds-light|clouds-dark|fog-light|fog-night|fog-holo)\.webp"
     )
 
     def __init__(self, hass: HomeAssistant) -> None:
@@ -384,13 +386,13 @@ def _services(hass: HomeAssistant) -> None:
     if hass.services.has_service(DOMAIN, "charge_to"):
         return
 
-    async def _send(body: dict[str, Any]) -> None:
+    async def _send(body: dict[str, Any], path: str = "/api/charge_to") -> None:
         entries = [e for e in hass.config_entries.async_entries(DOMAIN) if getattr(e, "runtime_data", None)]
         if not entries:
             raise HomeAssistantError("Energy Pilot isn't set up")
         pilot: Pilot = entries[0].runtime_data
         try:
-            async with pilot.session.post(f"{pilot.url}/api/charge_to", json=body, timeout=aiohttp.ClientTimeout(total=20)) as r:
+            async with pilot.session.post(f"{pilot.url}{path}", json=body, timeout=aiohttp.ClientTimeout(total=20)) as r:
                 if r.status == 400:
                     raise HomeAssistantError(f"Energy Pilot: {(await r.json()).get('error')}")
                 if r.status == 404:
@@ -417,6 +419,32 @@ def _services(hass: HomeAssistant) -> None:
         vol.Optional("date"): cv.date,
     }))
     hass.services.async_register(DOMAIN, "cancel_charge_to", cancel)
+
+    async def planned_run(call: ServiceCall) -> None:
+        """energy_pilot.planned_run (#228): Home Assistant will start something by itself (a dishwasher at the time
+        best_start gave) - Energy Pilot shows it and counts its power in the plan. It starts nothing."""
+        from homeassistant.util import dt as dt_util
+
+        body: dict[str, Any] = {"name": call.data["name"]}
+        if call.data.get("cancel"):
+            body["cancel"] = True
+        else:
+            if "start" not in call.data or "minutes" not in call.data:
+                raise HomeAssistantError("Energy Pilot: start and minutes are needed")
+            start = call.data["start"]
+            start = dt_util.as_local(start if start.tzinfo else start.replace(tzinfo=dt_util.get_default_time_zone()))
+            body.update({"start": start.isoformat(), "minutes": call.data["minutes"]})
+            if call.data.get("kwh") is not None:
+                body["kwh"] = call.data["kwh"]
+        await _send(body, "/api/planned_run")
+
+    hass.services.async_register(DOMAIN, "planned_run", planned_run, schema=vol.Schema({
+        vol.Required("name"): vol.All(cv.string, vol.Length(min=1, max=60)),
+        vol.Optional("start"): cv.datetime,
+        vol.Optional("minutes"): vol.All(vol.Coerce(int), vol.Range(min=5, max=720)),
+        vol.Optional("kwh"): vol.All(vol.Coerce(float), vol.Range(min=0.05, max=100)),
+        vol.Optional("cancel", default=False): cv.boolean,
+    }))
 
     async def best(call: ServiceCall) -> dict[str, Any]:
         """energy_pilot.best_start: the cheapest time to start something that runs a while (a dishwasher started from

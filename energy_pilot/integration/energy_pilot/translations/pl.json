@@ -242,6 +242,32 @@
           "description": "Maksymalna liczba godzin do rozpoczęcia cyklu (domyślnie 24)."
         }
       }
+    },
+    "planned_run": {
+      "name": "Zaplanowany cykl",
+      "description": "Informuje Energy Pilot, że Home Assistant sam coś uruchomi (zmywarkę o godzinie z Najlepszy czas startu). Energy Pilot pokazuje to na stronie Teraz i wlicza moc do planu - niczego nie uruchamia. Ta sama nazwa zastępuje cykl; znika po zakończeniu.",
+      "fields": {
+        "name": {
+          "name": "Nazwa",
+          "description": "Co działa, np. Zmywarka"
+        },
+        "start": {
+          "name": "Start",
+          "description": "Kiedy startuje"
+        },
+        "minutes": {
+          "name": "Minuty",
+          "description": "Jak długo działa"
+        },
+        "kwh": {
+          "name": "Energia",
+          "description": "Ile mniej więcej zużywa łącznie (kWh) - puste: wyuczone lub ok. 1 kW"
+        },
+        "cancel": {
+          "name": "Anuluj",
+          "description": "Usuń cykl o tej nazwie"
+        }
+      }
     }
   },
   "issues": {

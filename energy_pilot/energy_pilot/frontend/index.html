@@ -2295,11 +2295,22 @@ function thRing(x) {
   return `<div class="thring"><svg width="54" height="54" viewBox="0 0 54 54"><circle cx="27" cy="27" r="${r}" stroke="var(--surface2)" stroke-width="5" fill="none"/>
     ${p > 0 || dash.includes("4 6") ? `<circle cx="27" cy="27" r="${r}" stroke="${thColor(x)}" stroke-width="5" fill="none" stroke-linecap="round" ${dash} transform="rotate(-90 27 27)"/>` : ""}</svg><span>${thIcon(x.icon || thGuess(x.name), 26)}</span></div>`;
 }
+// A run Home Assistant starts by itself (energy_pilot.planned_run, #228): shown and counted, never started here
+const T_PRUN = { da: { by: "planlagt af Home Assistant", plan: "Planlagt", run: "Kører" }, en: { by: "planned by Home Assistant", plan: "Planned", run: "Running" },
+  de: { by: "von Home Assistant geplant", plan: "Geplant", run: "Läuft" }, fr: { by: "prévu par Home Assistant", plan: "Prévu", run: "En marche" },
+  nl: { by: "gepland door Home Assistant", plan: "Gepland", run: "Draait" }, sv: { by: "planerad av Home Assistant", plan: "Planerad", run: "Går" },
+  nb: { by: "planlagt av Home Assistant", plan: "Planlagt", run: "Går" }, it: { by: "pianificato da Home Assistant", plan: "Pianificato", run: "In funzione" },
+  pl: { by: "zaplanowane przez Home Assistant", plan: "Zaplanowane", run: "Działa" } };
+function prunSpan(r) { const hm = (x) => { const d = new Date(x); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  return `${hm(r.start)}–${hm(r.end)}`; }
 function thingsCard() {
-  const list = data?.engine?.things || [];
-  if (!list.length) return "";
+  const list = data?.engine?.things || [], runs = data?.planned_runs || [], PR = T_PRUN[L] || T_PRUN.en;
+  if (!list.length && !runs.length) return "";
+  const rchip = (r) => `<span class="thchip">${thIcon(thGuess(r.name), 22)}<b style="color:var(--muted)">${esc(prunSpan(r).split("–")[0])}</b></span>`;
+  const rtile = (r) => `<div class="thtile"><span style="display:grid;place-items:center;width:44px;height:44px">${thIcon(thGuess(r.name), 30)}</span><div><div class="thn">${esc(r.name)}</div>
+    <div class="ths">${esc(prunSpan(r))} · ${esc(PR.by)}</div></div><span class="thpill" style="color:${r.running ? "var(--sun)" : "var(--muted)"}">${esc(r.running ? PR.run : PR.plan)}</span></div>`;
   const chip = (x) => `<span class="thchip">${thIcon(x.icon || thGuess(x.name), 22)}<b style="color:${thColor(x)}">${["full", "done"].includes(x.status) ? "✓" : x.sun && x.status !== "idle" ? "☀ " + esc(thStatus(x)) : esc(thStatus(x))}</b></span>`;
-  if (!thOpen) return `<button class="card fade thline" data-thopen="1"><span class="eyebrow" style="margin:0"><span>${TH.title}</span></span><span class="thchips">${list.map(chip).join("")}</span><span class="thmore">›</span></button>`;
+  if (!thOpen) return `<button class="card fade thline" data-thopen="1"><span class="eyebrow" style="margin:0"><span>${TH.title}</span></span><span class="thchips">${list.map(chip).join("")}${runs.map(rchip).join("")}</span><span class="thmore">›</span></button>`;
   const tile = (x) => {
     if (x.kind === "heatpump") return hpTile(x);
     const sub = x.kind === "battery_heater" ? (x.temp == null ? TH_BH.noTemp : TH_BH.sub.replace("{t}", num(x.below, 0))) : x.kind === "pump" ? TH_P.of.replace("{a}", num(x.run_h, 1)).replace("{b}", num(x.need_h, 1)) : x.kind === "machine"
@@ -2314,7 +2325,7 @@ function thingsCard() {
       <span class="thpill" style="color:${thColor(x)}">${x.sun && !["full", "done", "idle"].includes(x.status) ? "☀ " : ""}${esc(thStatus(x))}</span>${btn}</div>`;
   };
   return `<div class="card fade thcard"><div class="eyebrow"><span>${TH.title}</span><button class="link" data-thopen="0">✕</button></div>
-    <div class="thgrid">${list.map(tile).join("")}</div>${thStrip(list)}</div>`;
+    <div class="thgrid">${list.map(tile).join("")}${runs.map(rtile).join("")}</div>${thStrip([...list, ...runs.map((r) => ({ name: r.name, start: r.start, minutes: (new Date(r.end) - new Date(r.start)) / 60000 }))])}</div>`;
 }
 function thStrip(list) {
   const now = new Date(), slots = [];

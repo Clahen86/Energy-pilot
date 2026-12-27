@@ -36,7 +36,7 @@ class AtMost(PilotEntity, NumberEntity):
 
 
 class BatteryMin(PilotEntity, NumberEntity):
-    _attr_native_min_value, _attr_native_max_value, _attr_native_step = 5, 60, 5
+    _attr_native_min_value, _attr_native_max_value, _attr_native_step = 0, 60, 5  # (0: a battery with its own reserve, #356)
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_mode = NumberMode.SLIDER
 
@@ -45,7 +45,8 @@ class BatteryMin(PilotEntity, NumberEntity):
 
     @property
     def native_value(self):
-        return self.s.get("battery_min_soc") or 10
+        v = self.s.get("battery_min_soc")
+        return 10 if v in (None, "") else v  # (0 % is a value, not "not set")
 
     async def async_set_native_value(self, value: float) -> None:
         await self.coordinator.post("/api/settings", {"battery_min_soc": value})

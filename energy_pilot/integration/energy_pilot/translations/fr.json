@@ -242,6 +242,32 @@
           "description": "Doit démarrer dans ce nombre d'heures (24 par défaut)"
         }
       }
+    },
+    "planned_run": {
+      "name": "Cycle prévu",
+      "description": "Indique à Energy Pilot que Home Assistant lancera lui-même un appareil (un lave-vaisselle à l'heure donnée par Meilleure heure de départ). Energy Pilot l'affiche sur la page Maintenant et compte sa puissance dans le plan - il ne lance rien. Le même nom le remplace ; il disparaît une fois terminé.",
+      "fields": {
+        "name": {
+          "name": "Nom",
+          "description": "Ce qui tourne, p. ex. Lave-vaisselle"
+        },
+        "start": {
+          "name": "Début",
+          "description": "Quand il démarre"
+        },
+        "minutes": {
+          "name": "Minutes",
+          "description": "Combien de temps il tourne"
+        },
+        "kwh": {
+          "name": "Énergie",
+          "description": "Environ combien il consomme en tout (kWh) - vide : appris ou env. 1 kW"
+        },
+        "cancel": {
+          "name": "Annuler",
+          "description": "Supprimer le cycle de ce nom"
+        }
+      }
     }
   },
   "issues": {

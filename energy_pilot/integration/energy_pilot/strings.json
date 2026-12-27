@@ -242,6 +242,32 @@
           "description": "Must start within this many hours (default 24)"
         }
       }
+    },
+    "planned_run": {
+      "name": "Planned run",
+      "description": "Tell Energy Pilot that Home Assistant will start something by itself (a dishwasher at the time Best start time gave). Energy Pilot shows it on the Now page and counts its power in the plan - it starts nothing. The same name again replaces it; it clears itself when it is over.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "What runs, e.g. Dishwasher"
+        },
+        "start": {
+          "name": "Start",
+          "description": "When it starts"
+        },
+        "minutes": {
+          "name": "Minutes",
+          "description": "How long it runs"
+        },
+        "kwh": {
+          "name": "Energy",
+          "description": "About how much it uses in all (kWh) - leave empty for a learned or ~1 kW guess"
+        },
+        "cancel": {
+          "name": "Cancel",
+          "description": "Remove the run with this name"
+        }
+      }
     }
   },
   "issues": {
