@@ -1042,7 +1042,9 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                              "sell_prices": {k.isoformat(): v for k, v in sorted(eng.sell_prices().items())},
                              # the battery's own temperature and its cabinet's, and which sensors they come from
                              "battery_temps": {**eng.battery_temps(), "battery_entity": eng.battery_temp_entity(),
-                                               "cabinet_entity": overview.role("battery_cabinet_temp")}}
+                                               "cabinet_entity": overview.role("battery_cabinet_temp")},
+                             # the light sensor's model: samples per 10° of the sun, the last estimate (sunpot.py, #221)
+                             "sun_potential": eng.sun_pot.info() if overview.role("light_sensor") and getattr(eng, "sun_pot", None) else None}
         return out
 
     def _floors() -> dict[str, float]:

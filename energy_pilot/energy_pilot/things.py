@@ -118,6 +118,7 @@ class Things:
         self.hp = HeatPump()  # a heat pump told when power is cheap (heatpump.py)
         self.save: Any = None  # saves the state at once (a heat pump's contact owned before it is switched on)
         self.hours_now: list[dict[str, Any]] = []  # the plan's hours, for the heat pump's cheap hours and measuring
+        self.sun_held_w = 0.0  # the sun held back now, from the light sensor (sunpot.py, #221) - for the sun boost
         self.batt_temp: dict[str, float | None] = {}  # the house battery's own and its cabinet's temperature (engine)
 
     def st(self, tid: str) -> dict[str, Any]:
@@ -739,7 +740,8 @@ class Things:
         except (TypeError, ValueError):
             return
         cheap = price is not None and sell <= max(0.0, price) * 0.5
-        surplus = grid_w is not None and grid_w <= -BOOST_W and cheap
+        # (the sun held back - selling stopped, the export at its limit: what the panels could give counts as sold)
+        surplus = grid_w is not None and grid_w - float(self.sun_held_w or 0.0) <= -BOOST_W and cheap
         boosted = s.get("boost_from") is not None
         if boosted and abs(cur - float(s.get("boost_to") or cur)) > 0.6:
             s["boost_from"] = s["boost_to"] = None  # the owner changed it meanwhile: theirs now, nothing to put back

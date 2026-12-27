@@ -12,6 +12,8 @@
   (from about 1.4 kW instead of 4.1), on 3 when the surplus is big - with a margin, and at most every 10 minutes.
 - The house battery may not charge from the grid (and isn't full): it gets the sun first, the car what is left -
   turned down, never stopped in its planned hours. A charger that can't be turned down (on/off) isn't touched.
+- The sun held back (selling stopped, or the export at its limit) and a light sensor picked: what the panels could
+  give on top counts as surplus too (sunpot.py) - else a car on "sun only" never sees one to start on.
 - Mind the main fuse (setting, on when an import limit is set): house + battery + car may not buy more than the
   limit; the car is turned down first, and stopped if even 6 A would be too much.
 """
@@ -82,6 +84,10 @@ def decide(flow: dict[str, Any], s: dict[str, Any], planned: bool, manual: bool,
     if follow and sun_first:
         # The house battery may not charge from the grid: the sun fills it first, the car gets what is left.
         surplus = pv - house - max(batt_in, float(s["batt_sun_w"]))
+    if follow and s.get("sun_held_w"):
+        # The sun held back (selling stopped, the export at its limit): the panels show only what is taken, so the
+        # surplus is what the light sensor says they could give on top (sunpot.py, #221 - already only 80 % of it)
+        surplus += float(s["sun_held_w"])
     # 1 or 3 phases: only a 3-phase charger with its own phase choice (s["phase_switch"]); held while locked.
     switch = bool(s.get("phase_switch")) and phases == 3 and not s.get("onoff")
     now_ph = int(s.get("phase_now") or 3)

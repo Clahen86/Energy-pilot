@@ -541,6 +541,7 @@ async def main() -> None:
                 if st.get("things") or engine.things.owns():
                     # in shadow nothing is switched: the things act only when Energy Pilot controls something
                     engine.things.registry = getattr(controller, "registry", None) or []  # a water heater's own temperature
+                    engine.things.sun_held_w = engine.sun_pot.usable_w(time.time())  # held back sun (sunpot.py)
                     engine.things.batt_temp = engine.battery_temps()  # a battery heater: how cold the battery is now
                     await engine.things.tick(ha, st, now, price, sell, f.get("grid"), act=any(controller.mode(p) == "control" for p in controller.parts()),
                                              flow=f, temp=((engine.weather.at(now) or {}).get("temp") if engine.weather else None),
@@ -559,9 +560,19 @@ async def main() -> None:
                                       _pt_share(st, now), _pt_nth(st))
                 # The sun held back now - selling stopped, or what goes out sits at the export limit: not learned from.
                 lim_kw = float(st["export_limit_kw"]) if st.get("export_limit_kw") else engine.export_cap.kw()
-                if (st.get("curtail_saved") is not None and (f.get("pv") or 0) > 100) or (
-                        lim_kw and f.get("grid") is not None and -f["grid"] >= 0.95 * lim_kw * 1000):
+                held = (st.get("curtail_saved") is not None and (f.get("pv") or 0) > 100) or bool(
+                    lim_kw and f.get("grid") is not None and -f["grid"] >= 0.95 * lim_kw * 1000)
+                if held:
                     engine.learning.mark_limited(now)
+                # A light sensor picked (Settings -> Sun, #221): what the sun could give while it is held back
+                light_e = overview.role("light_sensor")
+                if light_e or engine.sun_pot.now:
+                    from .overview import _num as _light_num
+                    from .sunshape import sun_pos
+
+                    where = engine.home()
+                    engine.sun_pot.see(now, light_e, _light_num(ha.states.get(light_e)) if light_e else None, f.get("pv"),
+                                       sun_pos(now, *where)[0] if where else None, held)
                 if now.minute % 10 == 0 and now.second < 30:
                     engine.learning.save()
             except Exception as err:  # noqa: BLE001

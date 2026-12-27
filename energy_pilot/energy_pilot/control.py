@@ -2264,6 +2264,7 @@ class Controller:
             st["min_a"] = self.min_amps("car")
             st["car_on"] = ((getattr(self, "last", None) or {}).get("car") or {}).get("intent") in ("charge", "sun")  # told to charge (carspeed.car_draw)
             st["batt_keep_w"] = float(getattr(self, "_batt_keep_w", 0.0) or 0.0)  # the battery's planned share (carspeed.py)
+            st["sun_held_w"] = self._sun_held_w()  # the sun held back now, from the light sensor (sunpot.py, #221)
             st.update(self._phase_settings("car", st))
             d = self._dwell("car", st["onoff"], self._cloud_grace(decide(f, st, hour in planned, manual, need, self._sun_on and self._short_ok("car")), st["onoff"]))
             self._sun_on, self.car_why = d["sun"], d["why"]
@@ -2557,6 +2558,7 @@ class Controller:
                   "ev_follow_sun": c.get("follow_sun", st.get("ev_follow_sun", bool(self.ov.role("pv_power")))), "onoff": self.onoff(part),
                   "min_a": self.min_amps(part)}
             cs["ev_mode"] = c.get("mode")  # each charger's own Cheapest/Sun choice
+            cs["sun_held_w"] = self._sun_held_w()  # (what charger 1 took is in the house it sees already)
             if reserve is not None:
                 cs["batt_sun_w"] = reserve  # the same sun kept for the house battery as for charger 1
             cs.update(self._phase_settings(part, cs))
@@ -2587,6 +2589,15 @@ class Controller:
     ONE_DRAW_W = 300  # one charger at a time: a charger drawing more than this keeps the next from starting
     ONE_WAIT_S = 300  # a charger before it that wants to but draws nothing for this long is full: the next may go
     PHASE_HOLD_S = 600  # at most one change between 1 and 3 phases per 10 minutes (the car pauses at each)
+
+    def _sun_held_w(self) -> float:
+        """What of the sun held back (selling stopped, the export at its limit) the car may count on - 0 without a
+        light sensor, before it is learned, and whenever the sun runs free (sunpot.py)."""
+        sp = getattr(getattr(self, "engine", None), "sun_pot", None)
+        try:
+            return float(sp.usable_w(time.time())) if sp is not None else 0.0
+        except Exception:  # noqa: BLE001 - never worth the car's round
+            return 0.0
 
     def _phase_settings(self, part: str, st: dict[str, Any]) -> dict[str, Any]:
         """What decide() needs to switch phases - only with the setting on and a phase choice on the charger."""

@@ -41,6 +41,8 @@ PRICE_DOMAINS = ("sensor", "input_number", "number", "event")
 MONEY_UNIT = re.compile(r"^(kr|dkk|sek|nok|øre|öre|€|eur|£|gbp|p|c|ct|cents?|\$|usd|aud|nzd|chf|pln|zł|czk|huf)(\s*/\s*kwh)?$", re.I)
 PRICE_NAME = re.compile(r"pris|price|prijs|preis|prix|tarif|rate", re.I)
 # The meters the battery is steered by: a chosen one that is gone isn't replaced by a guess while Energy Pilot controls.
+# A light sensor's units: lux, or the sun's power on a square metre (a pyranometer, a weather station's radiation)
+LIGHT_UNITS = ("lx", "lux", "klx", "w/m²", "w/m2", "w/m^2")
 GUARDED_ROLES = ("battery_soc", "battery_power", "grid_power", "house_power", "pv_power")
 
 ROLES: dict[str, dict[str, Any]] = {
@@ -82,6 +84,9 @@ ROLES: dict[str, dict[str, Any]] = {
     # where the battery stands (a cabinet outside), only when chosen. For the cold battery and a battery heater.
     "battery_temp": {"known": [], "class": "temperature", "words": []},
     "battery_cabinet_temp": {"known": [], "class": "temperature", "words": []},
+    # A light sensor (lux or W/m²) near the panels: what the sun could give while selling is stopped or the export is
+    # at its limit (sunpot.py, #221). Only when chosen.
+    "light_sensor": {"known": [], "class": "light", "words": []},
 }
 
 NOTES = {  # a short line under "Right now" when something automatic changes the plan
@@ -759,7 +764,7 @@ class Overview:
         chosen = (self.settings.get("roles") or {}).get(name)
         states = self.ha.states
         if name in ("sell_price", "generator_switch", "generator_running", "other_power", "extra_load", "extra_load_power",
-                    "battery_cabinet_temp") and not chosen:
+                    "battery_cabinet_temp", "light_sensor") and not chosen:
             return None  # a changing feed-in price only when the user picks one
         if isinstance(chosen, list):  # several (solar arrays): the first stands for them where only one fits
             chosen = next((e for e in chosen if e in states), None)
@@ -890,6 +895,9 @@ class Overview:
                 if cls == "energy" and not (dc == "energy" or (domain == "sensor" and not dc and unit in ("kwh", "wh"))):
                     continue
                 if cls == "temperature" and not (dc == "temperature" or (domain == "sensor" and not dc and unit in ("°c", "°f", "c", "f"))):
+                    continue
+                if cls == "light" and not (domain == "sensor" and (dc in ("illuminance", "irradiance")
+                                                                   or unit in LIGHT_UNITS)):
                     continue
                 if name in ("price", "sell_price") and domain not in PRICE_DOMAINS:
                     continue  # "update.tibber_price_…" is named like a price but holds none
@@ -1781,6 +1789,8 @@ class Overview:
             "sell_sun": {"on": self.sell_sun(), "can": bool(getattr(self, "controller", None) and self.controller.can_block_sun())},
             "scene": self._scene(),
             "ghosts": self.engine.ghosts.view() if self.engine and getattr(self.engine, "ghosts", None) else {},
+            # the sun held back and what it could give, from the light sensor (sunpot.py, #221) - None otherwise
+            "sun_potential": self.engine.sun_pot.shown(__import__("time").time()) if self.engine and getattr(self.engine, "sun_pot", None) else None,
         }
 
     def _scene(self) -> dict[str, Any] | None:

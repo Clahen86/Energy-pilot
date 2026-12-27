@@ -1364,6 +1364,9 @@ class Engine:
         from .checks import ExportCap
 
         self.export_cap = ExportCap(self.learning.state)  # a limit on selling, found by itself
+        from .sunpot import SunPotential
+
+        self.sun_pot = SunPotential(self.learning.state)  # what the sun could give while it is held back (#221)
         from .powertariff import MonthPeak
 
         self.month_peak = MonthPeak(self.learning.state)  # the month's peaks, for a power tariff

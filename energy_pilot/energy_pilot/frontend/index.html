@@ -214,6 +214,7 @@
   .flow > .scfx { position:absolute; inset:0; pointer-events:none; overflow:hidden; display:block; }
   .peakl { position:relative; display:flex; gap:6px; align-items:baseline; justify-content:center; font-size:12.5px; color:var(--muted); padding:0 0 10px; }
   .peakl b { color:var(--text, inherit); font-weight:650; } .peakl.over b { color:#ff8a65; }
+  .peakl.sunpot { color:var(--sun); } .peakl.sunpot[hidden] { display:none; }
   .sc-rise { animation:scrise 9s ease-out infinite; } @keyframes scrise { from { transform:translate(0,0); opacity:.8; } to { transform:translate(18px,-300px); opacity:0; } }
   .sc-float { animation:scfl 12s ease-in-out infinite alternate; } @keyframes scfl { to { transform:translate(22px,-16px); } }
   .sc-drift { animation:scdr 30s ease-in-out infinite alternate; } @keyframes scdr { to { transform:translateX(40px); } }
@@ -1182,6 +1183,24 @@ const T_BTEMP = {
 };
 const BTEMP = T_BTEMP[L] || T_BTEMP.en;
 Object.assign(T.roles, { battery_temp: BTEMP.battery_temp, battery_cabinet_temp: BTEMP.battery_cabinet_temp });
+// A light sensor near the panels (lux or W/m²): what the sun could give while it is held back (sunpot.py, #221)
+const T_SUNPOT = {
+  da: { role: "Lyssensor (lux eller W/m², valgfri)", line: "{p} mulig · {u} brugt", h: "Solen holdes tilbage – lyssensoren viser, hvad panelerne kunne give" },
+  en: { role: "Light sensor (lux or W/m², optional)", line: "{p} possible · {u} used", h: "The sun is held back – the light sensor shows what the panels could give" },
+  de: { role: "Lichtsensor (Lux oder W/m², optional)", line: "{p} möglich · {u} genutzt", h: "Die Sonne wird gedrosselt – der Lichtsensor zeigt, was die Module liefern könnten" },
+  fr: { role: "Capteur de lumière (lux ou W/m², facultatif)", line: "{p} possible · {u} utilisé", h: "Le soleil est bridé – le capteur de lumière montre ce que les panneaux pourraient donner" },
+  nl: { role: "Lichtsensor (lux of W/m², optioneel)", line: "{p} mogelijk · {u} gebruikt", h: "De zon wordt afgeremd – de lichtsensor laat zien wat de panelen kunnen geven" },
+  sv: { role: "Ljussensor (lux eller W/m², valfri)", line: "{p} möjligt · {u} använt", h: "Solen hålls tillbaka – ljussensorn visar vad panelerna kunde ge" },
+  nb: { role: "Lyssensor (lux eller W/m², valgfri)", line: "{p} mulig · {u} brukt", h: "Solen holdes tilbake – lyssensoren viser hva panelene kunne gitt" },
+  it: { role: "Sensore di luce (lux o W/m², facoltativo)", line: "{p} possibili · {u} usati", h: "Il sole è limitato – il sensore di luce mostra quanto potrebbero dare i pannelli" },
+  pl: { role: "Czujnik światła (luks lub W/m², opcjonalnie)", line: "{p} możliwe · {u} użyte", h: "Moc paneli jest ograniczana – czujnik światła pokazuje, ile mogłyby dać" },
+};
+const SUNPOT = T_SUNPOT[L] || T_SUNPOT.en;
+Object.assign(T.roles, { light_sensor: SUNPOT.role });
+const kwOne = (w) => `${num((w || 0) / 1000, 1)} kW`;
+// Only while the sun is held back and the light sensor's model is learned (the server sends nothing otherwise)
+const sunPotLine = (d) => { const p = d?.sun_potential; return p ? `<span>${icon("sun")}</span><b>${esc(SUNPOT.line.replace("{p}", kwOne(p.potential_w)).replace("{u}", kwOne(p.pv_w)))}</b>` : ""; };
+const sunPotBox = (d) => `<div class="peakl sunpot" id="sunpot" title="${esc(SUNPOT.h)}"${d?.sun_potential ? "" : " hidden"}>${sunPotLine(d)}</div>`;
 const battTemps = (d) => { const t = d.engine?.temps || {}; return [t.battery != null ? BTEMP.bat.replace("{t}", num(t.battery, 0)) : "", t.cabinet != null ? (t.battery != null ? BTEMP.cab : BTEMP.cab.charAt(0).toUpperCase() + BTEMP.cab.slice(1)).replace("{t}", num(t.cabinet, 0)) : ""].filter(Boolean).join(" · "); };
 Object.assign(T.evs, T_EVSUN[L] || T_EVSUN.en);
 const T_NOEXP = {
@@ -1225,7 +1244,7 @@ const T_SW = {
   it: { t: "Controllo", ideas: ["Perché la batteria fa così?", "Quando costa meno l'energia?", "Quanto ho risparmiato oggi?"], h: "L'interruttore che avvia e ferma il caricatore", auto: "Trova da solo", used: "In uso: {x}", none: "Nessuno trovato – scegli l'interruttore che accende il caricatore", onoff: "Solo acceso/spento: carica a piena potenza – col sole solo quando ce n'è abbastanza per tutto" },
 };
 T.sw = T_SW[L] || T_SW.en;
-const GROUPS = { sun: ["pv_power", "other_power", "solar_today", "solar_tomorrow"], battery: ["battery_soc", "battery_power", "battery_plan", "battery_temp", "battery_cabinet_temp"],
+const GROUPS = { sun: ["pv_power", "other_power", "solar_today", "solar_tomorrow", "light_sensor"], battery: ["battery_soc", "battery_power", "battery_plan", "battery_temp", "battery_cabinet_temp"],
   grid: ["grid_power", "house_power", "house_forecast", "extra_load", "extra_load_power"], car: ["ev_power", "ev_plug", "ev_session", "ev_soc", "ev_manual", "ev_ready", "ev_cap"], data: ["price"] };
 const DEC = { discharge: ["#7c3aed", "#2563eb"], charge: ["#f59e0b", "#16a34a"], grid: ["#0ea5e9", "#6366f1"], hold: ["#334155", "#6d28d9"] };
 
@@ -2951,7 +2970,7 @@ function home() {
       d.house_other != null ? `${d.house_other_appdaemon ? (T.xYourAD) : (T.xOtherForecast)}: ${num(d.house_other, 1)} kWh` : (T.xExpected)) : "",
   ].join("");
   const parts = {
-    flow: `<div class="card flow fade${design() ? " design" : ""}" id="flowcard">${design() ? "" : sceneSvg()}<div id="flow">${flowSvg(f)}</div>${design() && !priceNow() ? peakLine(d) : ""}</div>`,
+    flow: `<div class="card flow fade${design() ? " design" : ""}" id="flowcard">${design() ? "" : sceneSvg()}<div id="flow">${flowSvg(f)}</div>${sunPotBox(d)}${design() && !priceNow() ? peakLine(d) : ""}</div>`,
     status: `${dec ? `<div class="card status fade" style="--c:${DECCOL[dec.kind]}"><div class="dotc">${icon(DECICON[dec.kind])}</div>
       <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(empty ? (RT[L] || RT.en).empty : dec.text)}</h2><p>${esc(reason)}</p>${(() => { const w = blk || empty || dec.key === "AT_MIN" || dec.key === "AT_MIN_EST" ? "" : whyNum(d.why_now || nowHour(d), d); return w ? `<p class="muted">${esc(w)}</p>` : ""; })()}${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}${nextLine(d)}
       ${dec.other ? `<p class="muted">${esc(T.otherSays.replace("{x}", dec.other.text.toLowerCase()))}</p>` : ""}
@@ -6382,6 +6401,7 @@ function patch() {
     const cs = document.getElementById("c-sun"); if (cs && f.other != null) cs.textContent = sunCap(f);
     const c = document.getElementById("c-battery"); if (c) c.textContent = battCapOf(f);
   }
+  const sp = document.getElementById("sunpot"); if (sp) { sp.innerHTML = sunPotLine(data); sp.hidden = !data.sun_potential; }
   const tp = document.getElementById("t-price"); if (tp && tp.firstChild) tp.firstChild.nodeValue = num(data.price.now, 2);
   const st = socTile(data, f), ts = document.getElementById("t-soc"); if (ts && ts.firstChild) ts.firstChild.nodeValue = st.v;
   const tss = document.getElementById("t-socs"); if (tss) tss.textContent = st.s;
