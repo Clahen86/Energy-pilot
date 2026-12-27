@@ -103,7 +103,7 @@ DECISIONS = {
         "GRID_CHARGE": ("Lader batteriet med billig strøm", "grid"), "FREE_GRID_CHARGE": ("Lader batteriet med billig strøm", "grid"),
         "FREE_HOLD": ("Gemmer strømmen til senere", "hold"), "FREE_EXPORT": ("Sælger strøm fra batteriet", "export"), "HOLD": ("Gemmer strømmen til senere", "hold"),
         "SELL_SUN": ("Sælger solen – det giver mere end at gemme den", "export"),
-        "NOOP": ("Alt kører som planlagt", "hold"), "AT_MIN": ("Batteriet er på minimum – det kan ikke betale sig at lade nu", "hold"),
+        "NOOP": ("Alt kører som planlagt", "hold"), "AT_MIN": ("Batteriet er på minimum – det kan ikke betale sig at lade nu", "hold"), "AT_MIN_EST": ("Batteriet er på minimum – morgendagens priser er ikke ude endnu, så planen bygger på et gæt", "hold"),
         "CAR_HELP": ("Batteriet hjælper bilen – det fyldes igen, før huset får brug for det", "discharge"), "CAR_GRID": ("Bilen lader fra nettet – batteriet gemmes til huset", "hold"), "CAR_SUN": ("Bilen lader med sol – batteriet gemmes til huset", "hold"),
     },
     "en": {
@@ -112,7 +112,7 @@ DECISIONS = {
         "GRID_CHARGE": ("Charging the battery with cheap power", "grid"), "FREE_GRID_CHARGE": ("Charging the battery with cheap power", "grid"),
         "FREE_HOLD": ("Saving the power for later", "hold"), "FREE_EXPORT": ("Selling power from the battery", "export"), "HOLD": ("Saving the power for later", "hold"),
         "SELL_SUN": ("Selling the sun – it pays more than storing it", "export"),
-        "NOOP": ("Everything runs as planned", "hold"), "AT_MIN": ("Battery at its minimum – charging doesn't pay right now", "hold"),
+        "NOOP": ("Everything runs as planned", "hold"), "AT_MIN": ("Battery at its minimum – charging doesn't pay right now", "hold"), "AT_MIN_EST": ("Battery at its minimum – tomorrow's prices aren't out yet, so the plan rests on a guess", "hold"),
         "CAR_HELP": ("The battery helps the car – it fills up again before the house needs it", "discharge"), "CAR_GRID": ("The car charges from the grid – the battery is kept for the house", "hold"), "CAR_SUN": ("The car charges from the sun – the battery is kept for the house", "hold"),
     },
     "de": {
@@ -121,7 +121,7 @@ DECISIONS = {
         "GRID_CHARGE": ("Lädt die Batterie mit günstigem Strom", "grid"), "FREE_GRID_CHARGE": ("Lädt die Batterie mit günstigem Strom", "grid"),
         "FREE_HOLD": ("Hebt den Strom für später auf", "hold"), "FREE_EXPORT": ("Verkauft Strom aus der Batterie", "export"), "HOLD": ("Hebt den Strom für später auf", "hold"),
         "SELL_SUN": ("Verkauft die Sonne – das bringt mehr als speichern", "export"),
-        "NOOP": ("Alles läuft nach Plan", "hold"), "AT_MIN": ("Batterie am Minimum – Laden lohnt sich gerade nicht", "hold"),
+        "NOOP": ("Alles läuft nach Plan", "hold"), "AT_MIN": ("Batterie am Minimum – Laden lohnt sich gerade nicht", "hold"), "AT_MIN_EST": ("Batterie am Minimum – die Preise für morgen sind noch nicht da, der Plan beruht auf einer Schätzung", "hold"),
         "CAR_HELP": ("Die Batterie hilft dem Auto – sie wird wieder voll, bevor das Haus sie braucht", "discharge"), "CAR_GRID": ("Das Auto lädt aus dem Netz – die Batterie bleibt fürs Haus", "hold"), "CAR_SUN": ("Das Auto lädt mit Sonne – die Batterie bleibt fürs Haus", "hold"),
     },
     "fr": {
@@ -130,7 +130,7 @@ DECISIONS = {
         "GRID_CHARGE": ("Charge la batterie avec de l'électricité bon marché", "grid"), "FREE_GRID_CHARGE": ("Charge la batterie avec de l'électricité bon marché", "grid"),
         "FREE_HOLD": ("Garde l'énergie pour plus tard", "hold"), "FREE_EXPORT": ("Vend l'énergie de la batterie", "export"), "HOLD": ("Garde l'énergie pour plus tard", "hold"),
         "SELL_SUN": ("Vend le soleil – plus rentable que le stocker", "export"),
-        "NOOP": ("Tout se déroule comme prévu", "hold"), "AT_MIN": ("Batterie au minimum – charger ne vaut pas le coup maintenant", "hold"),
+        "NOOP": ("Tout se déroule comme prévu", "hold"), "AT_MIN": ("Batterie au minimum – charger ne vaut pas le coup maintenant", "hold"), "AT_MIN_EST": ("Batterie au minimum – les prix de demain ne sont pas encore connus, le plan repose sur une estimation", "hold"),
         "CAR_HELP": ("La batterie aide la voiture – elle se remplit avant que la maison en ait besoin", "discharge"), "CAR_GRID": ("La voiture charge sur le réseau – la batterie est gardée pour la maison", "hold"), "CAR_SUN": ("La voiture charge au soleil – la batterie est gardée pour la maison", "hold"),
     },
     "nl": {
@@ -139,7 +139,7 @@ DECISIONS = {
         "GRID_CHARGE": ("Laadt de batterij met goedkope stroom", "grid"), "FREE_GRID_CHARGE": ("Laadt de batterij met goedkope stroom", "grid"),
         "FREE_HOLD": ("Bewaart de stroom voor later", "hold"), "FREE_EXPORT": ("Verkoopt stroom uit de batterij", "export"), "HOLD": ("Bewaart de stroom voor later", "hold"),
         "SELL_SUN": ("Verkoopt de zon – dat levert meer op dan opslaan", "export"),
-        "NOOP": ("Alles loopt volgens plan", "hold"), "AT_MIN": ("Batterij op minimum – laden loont nu niet", "hold"),
+        "NOOP": ("Alles loopt volgens plan", "hold"), "AT_MIN": ("Batterij op minimum – laden loont nu niet", "hold"), "AT_MIN_EST": ("Batterij op minimum – de prijzen van morgen zijn er nog niet, het plan rust op een schatting", "hold"),
         "CAR_HELP": ("De batterij helpt de auto – hij is weer vol voordat het huis hem nodig heeft", "discharge"), "CAR_GRID": ("De auto laadt van het net – de batterij blijft voor het huis", "hold"), "CAR_SUN": ("De auto laadt op zon – de batterij blijft voor het huis", "hold"),
     },
     "sv": {
@@ -148,7 +148,7 @@ DECISIONS = {
         "GRID_CHARGE": ("Laddar batteriet med billig ström", "grid"), "FREE_GRID_CHARGE": ("Laddar batteriet med billig ström", "grid"),
         "FREE_HOLD": ("Sparar strömmen till senare", "hold"), "FREE_EXPORT": ("Säljer ström från batteriet", "export"), "HOLD": ("Sparar strömmen till senare", "hold"),
         "SELL_SUN": ("Säljer solen – det ger mer än att spara den", "export"),
-        "NOOP": ("Allt går som planerat", "hold"), "AT_MIN": ("Batteriet är på minimum – det lönar sig inte att ladda nu", "hold"),
+        "NOOP": ("Allt går som planerat", "hold"), "AT_MIN": ("Batteriet är på minimum – det lönar sig inte att ladda nu", "hold"), "AT_MIN_EST": ("Batteriet är på minimum – morgondagens priser är inte ute än, planen bygger på en gissning", "hold"),
         "CAR_HELP": ("Batteriet hjälper bilen – det fylls igen innan huset behöver det", "discharge"), "CAR_GRID": ("Bilen laddar från nätet – batteriet sparas till huset", "hold"), "CAR_SUN": ("Bilen laddar med sol – batteriet sparas till huset", "hold"),
     },
     "nb": {
@@ -157,7 +157,7 @@ DECISIONS = {
         "GRID_CHARGE": ("Lader batteriet med billig strøm", "grid"), "FREE_GRID_CHARGE": ("Lader batteriet med billig strøm", "grid"),
         "FREE_HOLD": ("Sparer strømmen til senere", "hold"), "FREE_EXPORT": ("Selger strøm fra batteriet", "export"), "HOLD": ("Sparer strømmen til senere", "hold"),
         "SELL_SUN": ("Selger solen – det gir mer enn å lagre den", "export"),
-        "NOOP": ("Alt går som planlagt", "hold"), "AT_MIN": ("Batteriet er på minimum – det lønner seg ikke å lade nå", "hold"),
+        "NOOP": ("Alt går som planlagt", "hold"), "AT_MIN": ("Batteriet er på minimum – det lønner seg ikke å lade nå", "hold"), "AT_MIN_EST": ("Batteriet er på minimum – morgendagens priser er ikke ute ennå, planen bygger på et anslag", "hold"),
         "CAR_HELP": ("Batteriet hjelper bilen – det fylles igjen før huset trenger det", "discharge"), "CAR_GRID": ("Bilen lader fra nettet – batteriet spares til huset", "hold"), "CAR_SUN": ("Bilen lader med sol – batteriet spares til huset", "hold"),
     },
     "it": {
@@ -166,7 +166,7 @@ DECISIONS = {
         "GRID_CHARGE": ("Carica la batteria con energia a basso prezzo", "grid"), "FREE_GRID_CHARGE": ("Carica la batteria con energia a basso prezzo", "grid"),
         "FREE_HOLD": ("Tiene l'energia da parte per dopo", "hold"), "FREE_EXPORT": ("Vende energia dalla batteria", "export"), "HOLD": ("Tiene l'energia da parte per dopo", "hold"),
         "SELL_SUN": ("Vende il sole – rende più che accumularlo", "export"),
-        "NOOP": ("Tutto procede secondo il piano", "hold"), "AT_MIN": ("Batteria al minimo – caricare ora non conviene", "hold"),
+        "NOOP": ("Tutto procede secondo il piano", "hold"), "AT_MIN": ("Batteria al minimo – caricare ora non conviene", "hold"), "AT_MIN_EST": ("Batteria al minimo – i prezzi di domani non sono ancora usciti, il piano si basa su una stima", "hold"),
         "CAR_HELP": ("La batteria aiuta l'auto – si riempie di nuovo prima che serva alla casa", "discharge"), "CAR_GRID": ("L'auto si carica dalla rete – la batteria resta per la casa", "hold"), "CAR_SUN": ("L'auto si carica col sole – la batteria resta per la casa", "hold"),
     },
     "pl": {
@@ -175,7 +175,7 @@ DECISIONS = {
         "GRID_CHARGE": ("Ładowanie magazynu tanim prądem", "grid"), "FREE_GRID_CHARGE": ("Ładowanie magazynu tanim prądem", "grid"),
         "FREE_HOLD": ("Oszczędzanie energii na później", "hold"), "FREE_EXPORT": ("Sprzedaż energii z magazynu", "export"), "HOLD": ("Oszczędzanie energii na później", "hold"),
         "SELL_SUN": ("Sprzedaż energii słonecznej – opłaca się bardziej niż magazynowanie", "export"),
-        "NOOP": ("Wszystko działa zgodnie z planem", "hold"), "AT_MIN": ("Magazyn na minimum – ładowanie teraz się nie opłaca", "hold"),
+        "NOOP": ("Wszystko działa zgodnie z planem", "hold"), "AT_MIN": ("Magazyn na minimum – ładowanie teraz się nie opłaca", "hold"), "AT_MIN_EST": ("Magazyn na minimum – ceny na jutro nie są jeszcze znane, plan opiera się na szacunku", "hold"),
         "CAR_HELP": ("Magazyn pomaga samochodowi – naładuje się znowu, zanim dom będzie jej potrzebował", "discharge"), "CAR_GRID": ("Samochód ładuje się z sieci – magazyn zostaje dla domu", "hold"), "CAR_SUN": ("Samochód ładuje się ze słońca – magazyn zostaje dla domu", "hold"),
     },
 }
@@ -1204,7 +1204,9 @@ class Overview:
             except Exception:  # noqa: BLE001
                 floor = None
             if soc is not None and floor is not None and soc <= floor + 0.5:
-                key = "AT_MIN"
+                # Tomorrow's prices still a guess: said so - "charging doesn't pay" read wrong next to a dearer tomorrow
+                # the app itself showed (#223)
+                key = "AT_MIN_EST" if (getattr(self, "price_info", None) or {}).get("estimated") else "AT_MIN"
         text, kind = DECISIONS.get(lang, DECISIONS["en"]).get(key) or DECISIONS["en"][key]
         notes = NOTES.get(lang, NOTES["en"])
         return {"key": key, "text": text, "kind": kind, "reason": None, "target": b["target"], "plan": [], "engine": True,

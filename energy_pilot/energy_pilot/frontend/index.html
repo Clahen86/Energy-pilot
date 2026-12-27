@@ -2953,7 +2953,7 @@ function home() {
   const parts = {
     flow: `<div class="card flow fade${design() ? " design" : ""}" id="flowcard">${design() ? "" : sceneSvg()}<div id="flow">${flowSvg(f)}</div>${design() && !priceNow() ? peakLine(d) : ""}</div>`,
     status: `${dec ? `<div class="card status fade" style="--c:${DECCOL[dec.kind]}"><div class="dotc">${icon(DECICON[dec.kind])}</div>
-      <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(empty ? (RT[L] || RT.en).empty : dec.text)}</h2><p>${esc(reason)}</p>${(() => { const w = blk || empty || dec.key === "AT_MIN" ? "" : whyNum(d.why_now || nowHour(d), d); return w ? `<p class="muted">${esc(w)}</p>` : ""; })()}${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}${nextLine(d)}
+      <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(empty ? (RT[L] || RT.en).empty : dec.text)}</h2><p>${esc(reason)}</p>${(() => { const w = blk || empty || dec.key === "AT_MIN" || dec.key === "AT_MIN_EST" ? "" : whyNum(d.why_now || nowHour(d), d); return w ? `<p class="muted">${esc(w)}</p>` : ""; })()}${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}${nextLine(d)}
       ${dec.other ? `<p class="muted">${esc(T.otherSays.replace("{x}", dec.other.text.toLowerCase()))}</p>` : ""}
       ${dec.reason ? `<details><summary>${T.why}</summary>${esc(dec.reason)}</details>` : ""}</div></div>` : ""}`,
     ask: askCard(),

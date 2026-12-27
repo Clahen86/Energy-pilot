@@ -112,13 +112,19 @@ def shortfall(hours: list[Hour], chosen: list[datetime], kw: float, need: float,
     return {"short_kwh": round(short, 1), "ready": ready.isoformat()} if short > 0.5 else {"ready": ready.isoformat()}
 
 
+GUESS_SHARE = 0.6  # of a guessed price above the dearest known one, this much counts in the plan
+
+
 def known_first(rows: list[dict]) -> list[float]:
-    """The prices the plan counts on: a guessed one ("est": tomorrow's before they're out) capped at the dearest known
-    price ahead. Holding the battery for later then always rests on a known price - a guess that tomorrow is dear
-    never by itself stops it covering tonight's dear hours. The guess is still shown as it is."""
+    """The prices the plan counts on: a guessed one ("est": tomorrow's before they're out) above the dearest known price
+    ahead counts with only part of the difference. A wrong guess that tomorrow is dear then costs little (tonight's dear
+    hours are still mostly covered), but a dearer tomorrow is no longer hidden: capped at the dearest known price, a
+    weekend's cheap prices made Monday look as cheap, and a near-empty battery stayed at its minimum at 0.08 EUR (#223).
+    The guess is still shown as it is."""
     known = [r["price"] for r in rows if not r.get("est")]
     top = max(known) if known else None
-    return [min(r["price"], top) if r.get("est") and top is not None else r["price"] for r in rows]
+    return [top + GUESS_SHARE * (r["price"] - top) if r.get("est") and top is not None and r["price"] > top else r["price"]
+            for r in rows]
 
 
 def computed_house(grid: dict, pv: dict, batt: dict, ev: dict, grid_sign: int = 1, batt_sign: int = 1) -> list[tuple[datetime, float]]:
