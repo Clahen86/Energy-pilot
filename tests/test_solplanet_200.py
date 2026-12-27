@@ -43,5 +43,5 @@ def test_selling_by_custom_mode():
     sensor = "binary_sensor.ai_hb_g2_series_schedule_configured"
     assert calls[0]["data"] == {"entity_id": sensor, "day": "all"}
     assert calls[1]["data"] == {"entity_id": "number.solplanet_battery_schedule_output_power", "value": 2000}
-    assert calls[2]["data"] == {"entity_id": sensor, "day": "Mon", "start_hour": 17, "start_minute": 30, "duration": 2, "mode": "discharge"}
+    assert calls[2]["data"] == {"entity_id": sensor, "day": "Mon", "start_hour": 16, "start_minute": 0, "duration": 2, "mode": "discharge"}
     assert calls[3]["data"]["entity_id"] == "select.solplanet_battery_work_mode"

@@ -1741,11 +1741,11 @@ def alpha_windows(now: Any, start: Any = None, end: Any = None) -> dict[str, str
     for k in ("lease_from", "lease_to"):  # as numbers too (Fox ESS's cloud scheduler takes hour and minute apart)
         lease[k + "_h"], lease[k + "_m"] = (int(x) for x in lease[k].split(":"))
     # SolPlanet's schedule: a slot starts on the hour or half hour, lasts 1-4 whole hours and stays inside the day -
-    # 2 hours from the half hour now, so it runs out by itself (its own day names: "Tus", "Wen")
-    sh, sm = q.hour, 30 if q.minute >= 30 else 0
-    sdur = min(2, 24 - sh - (1 if sm else 0))
-    if sdur < 1:
-        sm, sdur = 0, 1
+    # the fixed 2-hour block now is in (00-02, 02-04 …), so it runs out by itself, and a slot written again in the same
+    # block is the same slot. It moved with each half hour before, and when its clear_schedule hadn't taken yet, the
+    # new slot overlapped the old one and was refused ("02:00-04:00 overlaps 02:30-04:30") - the battery then
+    # discharged in Custom mode (#376). Blocks touch, never overlap. (Its own day names: "Tus", "Wen".)
+    sh, sm, sdur = q.hour - q.hour % 2, 0, 2
     lease.update(sp_day=("Mon", "Tus", "Wen", "Thu", "Fri", "Sat", "Sun")[q.weekday()], sp_h=sh, sp_m=sm, sp_dur=sdur)
     return {**win, **lease,
             "park_c_from": hm(q + timedelta(hours=12)), "park_c_to": hm(q + timedelta(hours=12, minutes=15)),

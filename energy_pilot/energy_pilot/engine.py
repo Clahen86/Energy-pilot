@@ -799,11 +799,16 @@ def _plan_battery(hours: list[Hour], soc_now: float, b: Battery, end_value: floa
     total = best[0][j]
     plan = Plan()
     grids, bases, steered = [], [], 0.0
+    top_price = max((abs(h.price) for h in hours if h.price is not None), default=1.0)
+
     def worth(row: list[float], k: int) -> float | None:
         lo, hi = max(0, k - 1), min(m - 1, k + 1)
         if hi == lo or not (math.isfinite(row[lo]) and math.isfinite(row[hi])):
             return None
-        return round((row[lo] - row[hi]) / (kwh(levels[hi]) - kwh(levels[lo])), 4)
+        w = (row[lo] - row[hi]) / (kwh(levels[hi]) - kwh(levels[lo]))
+        # Next to the battery's floor the cost table holds the penalty for being short of the minimum - a "worth" of
+        # 20 858 kr/kWh was shown for a kWh (#376). Not a real value: none, rather than that.
+        return round(w, 4) if abs(w) <= max(5.0, 10 * top_price) else None
 
     for i, h in enumerate(hours):
         k, action, grid, cost, soft = choice[i][j]
