@@ -143,7 +143,8 @@ Small batteries and machines on the sun or in the cheapest hours – **after** t
 - **Batteries** (robot mower, e-bike, tool batteries) on a smart plug: switched on in the best hours, off when the
   charger stops drawing power – full.
 - **Machines** (washing machine, dryer, dishwasher): tap **▶ Ready** and it starts at the best time. Never switched off
-  mid-programme. Without remote start it tells you when to press start.
+  mid-programme. Without remote start it tells you when to press start. In a hurry? **⏵ Start now** starts it at once,
+  whatever the price – it still counts in the plan, and the next run is planned by price again.
 - **One choice:** *Sun, else cheap*, *Sun only* or *Cheapest time* – plus an optional "done by".
 - **Learns** how much and how long each thing takes, and **finds them by itself** – never phones, lights or the car.
 - Only the sun that would otherwise be sold, and always within the main fuse.
