@@ -937,7 +937,10 @@ class Controller:
                     # is always on the Batteries device, so that one first)
                     bdev = next(((by_id.get(e) or {}).get("device_id") for pat in (r"button\..*stop_forcible_charge$", r"number\..*maximum_discharging_power$")
                                  for e in sorted(found) if re.search(pat, e) and (by_id.get(e) or {}).get("device_id")), None)
-                    self.battery_device = bdev or dev
+                    # A selected Batteries device is already the correct service target. The power
+                    # number used for discovery can belong to its parent inverter instead.
+                    selected_battery = pick if pick in by_dev and (devs.get(pick) or {}).get("model") == "Batteries" else None
+                    self.battery_device = selected_battery or bdev or dev
                     # The EMMA's own device: its TOU periods are set on it (the fallback charge behind an EMMA)
                     self.emma_device = next(((by_id.get(e) or {}).get("device_id") for e in sorted(by_id)
                                              if re.search(r"^select\..*emma_ess_control_mode$", e)), None)

@@ -37,6 +37,23 @@ def test_forcible_services_go_to_the_batteries_device():
     assert c.battery_device == "bat"
 
 
+def test_selected_batteries_device_wins_without_stop_button():
+    reg = [e for e in REG if not e["entity_id"].startswith("button.")]
+
+    class SplitHuawei(HA):
+        async def command(self, msg):
+            if msg["type"] == "config/device_registry/list":
+                return [{"id": "bat", "model": "Batteries", "via_device_id": "inv"},
+                        {"id": "inv", "model": "SUN2000"}]
+            return await super().command(msg)
+
+    c = Controller(SplitHuawei({e["entity_id"]: {"state": "1"} for e in reg}, reg),
+                   OV({"battery_soc": "sensor.batteries_state_of_capacity"},
+                      {"inverter_profile": "huawei_solar", "battery_control_device": "bat"}), None)
+    asyncio.run(c.discover())
+    assert c.battery_device == "bat"
+
+
 def test_the_emma_picked_by_hand_still_sends_to_the_batteries_device():
     """#270: the EMMA chosen as the control device - Huawei refused "stop forcible charge" sent to it."""
     reg = REG + [{"entity_id": "select.emma_working_mode", "platform": "huawei_solar", "device_id": "emma"}]
