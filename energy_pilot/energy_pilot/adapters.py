@@ -1139,7 +1139,9 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"select\..*export_duration$", "select", "Default")],
         "hold": [(r"select\..*lock_state$", "select", "Unlocked - Advanced"), (r"select\..*charger_use_mode$", "select", "Self Use Mode"),
                  (r"select\..*allow_grid_charge$", "select", "Both Forbidden"),
-                 (r"number\..*battery_minimum_capacity$", "number", "{soc_floor}"),  # at the level, not above it: a G3 under its own minimum goes idle (#214)
+                 # 2 under the level: at the level it reached its minimum and went "Idle" - set back to 10 % at 06:00
+                 # it only woke with the sun at 09:25, the house buying meanwhile (#384). Above it, it goes idle too (#214)
+                 (r"number\..*battery_minimum_capacity$", "number", "{soc_hold}"),
                  (r"select\..*export_duration$", "select", "Default")],  # a sale's 60 minutes never run on
         "charge": [(r"select\..*lock_state$", "select", "Unlocked - Advanced"), (r"number\..*battery_minimum_capacity$", "number", "{min_soc}"),
                    (r"number\..*forcetime_period_1_max_capacity$", "number", "{target}"),
