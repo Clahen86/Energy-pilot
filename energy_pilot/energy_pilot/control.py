@@ -2174,7 +2174,7 @@ class Controller:
             out["battery"] = {"intent": intent, "ctx": {
                 "emma_min": EMMA_CHARGE_MIN, "emma_device": getattr(self, "emma_device", None) or "",
                 **self._solarman_ctx(),
-                "grid_charge": bool(bat.grid_charge), "min_soc": round(bat.min_soc), "soc": round(max(f["soc"] or bat.min_soc, bat.min_soc)), "soc_floor": int(max(f["soc"] or bat.min_soc, bat.min_soc)),
+                "grid_charge": bool(bat.grid_charge), "min_soc": round(bat.min_soc), "soc": round(max(f["soc"] or bat.min_soc, bat.min_soc)), "soc_floor": int(max(f["soc"] or bat.min_soc, bat.min_soc)), "soc_floor_below_full": min(99, int(max(f["soc"] or bat.min_soc, bat.min_soc))),
                 "soc_hold": int(max(bat.min_soc, math.floor(f["soc"] if f["soc"] is not None else bat.min_soc) - HOLD_BELOW)), "target": round(b.get("target") or step["soc"]),
                 "rate": round(100 * charge_kw / ((bat.max_discharge_kw if intent == "export" else bat.max_charge_kw) or 1)), "power_w": round(charge_kw * 1000),
                 "max_power_w": min(round(bat.max_discharge_kw * 1000), house_cap) if house_cap else round(bat.max_discharge_kw * 1000),
@@ -2496,7 +2496,7 @@ class Controller:
             own = packs[i]["soc"] if i < len(packs) and packs[i].get("soc") is not None else ctx["soc"]
             info = {"device": getattr(self, "battery_device", None) or "", "serial": getattr(self, "battery_serial", "") or ""} if i == 0 \
                 else self.bat_info.get(part) or {}
-            c = {**ctx, "soc": round(max(own, ctx.get("min_soc") or 0)), "soc_floor": int(max(own, ctx.get("min_soc") or 0)),
+            c = {**ctx, "soc": round(max(own, ctx.get("min_soc") or 0)), "soc_floor": int(max(own, ctx.get("min_soc") or 0)), "soc_floor_below_full": min(99, int(max(own, ctx.get("min_soc") or 0))),
                  "soc_hold": int(max(ctx.get("min_soc") or 0, math.floor(own) - HOLD_BELOW)), "power_w": round(ctx["power_w"] * share), "power_kw": round(ctx["power_kw"] * share, 2),
                  "max_power_w": round(ctx["max_power_w"] * dshare), "max_power_kw": round(ctx["max_power_kw"] * dshare, 2),
                  "max_charge_w": round(ctx["max_charge_w"] * cshare), "max_charge_kw": round(ctx["max_charge_kw"] * cshare, 2),

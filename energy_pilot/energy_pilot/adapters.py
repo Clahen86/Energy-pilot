@@ -557,7 +557,9 @@ PROFILES: dict[str, dict[str, Any]] = {
         "reassert_s": 1800,
         "normal": [(r"number\..*soc_min$", "number", "{min_soc}"), (r"number\..*soc_max$", "number", "100"),
                    (r"select\..*work_mode$", "select", "re:self.?consumption")],
-        "hold": [(r"number\..*soc_max$", "number", "100"), (r"number\..*soc_min$", "number", "{soc_floor}"),
+        # Hold: its lowest level at the battery's level - but under 100: soc_min 100 with soc_max 100 is refused ("must be
+        # lower"), the hold failed and the full battery charged the car in self-consumption (#391)
+        "hold": [(r"number\..*soc_max$", "number", "100"), (r"number\..*soc_min$", "number", "{soc_floor_below_full}"),
                  (r"select\..*work_mode$", "select", "re:self.?consumption")],
         "charge": [(r"number\..*soc_max$", "number", "100"), (r"number\..*soc_min$", "number", "{target_below_full}"),
                    (r"select\..*work_mode$", "select", "re:reserve")],
