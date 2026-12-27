@@ -1405,6 +1405,20 @@ class Controller:
         prof = adapters.PROFILES.get(self.profile_key(part) or "") or {}
         return bool(self.ov.settings.get("follow_house")) and bool(prof.get("follow_start")) and self.mode(part) == "control"
 
+    def follow_wanted(self, part: str) -> bool:
+        """Following the house now: in control (follow_on), or the self-test's own "normal" step on this battery while
+        "Energy Pilot covers the house" is on - also in shadow, where the test is the first time it runs (#396: the
+        test sent the battery's own normal - standby, RS485 off - and the power follow_tick wrote was ignored)."""
+        if self.follow_on(part):
+            return True
+        prof = adapters.PROFILES.get(self.profile_key(part) or "") or {}
+        if not (self.ov.settings.get("follow_house") and prof.get("follow_start")):
+            return False
+        sel = getattr(self.ov, "selftest", None)
+        st_ = sel.status() if sel is not None else {}
+        step = (st_.get("step") or {}) if st_.get("running") else {}
+        return step.get("step") == "normal" and step.get("part") == part
+
     async def follow_tick(self) -> None:
         """Every 10 seconds: the batteries following the house get its import as their discharge (follow.py)."""
         import time as _time
@@ -2708,7 +2722,7 @@ class Controller:
                 key = "normal"  # a Huawei EMMA in another mode than maximum self-consumption: no forcible charge
             if key == "normal" and want["ctx"].get("no_charge") and steps.get("normal_nocharge"):
                 key = "normal_nocharge"
-            if key == "normal" and self.follow_on(part):
+            if key == "normal" and self.follow_wanted(part):
                 # Energy Pilot covers the house itself (follow.py): a forced discharge, its power set by follow_tick -
                 # while it already follows, the power it has is left alone (a 30-minute re-send would zero it)
                 prof = adapters.PROFILES.get(self.profile_key(part) or "") or {}

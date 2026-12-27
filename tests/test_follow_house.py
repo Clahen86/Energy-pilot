@@ -132,3 +132,18 @@ def test_the_self_test_normal_step_follows_but_no_other_step():
     c.ov.selftest = SimpleNamespace(status=lambda: {"running": True, "step": {"part": "battery", "step": "hold"}})
     asyncio.run(c.follow_tick())
     assert not c.sent
+
+
+def test_the_self_test_normal_sends_the_follow_start_in_shadow_too():
+    """#396: in shadow the test's "normal" sent the battery's own normal (standby, RS485 off) - the power the follow
+    wrote was ignored and the step failed. Now it sends the forced discharge the follow needs; outside the test, shadow
+    stays the battery's own normal."""
+    c = _ctl({"follow_house": True, "control": {"battery": "shadow"}})
+    c.profile_steps = lambda part="battery": {k: adapters.PROFILES["marstek_venus"][k] for k in ("normal", "hold", "charge", "export")}
+    c.regs_for = lambda part: None
+    c.ov.selftest = SimpleNamespace(status=lambda: {"running": True, "step": {"part": "battery", "step": "normal"}})
+    calls = c.calls("battery", {"intent": "normal", "ctx": {}})
+    assert any(x["service"] == "select_option" and x["data"]["option"].lower() == "discharge" for x in calls)
+    c.ov.selftest = SimpleNamespace(status=lambda: {"running": False})
+    calls = c.calls("battery", {"intent": "normal", "ctx": {}})
+    assert not any(x["service"] == "select_option" and x["data"]["option"].lower() == "discharge" for x in calls)
