@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.52.1 – 2026-12-27
+- The car card's look (Standard / Garage) and each car's colour are now under Settings → Design, next to the energy picture's design
+- Fixed: in languages other than Danish and English the car settings could stop working (missing texts)
+
 ## 1.52.0 – 2026-12-27
 - New car card: all cars as small cards, a softer ring, the charge time, and the plan in a box with its average price
 - Garage look (Settings → Car): your cars in a carport matching the energy picture's design, day and night - plugged in at their chargers, the charging light running along the cable, a car at home in the parking bay, and a colour per car
