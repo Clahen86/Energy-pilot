@@ -3883,7 +3883,7 @@ function carNight(hrs, own, ready, C) {
 // that matches the energy picture's design, with each charger's car standing in its bay. Positions in % of the picture
 // (art/garage, cut from AI pictures by difference with the empty carport). Without a design, the standard look.
 const GARAGE_LOOSE = {  // the car without its cable: [x, y] in % for bay 1, 2, 3 (bay 3 has no charger), its size in %
-  future: { w: 22.87, h: 28.91, at: [[16.41, 41.87], [39.76, 41.87], [61.92, 41.87]] },
+  future: { w: 22.87, h: 28.91, at: [[16.41, 41.87], [39.76, 41.87], [61.92, 41.87]], body: true, glow: true },
   realistic: { w: 29.94, h: 35.07, at: [[8.68, 39.85], [33.23, 39.85], [57.78, 39.85]], body: true },
   nature: { w: 34.73, h: 38.26, at: [[6.89, 39.85], [33.83, 39.85], [60.78, 39.85]], body: true },
 };
@@ -3891,8 +3891,6 @@ const GARAGE_LOOSE = {  // the car without its cable: [x, y] in % for bay 1, 2, 
 const CAR_COLOURS = { white: null, black: { m: "multiply", c: "#3a3d42", ring: "#4b5563" }, grey: { m: "multiply", c: "#8d939b", ring: "#9ca3af" },
   silver: { m: "multiply", c: "#d3d8df", ring: "#cbd5e1" }, red: { m: "multiply", c: "#d4202f", ring: "#ef4444" },
   blue: { m: "multiply", c: "#2f62d8", ring: "#3b82f6" }, green: { m: "multiply", c: "#2a8a4e", ring: "#22c55e" } };
-const CAR_HUE = { black: "saturate(.15) brightness(.75)", grey: "saturate(.2)", silver: "saturate(.35) brightness(1.1)", red: "hue-rotate(165deg) saturate(1.6)",
-  blue: "hue-rotate(35deg) saturate(1.3)", green: "hue-rotate(-60deg) saturate(1.2)" };  // the holograms: their glow tinted
 const GARAGE_ART = {"future":{"bays":[{"x":11.0,"y":37.62,"w":28.83,"h":33.16,"cx":25.39,"cy":70.46,"gx":14.31,"gy":53.38},{"x":40.31,"y":37.62,"w":24.04,"h":33.16,"cx":52.3,"cy":70.46,"gx":42.85,"gy":54.06}]},
   "realistic":{"night":true,"bays":[{"x":8.67,"y":39.85,"w":29.9,"h":35.07,"cx":23.59,"cy":74.6,"gx":12.23,"gy":57.93},{"x":33.19,"y":39.85,"w":31.7,"h":35.07,"cx":49.01,"cy":74.6,"gx":36.76,"gy":57.85}]},
   "nature":{"night":true,"bays":[{"x":6.89,"y":39.85,"w":34.73,"h":38.26,"cx":24.22,"cy":77.79,"gx":10.78,"gy":58.93},{"x":33.83,"y":39.85,"w":34.13,"h":38.26,"cx":50.87,"cy":77.79,"gx":37.68,"gy":59.0}]}};
@@ -4052,13 +4050,13 @@ function garageScene(look, K = null) {
   const cars = all.filter((c) => c.bay != null && c.bay < A.bays.length && c.plug), loose = all.filter((c) => c.spot != null);
   const tint = (c, t, file, box) => { const k = CAR_COLOURS[c.colour];
     if (!k || !LO.body) return "";
-    const m = `url(${base}${A.night ? "-" + t : ""}-${file}-body.webp?v=1)`;
-    return `<i class="gtint ${t === "night" ? "gnight" : ""}" style="${box};background:${k.c};mix-blend-mode:${k.m};-webkit-mask-image:${m};mask-image:${m}"></i>`; };
-  const hue = (c) => !LO.body && CAR_HUE[c.colour] ? `;filter:${CAR_HUE[c.colour]}` : "";
+    const m = `url(${base}${A.night ? "-" + t : ""}-${file}-body.webp?v=2)`;
+    // the holograms are light on dark: their glow takes the colour's hue (multiply would black them out)
+    return `<i class="gtint ${t === "night" ? "gnight" : ""}" style="${box};background:${k.c};mix-blend-mode:${LO.glow ? "color" : k.m};-webkit-mask-image:${m};mask-image:${m}"></i>`; };
   const layer = (t, c) => { const b = A.bays[c.bay], box = `left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%`;
-    return `<img class="${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}-bay${c.bay + 1}.webp?v=1" alt="" loading="lazy" decoding="async" style="${box}${hue(c)}">${tint(c, t, `bay${c.bay + 1}`, box)}`; };
+    return `<img class="${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}-bay${c.bay + 1}.webp?v=2" alt="" loading="lazy" decoding="async" style="${box}">${tint(c, t, `bay${c.bay + 1}`, box)}`; };
   const parked = (t, c) => { const [x, y] = LO.at[c.spot], box = `left:${x}%;top:${y}%;width:${LO.w}%;height:${LO.h}%`;
-    return `<img class="${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}-loose.webp?v=1" alt="" loading="lazy" decoding="async" style="${box}${hue(c)}">${tint(c, t, "loose", box)}`; };
+    return `<img class="${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}-loose.webp?v=2" alt="" loading="lazy" decoding="async" style="${box}">${tint(c, t, "loose", box)}`; };
   const times = A.night ? ["day", "night"] : ["day"];
   const imgs = times.map((t) => `<img class="gbg ${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}.webp?v=1" alt="" decoding="async">${cars.map((c) => layer(t, c)).join("")}${loose.map((c) => parked(t, c)).join("")}`).join("");
   const mine = (c) => !K || (K.id ? c.id === K.id : c.name === K.name);
