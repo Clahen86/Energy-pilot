@@ -6607,6 +6607,8 @@ function wire() {
   const saveCars = (l) => {
     window._carsDraft = JSON.parse(JSON.stringify(l));
     window._carsSave = (window._carsSave || Promise.resolve()).then(async () => {
+      // an earlier save in the queue already sent the newest list and cleared the draft: nothing left to send (#225)
+      if (!Array.isArray(window._carsDraft)) return;
       await api("/api/settings", { cars: window._carsDraft });
       settings = await api("/api/settings");
     }).catch(() => {}).finally(async () => {

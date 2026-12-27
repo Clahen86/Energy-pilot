@@ -732,6 +732,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             if not body:
                 overview.engine.run_soon()
                 return web.json_response({"ok": True})
+        if "cars" in body and not isinstance(body["cars"], list):
+            body.pop("cars")  # never wipe the car list with a null (quick taps on the car colours, #225)
         if isinstance(body.get("cars"), list):  # a new car gets its id here
             from .carlist import new_id
 
