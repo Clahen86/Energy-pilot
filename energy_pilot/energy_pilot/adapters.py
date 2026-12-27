@@ -1490,7 +1490,10 @@ PROFILES: dict[str, dict[str, Any]] = {
         "match": r"ems_mode|ems_power_limit",
         "source": "integration",
         "normal": [(r"select\..*ems_mode$", "select", "re:^auto$")],
-        "hold": [(r"select\..*ems_mode$", "select", "re:^battery_standby$|standby")],
+        # Hold: "conserve" - the battery isn't discharged, but the sun still charges it. "battery_standby" stopped it
+        # altogether, so a sunny day's surplus went to the grid instead of the battery (#371). Standby only where the
+        # inverter has no conserve.
+        "hold": [(r"select\..*ems_mode$", "select", "re:^conserve$|^battery_standby$|standby")],
         "charge": [(r"number\..*ems_power_limit$", "number", "{power_w}"),
                    (r"select\..*ems_mode$", "select", "re:^charge_battery$")],
         # Selling from the battery (only when the user turns it on).

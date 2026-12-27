@@ -465,7 +465,7 @@ def test_goodwe_ems_profile():
     opts = ["auto", "charge_pv", "discharge_pv", "import_ac", "export_ac", "conserve", "off_grid", "battery_standby",
             "buy_power", "sell_power", "charge_battery", "discharge_battery"]
     prof = adapters.PROFILES["goodwe_ems"]
-    for intent, want in (("normal", "auto"), ("hold", "battery_standby"), ("charge", "charge_battery"), ("export", "discharge_battery")):
+    for intent, want in (("normal", "auto"), ("hold", "conserve"), ("charge", "charge_battery"), ("export", "discharge_battery")):
         pat = [v for p, k, v in prof[intent] if k == "select"][0][3:]
         assert adapters.pick_option(pat, opts) == want
     assert prof["charge"][-1][1] == "select"  # the power limit first, then the mode
