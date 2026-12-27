@@ -104,9 +104,9 @@
   .garage .gtint.gnight { opacity:0; } .garage.dusk .gtint.gnight { opacity:.55; } .garage.night .gtint.gnight { opacity:1; }
   .evcar.out { opacity:.6; }
   .carcolrow { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
-  .carcolrow:first-of-type { border-top:0; } .carcolrow b { font-weight:600; font-size:14px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .carcols { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
-  .carcol { width:26px; height:26px; border-radius:50%; border:2px solid var(--line2); cursor:pointer; padding:0; }
+  .carcolrow:first-of-type { border-top:0; } .carcolrow b { flex:1 1 auto; font-weight:600; font-size:14px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .carcols { display:flex; gap:6px; flex:none; justify-content:flex-end; }
+  .carcol { width:23px; height:23px; flex:none; border-radius:50%; border:2px solid var(--line2); cursor:pointer; padding:0; }
   .carcol.on { outline:2px solid var(--car); outline-offset:2px; }
   .caradv summary { cursor:pointer; color:var(--muted); font-size:12.5px; margin:4px 0; }
   .garage .gnight { opacity:0; }
@@ -3890,7 +3890,9 @@ const GARAGE_LOOSE = {  // the car without its cable: [x, y] in % for bay 1, 2, 
 // A car's colour: in the garage (a tint on the bright body - windows, lights and tyres stay) and on its card's ring
 const CAR_COLOURS = { white: null, black: { m: "multiply", c: "#3a3d42", ring: "#4b5563" }, grey: { m: "multiply", c: "#8d939b", ring: "#9ca3af" },
   silver: { m: "multiply", c: "#d3d8df", ring: "#cbd5e1" }, red: { m: "multiply", c: "#d4202f", ring: "#ef4444" },
-  blue: { m: "multiply", c: "#2f62d8", ring: "#3b82f6" }, green: { m: "multiply", c: "#2a8a4e", ring: "#22c55e" } };
+  blue: { m: "multiply", c: "#2f62d8", ring: "#3b82f6" }, green: { m: "multiply", c: "#2a8a4e", ring: "#22c55e" },
+  // yellow and lime are light colours: "color" keeps the body's own light and shade (multiply turned them mustard / olive)
+  yellow: { m: "color", c: "#ffd200", ring: "#eab308" }, lime: { m: "color", c: "#a6e000", ring: "#84cc16" } };
 const GARAGE_ART = {"future":{"bays":[{"x":11.0,"y":37.62,"w":28.83,"h":33.16,"cx":25.39,"cy":70.46,"gx":14.31,"gy":53.38},{"x":40.31,"y":37.62,"w":24.04,"h":33.16,"cx":52.3,"cy":70.46,"gx":42.85,"gy":54.06}]},
   "realistic":{"night":true,"bays":[{"x":8.67,"y":39.85,"w":29.9,"h":35.07,"cx":23.59,"cy":74.6,"gx":12.23,"gy":57.93},{"x":33.19,"y":39.85,"w":31.7,"h":35.07,"cx":49.01,"cy":74.6,"gx":36.76,"gy":57.85}]},
   "nature":{"night":true,"bays":[{"x":6.89,"y":39.85,"w":34.73,"h":38.26,"cx":24.22,"cy":77.79,"gx":10.78,"gy":58.93},{"x":33.83,"y":39.85,"w":34.13,"h":38.26,"cx":50.87,"cy":77.79,"gx":37.68,"gy":59.0}]}};
@@ -3937,28 +3939,28 @@ const T_GAR = {
   da: { look: "Bilkortets udseende", lookH: "Garage viser bilerne i en carport, der passer til energibilledets design", std: "Standard", gar: "Garage",
     chg: "Lader {x} kW", wait: "Sat i · venter", out: "Ikke sat i", waitS: "venter", home: "Hjemme", away: "Ude", homeS: "hjemme",
     where: "Hvor er bilen", whereH: "Findes selv fra bilens egen integration – vælg her, hvis den ikke gør", colour: "Farve", auto: "Find selv",
-    cols: { white: "Hvid", black: "Sort", grey: "Grå", silver: "Sølv", red: "Rød", blue: "Blå", green: "Grøn" },
+    cols: { white: "Hvid", black: "Sort", grey: "Grå", silver: "Sølv", red: "Rød", blue: "Blå", green: "Grøn", yellow: "Gul", lime: "Lime" },
     colours: "Bilernes farve", coloursH: "Bruges i garagen og på bilens ring", needs: "Garagen vises, når energibilledet har et malet design", toDesign: "Udseende → Design" },
   en: { look: "Car card look", lookH: "Garage shows the cars in a carport that matches the energy picture's design", std: "Standard", gar: "Garage",
     chg: "Charging {x} kW", wait: "Plugged in · waiting", out: "Not plugged in", waitS: "waiting", home: "Home", away: "Away", homeS: "home",
     where: "Where the car is", whereH: "Found from the car's own integration – pick here if it isn't", colour: "Colour", auto: "Find by itself",
-    cols: { white: "White", black: "Black", grey: "Grey", silver: "Silver", red: "Red", blue: "Blue", green: "Green" },
+    cols: { white: "White", black: "Black", grey: "Grey", silver: "Silver", red: "Red", blue: "Blue", green: "Green", yellow: "Yellow", lime: "Lime" },
     colours: "The cars' colour", coloursH: "Used in the garage and on the car's ring", needs: "The garage shows when the energy picture has a painted design", toDesign: "Look → Design" },
   de: { look: "Aussehen der Autokarte", lookH: "Garage zeigt die Autos in einem Carport passend zum Design des Energiebilds", std: "Standard", gar: "Garage",
     chg: "Lädt {x} kW", wait: "Eingesteckt · wartet", out: "Nicht eingesteckt", waitS: "wartet", home: "Zu Hause", away: "Unterwegs", homeS: "zu Hause", where: "Wo das Auto ist", whereH: "Wird über die Integration des Autos gefunden – hier wählen, wenn nicht", colour: "Farbe", auto: "Selbst finden",
-    cols: { white: "Weiß", black: "Schwarz", grey: "Grau", silver: "Silber", red: "Rot", blue: "Blau", green: "Grün" }, colours: "Farbe der Autos", coloursH: "In der Garage und am Ring des Autos", needs: "Die Garage erscheint, wenn das Energiebild ein gemaltes Design hat", toDesign: "Aussehen → Design" },
+    cols: { white: "Weiß", black: "Schwarz", grey: "Grau", silver: "Silber", red: "Rot", blue: "Blau", green: "Grün", yellow: "Gelb", lime: "Limette" }, colours: "Farbe der Autos", coloursH: "In der Garage und am Ring des Autos", needs: "Die Garage erscheint, wenn das Energiebild ein gemaltes Design hat", toDesign: "Aussehen → Design" },
   nl: { look: "Uiterlijk autokaart", lookH: "Garage toont de auto's in een carport die past bij het ontwerp van het energiebeeld", std: "Standaard", gar: "Garage",
     chg: "Laadt {x} kW", wait: "Ingeplugd · wacht", out: "Niet ingeplugd", waitS: "wacht", home: "Thuis", away: "Weg", homeS: "thuis", where: "Waar de auto is", whereH: "Gevonden via de integratie van de auto – kies hier als dat niet lukt", colour: "Kleur", auto: "Zelf vinden",
-    cols: { white: "Wit", black: "Zwart", grey: "Grijs", silver: "Zilver", red: "Rood", blue: "Blauw", green: "Groen" }, colours: "Kleur van de auto's", coloursH: "In de garage en op de ring van de auto", needs: "De garage verschijnt als het energiebeeld een geschilderd ontwerp heeft", toDesign: "Uiterlijk → Ontwerp" },
+    cols: { white: "Wit", black: "Zwart", grey: "Grijs", silver: "Zilver", red: "Rood", blue: "Blauw", green: "Groen", yellow: "Geel", lime: "Limoen" }, colours: "Kleur van de auto's", coloursH: "In de garage en op de ring van de auto", needs: "De garage verschijnt als het energiebeeld een geschilderd ontwerp heeft", toDesign: "Uiterlijk → Ontwerp" },
   sv: { look: "Bilkortets utseende", lookH: "Garage visar bilarna i en carport som passar energibildens design", std: "Standard", gar: "Garage",
     chg: "Laddar {x} kW", wait: "Inkopplad · väntar", out: "Inte inkopplad", waitS: "väntar", home: "Hemma", away: "Borta", homeS: "hemma", where: "Var bilen är", whereH: "Hittas via bilens egen integration – välj här om den inte gör det", colour: "Färg", auto: "Hitta själv",
-    cols: { white: "Vit", black: "Svart", grey: "Grå", silver: "Silver", red: "Röd", blue: "Blå", green: "Grön" }, colours: "Bilarnas färg", coloursH: "I garaget och på bilens ring", needs: "Garaget visas när energibilden har en målad design", toDesign: "Utseende → Design" },
+    cols: { white: "Vit", black: "Svart", grey: "Grå", silver: "Silver", red: "Röd", blue: "Blå", green: "Grön", yellow: "Gul", lime: "Lime" }, colours: "Bilarnas färg", coloursH: "I garaget och på bilens ring", needs: "Garaget visas när energibilden har en målad design", toDesign: "Utseende → Design" },
   nb: { look: "Bilkortets utseende", lookH: "Garasje viser bilene i en carport som passer til energibildets design", std: "Standard", gar: "Garasje",
     chg: "Lader {x} kW", wait: "Satt i · venter", out: "Ikke satt i", waitS: "venter", home: "Hjemme", away: "Borte", homeS: "hjemme", where: "Hvor bilen er", whereH: "Finnes via bilens egen integrasjon – velg her hvis ikke", colour: "Farge", auto: "Finn selv",
-    cols: { white: "Hvit", black: "Svart", grey: "Grå", silver: "Sølv", red: "Rød", blue: "Blå", green: "Grønn" }, colours: "Bilenes farge", coloursH: "I garasjen og på bilens ring", needs: "Garasjen vises når energibildet har et malt design", toDesign: "Utseende → Design" },
+    cols: { white: "Hvit", black: "Svart", grey: "Grå", silver: "Sølv", red: "Rød", blue: "Blå", green: "Grønn", yellow: "Gul", lime: "Lime" }, colours: "Bilenes farge", coloursH: "I garasjen og på bilens ring", needs: "Garasjen vises når energibildet har et malt design", toDesign: "Utseende → Design" },
   fr: { look: "Aspect de la carte voiture", lookH: "Garage montre les voitures sous un carport assorti au design de l'image d'énergie", std: "Standard", gar: "Garage",
     chg: "Recharge {x} kW", wait: "Branchée · en attente", out: "Non branchée", waitS: "en attente", home: "À la maison", away: "Absente", homeS: "à la maison", where: "Où est la voiture", whereH: "Trouvé via l'intégration de la voiture – choisissez ici sinon", colour: "Couleur", auto: "Trouver seul",
-    cols: { white: "Blanc", black: "Noir", grey: "Gris", silver: "Argent", red: "Rouge", blue: "Bleu", green: "Vert" }, colours: "Couleur des voitures", coloursH: "Dans le garage et sur l'anneau de la voiture", needs: "Le garage s'affiche quand l'image d'énergie a un design peint", toDesign: "Aspect → Design" },
+    cols: { white: "Blanc", black: "Noir", grey: "Gris", silver: "Argent", red: "Rouge", blue: "Bleu", green: "Vert", yellow: "Jaune", lime: "Citron vert" }, colours: "Couleur des voitures", coloursH: "Dans le garage et sur l'anneau de la voiture", needs: "Le garage s'affiche quand l'image d'énergie a un design peint", toDesign: "Aspect → Design" },
 };
 function garT() { return { ...T_GAR.en, ...(T_GAR[L] || {}), cols: { ...T_GAR.en.cols, ...(T_GAR[L]?.cols || {}) } }; }
 const garageSeen = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle("paused", !e.isIntersecting)));
@@ -5552,7 +5554,7 @@ function carWhereRow(row, whereSel) {
   const G = garT();
   return `<details class="caradv"><summary>${esc(G.where)}</summary>${row(G.where, G.whereH, whereSel)}</details>`;
 }
-const CAR_SWATCH = { white: "#f3f4f6", black: "#1f2125", grey: "#8d939b", silver: "#cfd5dc", red: "#d0192f", blue: "#2563eb", green: "#16a34a" };
+const CAR_SWATCH = { white: "#f3f4f6", black: "#1f2125", grey: "#8d939b", silver: "#cfd5dc", red: "#d0192f", blue: "#2563eb", green: "#16a34a", yellow: "#facc15", lime: "#a3e635" };
 function garageThumb() { const d = design() && GARAGE_ART[design()] ? design() : "realistic";
   return `static/art/garage/${d}${GARAGE_ART[d].night ? "-day" : ""}.webp?v=1`; }
 // Under Design: the car card's look as two tiles (as the energy picture's), and each car's colour

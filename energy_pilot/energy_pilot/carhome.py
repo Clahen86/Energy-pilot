@@ -13,7 +13,7 @@ from typing import Any
 
 HOME_WORDS = re.compile(r"\bhome\b|hjemme|zuhause|thuis|hemma|a casa|_home$|_at_home|presence|tilstede", re.I)
 AWAY = {"not_home", "away", "ude", "unterwegs"}
-COLOURS = ("white", "black", "grey", "silver", "red", "blue", "green")
+COLOURS = ("white", "black", "grey", "silver", "red", "blue", "green", "yellow", "lime")
 
 
 def find(soc_entity: str | None, reg: dict[str, dict[str, Any]], states: dict[str, Any]) -> str | None:
