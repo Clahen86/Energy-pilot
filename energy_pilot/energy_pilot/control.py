@@ -1837,14 +1837,34 @@ class Controller:
             return False
         return float(f.get("pv") or 0.0) < float(f.get("house") or 0.0) + foreign + (500.0 if was else 0.0)
 
+    WATCH_BUY_W = 100.0  # the house buying more than this ...
+    WATCH_BUY_S = 90.0  # ... for this long: a held watched battery giving a fixed power no longer keeps ours waiting (#227)
+
     def _watched_gives(self, f: dict[str, Any], bat_w: float | None, intent: str) -> bool:
         """A watched battery discharging (from 300 W; once held, until under 150 W) while ours would charge: from the
         grid on purpose, or on "normal" because the grid shows the power it sends out (or ours already takes it)."""
+        import time as _time
+
         w = [x for x in (f.get("watched") or []) if x.get("power") is not None]
         was = bool(getattr(self, "_watch_hold", False))
         gives = sum(-float(x["power"]) for x in w if x["power"] < 0)
+        grid = f.get("grid")
+        now = _time.monotonic()
+        # On "normal" a held watched battery that gives a fixed power (Tibber's Grid Reward: a steady 1 kW, not following
+        # the house) left the house buying for hours while ours waited (#227): once the house has bought more than
+        # WATCH_BUY_W for WATCH_BUY_S, ours cover what it still takes - the hold starts again when the grid sells.
+        if was and intent == "normal" and grid is not None and grid > self.WATCH_BUY_W:
+            since = self.__dict__.get("_watch_buy_since")
+            if since is None:
+                since = self._watch_buy_since = now
+            if now - since >= self.WATCH_BUY_S:
+                self._watch_hold, self._watch_buy_since = False, None
+                _LOGGER.info("The house buys while a watched battery gives a fixed %.0f W - our batteries cover the rest", gives)
+                return False
+        else:
+            self._watch_buy_since = None
         self._watch_hold = gives >= (150.0 if was else 300.0) and (
-            was or (f.get("grid") is not None and f["grid"] < -100) or (bat_w or 0) > 300 or intent == "charge")
+            was or (grid is not None and grid < -100) or (bat_w or 0) > 300 or intent == "charge")
         if self._watch_hold and not was:
             _LOGGER.info("A watched battery gives %.0f W - our batteries hold, not filling up from it", gives)
         return self._watch_hold
