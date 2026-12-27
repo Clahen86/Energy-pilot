@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.55.0 – 2026-12-27
+- "Start now" next to "Ready" on washing machines, dryers and dishwashers: starts at once whatever the price, replaces a planned start, still counts in the plan, and goes back to normal planning after the run. Only on machines Energy Pilot can start remotely (#226)
+- Quick taps on the car colours could wipe the whole car list – a queued save now sends nothing when there is nothing new, and an empty car list is never saved (#225)
+- Self-test on a Marstek with "Energy Pilot covers the house" in shadow: the "normal" step now uses the forced discharge the follow needs, instead of standby (#396)
+
 ## 1.54.0 – 2026-12-27
 - Guessed prices: before tomorrow's prices are out, a dearer guess now counts with 60 % of the difference instead of being capped – a cheap weekend no longer hides a dearer Monday. At its minimum the app says when tomorrow is still a guess (#223)
 - Light sensor (Settings → Solar, optional): while export is limited, Energy Pilot estimates the sun held back and lets the car and the water heater use it. The flow shows "X kW possible · Y kW used" (#221)
