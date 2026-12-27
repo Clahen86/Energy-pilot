@@ -2595,8 +2595,13 @@ class Controller:
         pc = adapters.phase_control(self.entities.get(part, []), self.ha.states)
         if not pc:
             return {}
-        held = time.time() - self._phase_at.get(part, 0) < self.PHASE_HOLD_S
+        held = time.time() - self._phase_at.get(part, 0) < self.PHASE_HOLD_S or self._phase_refused_now(part)
         return {"phase_switch": True, "phase_now": pc["now"], "phase_lock": held and pc["now"] is not None}
+
+    PHASE_REFUSED_S = 6 * 3600  # a charger that refused a phase change (NexBlue: 6 per session, #378): none for 6 hours
+
+    def _phase_refused_now(self, part: str) -> bool:
+        return time.time() - (getattr(self, "_phase_refused", None) or {}).get(part, 0) < self.PHASE_REFUSED_S
 
     def _phase_seen(self, part: str, st: dict[str, Any], phases: int | None) -> None:
         if phases and st.get("phase_switch") and st.get("phase_now") and phases != st["phase_now"]:
@@ -2609,9 +2614,13 @@ class Controller:
         pc = adapters.phase_control(self.entities.get(part, []), self.ha.states)
         if not pc:
             return []
+        # Already on those phases: nothing sent - each write counted as a switch on a NexBlue (6 per session), and once
+        # they were used up the refused phase write stopped the whole start: the car didn't charge (#378, #377)
+        if pc.get("now") == ph or self._phase_refused_now(part):
+            return []
         if pc.get("switch"):
-            return [{"domain": "switch", "service": f"turn_{pc[str(ph)]}", "data": {"entity_id": pc["entity"]}}]
-        return [{"domain": "select", "service": "select_option", "data": {"entity_id": pc["entity"], "option": pc[str(ph)]}}]
+            return [{"domain": "switch", "service": f"turn_{pc[str(ph)]}", "data": {"entity_id": pc["entity"]}, "phase": part}]
+        return [{"domain": "select", "service": "select_option", "data": {"entity_id": pc["entity"], "option": pc[str(ph)]}, "phase": part}]
 
     def calls(self, part: str, want: dict[str, Any]) -> list[dict[str, Any]]:
         out = self._calls(part, want)
@@ -3395,6 +3404,15 @@ class Controller:
                         # This integration won't set the EMMA's TOU: a timed charge from now on (ended by the inverter)
                         _LOGGER.warning("The EMMA's TOU periods were refused - charging by a timed charge instead")
                         self.ov.save({"emma_force": True})
+                    if c.get("phase"):
+                        # The charger refused the phase change: charged on the phases it has, the rest still goes,
+                        # and no phase change for a while (#378)
+                        _LOGGER.warning("%s refused the phase change - charging on the phases it has", c["data"].get("entity_id"))
+                        self.__dict__.setdefault("_phase_refused", {})[c["phase"]] = time.time()
+                        todo.remove(c)
+                        calls = [x for x in calls if x is not c]
+                        self.last_send_error = None
+                        continue
                     raised.append(c)
                     if self._car_current(c):
                         # A charger refusing its current limit (Zaptec, #162): tried again in 15 minutes - started and
