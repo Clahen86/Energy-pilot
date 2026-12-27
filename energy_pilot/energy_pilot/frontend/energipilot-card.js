@@ -531,7 +531,7 @@ class EnergipilotCard extends HTMLElement {
     const ep = this._hass?.states[SENSOR], t = this.t, v = this._config.view;
     let body;
     if (!ep) body = `<div class="empty">${ic("bolt", 22)}<div>${t.noData}</div></div>`;
-    else body = v === "plan" ? this._planHtml() : v === "car" ? this._carHtml() + this._moreCars() : v === "battery" ? this._batteryHtml() : v === "flow" ? `<div class="pwrap">${this._priceTag()}${this._peakTag()}${this._flowHtml()}</div>`
+    else body = v === "plan" ? this._planHtml() : v === "car" ? this._carView() : v === "battery" ? this._batteryHtml() : v === "flow" ? `<div class="pwrap">${this._priceTag()}${this._peakTag()}${this._flowHtml()}</div>`
       : v === "savings" ? this._savingsHtml() : v === "status" ? this._statusCard() : v === "bill" ? this._billHtml()
       : `<div class="pwrap">${this._priceTag()}${this._peakTag()}${this._flowHtml()}</div>${this._statusHtml()}${this._awayOv()}${this._savingsHtml(true)}${this._batteryHtml(true)}${this._carHtml(true)}${this._moreCars(true)}${this._planHtml(true)}`;
     const previousScene = this.shadowRoot.querySelector(".flow.design");
@@ -895,12 +895,25 @@ ${this._carSel(1)}
     const s = h.states[eid], l = { da: "Bil i laderen", nb: "Bil i laderen", sv: "Bil i laddaren", de: "Auto am Lader", fr: "Voiture à la borne", nl: "Auto aan de lader" }[lang(h)] || "Car in charger";
     return `<div class="ctl"><b>${l}</b><select data-sel="${eid}">${(s.attributes.options || []).map((o) => `<option ${o === s.state ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></div>`;
   }
-  _moreCars(inline = false) {
+  // "car: <id or name>" (#382): the card shows that car only - in whichever charger it is now; else all, as before
+  _carView() {
+    const lock = String(this._config.car || "").trim();
+    if (!lock) return this._carHtml() + this._moreCars();
+    const a = this._hass.states[SENSOR]?.attributes || {}, is = (c) => c && (c.id === lock || (c.name || "").toLowerCase() === lock.toLowerCase());
+    if (is(a.ev?.car)) return this._carHtml();
+    const i = (a.cars || []).findIndex((cv) => is(cv.car));
+    if (i >= 0) return this._moreCars(false, i);
+    const name = (a.ev?.car?.choices || []).find(is)?.name;
+    return name ? `<div class="pad"><div class="eyebrow">${ic("car")} ${esc(name)}</div><div class="big" style="font-size:20px">${this.t.notPlugged}</div></div>`
+      : this._carHtml() + this._moreCars();  // a car no longer on the list: all of them
+  }
+  _moreCars(inline = false, only = null) {
     // The extra cars (charger 2, 3 …): like the first car - its level, its planned hours and its buttons (the
     // companion's entities for that car, found by their ep_car / ep_key).
     const cars = this._hass.states[SENSOR]?.attributes?.cars || [], t = this.t, c = CAR_T[lang(this._hass)] || CAR_T.en, h = this._hass;
     const hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-    return cars.map((cv) => {
+    return cars.map((cv, ci) => {
+      if (only != null && ci !== only) return "";
       const id = (k) => Object.keys(h.states).find((x) => h.states[x].attributes?.ep_car === cv.n && h.states[x].attributes?.ep_key === k);
       const now = id("charge_now"), ready = id("ready_at"), to = id("charge_to"), trip = id("next_trip"), most = id("at_most");
       const charging = (cv.power || 0) > 100, state = charging ? `${t.charging} ${this._split(cv.power).join(" ")}` : cv.plug ? t.plugged : t.notPlugged;
@@ -1111,6 +1124,8 @@ const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display
   @media (prefers-reduced-motion: reduce) { .beam { animation:none; } }
 `;
 
+const VIS_T = { da: ["Vis bil", "Alle biler"], en: ["Show car", "All cars"], de: ["Auto zeigen", "Alle Autos"], nl: ["Auto tonen", "Alle auto's"],
+  sv: ["Visa bil", "Alla bilar"], nb: ["Vis bil", "Alle biler"], fr: ["Voiture", "Toutes"], it: ["Auto", "Tutte"], pl: ["Auto", "Wszystkie"] };
 class EnergipilotCardEditor extends HTMLElement {
   setConfig(c) { this._config = c || {}; this._render(); }
   set hass(h) { this._hass = h; this._render(); }
@@ -1127,13 +1142,16 @@ class EnergipilotCardEditor extends HTMLElement {
       this.appendChild(this._form);
     }
     const [designLabel, ...designLabels] = DESIGN_T[language(this._hass)] || DESIGN_T.en;
-    this._form.computeLabel = (s) => ({ view: t.view, title: t.title, design: designLabel, price: (PTAG_T[lang(this._hass)] || PTAG_T.en)[1] })[s.name];
+    const VB = VIS_T[lang(this._hass)] || VIS_T.en, choices = this._hass.states[SENSOR]?.attributes?.ev?.car?.choices || [];
+    this._form.computeLabel = (s) => ({ view: t.view, title: t.title, design: designLabel, price: (PTAG_T[lang(this._hass)] || PTAG_T.en)[1], car: VB[0] })[s.name];
     this._form.hass = this._hass;
     this._form.data = { view: "overview", design: "standard", price: true, ...this._config };
     this._form.schema = [
       { name: "view", selector: { select: { mode: "list", options: Object.entries({ ...t.views, savings: (SAVE_T[lang(this._hass)] || SAVE_T.en).view, status: (STAT_T[lang(this._hass)] || STAT_T.en).view, bill: (BILL_T[lang(this._hass)] || BILL_T.en).view }).map(([value, label]) => ({ value, label })) } } },
       { name: "design", selector: { select: { mode: "list", options: DESIGN_KEYS.map((value, i) => ({ value, label: designLabels[i] })) } } },
       { name: "price", selector: { boolean: {} } },
+      ...(this._config.view === "car" && choices.length > 1 ? [{ name: "car", selector: { select: { mode: "dropdown",
+        options: [{ value: "", label: VB[1] }, ...choices.map((c) => ({ value: c.id, label: c.name || c.id }))] } } }] : []),
       { name: "title", selector: { text: {} } },
     ];
   }
