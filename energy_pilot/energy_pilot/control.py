@@ -2365,7 +2365,7 @@ class Controller:
         on its minimum time; stopped, it stays off its minimum time. The fuse, unplugging, a full car and "Charge now"
         always go at once. A charger that can turn its current down isn't touched."""
         if not onoff:
-            return d
+            return self._calm(part, d, now)
         now = time.time() if now is None else now
         sw = self.__dict__.setdefault("_switched", {})
         last = sw.get(part)
@@ -2377,6 +2377,45 @@ class Controller:
                 d = {**d, "charge": False, "sun": False, "why": "min_off"}
         if not last or last["on"] != d["charge"]:
             sw[part] = {"on": d["charge"], "t": now if last else 0.0}  # (unknown at start: no wait)
+        return d
+
+    SUN_ON_S = 10 * 60  # a charger that turns its current down, on the sun: started, it charges at least this long ...
+    SUN_OFF_S = 10 * 60  # ... and stopped, it pauses at least this long - not stop/start every few minutes (#392)
+    CUR_STEP_S = 120  # its current is raised at most this often ...
+    CUR_STEP_A = 2  # ... and only by this much or more; a drop of this much goes at once (the sun falling away)
+
+    def _calm(self, part: str, d: dict[str, Any], now: float | None = None) -> dict[str, Any]:
+        """A charger that turns its current down, following the sun: calm. It changed current every half minute and
+        stopped/started about every 20 minutes as the sun came and went (#392). Started on the sun it charges its
+        minimum time (at its lowest step), stopped it pauses its minimum time; the current is raised every 2 minutes at
+        most and by 2 A or more, a drop of 2 A or more goes at once. The fuse, unplugging, a full car, "Charge now" and
+        the planned hours are never held."""
+        now = time.time() if now is None else now
+        sw = self.__dict__.setdefault("_sun_switched", {})
+        last = sw.get(part)
+        sunny = d.get("why") in ("sun", "sun_only", "waiting", "short", None) and d.get("why") not in self.HARD_STOP
+        if last and last["on"] != d.get("charge") and sunny and not d.get("manual"):
+            held = now - last["t"]
+            if last["on"] and last.get("sun") and held < self.SUN_ON_S:
+                d = {**d, "charge": True, "sun": True, "why": "min_on", "current": 6}  # its lowest step
+            elif not last["on"] and held < self.SUN_OFF_S and d.get("why") == "sun":
+                d = {**d, "charge": False, "sun": False, "why": "min_off"}
+        if not last or last["on"] != d.get("charge"):
+            sw[part] = {"on": bool(d.get("charge")), "t": now if last else 0.0, "sun": bool(d.get("sun"))}
+        cur = d.get("current")
+        if d.get("charge") and d.get("sun") and isinstance(cur, (int, float)):
+            cs = self.__dict__.setdefault("_sun_cur", {})
+            prev = cs.get(part)
+            if prev and prev["a"] is not None:
+                up, drop = cur - prev["a"], prev["a"] - cur
+                if drop >= self.CUR_STEP_A or (up >= self.CUR_STEP_A and now - prev["t"] >= self.CUR_STEP_S):
+                    cs[part] = {"a": cur, "t": now}
+                else:
+                    d = {**d, "current": prev["a"]}  # a small change, or a raise too soon: the current stays
+            else:
+                cs[part] = {"a": cur, "t": now}
+        elif not d.get("charge"):
+            self.__dict__.setdefault("_sun_cur", {}).pop(part, None)
         return d
 
     SHORT_S = 300  # a car on the sun may fall short of its lowest step this long (a cloud) - then it stops
