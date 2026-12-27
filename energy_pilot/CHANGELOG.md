@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.52.2 – 2026-12-27
+- SolPlanet (new charging, test): the charge slot no longer clashes with the one before, which was refused and let the battery discharge (#376, #373)
+- Sigenergy (sigenergy2mqtt): holding the battery no longer exports it to the grid (#372)
+- GoodWe EMS: while the battery is held, the sun still charges it – no more surplus sold instead (#371)
+- Fixed: a crazy "worth" per kWh (like 20 000) could show next to the battery's minimum
+
 ## 1.52.1 – 2026-12-27
 - The car card's look (Standard / Garage) and each car's colour are now under Settings → Design, next to the energy picture's design
 - Fixed: in languages other than Danish and English the car settings could stop working (missing texts)
