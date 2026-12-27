@@ -100,6 +100,13 @@
   .garage { position:relative; margin:12px -16px 0; aspect-ratio:16/9; overflow:hidden; background:#0b0f1a; }
   .garage img { position:absolute; display:block; pointer-events:none; }
   .garage .gbg { inset:0; width:100%; height:100%; object-fit:cover; }
+  .garage .gtint { position:absolute; display:block; pointer-events:none; -webkit-mask-size:100% 100%; mask-size:100% 100%; }
+  .garage .gtint.gnight { opacity:0; } .garage.dusk .gtint.gnight { opacity:.55; } .garage.night .gtint.gnight { opacity:1; }
+  .evcar.out { opacity:.6; }
+  .carcols { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+  .carcol { width:26px; height:26px; border-radius:50%; border:2px solid var(--line2); cursor:pointer; padding:0; }
+  .carcol.on { outline:2px solid var(--car); outline-offset:2px; }
+  .caradv summary { cursor:pointer; color:var(--muted); font-size:12.5px; margin:4px 0; }
   .garage .gnight { opacity:0; }
   .garage.dusk .gnight { opacity:.55; }
   .garage.night .gnight { opacity:1; }
@@ -3869,6 +3876,17 @@ function carNight(hrs, own, ready, C) {
 // The car card's two looks (car_design): "standard" (the cars as small cards, the ring) or "garage" - a picture of a carport
 // that matches the energy picture's design, with each charger's car standing in its bay. Positions in % of the picture
 // (art/garage, cut from AI pictures by difference with the empty carport). Without a design, the standard look.
+const GARAGE_LOOSE = {  // the car without its cable: [x, y] in % for bay 1, 2, 3 (bay 3 has no charger), its size in %
+  future: { w: 22.87, h: 28.91, at: [[16.41, 41.87], [39.76, 41.87], [61.92, 41.87]] },
+  realistic: { w: 29.94, h: 35.07, at: [[8.68, 39.85], [33.23, 39.85], [57.78, 39.85]], body: true },
+  nature: { w: 34.73, h: 38.26, at: [[6.89, 39.85], [33.83, 39.85], [60.78, 39.85]], body: true },
+};
+// A car's colour: in the garage (a tint on the bright body - windows, lights and tyres stay) and on its card's ring
+const CAR_COLOURS = { white: null, black: { m: "multiply", c: "#3a3d42", ring: "#4b5563" }, grey: { m: "multiply", c: "#8d939b", ring: "#9ca3af" },
+  silver: { m: "multiply", c: "#d3d8df", ring: "#cbd5e1" }, red: { m: "multiply", c: "#d4202f", ring: "#ef4444" },
+  blue: { m: "multiply", c: "#2f62d8", ring: "#3b82f6" }, green: { m: "multiply", c: "#2a8a4e", ring: "#22c55e" } };
+const CAR_HUE = { black: "saturate(.15) brightness(.75)", grey: "saturate(.2)", silver: "saturate(.35) brightness(1.1)", red: "hue-rotate(165deg) saturate(1.6)",
+  blue: "hue-rotate(35deg) saturate(1.3)", green: "hue-rotate(-60deg) saturate(1.2)" };  // the holograms: their glow tinted
 const GARAGE_ART = {"future":{"bays":[{"x":11.0,"y":37.62,"w":28.83,"h":33.16,"cx":25.39,"cy":70.46,"gx":14.31,"gy":53.38},{"x":40.31,"y":37.62,"w":24.04,"h":33.16,"cx":52.3,"cy":70.46,"gx":42.85,"gy":54.06}]},
   "realistic":{"night":true,"bays":[{"x":8.67,"y":39.85,"w":29.9,"h":35.07,"cx":23.59,"cy":74.6,"gx":12.23,"gy":57.93},{"x":33.19,"y":39.85,"w":31.7,"h":35.07,"cx":49.01,"cy":74.6,"gx":36.76,"gy":57.85}]},
   "nature":{"night":true,"bays":[{"x":6.89,"y":39.85,"w":34.73,"h":38.26,"cx":24.22,"cy":77.79,"gx":10.78,"gy":58.93},{"x":33.83,"y":39.85,"w":34.13,"h":38.26,"cx":50.87,"cy":77.79,"gx":37.68,"gy":59.0}]}};
@@ -3913,9 +3931,13 @@ function softRing(soc, tg, ev, C, sx) {
 }
 const T_GAR = {
   da: { look: "Bilkortets udseende", lookH: "Garage viser bilerne i en carport, der passer til energibilledets design", std: "Standard", gar: "Garage",
-    chg: "Lader {x} kW", wait: "Sat i · venter", out: "Ikke sat i", waitS: "venter" },
+    chg: "Lader {x} kW", wait: "Sat i · venter", out: "Ikke sat i", waitS: "venter", home: "Hjemme", away: "Ude", homeS: "hjemme",
+    where: "Hvor er bilen", whereH: "Findes selv fra bilens egen integration – vælg her, hvis den ikke gør", colour: "Farve", auto: "Find selv",
+    cols: { white: "Hvid", black: "Sort", grey: "Grå", silver: "Sølv", red: "Rød", blue: "Blå", green: "Grøn" } },
   en: { look: "Car card look", lookH: "Garage shows the cars in a carport that matches the energy picture's design", std: "Standard", gar: "Garage",
-    chg: "Charging {x} kW", wait: "Plugged in · waiting", out: "Not plugged in", waitS: "waiting" },
+    chg: "Charging {x} kW", wait: "Plugged in · waiting", out: "Not plugged in", waitS: "waiting", home: "Home", away: "Away", homeS: "home",
+    where: "Where the car is", whereH: "Found from the car's own integration – pick here if it isn't", colour: "Colour", auto: "Find by itself",
+    cols: { white: "White", black: "Black", grey: "Grey", silver: "Silver", red: "Red", blue: "Blue", green: "Green" } },
   de: { look: "Aussehen der Autokarte", lookH: "Garage zeigt die Autos in einem Carport passend zum Design des Energiebilds", std: "Standard", gar: "Garage",
     chg: "Lädt {x} kW", wait: "Eingesteckt · wartet", out: "Nicht eingesteckt", waitS: "wartet" },
   nl: { look: "Uiterlijk autokaart", lookH: "Garage toont de auto's in een carport die past bij het ontwerp van het energiebeeld", std: "Standaard", gar: "Garage",
@@ -3936,25 +3958,34 @@ function carLook() {
 function carsNow() {
   const f = data?.flow || {}, ev = data?.ev || {}, extra = f.cars || [], cvs = data?.cars || [], out = [], seen = new Set();
   const slots = carSlots();
+  const where = data?.carlist || [], byId = Object.fromEntries(where.filter((c) => c.id).map((c) => [c.id, c])), one = where.length === 1 && !where[0].id ? where[0] : null;
   if (ev && (ev.car || ev.name || f.plug != null)) {
-    const w = f.ev || 0, id = ev.car?.id;
-    out.push({ bay: 0, name: slots[0]?.name || ev.name || T.carTitle, soc: ev.soc_known ? ev.soc : null, plug: !!f.plug || w > 30, w: w > 30 ? w : 0 });
+    const w = f.ev || 0, id = ev.car?.id, me = byId[id] || one || {};
+    out.push({ bay: 0, id, name: slots[0]?.name || ev.name || T.carTitle, soc: ev.soc_known ? ev.soc : null, plug: !!f.plug || w > 30, w: w > 30 ? w : 0, home: me.home ?? null, colour: me.colour });
     if (id && f.plug) seen.add(id);
   }
   extra.forEach((x, i) => { const cv = cvs[i] || {}, w = x.power || 0;
-    out.push({ bay: i + 1, name: slots[i + 1]?.name || x.name, soc: cv.soc_known ? cv.soc : null, plug: !!x.plug || w > 100, w: w > 100 ? w : 0 });
+    const me = byId[cv.car?.id] || {};
+    out.push({ bay: i + 1, id: cv.car?.id, name: slots[i + 1]?.name || x.name, soc: cv.soc_known ? cv.soc : null, plug: !!x.plug || w > 100, w: w > 100 ? w : 0, home: me.home ?? null, colour: me.colour });
     if (cv.car?.id && x.plug) seen.add(cv.car.id); });
   // the cars that aren't in a charger now (the first car's list holds them all)
   const inCharger = new Set(out.filter((c) => c.plug).map((c) => c.name));
   for (const c of ev.car?.choices || []) if (!seen.has(c.id) && c.name && !inCharger.has(c.name) && !out.some((o) => o.name === c.name && o.plug)) {
-    if (!out.some((o) => o.name === c.name)) out.push({ bay: null, name: c.name, soc: null, plug: false, w: 0 });
+    if (!out.some((o) => o.name === c.name)) out.push({ bay: null, id: c.id, name: c.name, soc: null, plug: false, w: 0, home: byId[c.id]?.home ?? null, colour: byId[c.id]?.colour });
   }
+  // a car in a charger's place that isn't plugged in: its bay is free - the car is somewhere else (home or away)
+  for (const c of out) if (!c.plug && c.bay != null) c.bay = null;
+  // home and not plugged in: the first in bay 3 (no charger), the next in a free charger bay - in the list's order
+  const free = [0, 1].filter((b) => !out.some((c) => c.plug && c.bay === b));
+  let n = 0;
+  for (const c of out) if (!c.plug && c.home === true) { c.spot = n === 0 ? 2 : free[n - 1] ?? null; n++; }
   return out;
 }
-function miniRing(p, on) {
+function carRing(c) { return (CAR_COLOURS[c?.colour] || {}).ring || null; }
+function miniRing(p, on, col = null) {
   const C = 2 * Math.PI * 13, f = p == null ? 0 : Math.max(0, Math.min(1, p / 100));
   return `<svg viewBox="0 0 34 34" width="30" height="30"><circle cx="17" cy="17" r="13" fill="none" stroke="var(--line2)" stroke-width="3.5"/>
-    <circle cx="17" cy="17" r="13" fill="none" stroke="${on ? "var(--car)" : "var(--muted)"}" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - f)).toFixed(1)}" transform="rotate(-90 17 17)"/>
+    <circle cx="17" cy="17" r="13" fill="none" stroke="${col || (on ? "var(--car)" : "var(--muted)")}" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - f)).toFixed(1)}" transform="rotate(-90 17 17)"/>
     <text x="17" y="21" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text)" class="rtn">${p == null ? "–" : num(p, 0)}</text></svg>`;
 }
 // The cars as small cards on top of the car card - only with more than one car
@@ -3962,21 +3993,32 @@ function carStrip() {
   const G = T_GAR[L] || T_GAR.en, cars = carsNow();
   if (cars.length < 2) return "";
   return `<div class="evcars">${cars.map((c) => { const st = c.w ? `⚡ ${num(c.w / 1000, 1)} kW` : c.plug ? G.wait : G.out;  // (short: three cards share a phone's width)
-    return `<div class="evcar ${c.w ? "on" : ""}">${miniRing(c.soc, !!c.w)}<div style="min-width:0"><b>${esc(c.name || "")}</b><span>${esc(st)}</span></div></div>`; }).join("")}</div>`;
+    const st2 = c.plug ? st : c.home === true ? G.home : c.home === false ? G.away : st;
+    return `<div class="evcar ${c.w ? "on" : ""} ${!c.plug && c.home === false ? "out" : ""}">${miniRing(c.soc, !!c.w, carRing(c))}<div style="min-width:0"><b>${esc(c.name || "")}</b><span>${esc(st2)}</span></div></div>`; }).join("")}</div>`;
 }
 // The carport: charger 1's car in bay 1, charger 2's in bay 2 - plugged in (charging: a soft glow at the cable), or the bay empty
 function garageScene(look) {
-  const A = GARAGE_ART[look], G = T_GAR[L] || T_GAR.en, sc = sceneInfo(), time = A.night ? (sc?.time || "day") : "day";
-  const base = `${sceneArt.replace("scenes", "garage")}/${look}`, cars = carsNow().filter((c) => c.bay != null && c.bay < A.bays.length && c.plug);
-  const layer = (t, c) => { const b = A.bays[c.bay];
-    return `<img class="${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}-bay${c.bay + 1}.webp?v=1" alt="" loading="lazy" decoding="async" style="left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%">`; };
+  const A = GARAGE_ART[look], LO = GARAGE_LOOSE[look], G = T_GAR[L] || T_GAR.en, sc = sceneInfo(), time = A.night ? (sc?.time || "day") : "day";
+  const base = `${sceneArt.replace("scenes", "garage")}/${look}`, all = carsNow();
+  const cars = all.filter((c) => c.bay != null && c.bay < A.bays.length && c.plug), loose = all.filter((c) => c.spot != null);
+  const tint = (c, t, file, box) => { const k = CAR_COLOURS[c.colour];
+    if (!k || !LO.body) return "";
+    const m = `url(${base}${A.night ? "-" + t : ""}-${file}-body.webp?v=1)`;
+    return `<i class="gtint ${t === "night" ? "gnight" : ""}" style="${box};background:${k.c};mix-blend-mode:${k.m};-webkit-mask-image:${m};mask-image:${m}"></i>`; };
+  const hue = (c) => !LO.body && CAR_HUE[c.colour] ? `;filter:${CAR_HUE[c.colour]}` : "";
+  const layer = (t, c) => { const b = A.bays[c.bay], box = `left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%`;
+    return `<img class="${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}-bay${c.bay + 1}.webp?v=1" alt="" loading="lazy" decoding="async" style="${box}${hue(c)}">${tint(c, t, `bay${c.bay + 1}`, box)}`; };
+  const parked = (t, c) => { const [x, y] = LO.at[c.spot], box = `left:${x}%;top:${y}%;width:${LO.w}%;height:${LO.h}%`;
+    return `<img class="${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}-loose.webp?v=1" alt="" loading="lazy" decoding="async" style="${box}${hue(c)}">${tint(c, t, "loose", box)}`; };
   const times = A.night ? ["day", "night"] : ["day"];
-  const imgs = times.map((t) => `<img class="gbg ${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}.webp?v=1" alt="" decoding="async">${cars.map((c) => layer(t, c)).join("")}`).join("");
+  const imgs = times.map((t) => `<img class="gbg ${t === "night" ? "gnight" : ""}" src="${base}${A.night ? "-" + t : ""}.webp?v=1" alt="" decoding="async">${cars.map((c) => layer(t, c)).join("")}${loose.map((c) => parked(t, c)).join("")}`).join("");
   const flows = cars.filter((c) => c.w && GARAGE_CABLE[look]?.[c.bay]).map((c) => { const d = cablePath(GARAGE_CABLE[look][c.bay]);
     return `<path class="gcab" d="${d}"/><path class="gflow" pathLength="100" d="${d}"/>`; }).join("");
   const glow = flows ? `<svg class="gcables ${look}" viewBox="0 0 1670 941" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${flows}</svg>` : "";
   const chips = cars.map((c) => { const b = A.bays[c.bay];
-    return `<div class="gchip ${c.w ? "on" : ""}" style="left:${b.cx}%;top:${Math.min(86, b.cy + 2)}%">${c.soc != null ? `<b class="rtn">${num(c.soc, 0)} %</b><br>` : ""}${c.w ? `<i>⚡ ${num(c.w / 1000, 1)} kW</i>` : esc(G.waitS)}</div>`; }).join("");
+    return `<div class="gchip ${c.w ? "on" : ""}" style="left:${b.cx}%;top:${Math.min(86, b.cy + 2)}%">${c.soc != null ? `<b class="rtn">${num(c.soc, 0)} %</b><br>` : ""}${c.w ? `<i>⚡ ${num(c.w / 1000, 1)} kW</i>` : esc(G.waitS)}</div>`; }).join("")
+    + loose.map((c) => { const [x, y] = LO.at[c.spot];
+      return `<div class="gchip" style="left:${(x + LO.w / 2).toFixed(2)}%;top:${Math.min(86, y + LO.h + 2).toFixed(2)}%">${c.soc != null ? `<b class="rtn">${num(c.soc, 0)} %</b><br>` : ""}${esc(G.homeS)}</div>`; }).join("");
   return `<div class="garage ${time === "night" ? "night" : time === "dusk" ? "dusk" : ""}" role="img" aria-label="${esc(G.gar)}">${imgs}${glow}${chips}</div>`;
 }
 // x: an extra car (#274) - {i, x: its flow, cv: data.cars[i], cf: its charger's settings, p: its plan}; the same card
@@ -5456,6 +5498,13 @@ const T_CARS = {
   it: { t: "Auto", h: "Più auto che caricatori? Aggiungi qui le auto. Il caricatore riconosce l’auto da solo tramite il sensore “collegata” dell’auto, altrimenti è la stessa auto dell’ultima volta – e puoi sempre sceglierla nella scheda auto.", n: "Auto {n}", name: "Nome", soc: "Batteria auto (%)", plug: "Sensore “collegata” dell’auto", size: "Capacità batteria", add: "+ Aggiungi auto", remove: "Rimuovi auto", none: "Nessuno (non in Home Assistant)", which: "Auto al caricatore", auto: "trovata", hand: "scelta", seen: "Assorbe circa {x} kW ({n} ricariche)", plugH: "Dall’integrazione dell’auto. L’auto non è in Home Assistant? Scegli Nessuno – il caricatore sa da solo quando c’è un’auto collegata." },
 };
 /** More cars than chargers: the list of cars (carlist.py) - each with its level, its "plugged in" sensor and size. */
+// A car's colour (a small palette) and, as an advanced choice, where it is - for the garage on the car card
+function carLookRows(row, cur, key, whereSel) {
+  const G = T_GAR[L] || T_GAR.en, c0 = cur && CAR_COLOURS[cur] !== undefined ? cur : "white";
+  const sw = { white: "#f3f4f6", black: "#1f2125", grey: "#8d939b", silver: "#cfd5dc", red: "#d0192f", blue: "#2563eb", green: "#16a34a" };
+  return row(G.colour, "", `<div class="carcols">${Object.keys(CAR_COLOURS).map((k) => `<button class="carcol ${c0 === k ? "on" : ""}" data-carcol="${key}:${k}" title="${esc(G.cols[k])}" aria-label="${esc(G.cols[k])}" style="background:${sw[k]}"></button>`).join("")}</div>`)
+    + `<details class="caradv"><summary>${esc(G.where)}</summary>${row(G.where, G.whereH, whereSel)}</details>`;
+}
 function carList(v, row) {
   const k = T_CARS[L] || T_CARS.en, list = v.cars || [];
   const pick = (i, key, opts) => `<select data-car="${i}:${key}"><option value="">${esc(k.none)}</option>${opts.map((x) =>
@@ -5466,6 +5515,8 @@ function carList(v, row) {
       ${row(k.soc, "", pick(i, "soc", settings.candidates.ev_soc || []))}
       ${row(k.plug, k.plugH, pick(i, "plug", settings.car_plugs || []))}
       ${row(k.size, carSeen(x, k), `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="1" data-carn="${i}:car_kwh" value="${x.car_kwh ?? ""}" placeholder="60"><i>kWh</i></span>`)}
+      ${carLookRows(row, x.colour, `${i}`, `<select data-car="${i}:home"><option value="">${esc((T_GAR[L] || T_GAR.en).auto)}</option>${(settings.car_homes || []).map((o) =>
+        `<option value="${esc(o.entity_id)}" ${x.home === o.entity_id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`)}
       <button class="link" data-cardel="${i}">${esc(k.remove)}</button></div>`).join("")}
     <button class="ghostbtn" data-caradd>${esc(k.add)}</button>`;
 }
@@ -5702,7 +5753,9 @@ function styleView() {
       ${control?.profile?.key === "solplanet" ? row((T_SPL[L] || T_SPL.en).t, (T_SPL[L] || T_SPL.en).h, tog("sp_charge_limited")) : ""}
       ${batteryList(v, row, numIn)}` : "")}
     ${section("car", y.secCar, y.secCarH, hasCar ? `${fromCharger(row, "main")}${(v.chargers || []).length ? `<h4 class="bathead">${T.chg.n.replace("{n}", 1)}</h4>` : ""}${row(y.carMode + infoB("s_carmode"), "", `<div class="seg mini">${["cheapest", "solar"].map((m) => `<button class="${(v.ev_mode || "cheapest") === m ? "on" : ""}" data-evmode="${m}">${y.carModes[m]}</button>`).join("")}</div>`)}${(() => { const G = T_GAR[L] || T_GAR.en, cur = v.car_design === "garage" ? "garage" : "standard";
-      return row(G.look, G.lookH, `<div class="seg mini">${[["standard", G.std], ["garage", G.gar]].map(([k, n]) => `<button class="${cur === k ? "on" : ""}" data-cardesign="${k}">${esc(n)}</button>`).join("")}</div>`); })()}
+      return row(G.look, G.lookH, `<div class="seg mini">${[["standard", G.std], ["garage", G.gar]].map(([k, n]) => `<button class="${cur === k ? "on" : ""}" data-cardesign="${k}">${esc(n)}</button>`).join("")}</div>`)
+        + (!(v.cars || []).length ? carLookRows(row, v.car_colour, "one", `<select data-carhome1><option value="">${esc(G.auto)}</option>${(settings.car_homes || []).map((o) =>
+          `<option value="${esc(o.entity_id)}" ${v.car_home === o.entity_id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`) : ""); })()}
       ${row(y.charger, data?.ev?.charge_kw_seen ? (y.chargerSeen || "The car was seen taking {x} kW").replace("{x}", num(data.ev.charge_kw_seen, 1)) : y.chargerH, numIn("charger_kw", 7.4, "0.1", "kW"))}
       ${row(y.evSize || "Car battery", y.evSizeH || "", numIn("ev_battery_kwh", data?.ev?.car_kwh ?? 60, "0.1", "kWh"))}
       ${row(T.sw.t, T.sw.h, swPick("car", v.ev_switch || "", `data-text="ev_switch"`))}
@@ -6601,6 +6654,10 @@ function wire() {
   document.querySelectorAll("[data-tariff]").forEach((i) => i.onchange = () => saveSet({ tariff: { ...(settings.settings.tariff || {}), [i.dataset.tariff]: i.value === "" ? undefined : Number(i.value.replace(",", ".")) } }));
   document.querySelectorAll("[data-evmode]").forEach((b) => b.onclick = () => saveSet({ ev_mode: b.dataset.evmode }));
   document.querySelectorAll("[data-cardesign]").forEach((b) => b.onclick = () => saveSet({ car_design: b.dataset.cardesign }));
+  document.querySelectorAll("[data-carcol]").forEach((b) => b.onclick = () => { const [i, col] = b.dataset.carcol.split(":");
+    if (i === "one") { saveSet({ car_colour: col }); return; }
+    const l = carsL(); l[Number(i)].colour = col; saveCars(l); });
+  $("[data-carhome1]")?.addEventListener("change", (e) => saveSet({ car_home: e.target.value || null }));
   document.querySelectorAll(".garage").forEach((g) => garageSeen.observe(g));  // the cable light only while the garage is on screen
   document.querySelectorAll("[data-evhouse]").forEach((b) => b.onclick = () => saveSet({ ev_in_house: { auto: null, yes: true, no: false }[b.dataset.evhouse] }));
   document.querySelectorAll("[data-step]").forEach((b) => b.onclick = () => { step = Number(b.dataset.step); render(); window.scrollTo(0, 0); });

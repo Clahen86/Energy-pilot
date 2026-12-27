@@ -600,6 +600,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "roles_all": {r: overview.role_all(r) for r in ("pv_power", "solar_today", "solar_tomorrow")},
                                   "charger_switches": once_a_minute("switches", switches), "thing_options": once_a_minute("things", thing_options), "charger_devices": once_a_minute("chargers", charger_devices),
                                   "car_plugs": once_a_minute("car_plugs", car_plugs),
+                                  "car_homes": once_a_minute("car_homes", car_homes),
                                   "sl_catalog": getattr(overview.engine, "sl_catalog", None) if overview.engine else None,
                                   "follow_ok": any(bool((__import__("energy_pilot.adapters", fromlist=["PROFILES"]).PROFILES.get(overview.controller.profile_key(p) or "") or {}).get("follow_start"))
                                                    for p in ("battery", *overview.controller.bat_parts())) if getattr(overview, "controller", None) else False,
@@ -627,6 +628,12 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         name = next((x["name"] for x in (gc.names() if gc else []) if x["gln"] == gln), "") or (found.get("best") or {}).get("name", "")
         return {"name": name, "low": round(hours[3], 3), "high": round(hours[10], 3), "peak": round(hours[18], 3),
                 "auto": not overview.settings.get("tariff")}
+
+    def car_homes() -> list:
+        """For Settings > Car > Cars: what can say where a car is - its tracker, or a "home" sensor (picked by hand)."""
+        from .carhome import options
+
+        return options(getattr(overview.controller, "_ent_reg", None) or {}, runner.ha.states)
 
     def car_plugs() -> list:
         """For Settings > Car > Cars: the car's own "plugged in" (or charging state) sensors - only from a car's own
