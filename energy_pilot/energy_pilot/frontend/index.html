@@ -103,6 +103,8 @@
   .garage .gtint { position:absolute; display:block; pointer-events:none; -webkit-mask-size:100% 100%; mask-size:100% 100%; }
   .garage .gtint.gnight { opacity:0; } .garage.dusk .gtint.gnight { opacity:.55; } .garage.night .gtint.gnight { opacity:1; }
   .evcar.out { opacity:.6; }
+  .carcolrow { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+  .carcolrow:first-of-type { border-top:0; } .carcolrow b { font-weight:600; font-size:14px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .carcols { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
   .carcol { width:26px; height:26px; border-radius:50%; border:2px solid var(--line2); cursor:pointer; padding:0; }
   .carcol.on { outline:2px solid var(--car); outline-offset:2px; }
@@ -3933,22 +3935,30 @@ const T_GAR = {
   da: { look: "Bilkortets udseende", lookH: "Garage viser bilerne i en carport, der passer til energibilledets design", std: "Standard", gar: "Garage",
     chg: "Lader {x} kW", wait: "Sat i · venter", out: "Ikke sat i", waitS: "venter", home: "Hjemme", away: "Ude", homeS: "hjemme",
     where: "Hvor er bilen", whereH: "Findes selv fra bilens egen integration – vælg her, hvis den ikke gør", colour: "Farve", auto: "Find selv",
-    cols: { white: "Hvid", black: "Sort", grey: "Grå", silver: "Sølv", red: "Rød", blue: "Blå", green: "Grøn" } },
+    cols: { white: "Hvid", black: "Sort", grey: "Grå", silver: "Sølv", red: "Rød", blue: "Blå", green: "Grøn" },
+    colours: "Bilernes farve", coloursH: "Bruges i garagen og på bilens ring", needs: "Garagen vises, når energibilledet har et malet design", toDesign: "Udseende → Design" },
   en: { look: "Car card look", lookH: "Garage shows the cars in a carport that matches the energy picture's design", std: "Standard", gar: "Garage",
     chg: "Charging {x} kW", wait: "Plugged in · waiting", out: "Not plugged in", waitS: "waiting", home: "Home", away: "Away", homeS: "home",
     where: "Where the car is", whereH: "Found from the car's own integration – pick here if it isn't", colour: "Colour", auto: "Find by itself",
-    cols: { white: "White", black: "Black", grey: "Grey", silver: "Silver", red: "Red", blue: "Blue", green: "Green" } },
+    cols: { white: "White", black: "Black", grey: "Grey", silver: "Silver", red: "Red", blue: "Blue", green: "Green" },
+    colours: "The cars' colour", coloursH: "Used in the garage and on the car's ring", needs: "The garage shows when the energy picture has a painted design", toDesign: "Look → Design" },
   de: { look: "Aussehen der Autokarte", lookH: "Garage zeigt die Autos in einem Carport passend zum Design des Energiebilds", std: "Standard", gar: "Garage",
-    chg: "Lädt {x} kW", wait: "Eingesteckt · wartet", out: "Nicht eingesteckt", waitS: "wartet" },
+    chg: "Lädt {x} kW", wait: "Eingesteckt · wartet", out: "Nicht eingesteckt", waitS: "wartet", home: "Zu Hause", away: "Unterwegs", homeS: "zu Hause", where: "Wo das Auto ist", whereH: "Wird über die Integration des Autos gefunden – hier wählen, wenn nicht", colour: "Farbe", auto: "Selbst finden",
+    cols: { white: "Weiß", black: "Schwarz", grey: "Grau", silver: "Silber", red: "Rot", blue: "Blau", green: "Grün" }, colours: "Farbe der Autos", coloursH: "In der Garage und am Ring des Autos", needs: "Die Garage erscheint, wenn das Energiebild ein gemaltes Design hat", toDesign: "Aussehen → Design" },
   nl: { look: "Uiterlijk autokaart", lookH: "Garage toont de auto's in een carport die past bij het ontwerp van het energiebeeld", std: "Standaard", gar: "Garage",
-    chg: "Laadt {x} kW", wait: "Ingeplugd · wacht", out: "Niet ingeplugd", waitS: "wacht" },
+    chg: "Laadt {x} kW", wait: "Ingeplugd · wacht", out: "Niet ingeplugd", waitS: "wacht", home: "Thuis", away: "Weg", homeS: "thuis", where: "Waar de auto is", whereH: "Gevonden via de integratie van de auto – kies hier als dat niet lukt", colour: "Kleur", auto: "Zelf vinden",
+    cols: { white: "Wit", black: "Zwart", grey: "Grijs", silver: "Zilver", red: "Rood", blue: "Blauw", green: "Groen" }, colours: "Kleur van de auto's", coloursH: "In de garage en op de ring van de auto", needs: "De garage verschijnt als het energiebeeld een geschilderd ontwerp heeft", toDesign: "Uiterlijk → Ontwerp" },
   sv: { look: "Bilkortets utseende", lookH: "Garage visar bilarna i en carport som passar energibildens design", std: "Standard", gar: "Garage",
-    chg: "Laddar {x} kW", wait: "Inkopplad · väntar", out: "Inte inkopplad", waitS: "väntar" },
+    chg: "Laddar {x} kW", wait: "Inkopplad · väntar", out: "Inte inkopplad", waitS: "väntar", home: "Hemma", away: "Borta", homeS: "hemma", where: "Var bilen är", whereH: "Hittas via bilens egen integration – välj här om den inte gör det", colour: "Färg", auto: "Hitta själv",
+    cols: { white: "Vit", black: "Svart", grey: "Grå", silver: "Silver", red: "Röd", blue: "Blå", green: "Grön" }, colours: "Bilarnas färg", coloursH: "I garaget och på bilens ring", needs: "Garaget visas när energibilden har en målad design", toDesign: "Utseende → Design" },
   nb: { look: "Bilkortets utseende", lookH: "Garasje viser bilene i en carport som passer til energibildets design", std: "Standard", gar: "Garasje",
-    chg: "Lader {x} kW", wait: "Satt i · venter", out: "Ikke satt i", waitS: "venter" },
+    chg: "Lader {x} kW", wait: "Satt i · venter", out: "Ikke satt i", waitS: "venter", home: "Hjemme", away: "Borte", homeS: "hjemme", where: "Hvor bilen er", whereH: "Finnes via bilens egen integrasjon – velg her hvis ikke", colour: "Farge", auto: "Finn selv",
+    cols: { white: "Hvit", black: "Svart", grey: "Grå", silver: "Sølv", red: "Rød", blue: "Blå", green: "Grønn" }, colours: "Bilenes farge", coloursH: "I garasjen og på bilens ring", needs: "Garasjen vises når energibildet har et malt design", toDesign: "Utseende → Design" },
   fr: { look: "Aspect de la carte voiture", lookH: "Garage montre les voitures sous un carport assorti au design de l'image d'énergie", std: "Standard", gar: "Garage",
-    chg: "Recharge {x} kW", wait: "Branchée · en attente", out: "Non branchée", waitS: "en attente" },
+    chg: "Recharge {x} kW", wait: "Branchée · en attente", out: "Non branchée", waitS: "en attente", home: "À la maison", away: "Absente", homeS: "à la maison", where: "Où est la voiture", whereH: "Trouvé via l'intégration de la voiture – choisissez ici sinon", colour: "Couleur", auto: "Trouver seul",
+    cols: { white: "Blanc", black: "Noir", grey: "Gris", silver: "Argent", red: "Rouge", blue: "Bleu", green: "Vert" }, colours: "Couleur des voitures", coloursH: "Dans le garage et sur l'anneau de la voiture", needs: "Le garage s'affiche quand l'image d'énergie a un design peint", toDesign: "Aspect → Design" },
 };
+function garT() { return { ...T_GAR.en, ...(T_GAR[L] || {}), cols: { ...T_GAR.en.cols, ...(T_GAR[L]?.cols || {}) } }; }
 const garageSeen = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle("paused", !e.isIntersecting)));
 function carLook() {
   const d = design();
@@ -3990,7 +4000,7 @@ function miniRing(p, on, col = null) {
 }
 // The cars as small cards on top of the car card - only with more than one car
 function carStrip() {
-  const G = T_GAR[L] || T_GAR.en, cars = carsNow();
+  const G = garT(), cars = carsNow();
   if (cars.length < 2) return "";
   return `<div class="evcars">${cars.map((c) => { const st = c.w ? `⚡ ${num(c.w / 1000, 1)} kW` : c.plug ? G.wait : G.out;  // (short: three cards share a phone's width)
     const st2 = c.plug ? st : c.home === true ? G.home : c.home === false ? G.away : st;
@@ -3998,7 +4008,7 @@ function carStrip() {
 }
 // The carport: charger 1's car in bay 1, charger 2's in bay 2 - plugged in (charging: a soft glow at the cable), or the bay empty
 function garageScene(look) {
-  const A = GARAGE_ART[look], LO = GARAGE_LOOSE[look], G = T_GAR[L] || T_GAR.en, sc = sceneInfo(), time = A.night ? (sc?.time || "day") : "day";
+  const A = GARAGE_ART[look], LO = GARAGE_LOOSE[look], G = garT(), sc = sceneInfo(), time = A.night ? (sc?.time || "day") : "day";
   const base = `${sceneArt.replace("scenes", "garage")}/${look}`, all = carsNow();
   const cars = all.filter((c) => c.bay != null && c.bay < A.bays.length && c.plug), loose = all.filter((c) => c.spot != null);
   const tint = (c, t, file, box) => { const k = CAR_COLOURS[c.colour];
@@ -5498,12 +5508,27 @@ const T_CARS = {
   it: { t: "Auto", h: "Più auto che caricatori? Aggiungi qui le auto. Il caricatore riconosce l’auto da solo tramite il sensore “collegata” dell’auto, altrimenti è la stessa auto dell’ultima volta – e puoi sempre sceglierla nella scheda auto.", n: "Auto {n}", name: "Nome", soc: "Batteria auto (%)", plug: "Sensore “collegata” dell’auto", size: "Capacità batteria", add: "+ Aggiungi auto", remove: "Rimuovi auto", none: "Nessuno (non in Home Assistant)", which: "Auto al caricatore", auto: "trovata", hand: "scelta", seen: "Assorbe circa {x} kW ({n} ricariche)", plugH: "Dall’integrazione dell’auto. L’auto non è in Home Assistant? Scegli Nessuno – il caricatore sa da solo quando c’è un’auto collegata." },
 };
 /** More cars than chargers: the list of cars (carlist.py) - each with its level, its "plugged in" sensor and size. */
-// A car's colour (a small palette) and, as an advanced choice, where it is - for the garage on the car card
-function carLookRows(row, cur, key, whereSel) {
-  const G = T_GAR[L] || T_GAR.en, c0 = cur && CAR_COLOURS[cur] !== undefined ? cur : "white";
-  const sw = { white: "#f3f4f6", black: "#1f2125", grey: "#8d939b", silver: "#cfd5dc", red: "#d0192f", blue: "#2563eb", green: "#16a34a" };
-  return row(G.colour, "", `<div class="carcols">${Object.keys(CAR_COLOURS).map((k) => `<button class="carcol ${c0 === k ? "on" : ""}" data-carcol="${key}:${k}" title="${esc(G.cols[k])}" aria-label="${esc(G.cols[k])}" style="background:${sw[k]}"></button>`).join("")}</div>`)
-    + `<details class="caradv"><summary>${esc(G.where)}</summary>${row(G.where, G.whereH, whereSel)}</details>`;
+// Where a car is (an advanced choice, found by itself) - its colour and the card's look are under Design
+function carWhereRow(row, whereSel) {
+  const G = garT();
+  return `<details class="caradv"><summary>${esc(G.where)}</summary>${row(G.where, G.whereH, whereSel)}</details>`;
+}
+const CAR_SWATCH = { white: "#f3f4f6", black: "#1f2125", grey: "#8d939b", silver: "#cfd5dc", red: "#d0192f", blue: "#2563eb", green: "#16a34a" };
+function garageThumb() { const d = design() && GARAGE_ART[design()] ? design() : "realistic";
+  return `static/art/garage/${d}${GARAGE_ART[d].night ? "-day" : ""}.webp?v=1`; }
+// Under Design: the car card's look as two tiles (as the energy picture's), and each car's colour
+function carLookPicker(v) {
+  const G = garT(), cur = v.car_design === "garage" ? "garage" : "standard";
+  const std = `<span class="sw" style="width:46px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--surface)"><svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="8" fill="none" stroke="var(--line2)" stroke-width="3"/><circle cx="11" cy="11" r="8" fill="none" stroke="var(--car)" stroke-width="3" stroke-dasharray="34 51" stroke-linecap="round" transform="rotate(-90 11 11)"/></svg></span>`;
+  const gar = `<span class="sw" data-garthumb style="width:46px;height:26px;border-radius:8px;background:center/cover url(${garageThumb()})"></span>`;
+  const tiles = [["standard", std], ["garage", gar]].map(([k, art]) => `<button class="pal ${cur === k ? "on" : ""}" data-cardesign="${k}">${art}<small>${esc(k === "garage" ? G.gar : G.std)}</small></button>`).join("");
+  const list = (v.cars || []).length ? v.cars.map((c, i) => [`${i}`, c.name || `${(T_CARS[L] || T_CARS.en).n.replace("{n}", i + 1)}`, c.colour])
+    : [["one", data?.ev?.name || T.carTitle, v.car_colour]];
+  const rows = list.map(([key, name, col]) => { const c0 = CAR_COLOURS[col] !== undefined ? col : "white";
+    return `<div class="carcolrow"><b>${esc(name)}</b><div class="carcols">${Object.keys(CAR_COLOURS).map((k) => `<button class="carcol ${c0 === k ? "on" : ""}" data-carcol="${key}:${k}" title="${esc(G.cols[k])}" aria-label="${esc(name)}: ${esc(G.cols[k])}" style="background:${CAR_SWATCH[k]}"></button>`).join("")}</div></div>`; }).join("");
+  return `<div style="margin-top:14px" id="car-look"><div style="font-weight:600">${esc(G.look)}</div><div class="muted" style="font-size:12.5px">${esc(G.lookH)}${cur === "garage" && !design() ? ` · ${esc(G.needs)}` : ""}</div>
+    <div class="palrow">${tiles}</div>
+    <div style="font-weight:600;margin-top:14px">${esc(G.colours)}</div><div class="muted" style="font-size:12.5px">${esc(G.coloursH)}</div>${rows}</div>`;
 }
 function carList(v, row) {
   const k = T_CARS[L] || T_CARS.en, list = v.cars || [];
@@ -5515,7 +5540,7 @@ function carList(v, row) {
       ${row(k.soc, "", pick(i, "soc", settings.candidates.ev_soc || []))}
       ${row(k.plug, k.plugH, pick(i, "plug", settings.car_plugs || []))}
       ${row(k.size, carSeen(x, k), `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="1" data-carn="${i}:car_kwh" value="${x.car_kwh ?? ""}" placeholder="60"><i>kWh</i></span>`)}
-      ${carLookRows(row, x.colour, `${i}`, `<select data-car="${i}:home"><option value="">${esc((T_GAR[L] || T_GAR.en).auto)}</option>${(settings.car_homes || []).map((o) =>
+      ${carWhereRow(row, `<select data-car="${i}:home"><option value="">${esc((garT()).auto)}</option>${(settings.car_homes || []).map((o) =>
         `<option value="${esc(o.entity_id)}" ${x.home === o.entity_id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`)}
       <button class="link" data-cardel="${i}">${esc(k.remove)}</button></div>`).join("")}
     <button class="ghostbtn" data-caradd>${esc(k.add)}</button>`;
@@ -5717,7 +5742,7 @@ function styleView() {
       <div class="styles">${STYLES.filter(([k]) => hasCar || !k.startsWith("car") && k !== "battery_first").map(([k, ic]) => `<button class="style ${style === k ? "on" : ""}" data-style="${k}">
         ${icon(ic)}<b>${y.styles[k][0]}</b><span>${y.styles[k][1]}</span></button>`).join("")}</div>
       ${row(T_FX[L]?.t || T_FX.en.t, T_FX[L]?.h || T_FX.en.h, tog("scene_fx", true))}
-      <div style="margin-top:14px"><div style="font-weight:600">${(T_PAL[L] || T_PAL.en).t}</div><div class="muted" style="font-size:12.5px">${(T_PAL[L] || T_PAL.en).h}</div>${palettePicker()}</div>${designPicker()}</div>
+      <div style="margin-top:14px"><div style="font-weight:600">${(T_PAL[L] || T_PAL.en).t}</div><div class="muted" style="font-size:12.5px">${(T_PAL[L] || T_PAL.en).h}</div>${palettePicker()}</div>${designPicker()}${hasCar ? carLookPicker(v) : ""}</div>
     ${section("grid", (T_PRIO[L] || T_PRIO.en).t, (T_PRIO[L] || T_PRIO.en).h, `${row(y.sell + infoB("s_sell"), y.sellH, tog("sell"))}
       ${v.sell ? `<div class="muted" style="margin:4px 0 2px">${y.sellSensorH}</div>${roleRows(["sell_price"])}${settings.roles.sell_price ? "" : sellOwn(v, row, tog, numIn, y)}` : ""}
       ${hasBatt ? `${row(y.grid + infoB("s_grid"), y.gridH, tog("grid_charge", true))}
@@ -5752,9 +5777,9 @@ function styleView() {
       ${settings.follow_ok ? row((T_FOL[L] || T_FOL.en).t, (T_FOL[L] || T_FOL.en).h, tog("follow_house")) : ""}
       ${control?.profile?.key === "solplanet" ? row((T_SPL[L] || T_SPL.en).t, (T_SPL[L] || T_SPL.en).h, tog("sp_charge_limited")) : ""}
       ${batteryList(v, row, numIn)}` : "")}
-    ${section("car", y.secCar, y.secCarH, hasCar ? `${fromCharger(row, "main")}${(v.chargers || []).length ? `<h4 class="bathead">${T.chg.n.replace("{n}", 1)}</h4>` : ""}${row(y.carMode + infoB("s_carmode"), "", `<div class="seg mini">${["cheapest", "solar"].map((m) => `<button class="${(v.ev_mode || "cheapest") === m ? "on" : ""}" data-evmode="${m}">${y.carModes[m]}</button>`).join("")}</div>`)}${(() => { const G = T_GAR[L] || T_GAR.en, cur = v.car_design === "garage" ? "garage" : "standard";
-      return row(G.look, G.lookH, `<div class="seg mini">${[["standard", G.std], ["garage", G.gar]].map(([k, n]) => `<button class="${cur === k ? "on" : ""}" data-cardesign="${k}">${esc(n)}</button>`).join("")}</div>`)
-        + (!(v.cars || []).length ? carLookRows(row, v.car_colour, "one", `<select data-carhome1><option value="">${esc(G.auto)}</option>${(settings.car_homes || []).map((o) =>
+    ${section("car", y.secCar, y.secCarH, hasCar ? `${fromCharger(row, "main")}${(v.chargers || []).length ? `<h4 class="bathead">${T.chg.n.replace("{n}", 1)}</h4>` : ""}${row(y.carMode + infoB("s_carmode"), "", `<div class="seg mini">${["cheapest", "solar"].map((m) => `<button class="${(v.ev_mode || "cheapest") === m ? "on" : ""}" data-evmode="${m}">${y.carModes[m]}</button>`).join("")}</div>`)}${(() => { const G = garT();
+      return `<div style="margin:6px 0 2px"><button class="link" data-gocarlook>${esc(G.toDesign)}</button></div>`
+        + (!(v.cars || []).length ? carWhereRow(row, `<select data-carhome1><option value="">${esc(G.auto)}</option>${(settings.car_homes || []).map((o) =>
           `<option value="${esc(o.entity_id)}" ${v.car_home === o.entity_id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`) : ""); })()}
       ${row(y.charger, data?.ev?.charge_kw_seen ? (y.chargerSeen || "The car was seen taking {x} kW").replace("{x}", num(data.ev.charge_kw_seen, 1)) : y.chargerH, numIn("charger_kw", 7.4, "0.1", "kW"))}
       ${row(y.evSize || "Car battery", y.evSizeH || "", numIn("ev_battery_kwh", data?.ev?.car_kwh ?? 60, "0.1", "kWh"))}
@@ -6482,7 +6507,9 @@ function wire() {
   document.querySelectorAll("[data-design]").forEach((b) => b.onclick = () => {
     try { localStorage.setItem("ep_flow", b.dataset.design); } catch (e) { /* private mode */ }
     if (b.dataset.design === "standard") delete document.documentElement.dataset.design; else document.documentElement.dataset.design = b.dataset.design;
-    document.querySelectorAll("[data-design]").forEach((x) => x.classList.toggle("on", x === b)); flowKey = ""; });
+    document.querySelectorAll("[data-design]").forEach((x) => x.classList.toggle("on", x === b)); flowKey = "";
+    document.querySelectorAll("[data-garthumb]").forEach((x) => x.style.backgroundImage = `url(${garageThumb()})`); });
+  $("[data-gocarlook]")?.addEventListener("click", () => document.getElementById("car-look")?.scrollIntoView({ behavior: "smooth", block: "center" }));
   document.querySelectorAll("[data-gnoise]").forEach((b) => b.onclick = () => saveSet({ grid_noise: Number(b.dataset.gnoise) }));
   document.querySelectorAll("[data-sval]").forEach((b) => b.onclick = () => saveSet({ solar_value: b.dataset.sval }));
   const bats = () => JSON.parse(JSON.stringify(settings.settings.batteries || []));
