@@ -300,9 +300,14 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"number\..*_plant_max_discharging_limit$", "number", "{max_power_kw}"),
                    (r"number\..*_plant_max_charging_limit$", "number", "{max_charge_kw}"),
                    (r"select\..*_plant_remote_ems_control_mode$", "select", "Maximum Self-consumption (Default)")],
+        # Hold: its own self-consumption with discharging limited to 0 - the sun may still charge it. "Command
+        # Discharging (PV first)" sent the battery to the grid at full power: the discharge limit didn't hold in that
+        # mode (#372, 5 kW exported). The mode first, then its limits (as in 1.0.2): self-consumption never sends
+        # the battery to the grid, so the moment before the limit is safe.
         "hold": [(r"switch\..*_plant_remote_ems$", "on", None),
-                 (r"select\..*_plant_remote_ems_control_mode$", "select", "Command Discharging (Output power from PV first)"),
-                 (r"number\..*_plant_max_discharging_limit$", "number", "0")],
+                 (r"select\..*_plant_remote_ems_control_mode$", "select", "Maximum Self-consumption (Default)"),
+                 (r"number\..*_plant_max_discharging_limit$", "number", "0"),
+                 (r"number\..*_plant_max_charging_limit$", "number", "{max_charge_kw}")],
         "charge": [(r"switch\..*_plant_remote_ems$", "on", None),
                    (r"select\..*_plant_remote_ems_control_mode$", "select", "Command Charging (Consume power from the grid first)"),
                    (r"number\..*_plant_max_charging_limit$", "number", "{power_kw}")],
