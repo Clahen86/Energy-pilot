@@ -261,7 +261,7 @@ class PriceModel:
             return None
         off = is_day_off(when.date())
         same, all_ = [], []
-        for k, v in self.hist.items():
+        for k, v in list(self.hist.items()):
             t = datetime.fromisoformat(k + ":00")
             if (when.replace(tzinfo=None) - t).days > 14:
                 continue
@@ -292,7 +292,7 @@ class PriceModel:
         if self.zone_wx is None:
             return
         X, y, days = [], [], set()
-        for k, v in self.hist.items():
+        for k, v in list(self.hist.items()):
             when = datetime.fromisoformat(k + ":00").replace(tzinfo=tz)
             if (f := self._zfeatures(when, None)) is not None:
                 X.append(f)
@@ -307,7 +307,7 @@ class PriceModel:
 
     def train(self, weather: Any, tz: Any) -> int:
         X, y, days = [], [], set()
-        for k, v in self.hist.items():
+        for k, v in list(self.hist.items()):  # a copy: trained in a thread while new prices come in (#389, "dictionary changed size")
             when = datetime.fromisoformat(k + ":00").replace(tzinfo=tz)
             f = self._features(when, weather.at(when) if weather else None)
             if f is not None:
