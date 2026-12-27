@@ -6,6 +6,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.52.0 – 2026-12-27
+- New car card: all cars as small cards, a softer ring, the charge time, and the plan in a box with its average price
+- Garage look (Settings → Car): your cars in a carport matching the energy picture's design, day and night - plugged in at their chargers, the charging light running along the cable, a car at home in the parking bay, and a colour per car
+- SolPlanet: new charging in test that keeps your power limit ("New charging for SolPlanet (test)" under Battery) (#369)
+- SolPlanet: the battery's 97 % charge target is no longer offered as your own minimum after a restart (#369)
+- When you take control back, Home Assistant shows what Energy Pilot put back (#358)
+
 ## 1.51.1 – 2026-12-26
 - Self-test: a step that finds no controls now names what is missing in Home Assistant, and whether to enable it or update the integration (#219)
 
