@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.53.0 – 2026-12-27
+- Car card: "Show car" – a card can show one car only, so two cards side by side each follow their own car. Pick it at the top of the card, or in the card's settings on a dashboard
+- Garage: a car's colour now goes on the car only – never the charger, cable or carport – in every design. The cars no longer overlap in their bays
+- Car charging: a phase change is only sent when the phases really change, and a charger that refuses one (NexBlue allows 6 per session) no longer stops the car from charging (#378, #377, #381)
+
 ## 1.52.2 – 2026-12-27
 - SolPlanet (new charging, test): the charge slot no longer clashes with the one before, which was refused and let the battery discharge (#376, #373)
 - Sigenergy (sigenergy2mqtt): holding the battery no longer exports it to the grid (#372)
