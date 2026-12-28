@@ -272,9 +272,13 @@ def switch_options(registry: list[dict[str, Any]], devices: dict[str, dict[str, 
             continue  # Energy Pilot's own "Charge now" - it would switch itself (#348)
         name = str((states[eid].get("attributes") or {}).get("friendly_name") or eid)
         text = (eid.split(".", 1)[1] + " " + name.lower().replace(" ", "_"))
-        if NOT_CHARGER.search(text):
-            continue
         d = devices.get(dev) or {}
+        # the device's own name left out of the check: a charger called "Ratio Solar Mid" isn't solar (report 370)
+        bare = text
+        for n in sorted({re.sub(r"\W+", "_", str(d.get(k) or "").lower()).strip("_") for k in ("name", "name_by_user")} - {""}, key=len, reverse=True):
+            bare = bare.replace(n, "")
+        if NOT_CHARGER.search(bare):
+            continue
         model = " ".join(str(d.get(k) or "") for k in ("manufacturer", "model", "name", "name_by_user"))
         if dev in anchor_devs:
             why = "measures"
