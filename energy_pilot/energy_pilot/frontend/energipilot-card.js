@@ -820,7 +820,7 @@ class EnergipilotCard extends HTMLElement {
     const ev = this._hass.states[SENSOR].attributes.ev, f = this._flow(), t = this.t;
     if (!ev) return "";
     const charging = (f.ev || 0) > 30, e = ev.entities || {};
-    return `<div class="${inline ? "sec" : "pad"}"><div class="eyebrow">${ic("car")} ${ev.car?.name ? esc(ev.car.name) : t.car}<span>${ev.session_kwh != null ? `${this._n(ev.session_kwh, 1)} kWh` : ""}</span></div>
+    return `<div class="${inline ? "sec" : "pad"}"><div class="eyebrow">${ic("car")} ${ev.car?.name ? esc(ev.car.name) : t.car}<span>${(ev.session_kwh ?? ev.charge?.kwh) != null ? `${this._n(ev.session_kwh ?? ev.charge?.kwh, 1)} kWh` : ""}</span></div>
       <div class="big" style="font-size:20px">${charging ? `${t.charging} ${this._split(f.ev).join(" ")}` : f.plug ? t.plugged : t.notPlugged}</div>
 ${this._carSel(1)}
       ${e.ev_manual ? `<div class="ctl"><b>${t.chargeNow}</b><button class="tg ${this._hass.states[e.ev_manual]?.state === "on" ? "on" : ""}" data-toggle="${e.ev_manual}"></button></div>` : ""}
@@ -923,7 +923,7 @@ ${this._carSel(1)}
       const top = cv.soc_known && cv.soc != null
         ? `<div class="big">${this._n(cv.soc, 0)}<small> %</small></div><div class="evb" style="margin-top:8px"><span style="width:${cv.soc}%"></span><i style="left:${cv.target}%"></i></div>`
         : `<div class="big" style="font-size:20px">${esc(state)}</div>`;
-      return `<div class="${inline ? "sec" : "pad"}"><div class="eyebrow">${ic("car")} ${esc(cv.car?.name || cv.name || t.car + " " + cv.n)}<span>${cv.soc_known && cv.soc != null ? esc(state) : cv.session_kwh != null ? `${this._n(cv.session_kwh, 1)} kWh` : ""}${cv.ready ? ` · ${esc(c.ready.replace("{t}", String(cv.ready).slice(0, 5)))}` : ""}</span></div>
+      return `<div class="${inline ? "sec" : "pad"}"><div class="eyebrow">${ic("car")} ${esc(cv.car?.name || cv.name || t.car + " " + cv.n)}<span>${cv.soc_known && cv.soc != null ? esc(state) : (cv.session_kwh ?? cv.charge?.kwh) != null ? `${this._n(cv.session_kwh ?? cv.charge?.kwh, 1)} kWh` : ""}${cv.ready ? ` · ${esc(c.ready.replace("{t}", String(cv.ready).slice(0, 5)))}` : ""}</span></div>
         ${top}
         ${cv.plug ? `<div class="eyebrow" style="margin-top:12px">${c.hours}<span>${esc(span)}</span></div>` : ""}
         ${this._carSel(cv.n)}

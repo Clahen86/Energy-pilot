@@ -4072,7 +4072,7 @@ const T_EVX = {
 };
 // The car card's soft ring: the level against the goal (or, without the car's level, this charge against "at most")
 function softRing(soc, tg, ev, C, sx) {
-  const R = 50, CC = 2 * Math.PI * R, f = soc != null ? soc / 100 : ev.cap ? Math.min(1, (ev.session_kwh || 0) / ev.cap) : 0, g = tg != null ? tg / 100 : null;
+  const R = 50, CC = 2 * Math.PI * R, f = soc != null ? soc / 100 : ev.cap ? Math.min(1, (ev.session_kwh ?? ev.charge?.kwh ?? 0) / ev.cap) : 0, g = tg != null ? tg / 100 : null;
   return `<svg viewBox="0 0 120 120" width="122" height="122" style="flex:none"><defs><linearGradient id="evs${sx}" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="color-mix(in srgb,var(--car) 55%,#fff)"/><stop offset="1" stop-color="var(--car)"/></linearGradient></defs>
     <circle cx="60" cy="60" r="${R}" fill="none" stroke="color-mix(in srgb,var(--car) 12%,var(--surface2))" stroke-width="11"/>
@@ -4080,7 +4080,7 @@ function softRing(soc, tg, ev, C, sx) {
     <circle cx="60" cy="60" r="${R}" fill="none" stroke="url(#evs${sx})" stroke-width="11" stroke-linecap="round" stroke-dasharray="${CC.toFixed(1)}" stroke-dashoffset="${(CC * (1 - f)).toFixed(1)}" transform="rotate(-90 60 60)"/>
     ${soc != null ? `<text x="60" y="64" text-anchor="middle" class="rtn" font-size="28" font-weight="800" fill="var(--text)">${num(soc, 0)}<tspan font-size="14" fill="var(--muted)" dx="1">%</tspan></text>
       ${tg != null ? `<text x="60" y="81" text-anchor="middle" font-size="9.5" fill="var(--muted)" letter-spacing=".08em">${esc(C.target.replace("{p}", num(tg, 0)).toUpperCase())}</text>` : ""}`
-    : `<text x="60" y="64" text-anchor="middle" class="rtn" font-size="24" font-weight="800" fill="var(--text)">${num(ev.session_kwh || 0, 1)}</text>
+    : `<text x="60" y="64" text-anchor="middle" class="rtn" font-size="24" font-weight="800" fill="var(--text)">${num(ev.session_kwh ?? ev.charge?.kwh ?? 0, 1)}</text>
       <text x="60" y="81" text-anchor="middle" font-size="9.5" fill="var(--muted)">${ev.cap ? esc(C.cap.replace("{x}", num(ev.cap, 0))) : "kWh"}</text>`}</svg>`;
 }
 const T_GAR = {
@@ -4234,7 +4234,7 @@ function carCard(ev, f, X = null, K = null) {
   const last = X ? null : q.length ? new Date(q[q.length - 1].getTime() + qmin) : slots.length ? new Date(new Date(slots[slots.length - 1].t).getTime() + 3600000) : null;
   // the ring: the car's own level against its target - or, without it, what this charge has taken against "at most"
   const soc = ev.soc_known ? ev.soc : null, tg = ev.soc_known ? ev.target : null;
-  const frac = soc != null ? soc / 100 : ev.cap ? Math.min(1, (ev.session_kwh || 0) / ev.cap) : 0, tgF = tg != null ? tg / 100 : 1;
+  const frac = soc != null ? soc / 100 : ev.cap ? Math.min(1, (ev.session_kwh ?? ev.charge?.kwh ?? 0) / ev.cap) : 0, tgF = tg != null ? tg / 100 : 1;
   const R1 = 56, C1 = 2 * Math.PI * R1, lvl = 113 - frac * 94, tgY = 113 - tgF * 94;
   const wave = (y) => `M0 ${y} C10 ${y - 3} 20 ${y - 3} 30 ${y} S50 ${y + 3} 60 ${y} S80 ${y - 3} 90 ${y} S110 ${y + 3} 120 ${y} S140 ${y - 3} 150 ${y} S170 ${y + 3} 180 ${y} V140 H0Z`;
   const tk = Array.from({ length: 60 }, (_, i) => { const a = i * 6 * Math.PI / 180, r2 = i % 5 ? 65 : 66.5;
@@ -4256,7 +4256,7 @@ function carCard(ev, f, X = null, K = null) {
       <g transform="translate(37.2 30) scale(.9)" style="color:${plug || charging ? "var(--text)" : "var(--faint)"}">${CAR_IC}</g>
       ${soc != null ? `<text x="66" y="77" text-anchor="middle" class="rtn" font-size="24" font-weight="600" fill="var(--text)" letter-spacing="-.5">${num(soc, 0)}<tspan font-size="12" fill="var(--muted)" dx="1">%</tspan></text>
         <text x="66" y="93" text-anchor="middle" font-size="9.5" fill="var(--muted)" letter-spacing=".06em">${esc(C.target.replace("{p}", num(tg, 0)).toUpperCase())}</text>`
-      : `<text x="66" y="77" text-anchor="middle" class="rtn" font-size="21" font-weight="600" fill="var(--text)" letter-spacing="-.5">${num(ev.session_kwh || 0, 1)}</text>
+      : `<text x="66" y="77" text-anchor="middle" class="rtn" font-size="21" font-weight="600" fill="var(--text)" letter-spacing="-.5">${num(ev.session_kwh ?? ev.charge?.kwh ?? 0, 1)}</text>
         <text x="66" y="93" text-anchor="middle" font-size="9.5" fill="var(--muted)">${ev.cap ? esc(C.cap.replace("{x}", num(ev.cap, 0))) : "kWh"}</text>`}</svg>`;
   // the big line: charging now, ready at, or plug it in
   const ready = X ? (X.cf.ready ? String(X.cf.ready).slice(0, 5) : null) : ev.ready && ev.ready !== "00:00:00" ? String(ev.ready).slice(0, 5) : null;
