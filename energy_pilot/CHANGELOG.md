@@ -6,6 +6,16 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.58.0 – 2026-12-28
+- SolPlanet charging at the planned power: the power is kept for its 2-hour block unless it changes a lot – each small change rewrote the schedule, and the battery discharged for a few minutes in between (#399)
+- A ready time for the car now gets about an hour of spare charging, in the cheapest hours – a charge planned to the minute was left short by a late start (#395)
+- The car card and ring show the kWh charged even without a charged-energy sensor, counted from the charger's power (#342)
+- Cars: a search field for the car's level and plug sensor – the list showed at most 150, so on systems with many % sensors the car's could not be found (#355)
+- Prices: the price sensor you picked is shown at the top of Prices, with a link to change it (#217)
+- The price box in the energy designs puts kr/kWh on its own line instead of over the edge
+- A price written as "7.5e-05" (a near-zero price from Strømligning) is read as a price, not reported as unreadable (#402)
+- The "Energy Pilot has moved" repair gives the steps in the right order: download from the Energy-pilot repository first – removing the old one first uninstalls the integration
+
 ## 1.57.0 – 2026-12-28
 - Energy Pilot is now one package: install it from HACS (`https://github.com/Clahen86/Energy-pilot`, type Integration) and the app comes with it – adding the integration installs, starts and connects the app for you. The app store way works as before (integration 1.17.0)
 - Privacy: a new installation shares nothing with the developer until you answer a one-time question ("Help each other?"). If you never chose before, the question shows once on the front page – until then it works as before. A choice you already made is kept
