@@ -252,7 +252,7 @@ class PriceModel:
         return reset
 
     def _level(self, before: datetime) -> float | None:
-        day = [v for k, v in self.hist.items() if self.key(before - timedelta(hours=24)) <= k < self.key(before)]
+        day = [v for k, v in list(self.hist.items()) if self.key(before - timedelta(hours=24)) <= k < self.key(before)]
         return sum(day) / len(day) if len(day) >= 12 else None
 
     def simple(self, when: datetime) -> float | None:
