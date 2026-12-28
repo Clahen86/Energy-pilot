@@ -300,7 +300,7 @@
     },
     "moved_repo": {
       "title": "Energy Pilot er flyttet",
-      "description": "Energy Pilot er nu ét repository. Fjern det gamle \"Energy Pilot companion\" i HACS og tilføj {repo} i stedet (type Integration). Dine indstillinger og enheder bliver."
+      "description": "Energy Pilot er nu ét repository. Fjern ikke det gamle \"Energy Pilot companion\" i HACS først - så slettes integrationen. Tilføj {repo} (type Integration), download Energy Pilot derfra og genstart Home Assistant. Dine indstillinger og enheder bliver; det gamle repository kan også blive."
     }
   }
 }

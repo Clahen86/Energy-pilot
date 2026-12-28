@@ -300,7 +300,7 @@
     },
     "moved_repo": {
       "title": "Energy Pilot si è spostato",
-      "description": "Energy Pilot ora è un unico repository. In HACS rimuovi il vecchio \"Energy Pilot companion\" e aggiungi {repo} al suo posto (tipo Integrazione). Impostazioni ed entità restano."
+      "description": "Energy Pilot ora è un unico repository. Non rimuovere prima il vecchio \"Energy Pilot companion\" in HACS - disinstalla l'integrazione. Aggiungi {repo} (tipo Integrazione), scarica Energy Pilot da lì e riavvia Home Assistant. Impostazioni ed entità restano; anche il vecchio repository può restare."
     }
   }
 }
