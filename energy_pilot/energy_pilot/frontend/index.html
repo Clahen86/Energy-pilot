@@ -5721,9 +5721,15 @@ function carLookPicker(v) {
 }
 function carList(v, row) {
   const k = T_CARS[L] || T_CARS.en, list = v.cars || [];
-  const pick = (i, key, opts) => `<select data-car="${i}:${key}"><option value="">${esc(k.none)}</option>${opts.map((x) =>
-    `<option value="${esc(x.entity_id)}" ${list[i][key] === x.entity_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
-  return `<h4 class="bathead" style="margin-top:18px">${esc(k.t)}</h4><div class="muted" style="font-size:12px;margin-bottom:8px">${esc(k.h)}</div>
+  // The list holds at most 150 (#355: a Huawei system's many % sensors hid the car's) - the search field finds any
+  // sensor, and one picked there stays in the list
+  const pick = (i, key, opts) => { const cur = list[i][key], own = cur && !opts.some((x) => x.entity_id === cur)
+    ? [{ entity_id: cur, name: ((settings.all_sensors || []).find((c) => c.entity_id === cur) || {}).name || cur }] : [];
+    return `<select data-car="${i}:${key}"><option value="">${esc(k.none)}</option>${[...own, ...opts].map((x) =>
+    `<option value="${esc(x.entity_id)}" ${cur === x.entity_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+    <input class="rolefind" list="ep-car-all" data-carfind="${i}:${key}" placeholder="${T.findSensor}">`; };
+  const all = list.length ? `<datalist id="ep-car-all">${(settings.all_sensors || []).map((c) => `<option value="${esc(c.entity_id)}">${esc(c.name)}</option>`).join("")}</datalist>` : "";
+  return `${all}<h4 class="bathead" style="margin-top:18px">${esc(k.t)}</h4><div class="muted" style="font-size:12px;margin-bottom:8px">${esc(k.h)}</div>
     ${list.map((x, i) => `<div class="batbox"><h4 class="bathead">${esc(k.n.replace("{n}", i + 1))}${x.name ? ` · ${esc(x.name)}` : ""}</h4>
       ${row(k.name, "", `<input class="pname" data-cart="${i}:name" value="${esc(x.name || "")}">`)}
       ${row(k.soc, "", pick(i, "soc", settings.candidates.ev_soc || []))}
@@ -6753,6 +6759,12 @@ function wire() {
   document.querySelectorAll("[data-car],[data-carn],[data-cart]").forEach((el) => el.onchange = () => {
     const [i, key] = (el.dataset.car || el.dataset.carn || el.dataset.cart).split(":"), l = carsL();
     l[Number(i)][key] = el.dataset.carn ? (el.value === "" ? null : Number(el.value.replace(",", "."))) : el.value || null;
+    saveCars(l);
+  });
+  document.querySelectorAll("[data-carfind]").forEach((el) => el.onchange = () => {
+    const [i, key] = el.dataset.carfind.split(":"), v = el.value.trim(), l = carsL();
+    if (!(settings.all_sensors || []).some((c) => c.entity_id === v)) return;
+    l[Number(i)][key] = v;
     saveCars(l);
   });
   document.querySelectorAll("[data-carin]").forEach((el) => el.onchange = async () => { await api("/api/car_in", { part: el.dataset.carin, car: el.value }); await load(); render(); });
