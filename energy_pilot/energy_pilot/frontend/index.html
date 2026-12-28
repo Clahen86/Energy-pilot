@@ -1894,6 +1894,30 @@ const T_RLY = {
   pl: { t: "Przekaźnik przed ładowarką", h: "Jeśli ładowarka jest zasilana przez przekaźnik (np. Shelly): włączany przed ładowaniem, wyłączany po. Energy Pilot czeka, aż ładowarka będzie online", none: "Brak przekaźnika" },
   it: { t: "Relè davanti al caricatore", h: "Se il caricatore è alimentato tramite un relè (es. uno Shelly): acceso prima della carica, spento dopo. Energy Pilot attende che il caricatore sia online", none: "Nessun relè" },
 };
+// The charger's current, picked by hand when it isn't found by its name (an Alfen through Modbus, #233)
+const T_CUR = {
+  da: { t: "Strømstyrke", h: "Det der sætter laderens strøm (ampere)", auto: "Find selv", used: "Bruger: {x}", none: "Intet fundet – vælg laderens strømstyrke" },
+  en: { t: "Charging current", h: "What sets the charger's current (amperes)", auto: "Find it myself", used: "Using: {x}", none: "Nothing found – pick the charger's current" },
+  de: { t: "Ladestrom", h: "Was den Strom der Wallbox einstellt (Ampere)", auto: "Selbst finden", used: "Verwendet: {x}", none: "Nichts gefunden – wählen Sie den Ladestrom der Wallbox" },
+  fr: { t: "Courant de charge", h: "Ce qui règle le courant de la borne (ampères)", auto: "Trouver seul", used: "Utilise : {x}", none: "Rien trouvé – choisissez le courant de la borne" },
+  nl: { t: "Laadstroom", h: "Wat de stroom van de laadpaal instelt (ampère)", auto: "Zelf zoeken", used: "Gebruikt: {x}", none: "Niets gevonden – kies de laadstroom van de laadpaal" },
+  sv: { t: "Laddström", h: "Det som ställer in laddboxens ström (ampere)", auto: "Hitta själv", used: "Använder: {x}", none: "Inget hittat – välj laddboxens ström" },
+  nb: { t: "Ladestrøm", h: "Det som stiller laderens strøm (ampere)", auto: "Finn selv", used: "Bruker: {x}", none: "Ingenting funnet – velg laderens strøm" },
+  pl: { t: "Prąd ładowania", h: "To, co ustawia prąd ładowarki (ampery)", auto: "Znajdź sam", used: "Używa: {x}", none: "Nic nie znaleziono – wybierz prąd ładowarki" },
+  it: { t: "Corrente di carica", h: "Ciò che imposta la corrente del caricatore (ampere)", auto: "Trova da solo", used: "Usa: {x}", none: "Niente trovato – scegli la corrente del caricatore" },
+};
+function curPick(row, part, cur, attr) {
+  const cs = settings.charger_switches;
+  if (!cs) return "";
+  const C = T_CUR[L] || T_CUR.en, dev = cs.devices?.[part], used = cs.current_used?.[part];
+  // the charger's own controls first, then the rest in amperes
+  const opts = [...(cs.current_options || [])].sort((a, b) => (b.device === dev && !!dev) - (a.device === dev && !!dev));
+  if (!opts.length && !cur && !used) return "";
+  const nm = (e) => (opts.find((o) => o.entity_id === e) || {}).name || e;
+  const hint = cur || used ? C.used.replace("{x}", esc(nm(cur || used))) : cs.onoff?.[part] ? "" : C.none;
+  return row(C.t, C.h, `<select ${attr}><option value="">${C.auto}</option>${opts.map((o) =>
+    `<option value="${esc(o.entity_id)}" ${cur === o.entity_id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>${hint ? `<div class="muted">${hint}</div>` : ""}`);
+}
 function relayPick(row, cur, attr) {
   const R = T_RLY[L] || T_RLY.en, opts = settings.charger_switches?.options || [];
   if (!opts.length && !cur) return "";
@@ -5656,13 +5680,13 @@ const T_SWBTN = {
   sv: "Använder laddboxens egna knappar: {a} och {b} – ingen brytare behövs",
   nb: "Bruker laderens egne knapper: {a} og {b} – ingen bryter trengs",
 };
-function swPick(part, cur, attr) {
+function swPick(part, cur, attr, curPicked) {
   const cs = settings.charger_switches;
   if (!cs) return "";
   const S = T.sw, used = cs.used?.[part], opts = cs.options || [];
   const nm = (e) => (opts.find((o) => o.entity_id === e) || {}).name || e;
   const btn = !cur && !used ? cs.buttons?.[part] : null, BT = T_SWBTN[L] || T_SWBTN.en;
-  const hint = !cur && cs.native?.[part] ? "" : cur || used ? `${S.used.replace("{x}", esc(nm(cur || used)))}${cs.onoff?.[part] ? ` · ${S.onoff}` : ""}`
+  const hint = !cur && cs.native?.[part] ? "" : cur || used ? `${S.used.replace("{x}", esc(nm(cur || used)))}${cs.onoff?.[part] && !curPicked ? ` · ${S.onoff}` : ""}`
     : btn ? BT.replace("{a}", esc(btn[0])).replace("{b}", esc(btn[1])) : S.none;
   return `<select ${attr}><option value="">${S.auto}</option>${opts.map((o) =>
     `<option value="${esc(o.entity_id)}" ${cur === o.entity_id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select><div class="muted">${hint}</div>`;
@@ -5706,7 +5730,9 @@ function chargerList(v, row) {
       ${row((T.roles || {}).ev_soc || "Car battery (%)", "", pick(i, "soc", "ev_soc"))}
       ${x.soc ? row(T.y.size, "", `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="1" data-chgn="${i}:car_kwh" value="${x.car_kwh ?? ""}" placeholder="60"><i>kWh</i></span>`) : ""}
       ${row(T.y.charger, T.y.chargerH, `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="0.1" data-chgn="${i}:charger_kw" value="${x.charger_kw ?? ""}" placeholder="7.4"><i>kW</i></span>`)}
-      ${row(T.sw.t, T.sw.h, swPick(`car${i + 2}`, x.switch || "", `data-chg="${i}:switch"`))}
+      ${!(v.cars || []).length ? row((T_CARMAX[L] || T_CARMAX.en).t, carMaxHint(null), `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="0.1" data-chgn="${i}:max_kw" value="${x.max_kw ?? ""}" placeholder="–"><i>kW</i></span>`) : ""}
+      ${row(T.sw.t, T.sw.h, swPick(`car${i + 2}`, x.switch || "", `data-chg="${i}:switch"`, x.current))}
+      ${curPick(row, `car${i + 2}`, x.current || "", `data-chg="${i}:current"`)}
       ${relayPick(row, x.relay || "", `data-chg="${i}:relay"`)}
       <button class="link" data-chgdel="${i}">${c.remove}</button></div>`).join("")}
     ${list.length ? (() => { const o = ONECHG[L] || ONECHG.en, on = !!v.chargers_one; return `<div class="ctl" style="margin-top:12px"><div class="t"><b>${o.t}</b><span>${o.h}</span></div><button class="toggle ${on ? "on" : ""}" data-bool="chargers_one" data-def="false"></button></div>`; })() : ""}
@@ -5779,10 +5805,17 @@ function carList(v, row) {
       ${row(k.soc, "", pick(i, "soc", settings.candidates.ev_soc || []))}
       ${row(k.plug, k.plugH, pick(i, "plug", settings.car_plugs || []))}
       ${row(k.size, carSeen(x, k), `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="1" data-carn="${i}:car_kwh" value="${x.car_kwh ?? ""}" placeholder="60"><i>kWh</i></span>`)}
+      ${row((T_CARMAX[L] || T_CARMAX.en).t, carMaxHint(carSeenKw(x)), `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="0.1" data-carn="${i}:max_kw" value="${x.max_kw ?? ""}" placeholder="–"><i>kW</i></span>`)}
       ${carWhereRow(row, `<select data-car="${i}:home"><option value="">${esc((garT()).auto)}</option>${(settings.car_homes || []).map((o) =>
         `<option value="${esc(o.entity_id)}" ${x.home === o.entity_id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`)}
       <button class="link" data-cardel="${i}">${esc(k.remove)}</button></div>`).join("")}
     <button class="ghostbtn" data-caradd>${esc(k.add)}</button>`;
+}
+/** The car's learned charging power (kW, the median of its sure charges), or null. */
+function carSeenKw(x) {
+  const v = (x.kw_seen || []).filter((n) => typeof n === "number").sort((a, b) => a - b);
+  if (v.length < 3) return null;
+  return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
 }
 /** What the car was seen taking (its charges where it was sure which car it was) - how it is told apart. */
 function carSeen(x, k) {
@@ -5887,16 +5920,32 @@ document.addEventListener("click", (e) => {  // "Use it": the best time into the
   const inp = document.querySelector('[data-text="free_at"]');
   if (inp) { inp.value = b.dataset.freebest; inp.dispatchEvent(new Event("change", { bubbles: true })); }
 });
+// The most a car can take (#248): a car slower than its charger - the plan and the current never count on more
+const T_CARMAX = {
+  da: { t: "Bilens maks ladeeffekt", h: "Tom: laderens effekt", seen: "Lært: {x} kW" },
+  en: { t: "Car's max charging power", h: "Empty: the charger's power", seen: "Learned: {x} kW" },
+  de: { t: "Max. Ladeleistung des Autos", h: "Leer: die Leistung der Wallbox", seen: "Gelernt: {x} kW" },
+  fr: { t: "Puissance de charge max. de la voiture", h: "Vide : la puissance de la borne", seen: "Appris : {x} kW" },
+  nl: { t: "Max. laadvermogen van de auto", h: "Leeg: het vermogen van de laadpaal", seen: "Geleerd: {x} kW" },
+  sv: { t: "Bilens max laddeffekt", h: "Tom: laddboxens effekt", seen: "Inlärt: {x} kW" },
+  nb: { t: "Bilens maks ladeeffekt", h: "Tom: laderens effekt", seen: "Lært: {x} kW" },
+  it: { t: "Potenza di ricarica max dell'auto", h: "Vuoto: la potenza del caricatore", seen: "Appreso: {x} kW" },
+  pl: { t: "Maks. moc ładowania auta", h: "Puste: moc ładowarki", seen: "Wyuczono: {x} kW" },
+};
+function carMaxHint(kw) {
+  const k = T_CARMAX[L] || T_CARMAX.en;
+  return kw ? `${k.h} · ${k.seen.replace("{x}", num(kw, 1))}` : k.h;
+}
 const T_FREE = {
-  da: { t: "Gratis strøm", h: "Har dit elselskab givet dig gratis strøm på et tidspunkt, du har valgt i deres app? Skriv det her, så lader batteriet og bilen mest muligt i den tid" },
-  en: { t: "Free power", h: "Does your supplier give you free power at a time you picked in their app? Enter it here, and the battery and the car charge as much as they can then" },
-  de: { t: "Gratisstrom", h: "Gibt dir dein Anbieter Gratisstrom zu einer Zeit, die du in seiner App gewählt hast? Trag sie hier ein, dann laden Batterie und Auto in dieser Zeit so viel wie möglich" },
-  fr: { t: "Électricité gratuite", h: "Votre fournisseur vous offre de l'électricité gratuite à une heure choisie dans son appli ? Indiquez-la ici : la batterie et la voiture se chargent au maximum pendant ce temps" },
-  nl: { t: "Gratis stroom", h: "Geeft je leverancier je gratis stroom op een tijd die je in hun app hebt gekozen? Vul die hier in, dan laden de batterij en de auto in die tijd zoveel mogelijk" },
-  sv: { t: "Gratis el", h: "Ger ditt elbolag dig gratis el vid en tid du valt i deras app? Skriv in den här, så laddar batteriet och bilen så mycket som möjligt då" },
-  nb: { t: "Gratis strøm", h: "Gir strømselskapet deg gratis strøm på et tidspunkt du har valgt i appen deres? Skriv det inn her, så lader batteriet og bilen mest mulig i den tiden" },
-  it: { t: "Energia gratis", h: "Il tuo fornitore ti dà energia gratis in un orario scelto nella sua app? Inseriscilo qui: in quel periodo la batteria e l'auto si caricano il più possibile" },
-  pl: { t: "Darmowy prąd", h: "Sprzedawca daje ci darmowy prąd w czasie wybranym w jego aplikacji? Wpisz go tutaj, a magazyn i samochód naładują się wtedy jak najwięcej" },
+  da: { t: "Gratis strøm", h: "Har dit elselskab givet dig gratis strøm på et tidspunkt, du har valgt i deres app? Skriv det her, så lader batteriet og bilen mest muligt i den tid", w: "Gentag hver uge", wh: "Samme ugedag og tid hver uge, indtil du ændrer den" },
+  en: { t: "Free power", h: "Does your supplier give you free power at a time you picked in their app? Enter it here, and the battery and the car charge as much as they can then", w: "Repeat every week", wh: "The same weekday and time every week, until you change it" },
+  de: { t: "Gratisstrom", h: "Gibt dir dein Anbieter Gratisstrom zu einer Zeit, die du in seiner App gewählt hast? Trag sie hier ein, dann laden Batterie und Auto in dieser Zeit so viel wie möglich", w: "Jede Woche wiederholen", wh: "Jede Woche am selben Wochentag zur selben Zeit, bis du es änderst" },
+  fr: { t: "Électricité gratuite", h: "Votre fournisseur vous offre de l'électricité gratuite à une heure choisie dans son appli ? Indiquez-la ici : la batterie et la voiture se chargent au maximum pendant ce temps", w: "Répéter chaque semaine", wh: "Le même jour et à la même heure chaque semaine, jusqu'à ce que vous la changiez" },
+  nl: { t: "Gratis stroom", h: "Geeft je leverancier je gratis stroom op een tijd die je in hun app hebt gekozen? Vul die hier in, dan laden de batterij en de auto in die tijd zoveel mogelijk", w: "Elke week herhalen", wh: "Elke week op dezelfde dag en tijd, tot je het verandert" },
+  sv: { t: "Gratis el", h: "Ger ditt elbolag dig gratis el vid en tid du valt i deras app? Skriv in den här, så laddar batteriet och bilen så mycket som möjligt då", w: "Upprepa varje vecka", wh: "Samma veckodag och tid varje vecka, tills du ändrar den" },
+  nb: { t: "Gratis strøm", h: "Gir strømselskapet deg gratis strøm på et tidspunkt du har valgt i appen deres? Skriv det inn her, så lader batteriet og bilen mest mulig i den tiden", w: "Gjenta hver uke", wh: "Samme ukedag og tid hver uke, til du endrer den" },
+  it: { t: "Energia gratis", h: "Il tuo fornitore ti dà energia gratis in un orario scelto nella sua app? Inseriscilo qui: in quel periodo la batteria e l'auto si caricano il più possibile", w: "Ripeti ogni settimana", wh: "Lo stesso giorno e orario ogni settimana, finché non lo cambi" },
+  pl: { t: "Darmowy prąd", h: "Sprzedawca daje ci darmowy prąd w czasie wybranym w jego aplikacji? Wpisz go tutaj, a magazyn i samochód naładują się wtedy jak najwięcej", w: "Powtarzaj co tydzień", wh: "Ten sam dzień tygodnia i godzina co tydzień, dopóki tego nie zmienisz" },
 };
 // Finland, Helen Sähköverkko (#335): billed on the month's third highest hour, night hours (22-07) at 80 %
 const T_HELEN = {
@@ -6033,7 +6082,9 @@ function styleView() {
           `<option value="${esc(o.entity_id)}" ${v.car_home === o.entity_id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`) : ""); })()}
       ${row(y.charger, data?.ev?.charge_kw_seen ? (y.chargerSeen || "The car was seen taking {x} kW").replace("{x}", num(data.ev.charge_kw_seen, 1)) : y.chargerH, numIn("charger_kw", 7.4, "0.1", "kW"))}
       ${row(y.evSize || "Car battery", y.evSizeH || "", numIn("ev_battery_kwh", data?.ev?.car_kwh ?? 60, "0.1", "kWh"))}
-      ${row(T.sw.t, T.sw.h, swPick("car", v.ev_switch || "", `data-text="ev_switch"`))}
+      ${!(v.cars || []).length ? row((T_CARMAX[L] || T_CARMAX.en).t, carMaxHint(data?.ev?.charge_kw_seen), numIn("ev_car_max_kw", "–", "0.1", "kW")) : ""}
+      ${row(T.sw.t, T.sw.h, swPick("car", v.ev_switch || "", `data-text="ev_switch"`, v.ev_current))}
+      ${curPick(row, "car", v.ev_current || "", `data-text="ev_current"`)}
       ${relayPick(row, v.ev_relay || "", `data-text="ev_relay"`)}
       ${settings.roles.battery_soc ? row((CARNOB[L] || CARNOB.en).t + infoB("s_carnob"), (CARNOB[L] || CARNOB.en).h + (v.car_not_battery && control?.battery && control.battery.mode !== "control" ? `<br><em class="blk">⚠️ ${(CARNOB[L] || CARNOB.en).w.replace("{c}", T.modes.control).replace("{s}", T.modes.shadow)}</em>` : ""), tog("car_not_battery", false)) : ""}
       ${adv("car", `${hasSun ? row(y.followSun + infoB("s_follow"), y.followSunH, tog("ev_follow_sun", true)) : ""}
@@ -6066,7 +6117,8 @@ function styleView() {
         const tip = fb && fb.start ? (() => { const d = new Date(fb.start), loc = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
           return `<div class="muted" style="font-size:12px;margin-top:4px">${esc(kb.t.replace("{t}", d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })).replace("{x}", kr(fb.worth)))}
             <button class="link" data-freebest="${esc(loc)}">${esc(kb.use)}</button></div>`; })() : "";
-        return row(k.t, k.h, `<span class="times2"><input type="datetime-local" data-text="free_at" value="${esc(String(v.free_at || "").slice(0, 16))}">${numIn("free_min", "30", "5", "min")}</span>`) + tip; })() : ""}`)}
+        return row(k.t, k.h, `<span class="times2"><input type="datetime-local" data-text="free_at" value="${esc(String(v.free_at || "").slice(0, 16))}">${numIn("free_min", "30", "5", "min")}</span>`) + tip
+          + (v.free_at ? row(k.w, k.wh, tog("free_weekly")) : ""); })() : ""}`)}
     ${section("bolt", T.gen.secOff, T.gen.secOffH, `${row(T.gen.offgrid, T.gen.offgridH, tog("offgrid"))}
       ${v.offgrid ? `${row(T.gen.reserve, T.gen.reserveH, numIn("reserve_soc", 30, "5", "%"))}
         ${row(T.gen.emergency, T.gen.emergencyH, numIn("emergency_soc", 20, "5", "%"))}

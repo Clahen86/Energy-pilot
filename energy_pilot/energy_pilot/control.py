@@ -211,6 +211,8 @@ class Controller:
         self.car_house_only = False  # ... or covering only the house while that car charges (#259)
         self.lone_ok: dict[str, bool] = {}  # a charger's only switch may start it (found on its own device)
         self.chosen: dict[str, str] = {}  # the switch picked for a charger in the settings
+        self.currents: dict[str, str] = {}  # the current control picked for a charger in the settings (#233)
+        self.current_options: list[dict[str, Any]] = []
         self.relays: dict[str, str] = {}  # a relay that powers a charger (its contactor): on before it starts, off after it stops
         self.switch_options: list[dict[str, Any]] = []
         self._devices: dict[str, dict[str, Any]] = {}
@@ -976,6 +978,7 @@ class Controller:
         self.registry = entities  # for Settings → Runs cheaply (what to pick from)
         self._chosen_switches(entities, by_id, skip)
         self._charger_relatives(entities)  # after the chosen switch: its device's list is the one completed
+        self._chosen_currents(entities, by_id, skip)  # last: the picked current is used whatever was found
         try:
             from . import things as _things
 
@@ -1074,7 +1077,45 @@ class Controller:
         if self.platforms.get(part) in adapters.CHARGER_SERVICES:
             return True
         ents = self.entities.get(part) or []
-        return bool(self.auto_switch(part)) or bool(adapters.charger_buttons(ents)) or any(re.search(adapters.CHARGER_CURRENT, e) for e in ents)
+        return bool(self.auto_switch(part)) or bool(adapters.charger_buttons(ents)) or bool((getattr(self, "currents", None) or {}).get(part)) \
+            or any(re.search(adapters.CHARGER_CURRENT, e) for e in ents)
+
+    def _chosen_currents(self, entities: list[dict[str, Any]], by_id: dict[str, dict[str, Any]], skip: set[str]) -> None:
+        """The current control picked for a charger (Settings → Car → Current, #233): a number or a list (select)
+        that sets the charging current - used instead of the one guessed by its name. One gone from Home Assistant
+        or disabled is forgotten, as a chosen switch is (#318, #402): the charger's own is found again."""
+        from . import chargers
+
+        more = chargers.extras(self.ov.settings)
+        devs = {"car": getattr(self, "car_device", None)} | {p: (getattr(self, "car_devices", None) or {}).get(p) for p in self.car_parts()}
+        self.current_options = chargers.current_options(entities, self.ha.states, {d for d in devs.values() if d}, skip)
+        picked = {"car": self.ov.settings.get("ev_current")} | {p: c.get("current") for p, c in zip(self.car_parts(), more)}
+        self.currents = {}
+        gone = [p for p, e in picked.items() if isinstance(e, str) and e and by_id
+                and ((e not in by_id and e not in self.ha.states) or (by_id.get(e) or {}).get("disabled_by"))]
+        if gone:
+            upd: dict[str, Any] = {}
+            if "car" in gone:
+                upd["ev_current"] = None
+            if any(p != "car" for p in gone):
+                lst = [dict(c) if isinstance(c, dict) else c for c in (self.ov.settings.get("chargers") or [])]
+                live = [c for c in lst if isinstance(c, dict) and (c.get("power") or c.get("plug"))]
+                for p, c in zip(self.car_parts(), live):
+                    if p in gone:
+                        c["current"] = None
+                upd["chargers"] = lst
+            _LOGGER.info("The chosen charger current is gone from Home Assistant or disabled - finding the charger's own again (%s)", ", ".join(gone))
+            self.ov.save(upd)
+            picked = {p: (None if p in gone else e) for p, e in picked.items()}
+        for part, e in picked.items():
+            if isinstance(e, str) and re.match(r"(number|select)\.", e):
+                self.currents[part] = e
+                self.entities[part] = sorted(set(self.entities.get(part) or []) | {e})
+
+    def current_used(self, part: str) -> str | None:
+        """The current control this charger is set with now - picked, or found by itself (#233)."""
+        return (getattr(self, "currents", None) or {}).get(part) or adapters.found_current(
+            (getattr(self, "entities", None) or {}).get(part) or [], (getattr(self, "platforms", None) or {}).get(part))
 
     def _charger_relatives(self, entities: list[dict[str, Any]]) -> None:
         """A known charger whose control sits on a device next to it: Zaptec's current on its installation (the device
@@ -1147,7 +1188,9 @@ class Controller:
 
     def onoff(self, part: str) -> bool:
         """A charger that can only be switched on and off (a Shelly, a smart plug, or an Ohme / evcc / zappi through
-        its integration's mode): full power or nothing."""
+        its integration's mode): full power or nothing. A current picked in the settings (#233): never."""
+        if (getattr(self, "currents", None) or {}).get(part):
+            return False
         if getattr(self, "platforms", {}).get(part) in adapters.CHARGER_SERVICES:
             return bool(adapters.CHARGER_SERVICES[self.platforms[part]].get("onoff"))
         ents = getattr(self, "entities", {}).get(part) or []
@@ -2380,6 +2423,9 @@ class Controller:
                 st["batt_sun_w"] = reserve  # only the sun can fill it: it gets the sun first (what it takes - battfull.py)
             st["phase_room_a"] = getattr(self.ov, "phase_room_a", lambda: None)()  # the main fuse per phase (carspeed.py)
             st["min_a"] = self.min_amps("car")
+            from .chargers import car_max_kw
+
+            st["car_max_kw"] = car_max_kw(st, "car")  # the car can't take more than this (#248)
             st["car_on"] = ((getattr(self, "last", None) or {}).get("car") or {}).get("intent") in ("charge", "sun")  # told to charge (carspeed.car_draw)
             st["batt_keep_w"] = float(getattr(self, "_batt_keep_w", 0.0) or 0.0)  # the battery's planned share (carspeed.py)
             st["sun_held_w"] = self._sun_held_w()  # the sun held back now, from the light sensor (sunpot.py, #221)
@@ -2714,6 +2760,9 @@ class Controller:
                   "peak_kw": (self.engine.power_tariff() or {}).get("limit_kw") if getattr(self, "engine", None) else None,
                   "ev_follow_sun": c.get("follow_sun", st.get("ev_follow_sun", bool(self.ov.role("pv_power")))), "onoff": self.onoff(part),
                   "min_a": self.min_amps(part)}
+            from .chargers import car_max_kw
+
+            cs["car_max_kw"] = car_max_kw(st, part, c)  # the car can't take more than this (#248)
             cs["ev_mode"] = c.get("mode")  # each charger's own Cheapest/Sun choice
             cs["sun_held_w"] = self._sun_held_w()  # (what charger 1 took is in the house it sees already)
             if reserve is not None:
@@ -2850,7 +2899,7 @@ class Controller:
             return self._phase_call(part, want) + self._clamp(adapters.charger_calls(
                 want["intent"], self.entities.get(part, []), self.platforms.get(part), want["ctx"]["current"],
                 self.car_devices.get(part), self.ha.states, switch=self.auto_switch(part), chosen=self.chosen.get(part),
-                shared_circuit=self._shared_circuit(part)))
+                shared_circuit=self._shared_circuit(part), current_entity=(getattr(self, "currents", None) or {}).get(part)))
         if part == "car" and getattr(self, "car_timer", None) and want["intent"] != "timer":
             return []  # a car on its own timer is never started or stopped by a switch: its timer switch off charges it
         if want["intent"] == "timer":  # the car's own timer (cartimer.py)
@@ -2867,7 +2916,7 @@ class Controller:
         calls = self._clamp(adapters.charger_calls(
             want["intent"], self.entities["car"], self.platforms["car"], want["ctx"]["current"],
             getattr(self, "car_device", None), self.ha.states, switch=self.auto_switch("car"), chosen=self.chosen.get("car"),
-            shared_circuit=self._shared_circuit("car")))
+            shared_circuit=self._shared_circuit("car"), current_entity=(getattr(self, "currents", None) or {}).get("car")))
         # The charger test's steps are "start"/"stop" (selftest.py): an option it - or 3 other installations with the
         # same charger - found works is used instead.
         return self._phase_call("car", want) + self._fixed("car", "start" if want["intent"] == "charge" else "stop", calls)
@@ -4291,7 +4340,8 @@ class Controller:
     def min_amps(self, part: str) -> int | None:
         """The lowest current this charger and car keep charging at: the charger's own minimum, or what the self-test
         found (a car that stops at 6 A, and the charger then won't start again until it is plugged in anew - #89)."""
-        own = adapters.lowest_amps(getattr(self, "entities", {}).get(part, []), getattr(getattr(self, "ha", None), "states", {}))
+        own = adapters.lowest_amps(getattr(self, "entities", {}).get(part, []), getattr(getattr(self, "ha", None), "states", {}),
+                                   (getattr(self, "currents", None) or {}).get(part))
         learned = (self.ov.settings.get("car_min_a") or {}).get(part) if isinstance(self.ov.settings.get("car_min_a"), dict) else None
         plat = (adapters.CHARGER_SERVICES.get((getattr(self, "platforms", {}) or {}).get(part) or "") or {}).get("min_a")
         vals = [int(v) for v in (own, learned, plat) if isinstance(v, (int, float))]

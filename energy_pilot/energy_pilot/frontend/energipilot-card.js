@@ -952,26 +952,35 @@ ${this._carSel(1)}
     const pmin = Math.min(0, a.price_min ?? 0), pmax = (a.price_max || 1) * 1.08, emax = Math.max(1, ...hrs.map((h) => Math.max(h.sun || 0, h.house || 0))) * 1.15;
     const now = new Date(), col = (p) => { const x = (p - a.price_min) / Math.max(0.01, a.price_max - a.price_min); return `hsl(${Math.round(150 - 150 * x)} 70% ${x > .66 ? 60 : 52}%)`; };
     let ni = -1;
+    // the cars by name and each in its own colour (#274, report 20261228): the first charger's car (its own name, else
+    // its level's device - "Polestar 4") and the extra chargers' - the same colours as the app's plan
+    const carName = (p) => (p === "car" ? a.ev?.car?.name || a.ev?.name : (a.cars || [])[Number(String(p).slice(3)) - 2]?.name) || "";
+    const parts = [...new Set(hrs.flatMap((h) => Object.keys(h.car_by || {}).filter((k) => h.car_by[k] > 0)))]
+      .sort((x, y) => (x === "car" ? -1 : y === "car" ? 1 : x.localeCompare(y, undefined, { numeric: true })));
+    const CAR_COLS = ["var(--car)", "#fb923c", "#2dd4bf", "#a3e635"];
+    const carCol = (p) => CAR_COLS[Math.max(0, parts.indexOf(p)) % CAR_COLS.length];
+    const carBar = (h, i) => {
+      const ps = parts.filter((p) => (h.car_by || {})[p] > 0);
+      if (!ps.length) return h.car ? `<rect x="${i * W + 4}" y="${y0 + 8}" width="${W - 8}" height="3" rx="1.5" fill="var(--car)"/>` : "";
+      const w = (W - 8) / ps.length;
+      return ps.map((p, k) => `<rect x="${i * W + 4 + k * w}" y="${y0 + 8}" width="${w - (k < ps.length - 1 ? 1 : 0)}" height="3" rx="1.5" fill="${carCol(p)}"/>`).join("");
+    };
     const bars = hrs.map((h, i) => {
       const d = new Date(h.t), bh = h.price != null ? ((h.price - pmin) / (pmax - pmin)) * ph : 0, cur = d.getHours() === now.getHours() && d.getDate() === now.getDate();
       if (cur) ni = i;
       return `${h.price != null ? qBars(h, i * W + 4, W - 8, y0, (p) => ((p - pmin) / (pmax - pmin)) * ph, (p) => `rx="${h.q ? 1.5 : 2.5}" fill="${col(p)}" opacity="${d < now && !cur ? .25 : .85}"`) : ""}
         ${h.charge ? `<rect x="${i * W + 4}" y="${y0 + 3}" width="${W - 8}" height="3" rx="1.5" fill="var(--batt)"/>` : ""}
         ${h.export ? `<rect x="${i * W + 4}" y="${y0 + 3}" width="${W - 8}" height="3" rx="1.5" fill="var(--grid)"/>` : ""}
-        ${h.car ? `<rect x="${i * W + 4}" y="${y0 + 8}" width="${W - 8}" height="3" rx="1.5" fill="var(--car)"/>` : ""}
+        ${carBar(h, i)}
         ${d.getHours() % 6 === 0 ? `<text class="ax" x="${i * W + W / 2}" y="${H - 3}">${String(d.getHours()).padStart(2, "0")}</text>` : ""}
         ${d.getHours() === 0 && i ? `<line x1="${i * W}" x2="${i * W}" y1="${top}" y2="${y0}" class="day"/>` : ""}`;
     }).join("");
     const pts = (k) => hrs.map((h, i) => h[k] != null ? `${(i * W + W / 2).toFixed(1)},${(y0 - (h[k] / emax) * ph).toFixed(1)}` : null).filter(Boolean);
     const soc = hrs.map((h, i) => h.soc != null ? `${(i * W + W / 2).toFixed(1)},${(y0 - (h.soc / 100) * ph).toFixed(1)}` : null).filter(Boolean);
     const L = t.leg, dot = (c, x) => `<span><i style="background:${c}"></i>${x}</span>`;
-    // the cars by name (#274): the first charger's car and the extra chargers' - also with only one charging
-    const carName = (p) => (p === "car" ? a.ev?.car?.name : (a.cars || [])[Number(String(p).slice(3)) - 2]?.name) || "";
-    const parts = [...new Set(hrs.flatMap((h) => Object.keys(h.car_by || {}).filter((k) => h.car_by[k] > 0)))];
-    const carLeg = parts.map(carName).filter(Boolean).join(" / ") || L.car;
     this._planTip = hrs.map((h) => ({ t: h.t, price: h.price, q: h.q, charge: h.charge, export: h.export,
       cars: Object.keys(h.car_by || {}).filter((k) => h.car_by[k] > 0).map(carName).filter(Boolean), car: !!h.car }));
-    const legend = `<div class="lg">${dot("linear-gradient(90deg,hsl(150 70% 52%),hsl(0 70% 60%))", L.price)}${dot("var(--sun)", L.sun)}${dot("var(--ep-house)", L.house)}${soc.length > 1 ? dot("var(--batt)", L.soc) : ""}${hrs.some((h) => h.car) ? dot("var(--car)", esc(carLeg)) : ""}${hrs.some((h) => h.export) ? dot("var(--grid)", L.export) : ""}</div>`;
+    const legend = `<div class="lg">${dot("linear-gradient(90deg,hsl(150 70% 52%),hsl(0 70% 60%))", L.price)}${dot("var(--sun)", L.sun)}${dot("var(--ep-house)", L.house)}${soc.length > 1 ? dot("var(--batt)", L.soc) : ""}${parts.length ? parts.map((p) => dot(carCol(p), esc(carName(p) || L.car))).join("") : hrs.some((h) => h.car) ? dot("var(--car)", L.car) : ""}${hrs.some((h) => h.export) ? dot("var(--grid)", L.export) : ""}</div>`;
     const sun = pts("sun"), house = pts("house"), nx = ni >= 0 ? ni * W + (now.getMinutes() / 60) * W : null;
     const ck = CHEAP_T[lang(this._hass)] || CHEAP_T.en, today = new Date().toDateString();
     const cheap = (a.cheapest || []).slice(0, 3).map((c) => new Date(c)).sort((x, y) => x - y);

@@ -373,7 +373,7 @@ INTERNAL = {"install_id", "hand_back_due", "restore_values", "community", "lates
             "role_scale_for", "price_scale_for", "telemetry_sent", "first_seen", "first_control", "behind", "app_links"}
 # Numbers a setting can sensibly have: an unreadable one is left out (the old value stays), one outside is brought in.
 RANGES = {"battery_kwh": (0.5, 2000), "battery_min_soc": (0, 100), "import_limit_kw": (0, 1000), "fuse_a": (1, 400),
-          "battery_charge_kw": (0.1, 500), "battery_discharge_kw": (0.1, 500), "charger_kw": (0.5, 400), "ev_need_kwh": (0, 300),
+          "battery_charge_kw": (0.1, 500), "battery_discharge_kw": (0.1, 500), "charger_kw": (0.5, 400), "ev_car_max_kw": (0.5, 400), "ev_need_kwh": (0, 300),
           "ev_target": (10, 100), "ev_sun_target": (10, 100), "ev_battery_kwh": (1, 300), "reserve_soc": (0, 100),
           "emergency_soc": (0, 100), "gen_stop_soc": (0, 100), "markup": (-10000, 10000), "sell_bonus_pct": (0, 1000), "sell_bonus_from": (0, 23), "sell_bonus_to": (0, 23), "vat": (0, 100), "sell_price": (-10000, 10000),
           "sell_fee": (-10000, 10000), "battery_wear": (0, 10000), "battery_eff_pct": (50, 100), "battery_price": (0, 10_000_000)}
@@ -711,6 +711,10 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                             for p in parts if not c.auto_switch(p)
                             and (b := adapters.charger_buttons((getattr(c, "entities", None) or {}).get(p, [])))},
                 "native": {p: c.platforms.get(p) in adapters.CHARGER_SERVICES for p in parts},
+                # the current control (#233): what can set it, and what each charger uses now (picked or found)
+                "current_options": getattr(c, "current_options", None) or [],
+                "current_used": {p: c.current_used(p) for p in parts},
+                "devices": {p: (getattr(c, "car_device", None) if p == "car" else (getattr(c, "car_devices", None) or {}).get(p)) for p in parts},
                 "evcc": c.platforms.get("car") == "evcc_intg",
                 "evcc_api": (getattr(overview.engine, "evcc_state", None) is not None) if getattr(overview, "engine", None) else False}
 
@@ -770,7 +774,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         overview.save(body, "home_assistant" if "HomeAssistant" in ua or "aiohttp" in ua.lower() else "app")
         # "batteries": a second battery's controls are found at once - else only in the hourly round, and it stayed in
         # shadow, untested, for up to an hour (#176)
-        if overview.controller and ("ev_switch" in body or "ev_relay" in body or "chargers" in body or "things" in body or "things_dismissed" in body
+        if overview.controller and ("ev_switch" in body or "ev_relay" in body or "ev_current" in body or "chargers" in body or "things" in body or "things_dismissed" in body
                                     or "roles" in body or "battery_control_device" in body or "batteries" in body):
             try:
                 await overview.controller.discover()  # the chosen switch - or a charger picked by its sensors - is used at once

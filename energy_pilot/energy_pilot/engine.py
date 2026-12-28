@@ -853,16 +853,20 @@ def extra_kw(engine: Any, c: dict[str, Any], part: str) -> float:
     """What the plan counts on another charger to give: as set (7.4 kW if not), never more than it was seen to."""
     if hasattr(engine, "extra_kw"):
         return engine.extra_kw(c, part)
-    return float(c.get("charger_kw") or 7.4)
+    from .chargers import capped
+
+    return capped(float(c.get("charger_kw") or 7.4), engine.ov.settings, part, c)
 
 
 def car_kw(engine: Any) -> float:
     """What the plan counts on the (first) car to take in an hour: the charger's power as set, capped at what the
     car was seen to take (evsoc.charger_kw)."""
+    from .chargers import capped
     from .evsoc import charger_kw
 
     cs = getattr(engine, "car_size", None)
-    return charger_kw(engine.ov.settings, cs.charge_kw() if cs is not None and hasattr(cs, "charge_kw") else None)
+    kw = charger_kw(engine.ov.settings, cs.charge_kw() if cs is not None and hasattr(cs, "charge_kw") else None)
+    return capped(kw, engine.ov.settings, "car")  # never more than the car can take (#248)
 
 
 def carried_out(plan: Plan, hours: list[Hour], soc_now: float, b: Battery) -> list[tuple[float, float]]:
@@ -1794,9 +1798,11 @@ class Engine:
 
     def extra_kw(self, c: dict[str, Any], part: str) -> float:
         """What the plan counts on another charger to give: as set (7.4 kW if not), never more than it was seen to."""
+        from .chargers import capped
         from .evsoc import charger_kw
 
-        return charger_kw({"charger_kw": c.get("charger_kw")}, self.charger_power(c, part).kw())
+        kw = charger_kw({"charger_kw": c.get("charger_kw")}, self.charger_power(c, part).kw())
+        return capped(kw, self.ov.settings, part, c)  # never more than the car can take (#248)
 
     def grid_max_soc(self, kind: str) -> float:
         """How full the battery may be charged from the grid: as set, else 95 % (NMC 90 %). Every 14 days without a
@@ -3124,8 +3130,8 @@ class Engine:
         if _pd.apply(hours, now, self.ha.states):
             self.notes.append("power_down")
         if (fr := _pd.apply_free(hours, now, self.ha.states, getattr(self.ov, "settings", None))):
-            own = _pd.own_free(getattr(self.ov, "settings", None), now.tzinfo)
-            self.notes.append("free_own" if own and own[0] in fr else "power_up")
+            own = _pd.own_free(getattr(self.ov, "settings", None), now.tzinfo, now)
+            self.notes.append("free_own" if any(o in fr for o in own) else "power_up")
         # Axle Energy grid events (UK): paid export - the battery is full for it; Axle runs it meanwhile (axle.py).
         from . import axle as _axle
 

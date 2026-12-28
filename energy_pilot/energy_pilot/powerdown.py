@@ -90,8 +90,13 @@ async def join(ha: Any, states: dict[str, Any], now: datetime, done: set[str]) -
 FREE = ("_octoplus_power_up_events", "_octoplus_free_electricity_session_events")
 
 
-def own_free(settings: dict[str, Any] | None, tz: Any = None) -> list[dict[str, Any]]:
-    """Free power at a time the user chose in the supplier's app and typed in (Eneco's free half hour, #248)."""
+WEEKS_AHEAD = 2  # a weekly free time: the one running or next, and the week after - more than the plan looks ahead
+
+
+def own_free(settings: dict[str, Any] | None, tz: Any = None, now: datetime | None = None) -> list[dict[str, Any]]:
+    """Free power at a time the user chose in the supplier's app and typed in (Eneco's free half hour, #248). With
+    "Repeat every week" (free_weekly) the same weekday and time every week from then on - the one running now or next,
+    and the week after (on the clock: the same time of day through a change to or from summer time)."""
     s = _t((settings or {}).get("free_at"))
     if not s:
         return []
@@ -101,13 +106,29 @@ def own_free(settings: dict[str, Any] | None, tz: Any = None) -> list[dict[str, 
         mins = float((settings or {}).get("free_min") or 30)
     except (TypeError, ValueError):
         mins = 30.0
-    return [{"start": s, "end": s + timedelta(minutes=max(5.0, min(mins, 24 * 60)))}]
+    length = timedelta(minutes=max(5.0, min(mins, 24 * 60)))
+    if not (settings or {}).get("free_weekly"):
+        return [{"start": s, "end": s + length}]
+    if tz is not None and s.tzinfo is not None:
+        s = s.astimezone(tz)  # (weeks added on the home's clock)
+    if now is None:
+        now = datetime.now(s.tzinfo)
+    try:
+        n = max(0, (now - s - length) // timedelta(weeks=1) + 1)  # the first week not over yet
+    except TypeError:
+        n = 0  # a time without a zone against one with
+    out = []
+    for k in range(n, n + WEEKS_AHEAD):
+        start = s + timedelta(weeks=k)
+        out.append({"start": start, "end": start + length})
+    return out
 
 
-def free_sessions(states: dict[str, Any], tz: Any = None, settings: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def free_sessions(states: dict[str, Any], tz: Any = None, settings: dict[str, Any] | None = None,
+                  now: datetime | None = None) -> list[dict[str, Any]]:
     """The free sessions (start, end): the user's own first, then the new Power Up entity; the old one only when there
     is no new."""
-    return own_free(settings, tz) + _octopus_free(states, tz)
+    return own_free(settings, tz, now) + _octopus_free(states, tz)
 
 
 def _octopus_free(states: dict[str, Any], tz: Any = None) -> list[dict[str, Any]]:
@@ -130,7 +151,7 @@ def _octopus_free(states: dict[str, Any], tz: Any = None) -> list[dict[str, Any]
 def apply_free(hours: list[Any], now: datetime, states: dict[str, Any], settings: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """The part of each slot inside a free session costs nothing. Returns the sessions in the plan."""
     used = []
-    for ss in free_sessions(states, now.tzinfo, settings):
+    for ss in free_sessions(states, now.tzinfo, settings, now):
         try:
             if ss["end"] <= now:
                 continue

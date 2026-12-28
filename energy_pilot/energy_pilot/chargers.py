@@ -166,6 +166,34 @@ def size_kwh(c: dict[str, Any] | None) -> float | None:
     return v if 2 <= v <= 220 else None
 
 
+def _max_kw(v: Any) -> float | None:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if 0.5 <= f <= 400 else None
+
+
+def car_max_kw(settings: dict[str, Any], part: str, conf: dict[str, Any] | None = None) -> float | None:
+    """The most the car in this charger can take (kW), as the user gave it - a car slower than its charger (#248).
+    With a list of cars: the car's own ("max_kw"); else charger 1's car ("ev_car_max_kw") or the extra charger's own
+    ("max_kw" in its settings). None: not given - the charger's power (and what the car was seen to take) holds."""
+    from .carlist import car_in
+
+    car = car_in(settings, part)
+    if car is not None:
+        return _max_kw(car.get("max_kw"))
+    if part == "car":
+        return _max_kw(settings.get("ev_car_max_kw"))
+    return _max_kw((conf or {}).get("max_kw"))
+
+
+def capped(kw: float, settings: dict[str, Any], part: str, conf: dict[str, Any] | None = None) -> float:
+    """The charger's power, never above what the car in it can take."""
+    m = car_max_kw(settings, part, conf)
+    return min(kw, m) if m else kw
+
+
 def at_most(c: dict[str, Any]) -> float:
     """"At most per charge" for a car that can't tell how full it is: never more than its battery holds
     (an ID.3 of 60 kWh with the slider at 100 waited for 100 kWh and wasn't ready in time, #297)."""
@@ -250,6 +278,34 @@ NOT_CHARGER = re.compile(r"batter|inverter|discharg|grid_charg|ac_charg|force_ch
                          r"charge_port|cable_lock|" + _T + r"(sell|eco|lock|led|leds|light|lights|lys|screen|sound|beep|"
                          r"update|ota|sleep|seat|seats|valet|window|windows|door|doors|trunk|frunk)(?:_|$)|" + SMALL_CHARGED)
 CHARGER_MODEL = re.compile(r"charg|evse|wallbox|lader|laad|borne de|zappi|easee|keba|go-e|ohme|pod point|monta", re.I)
+
+
+def current_options(registry: list[dict[str, Any]], states: dict[str, Any], charger_devs: set[str],
+                    skip_devices: set[str]) -> list[dict[str, Any]]:
+    """What can set a charger's current (Settings → Car → Current, #233): every number and list (select) on a
+    charger's own device first, then numbers in amperes or named for current - never the inverter's or the battery's."""
+    out = []
+    for e in registry:
+        eid = e["entity_id"]
+        if not re.match(r"(number|select)\.", eid) or e.get("disabled_by") or eid not in states or e.get("platform") == "energy_pilot":
+            continue
+        dev = e.get("device_id") or ""
+        if dev and dev in skip_devices:
+            continue
+        a = states[eid].get("attributes") or {}
+        name = str(a.get("friendly_name") or eid)
+        amps = str(a.get("unit_of_measurement") or "").strip().upper() == "A"
+        named = re.search(r"current|ampere|amp|courant|strom", eid + " " + name.lower())
+        if dev and dev in charger_devs:
+            why = "charger"
+        elif eid.startswith("number.") and (amps or named):
+            why = "amps"
+        elif eid.startswith("select.") and named:
+            why = "amps"
+        else:
+            continue
+        out.append({"entity_id": eid, "name": name, "device": dev, "why": why})
+    return sorted(out, key=lambda r: (r["why"] != "charger", r["name"].lower()))
 
 
 def switch_options(registry: list[dict[str, Any]], devices: dict[str, dict[str, Any]], states: dict[str, Any],

@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.60.0 – 2026-12-28
+- Car control: pick the charger's current yourself under Control → Current, for chargers whose current Energy Pilot couldn't find (Alfen and others, #233)
+- Today's plan on the card: every car charging shows with its name and its own colour (#274)
+- Free power: "Repeat every week" keeps the same day and time each week (#248)
+- Each car can have its own max charging speed: Energy Pilot plans and charges with whichever is lower, the car or the charger (#248)
+
 ## 1.59.0 – 2026-12-28
 - Self-test: when the chosen profile misses controls but another one fits, it says "Your controls fit the profile X", with a button to use it. A cloud integration with nothing to set (Deye Cloud) is said to be read only (#232)
 - The car's fuse guard turned off now also turns off the per-phase fuse check – it stopped a Zappi again and again all night while the battery charged (#406)

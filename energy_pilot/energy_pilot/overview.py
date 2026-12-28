@@ -304,12 +304,12 @@ class Overview:
                          "quiet_from", "quiet_to", "quiet_battery", "quiet_car",
                          "quiet_battery_from", "quiet_battery_to", "quiet_car_from", "quiet_car_to",
                          # free power the supplier gives at a time chosen in its own app (Eneco, #248)
-                         "free_at", "free_min",
+                         "free_at", "free_min", "free_weekly",
                          # away from home (away.py - the "Away" button)
                          "away",
                          # a run Home Assistant starts by itself, told by energy_pilot.planned_run (plannedrun.py, #228)
                          "planned_runs",
-                         "control", "inverter_profile", "custom_profile", "battery_takeover", "ev_now", "ev_relay", "ev_target", "ev_limit", "ev_sun_target", "ev_trip", "ev_battery_kwh", "charger_phases", "ev_ready", "ev_ready_day", "ev_pause", "chargers_one", "car_not_battery", "supplier_ok", "supplier_car_ok", "not_twins", "ev_switch", "ev_phase_switch",
+                         "control", "inverter_profile", "custom_profile", "battery_takeover", "ev_now", "ev_relay", "ev_target", "ev_limit", "ev_sun_target", "ev_trip", "ev_battery_kwh", "charger_phases", "ev_ready", "ev_ready_day", "ev_pause", "chargers_one", "car_not_battery", "supplier_ok", "supplier_car_ok", "not_twins", "ev_switch", "ev_phase_switch", "ev_current", "ev_car_max_kw",
                          "batteries", "battery_dismissed", "chargers", "charger_dismissed", "battery_targets", "manual", "car_manual", "tariff_current", "tariff_show",
                          # more cars than chargers (carlist.py)
                          "cars", "car_in", "car_in_manual", "car_in_sure", "car_in_unsure", "car_soc0", "profile_switched", "own_limits",

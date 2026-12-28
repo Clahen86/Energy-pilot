@@ -2073,16 +2073,39 @@ def phase_control(entities: list[str], states: dict[str, Any] | None) -> dict[st
     return None
 
 
-def lowest_amps(entities: list[str], states: dict[str, Any] | None) -> int | None:
-    """The charger's lowest current when it only takes fixed steps (a select: 8/10/13/16 A) or has a minimum."""
-    for e in entities or []:
+def current_call(entity: str, value: Any, states: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Set a charger's current control: a number to the value, a list (select) to the highest step not above it.
+    A select can't be set to 0 A (a pause): nothing then."""
+    try:
+        amps = float(value)
+    except (TypeError, ValueError):
+        return []
+    if entity.startswith("select."):
+        opts = (((states or {}).get(entity) or {}).get("attributes") or {}).get("options") or []
+        opt = _amp_option(opts, amps) if amps > 0 else None
+        return [{"domain": "select", "service": "select_option", "data": {"entity_id": entity, "option": opt}}] if opt is not None else []
+    return [{"domain": "number", "service": "set_value", "data": {"entity_id": entity, "value": round(amps)}}]
+
+
+def found_current(entities: list[str], platform: str | None) -> str | None:
+    """The current control Energy Pilot found by itself for a charger (shown beside the picker, #233)."""
+    if platform in CHARGER_SERVICES:
+        pats = [pt for pt, kind, v in CHARGER_SERVICES[platform].get("charge") or [] if kind == "number" and v == "{current}"]
+        return next((e for pt in pats if (e := _find(pt, entities))), None)
+    return next((e for e in entities if hit(CHARGER_CURRENT, e)), None) or next((e for e in entities if hit(CHARGER_CURRENT_SELECT, e)), None)
+
+
+def lowest_amps(entities: list[str], states: dict[str, Any] | None, current_entity: str | None = None) -> int | None:
+    """The charger's lowest current when it only takes fixed steps (a select: 8/10/13/16 A) or has a minimum.
+    current_entity: the current control picked in the settings (#233) - only it is read."""
+    for e in [current_entity] if current_entity else entities or []:
         a = ((states or {}).get(e) or {}).get("attributes") or {}
-        if hit(CHARGER_CURRENT_SELECT, e):
+        if hit(CHARGER_CURRENT_SELECT, e) or (current_entity and e.startswith("select.")):
             vals = [int(m.group()) for o in a.get("options") or [] if (m := re.search(r"\d+", str(o))) and int(m.group()) > 0
                     and not re.search(r"ignore|off|disable", str(o), re.I)]
             if vals:
                 return min(vals)
-        elif hit(CHARGER_CURRENT, e) and a.get("min") not in (None, ""):
+        elif (hit(CHARGER_CURRENT, e) or current_entity) and a.get("min") not in (None, ""):
             try:
                 return int(float(a["min"]) + 0.999)
             except (TypeError, ValueError):
@@ -2144,14 +2167,30 @@ def charger_rest(platform: str | None, entities: list[str]) -> list[dict[str, An
 
 def charger_calls(intent: str, entities: list[str], platform: str | None, current: float,
                   device_id: str | None = None, states: dict[str, Any] | None = None,
-                  switch: str | None = None, chosen: str | None = None, shared_circuit: bool = False) -> list[dict[str, Any]]:
+                  switch: str | None = None, chosen: str | None = None, shared_circuit: bool = False,
+                  current_entity: str | None = None) -> list[dict[str, Any]]:
     """Start at a current, or stop - by the charger integration's own way where known, else its switch and number.
     A switch the user picked (chosen) is used as well with a known integration: an Easee that waits for a start
-    ("awaiting start") isn't started by "resume", but by the owner's own start/stop switch."""
+    ("awaiting start") isn't started by "resume", but by the owner's own start/stop switch.
+    current_entity: the current control picked in the settings (#233) - used instead of the one guessed by name."""
     # watts for a charger that takes its limit in W (Deye EVSE): three phases, down to whole 100 W as it steps
     ctx = {"current": round(current), "device_id": device_id or "", "watts": int(round(current) * 690 // 100 * 100)}
     if platform in CHARGER_SERVICES:
-        calls = resolve(CHARGER_SERVICES[platform][intent], entities, ctx)
+        steps = CHARGER_SERVICES[platform][intent]
+        own: list[dict[str, Any]] = []
+        if current_entity:
+            # The picked current takes the place of the integration's own current number (its {current} steps, and
+            # the same number's pause at 0 A - an Alfen); its other steps (switches, modes, services) stay as they are.
+            pats = {pt for k in ("charge", "stop") for pt, kind, v in CHARGER_SERVICES[platform].get(k) or []
+                    if kind == "number" and v == "{current}"}
+            mine = [st for st in steps if st[1] == "number" and st[0] in pats]
+            steps = [st for st in steps if st not in mine]
+            for _pt, _kind, v in mine:
+                own += current_call(current_entity, fill(v, ctx), states)
+            sets = any("{current}" in str(v) or "{watts}" in str(v) for _pt, _k, v in CHARGER_SERVICES[platform].get("charge") or [])
+            if intent == "charge" and not sets:
+                own += current_call(current_entity, ctx["current"], states)  # (an on/off integration: the current set first)
+        calls = own + resolve(steps, entities, ctx)
         if shared_circuit:  # another charger on the same circuit: only this charger's own limit
             calls = [c for c in calls if c.get("service") != "set_circuit_dynamic_limit"]
         if chosen and chosen.split(".")[0] in ("switch", "input_boolean") and \
@@ -2161,7 +2200,12 @@ def charger_calls(intent: str, entities: list[str], platform: str | None, curren
             calls.append({"domain": chosen.split(".")[0], "service": "turn_on" if on else "turn_off", "data": {"entity_id": chosen}})
         return calls
     switch = switch or charger_switch(entities)
-    number = next((e for e in entities if hit(CHARGER_CURRENT, e)), None)
+    if current_entity:  # picked in the settings (#233): only it
+        number = current_entity if current_entity.startswith("number.") else None
+        pick = current_entity if current_entity.startswith("select.") else None
+    else:
+        number = next((e for e in entities if hit(CHARGER_CURRENT, e)), None)
+        pick = next((e for e in entities if hit(CHARGER_CURRENT_SELECT, e)), None)
     calls = []
     # "pause" (on = paused) - but Wallbox's "pause_resume" is on while charging: turning it off paused the charger
     paused = switch is not None and hit(r"pause", switch) and not hit(r"pause_resume", switch)
@@ -2169,10 +2213,8 @@ def charger_calls(intent: str, entities: list[str], platform: str | None, curren
     if intent == "charge":
         if number:
             calls.append({"domain": "number", "service": "set_value", "data": {"entity_id": number, "value": round(current)}})
-        elif (sel := next((e for e in entities if hit(CHARGER_CURRENT_SELECT, e)), None)) and states is not None:
-            opts = ((states.get(sel) or {}).get("attributes") or {}).get("options") or []
-            if (opt := _amp_option(opts, current)) is not None:
-                calls.append({"domain": "select", "service": "select_option", "data": {"entity_id": sel, "option": opt}})
+        elif pick:
+            calls += current_call(pick, current, states)
         if switch:
             calls.append({"domain": "switch", "service": "turn_off" if paused else "turn_on", "data": {"entity_id": switch}})
         elif buttons:
