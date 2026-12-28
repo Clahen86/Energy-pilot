@@ -6,6 +6,14 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.59.0 – 2026-12-28
+- Self-test: when the chosen profile misses controls but another one fits, it says "Your controls fit the profile X", with a button to use it. A cloud integration with nothing to set (Deye Cloud) is said to be read only (#232)
+- The car's fuse guard turned off now also turns off the per-phase fuse check – it stopped a Zappi again and again all night while the battery charged (#406)
+- A charger switch you disabled is forgotten like a deleted one, so the charger's own buttons are used (#402)
+- The charger switch list no longer hides a charger whose own name has a word like "Solar" in it (Monta Ratio Solar Mid, #370)
+- The "Energy Pilot has moved" repair: staying on the old repository is fine, and switching is delete the integration, remove the old repository, download Energy-pilot, add the integration again (#231)
+- Fixed a rare error in the price model while it learned and new prices came in
+
 ## 1.58.1 – 2026-12-28
 - Car control: a charger steered by its own start and stop buttons (NexBlue on Modbus and others) now says so under Control – it said "none found", so it looked as if Energy Pilot couldn't steer it (#402)
 
