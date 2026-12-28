@@ -5632,12 +5632,26 @@ function capHint(v) {
   if (l) return y.sizeLearned.replace("{x}", num(l, 1));
   return settings.capacity_guess ? y.sizeH.replace("{x}", num(settings.capacity_guess, 1)) : y.sizeLearning;
 }
+// A charger steered by its own start and stop buttons (NexBlue Modbus, #318) - said, not "none found" (#402)
+const T_SWBTN = {
+  da: "Bruger laderens egne knapper: {a} og {b} – du behøver ingen kontakt",
+  en: "Uses the charger's own buttons: {a} and {b} – no switch needed",
+  de: "Nutzt die eigenen Tasten der Wallbox: {a} und {b} – kein Schalter nötig",
+  nl: "Gebruikt de eigen knoppen van de lader: {a} en {b} – geen schakelaar nodig",
+  fr: "Utilise les boutons de la borne : {a} et {b} – aucun interrupteur nécessaire",
+  it: "Usa i pulsanti del caricatore: {a} e {b} – nessun interruttore necessario",
+  pl: "Używa przycisków ładowarki: {a} i {b} – przełącznik niepotrzebny",
+  sv: "Använder laddboxens egna knappar: {a} och {b} – ingen brytare behövs",
+  nb: "Bruker laderens egne knapper: {a} og {b} – ingen bryter trengs",
+};
 function swPick(part, cur, attr) {
   const cs = settings.charger_switches;
   if (!cs) return "";
   const S = T.sw, used = cs.used?.[part], opts = cs.options || [];
   const nm = (e) => (opts.find((o) => o.entity_id === e) || {}).name || e;
-  const hint = !cur && cs.native?.[part] ? "" : cur || used ? `${S.used.replace("{x}", esc(nm(cur || used)))}${cs.onoff?.[part] ? ` · ${S.onoff}` : ""}` : S.none;
+  const btn = !cur && !used ? cs.buttons?.[part] : null, BT = T_SWBTN[L] || T_SWBTN.en;
+  const hint = !cur && cs.native?.[part] ? "" : cur || used ? `${S.used.replace("{x}", esc(nm(cur || used)))}${cs.onoff?.[part] ? ` · ${S.onoff}` : ""}`
+    : btn ? BT.replace("{a}", esc(btn[0])).replace("{b}", esc(btn[1])) : S.none;
   return `<select ${attr}><option value="">${S.auto}</option>${opts.map((o) =>
     `<option value="${esc(o.entity_id)}" ${cur === o.entity_id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select><div class="muted">${hint}</div>`;
 }

@@ -705,6 +705,11 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         parts = ["car", *c.car_parts()]
         return {"options": c.switch_options, "used": {p: c.auto_switch(p) for p in parts},
                 "onoff": {p: c.onoff(p) for p in parts},
+                # no switch, but the charger's own start and stop buttons (NexBlue Modbus, #318): it is steered by them -
+                # "none found" made it look uncontrollable, and an owner built a helper switch for it (#402)
+                "buttons": {p: [((c.ha.states.get(e) or {}).get("attributes") or {}).get("friendly_name") or e for e in b]
+                            for p in parts if not c.auto_switch(p)
+                            and (b := adapters.charger_buttons((getattr(c, "entities", None) or {}).get(p, [])))},
                 "native": {p: c.platforms.get(p) in adapters.CHARGER_SERVICES for p in parts},
                 "evcc": c.platforms.get("car") == "evcc_intg",
                 "evcc_api": (getattr(overview.engine, "evcc_state", None) is not None) if getattr(overview, "engine", None) else False}
