@@ -300,7 +300,7 @@
     },
     "moved_repo": {
       "title": "Energy Pilot a déménagé",
-      "description": "Energy Pilot est maintenant un seul dépôt. Ne supprimez pas d'abord l'ancien \"Energy Pilot companion\" dans HACS - cela désinstalle l'intégration. Ajoutez {repo} (type Intégration), téléchargez Energy Pilot depuis celui-ci et redémarrez Home Assistant. Vos réglages et entités restent ; l'ancien dépôt peut rester aussi."
+      "description": "Energy Pilot n'a plus qu'un seul dépôt. Rester sur l'ancien \"Energy Pilot companion\" ne pose aucun problème - il reçoit les mêmes mises à jour, vous pouvez donc ignorer ceci. Pour changer : 1) supprimez l'intégration Energy Pilot dans Appareils et services (vos réglages sont dans l'app, rien n'est perdu), 2) retirez \"Energy Pilot companion\" dans Marketplace, 3) ajoutez {repo} (type Intégration), téléchargez Energy Pilot et redémarrez Home Assistant, 4) ajoutez à nouveau l'intégration Energy Pilot - elle trouve l'app toute seule."
     }
   }
 }

@@ -300,7 +300,7 @@
     },
     "moved_repo": {
       "title": "Energy Pilot is verhuisd",
-      "description": "Energy Pilot is nu één repository. Verwijder de oude \"Energy Pilot companion\" in HACS niet eerst - dan wordt de integratie verwijderd. Voeg {repo} toe (type Integratie), download Energy Pilot daaruit en herstart Home Assistant. Je instellingen en entiteiten blijven; de oude repository mag ook blijven."
+      "description": "Energy Pilot is nu één repository. Op de oude \"Energy Pilot companion\" blijven is prima - die krijgt dezelfde updates, dus je kunt dit negeren. Overstappen: 1) verwijder de Energy Pilot-integratie onder Apparaten en diensten (je instellingen staan in de app, er gaat niets verloren), 2) verwijder \"Energy Pilot companion\" in Marketplace, 3) voeg {repo} toe (type Integratie), download Energy Pilot en herstart Home Assistant, 4) voeg de Energy Pilot-integratie opnieuw toe - die vindt de app zelf."
     }
   }
 }

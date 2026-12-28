@@ -300,7 +300,7 @@
     },
     "moved_repo": {
       "title": "Energy Pilot has moved",
-      "description": "Energy Pilot is now one repository. Don't remove the old \"Energy Pilot companion\" in HACS first - that uninstalls the integration. Add {repo} (type Integration), download Energy Pilot from it and restart Home Assistant. Your settings and entities stay; the old repository can stay too."
+      "description": "Energy Pilot is now one repository. Staying on the old \"Energy Pilot companion\" is fine - it gets the same updates, so you can ignore this. To switch: 1) delete the Energy Pilot integration under Devices & services (your settings are stored in the app, nothing is lost), 2) remove \"Energy Pilot companion\" in Marketplace, 3) add {repo} (type Integration), download Energy Pilot and restart Home Assistant, 4) add the Energy Pilot integration again - it finds the app by itself."
     }
   }
 }
