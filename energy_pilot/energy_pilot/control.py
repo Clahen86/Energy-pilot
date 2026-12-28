@@ -305,7 +305,7 @@ class Controller:
             # the time slot, a Sofar ME its mode after the windows - the owner's settings go back the same way.
             steps = self.profile_steps(part) or {}
             pool = self._pool(part)
-            for intent in ("charge", "export", "hold", "normal", "hold_sun"):
+            for intent in ("charge", "export", "hold", "normal", "hold_sun", "hold_car_sun"):
                 for pat, kind, _v in steps.get(intent) or []:
                     if kind in ("select", "number", "time", "on", "off", "grid") and (e := adapters._find(pat, pool)):
                         out.setdefault(e, kind)
@@ -350,7 +350,7 @@ class Controller:
             # One order for entities and registers together - the profile's (a Sofar ME's mode after its windows)
             order: list[str] = []
             pool = self._pool(part) if self.is_battery(part) else []
-            for intent in ("charge", "export", "hold", "normal", "hold_sun"):
+            for intent in ("charge", "export", "hold", "normal", "hold_sun", "hold_car_sun"):
                 for pat, _k, _v in (self.profile_steps(part) or {}).get(intent) or [] if self.is_battery(part) else []:
                     e = adapters._find(pat, pool)
                     key = e if e in values else (f"reg:{regs['controls'][pat]['addr']}" if regs and pat in regs["controls"]
@@ -1659,7 +1659,7 @@ class Controller:
             emma = p["behind_emma"]
             src = emma["force"] if self.ov.settings.get("emma_force") else emma  # the TOU refused: the timed charge
             return {i: src[i] for i in ("normal", "hold", "charge")}
-        steps = {i: p[i] for i in ("normal", "hold", "hold_sun", "charge", "export", "normal_nocharge") if i in p}
+        steps = {i: p[i] for i in ("normal", "hold", "hold_sun", "hold_car_sun", "charge", "export", "normal_nocharge") if i in p}
         gone = set((getattr(self.ov, "settings", None) or {}).get("refused_steps") or []) & set(p.get("may_refuse") or [])
         if part == "battery" and gone:  # a control this inverter refused (#282): left out, the rest still steers
             steps = {i: [s for s in v if s[0] not in gone] for i, v in steps.items()}
@@ -2768,6 +2768,10 @@ class Controller:
             return live + [{"domain": dom, "service": "turn_off", "data": {"entity_id": relay}}]
         return out
 
+    def _car_on_sun(self) -> bool:
+        """A car charging on the sun now (the first charger or any other)."""
+        return bool(getattr(self, "_sun_on", False)) or any((getattr(self, "_sun_on_more", None) or {}).values())
+
     def _calls(self, part: str, want: dict[str, Any]) -> list[dict[str, Any]]:
         if part == "generator":
             e = self.ov.role("generator_switch")
@@ -2781,6 +2785,10 @@ class Controller:
             key = want["intent"]
             if key == "hold" and want["ctx"].get("sell_sun") and steps.get("hold_sun"):
                 key = "hold_sun"
+            if key == "hold" and steps.get("hold_car_sun") and self._car_on_sun():
+                # Held while a car charges on the sun: the profile's own hold that leaves the sun to the car (GoodWe's
+                # "conserve" fills the battery from the sun first and the car took from the grid - report 371)
+                key = "hold_car_sun"
             # Normal without charging (the other battery is emptying, _share): the profile's own way where its normal
             # has no charge limit to set to 0 (SolarEdge's self-consumption, #106).
             if key == "charge" and part == "battery" and not self.emma_mode_ok():

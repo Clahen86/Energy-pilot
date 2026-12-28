@@ -13,6 +13,7 @@ Newest first. Each version lists what changed since the one before.
 - Self-test: when Octopus Intelligent's smart charge runs the charger, a car start that doesn't take now says so, with the two ways out (report)
 - Huawei: a Batteries device you picked yourself is used for charging, also when its controls sit partly on the inverter – thanks @Keen4e (#229)
 - Intelligent Octopus Go: a car charging mostly on the sun (a zappi's Eco/Eco+ in summer) is no longer taken as Octopus' cheap slot (report)
+- GoodWe EMS: while a car charges on the sun the battery rests (Battery standby), so the sun goes to the car – Conserve filled the battery first and the car took from the grid (report)
 
 ## 1.55.0 – 2026-12-27
 - "Start now" next to "Ready" on washing machines, dryers and dishwashers: starts at once whatever the price, replaces a planned start, still counts in the plan, and goes back to normal planning after the run. Only on machines Energy Pilot can start remotely (#226)

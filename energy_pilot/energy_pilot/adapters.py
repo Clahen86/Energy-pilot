@@ -1498,6 +1498,9 @@ PROFILES: dict[str, dict[str, Any]] = {
         # altogether, so a sunny day's surplus went to the grid instead of the battery (#371). Standby only where the
         # inverter has no conserve.
         "hold": [(r"select\..*ems_mode$", "select", "re:^conserve$|^battery_standby$|standby")],
+        # ... but while a car charges on the sun, conserve fills the battery from the sun first and the car takes from
+        # the grid (report 371): standby then - the battery rests, the sun goes to the car
+        "hold_car_sun": [(r"select\..*ems_mode$", "select", "re:^battery_standby$|standby")],
         "charge": [(r"number\..*ems_power_limit$", "number", "{power_w}"),
                    (r"select\..*ems_mode$", "select", "re:^charge_battery$")],
         # Selling from the battery (only when the user turns it on).
