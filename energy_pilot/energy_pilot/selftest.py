@@ -694,6 +694,8 @@ class SelfTest:
                 self._result(part, intent, "ok", seen={"session_kwh": round(s1 - s0, 2)})
                 return
             why = "car_no_reaction"  # (said about the charger and the car, not "the battery")
+            if _supplier_runs_car(getattr(getattr(self.ctl, "ha", None), "states", None) or {}):
+                why = "supplier_car"  # Octopus Intelligent's smart charge runs the charger through its own cloud (report 397)
         if why == "rejected" and err and not offline_kind:
             offline_kind = error_kind(err)  # for the developer: what kind of refusal (no names)
         rejected = [{"entity": c["data"].get("entity_id"), "value": c["data"].get("option", c["data"].get("value"))}
@@ -1076,6 +1078,14 @@ def power_still(states: dict[str, Any], entity: str | None, since: float) -> boo
     except (TypeError, ValueError):
         return False
     return bool(since) and changed < since
+
+
+def _supplier_runs_car(states: dict[str, Any]) -> bool:
+    """The energy supplier's smart charging is on (Octopus Intelligent's "smart charge" switch): its cloud runs the
+    charger (a Hypervolt, an Ohme...) and overrides what Energy Pilot sets - a start that didn't take is that, not the
+    charger or the car."""
+    return any(e.startswith("switch.") and e.endswith("intelligent_smart_charge") and (st or {}).get("state") == "on"
+               for e, st in states.items())
 
 
 def _meterless(ctl: Any, f: dict[str, Any]) -> bool:
