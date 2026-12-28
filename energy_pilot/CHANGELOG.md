@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.58.1 – 2026-12-28
+- Car control: a charger steered by its own start and stop buttons (NexBlue on Modbus and others) now says so under Control – it said "none found", so it looked as if Energy Pilot couldn't steer it (#402)
+
 ## 1.58.0 – 2026-12-28
 - SolPlanet charging at the planned power: the power is kept for its 2-hour block unless it changes a lot – each small change rewrote the schedule, and the battery discharged for a few minutes in between (#399)
 - A ready time for the car now gets about an hour of spare charging, in the cheapest hours – a charge planned to the minute was left short by a late start (#395)
