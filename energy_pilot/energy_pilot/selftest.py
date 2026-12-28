@@ -560,8 +560,11 @@ class SelfTest:
                 hlp = self.ctl.missing_help(part) if part == "battery" and hasattr(self.ctl, "missing_help") else None
             except Exception:  # noqa: BLE001
                 hlp = None
-            self._result(part, intent, "failed", why="no_controls", offline=f"{plat}:{n}"[:50],
-                         missing=list((hlp or {}).get("missing") or [])[:6])
+            hlp = hlp or {}
+            # a cloud integration that only reads (Deye Cloud) or a better-fitting profile, said plainly (#232)
+            self._result(part, intent, "failed", why="read_only" if hlp.get("read_only") else "no_controls", offline=f"{plat}:{n}"[:50],
+                         missing=[] if hlp.get("read_only") else list(hlp.get("missing") or [])[:6],
+                         **({"better": hlp["better"]} if hlp.get("better") else {}))
             return
         if hasattr(self.ctl, "wait_back"):  # one just gone for a moment (Sigenergy's Remote EMS, #239): back first
             await self.ctl.wait_back(calls)

@@ -64,6 +64,7 @@ def _chosen_device(p: dict, entities: list[dict]) -> tuple[str, str, list[str]] 
 # At the level itself (rounded up) the Fox charged from the grid at full power to get back above it (#347).
 HOLD_BELOW = 2
 SP_STEP_W, SP_STEP_SHARE = 500, 0.3  # SolPlanet's charge power only written again in a block when it moved this much (#399)
+CONTROL_DOMAINS = ("number", "select", "switch", "button", "time")  # what an integration can be steered through (#232)
 _LOGGER = logging.getLogger(__name__)
 EMMA_CHARGE_MIN = 20  # a charge behind a Huawei EMMA runs this long and is renewed while the plan charges (#278)
 CUR_REFUSED_S = 15 * 60  # a charger current refused: tried again after this long (#162)
@@ -1270,6 +1271,27 @@ class Controller:
         _LOGGER.info("The registers don't look like %s - not written by register (%s)", key, why)
         return {"why": why}  # (the reason is shown; nothing is written)
 
+    def better_profile(self, part: str = "battery") -> str | None:
+        """Another built-in profile that finds every control it needs on this inverter, when the one in use doesn't
+        (#232: an ESPHome Deye set to the Sunsynk add-on's profile). Only one made for this integration or these names."""
+        own = self.entities.get(part, []) if part != "battery" else self.entities.get("battery", [])
+        plat = self.platforms.get(part) or ""
+        best = None
+        for k, p in adapters.PROFILES.items():
+            if p.get("manual_only") or k == "custom":
+                continue
+            steps = {i: p[i] for i in ("normal", "hold", "charge") if i in p}
+            if not any(s[1] != "service" for st in steps.values() for s in st):
+                continue  # all by services: nothing on the inverter to tell it by
+            if not (p.get("platform") == plat or any(adapters.hit(p["match"], e) for e in own)):
+                continue
+            if adapters.missing(adapters.check(steps, own, p.get("optional") or [], self.services, self.regs.get(k))):
+                continue
+            if p.get("platform") == plat:
+                return k
+            best = best or k
+        return best
+
     def missing_help(self, part: str = "battery") -> dict[str, Any] | None:
         """What is missing, said plainly: the profile made for this inverter's model (also when another one is
         chosen), the controls it lacks in words, and - on Solarman - the definition file that has them."""
@@ -1290,6 +1312,11 @@ class Controller:
             return None
         out: dict[str, Any] = {"name": p.get("name") or use, "missing": sorted({registers.nice(m) for m in miss}),
                                "other": bool(made_for and made_for != key)}
+        own = self.entities.get(part, []) if part != "battery" else self.entities.get("battery", [])
+        if not any(e.split(".")[0] in CONTROL_DOMAINS for e in own):
+            out["read_only"] = True  # nothing to set at all (Deye Cloud, #232): no profile can steer it
+        elif (better := self.better_profile(part)) and better != key:
+            out["better"] = {"key": better, "name": adapters.PROFILES[better].get("name") or better}
         if self.platforms.get(part) == "solarman" and use in registers.MAPS:
             out["definition"] = " / ".join(dict.fromkeys(v["definition"] for v in registers.MAPS[use]))
             if why := (getattr(self, "regs_why", None) or {}).get(use):
