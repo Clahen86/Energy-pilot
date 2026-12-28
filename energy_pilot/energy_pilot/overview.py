@@ -345,7 +345,7 @@ class Overview:
             from .engine import iog_cheap_now, supplier_car_w
 
             now = datetime.now(ZoneInfo(self.ha.config.get("time_zone") or "UTC"))
-            iog = iog_cheap_now(self.ha.states, now, supplier_car_w(self.ha.states, fl, now), settings=self.settings)
+            iog = iog_cheap_now(self.ha.states, now, supplier_car_w(self.ha.states, fl, now), settings=self.settings, grid_w=fl.get("grid"))
         except (AttributeError, TypeError, ValueError):
             return price
         return min(price, iog) if iog is not None else price

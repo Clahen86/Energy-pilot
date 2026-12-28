@@ -1052,12 +1052,14 @@ def supplier_car_w(states: dict[str, Any], flow: dict[str, Any], now: datetime) 
 
 
 def iog_cheap_now(states: dict[str, Any], now: datetime, ev_w: float, prices: dict | None = None,
-                  settings: dict[str, Any] | None = None) -> float | None:
+                  settings: dict[str, Any] | None = None, grid_w: float | None = None) -> float | None:
     """Intelligent Octopus Go: the car charging in Octopus' own slot now - the whole house is on the cheap rate then,
     though the price sensor often still shows the peak (#204). The cheap rate, or None. Known by Octopus' dispatching
     sensor (on, or now inside a planned dispatch); without that sensor, by a car the supplier runs taking power."""
     if ev_w < CAR_CHARGING_W:
         return None
+    if grid_w is not None and grid_w < 0.5 * ev_w:
+        return None  # the car charges mostly on the sun (a zappi's Eco/Eco+ in summer): not an Octopus slot (report 383)
     from .control import other_car_in, supplier_runs_car
 
     if not supplier_runs_car(states) or (settings is not None and other_car_in(settings, states)):
@@ -3224,7 +3226,7 @@ class Engine:
                 self.see_dispatch(now, car_w)
                 seen = self.__dict__.setdefault("_iog_charged", set())
                 bh = dispatch_peak(bh, win_all, now, car_w, self.tz, seen)
-            if (iog := iog_cheap_now(self.ha.states, now, car_w, settings=self.ov.settings)) is not None:
+            if (iog := iog_cheap_now(self.ha.states, now, car_w, settings=self.ov.settings, grid_w=f.get("grid"))) is not None:
                 # the car charging in Octopus' slot now: the slot now is cheap for the whole house, the sensor's peak
                 # price or not (#204)
                 bh = [replace(h, price=min(h.price, iog)) if h.start <= now < h.start + timedelta(hours=h.length) else h for h in bh]

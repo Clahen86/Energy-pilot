@@ -46,3 +46,10 @@ def test_dispatch_sensor_on_or_planned_is_cheap():
     planned = {**RATE, "binary_sensor.octopus_energy_a_1_intelligent_dispatching": {"state": "off", "attributes": {"planned_dispatches": [
         {"start": (NOW - timedelta(minutes=15)).isoformat(), "end": (NOW + timedelta(minutes=45)).isoformat(), "charge_in_kwh": -3.5}]}}}
     assert iog_cheap_now(planned, NOW, 7485) == 0.066
+
+
+def test_a_car_on_the_sun_is_not_an_octopus_slot():
+    """Report 383: a zappi putting the summer's surplus into the car - the grid gives little: not Octopus' cheap slot."""
+    assert iog_cheap_now(RATE, NOW, 3000, grid_w=200) is None  # mostly sun
+    assert iog_cheap_now(RATE, NOW, 3000, grid_w=-500) is None  # selling while it charges
+    assert iog_cheap_now(RATE, NOW, 7400, grid_w=7600) == 0.066  # from the grid: the slot

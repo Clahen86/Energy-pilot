@@ -426,7 +426,7 @@ async def main() -> None:
                     if price is not None and price > 0 and any(ss["start"] <= now < ss["end"] for ss in _pdn.free_sessions(ha.states, now.tzinfo, overview.settings)):
                         price = 0.0
                     from .engine import iog_cheap_now, supplier_car_w  # Octopus' car slot now: the whole house on the cheap rate (#204)
-                    if price is not None and (iog := iog_cheap_now(ha.states, now, supplier_car_w(ha.states, f, now), prices, overview.settings)) is not None:
+                    if price is not None and (iog := iog_cheap_now(ha.states, now, supplier_car_w(ha.states, f, now), prices, overview.settings, f.get("grid"))) is not None:
                         price = min(price, iog)
                     if (aev := _ax.running(ha.states, now)) and aev["kind"] == "export":
                         sell = (sell or 0.0) + _ax.REWARD
