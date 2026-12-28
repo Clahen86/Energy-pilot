@@ -22,6 +22,5 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # the brand images are in the integration's own brand/ folder (Home Assistant 2025.x+), not in the
-          # home-assistant/brands repository
-          ignore: brands
+          # (no checks ignored: the default list needs them all - the brand images are in the integration's own
+          # brand/ folder, which the brands check accepts)
