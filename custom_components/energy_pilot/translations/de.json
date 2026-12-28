@@ -1,0 +1,306 @@
+{
+  "config": {
+    "step": {
+      "confirm": {
+        "title": "Energy Pilot",
+        "description": "Energy Pilots Schalter und Sensoren zu Home Assistant hinzufügen?"
+      },
+      "user": {
+        "title": "Energy Pilot",
+        "description": "Die Adresse der Energy-Pilot-App (Docker).",
+        "data": {
+          "url": "Adresse"
+        }
+      },
+      "reconfigure": {
+        "title": "Adresse von Energy Pilot",
+        "description": "Die Adresse der Energy-Pilot-App, falls sie umgezogen ist.",
+        "data": {
+          "url": "Adresse"
+        }
+      },
+      "app": {
+        "title": "Energy Pilot braucht seine App",
+        "description": "Energy Pilot braucht seine App – sie wird jetzt installiert. Auf Senden drücken: der App-Store wird hinzugefügt, die App installiert und gestartet. Das dauert ein paar Minuten."
+      },
+      "address": {
+        "title": "Energy Pilot",
+        "description": "Kein App-Store hier (Home Assistant Container oder Core): starte die Energy-Pilot-App selbst (Docker) und gib ihre Adresse an. So geht's: {readme_url}",
+        "data": {
+          "url": "Adresse"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Energy Pilot antwortet unter dieser Adresse nicht."
+    },
+    "abort": {
+      "already_configured": "Energy Pilot ist bereits hinzugefügt.",
+      "reconfigure_successful": "Die Adresse ist geändert.",
+      "install_failed": "Die Energy-Pilot-App konnte nicht installiert werden. Sieh unter Einstellungen → Apps nach oder installiere sie selbst: {readme_url}",
+      "start_failed": "Die Energy-Pilot-App ist installiert, startete aber nicht. Öffne Einstellungen → Apps → Energy Pilot und sieh ins Protokoll.",
+      "not_answering": "Die Energy-Pilot-App ist gestartet, antwortet aber noch nicht. Warte eine Minute und füge die Integration erneut hinzu."
+    },
+    "progress": {
+      "install": "Die Energy-Pilot-App wird installiert – das dauert ein paar Minuten …",
+      "start": "Die Energy-Pilot-App wird gestartet …",
+      "wait": "Warte, bis die Energy-Pilot-App antwortet …"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "decision": {
+        "name": "Entscheidung",
+        "state": {
+          "discharge": "Batterie versorgt das Haus",
+          "charge": "Batterie lädt",
+          "grid": "Lädt mit günstigem Strom",
+          "hold": "Hebt den Strom auf",
+          "export": "Verkauft Strom aus der Batterie"
+        }
+      },
+      "price_now": {
+        "name": "Preis jetzt"
+      },
+      "battery_target": {
+        "name": "Batterieziel"
+      },
+      "plan_saving": {
+        "name": "Plan spart"
+      },
+      "saved_yesterday": {
+        "name": "Gestern gespart"
+      },
+      "saved_today": {
+        "name": "Heute gespart"
+      },
+      "saved_month": {
+        "name": "Diesen Monat gespart"
+      },
+      "saved_year": {
+        "name": "Dieses Jahr gespart"
+      },
+      "saved_total": {
+        "name": "Insgesamt gespart"
+      },
+      "battery_cost": {
+        "name": "Kosten des Batteriestroms"
+      },
+      "next_battery_charge": {
+        "name": "Nächste Batterieladung"
+      },
+      "next_car_charge": {
+        "name": "Nächste Autoladung"
+      },
+      "next_battery_sell": {
+        "name": "Nächster Verkauf aus der Batterie"
+      },
+      "cheapest_hour": {
+        "name": "Günstigste Stunde"
+      },
+      "house_today": {
+        "name": "Hausverbrauch heute"
+      },
+      "solar_forecast_today": {
+        "name": "Solarprognose heute"
+      },
+      "solar_forecast_tomorrow": {
+        "name": "Solarprognose morgen"
+      },
+      "battery_runtime": {
+        "name": "Batterie reicht bis"
+      },
+      "price_level": {
+        "name": "Preisniveau",
+        "state": {
+          "cheap": "Günstig",
+          "mid": "Normal",
+          "dear": "Teuer"
+        }
+      },
+      "battery_health": {
+        "name": "Batteriezustand"
+      },
+      "car_next_charge": {
+        "name": "{car}: Nächste Ladung"
+      }
+    },
+    "switch": {
+      "charge_now": {
+        "name": "Jetzt laden"
+      },
+      "next_trip": {
+        "name": "100 % für die nächste Fahrt"
+      },
+      "car_charge_now": {
+        "name": "{car}: Jetzt laden"
+      },
+      "car_next_trip": {
+        "name": "{car}: 100 % für die nächste Fahrt"
+      },
+      "away": {
+        "name": "Abwesend"
+      }
+    },
+    "time": {
+      "ready_at": {
+        "name": "Fertig um"
+      },
+      "car_ready_at": {
+        "name": "{car}: Bereit um"
+      }
+    },
+    "number": {
+      "at_most": {
+        "name": "Höchstens"
+      },
+      "battery_min": {
+        "name": "Batterie-Minimum"
+      },
+      "charge_to": {
+        "name": "Auto laden bis"
+      },
+      "car_at_most": {
+        "name": "{car}: Höchstens"
+      },
+      "car_charge_to": {
+        "name": "{car}: Laden bis"
+      }
+    },
+    "select": {
+      "style": {
+        "name": "Stil",
+        "state": {
+          "cheapest": "Am günstigsten",
+          "solar": "Am meisten Sonne",
+          "safe": "Sicherheit",
+          "car_first": "Auto zuerst",
+          "battery_first": "Batterie zuerst"
+        }
+      },
+      "battery_mode": {
+        "name": "Batteriesteuerung",
+        "state": {
+          "shadow": "Schatten",
+          "control": "Steuern",
+          "off": "Aus"
+        }
+      },
+      "car_mode": {
+        "name": "Autosteuerung",
+        "state": {
+          "shadow": "Schatten",
+          "control": "Steuern",
+          "off": "Aus"
+        }
+      },
+      "car_in": {
+        "name": "Auto am Lader"
+      },
+      "car_car_in": {
+        "name": "{car}: Auto am Lader"
+      }
+    },
+    "button": {
+      "all_shadow": {
+        "name": "Alles zurück in den Schatten"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
+      }
+    },
+    "date": {
+      "away_until": {
+        "name": "Wieder zu Hause"
+      }
+    }
+  },
+  "services": {
+    "charge_to": {
+      "name": "Batterie laden auf",
+      "description": "Energy Pilot lädt die Batterie bis zur Uhrzeit auf diesen Stand, in den günstigsten Stunden davor - einmal, danach wie gewohnt. Z. B. vor einer geplanten Stromabschaltung.",
+      "fields": {
+        "soc": {
+          "name": "Stand",
+          "description": "Mindestens so viel in der Batterie"
+        },
+        "time": {
+          "name": "Bis",
+          "description": "Uhrzeit, zu der er erreicht sein muss"
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Leer = das nächste Mal, wenn es so spät ist"
+        }
+      }
+    },
+    "cancel_charge_to": {
+      "name": "Laden auf abbrechen",
+      "description": "Entfernt alle \"Batterie laden auf\"-Ziele"
+    },
+    "best_start": {
+      "name": "Beste Startzeit",
+      "description": "Die günstigste Zeit, etwas zu starten, das eine Weile läuft (Spülmaschine, Waschmaschine, Trockner), aus dem Plan von Energy Pilot mit deinem eigenen Sonnenüberschuss. Gibt die Zeit zurück; startet nichts.",
+      "fields": {
+        "run_hours": {
+          "name": "Laufzeit",
+          "description": "Wie lange es läuft, in Stunden"
+        },
+        "kwh": {
+          "name": "Energie",
+          "description": "Ungefähr wie viel es insgesamt braucht (kWh) – leer ist etwa 1 kW"
+        },
+        "finish_by": {
+          "name": "Fertig bis",
+          "description": "Bis dann muss es fertig sein"
+        },
+        "within_hours": {
+          "name": "Start innerhalb",
+          "description": "Muss innerhalb so vieler Stunden starten (Standard 24)"
+        }
+      }
+    },
+    "planned_run": {
+      "name": "Geplanter Lauf",
+      "description": "Teilt Energy Pilot mit, dass Home Assistant etwas selbst startet (eine Spülmaschine zur Zeit von Beste Startzeit). Energy Pilot zeigt es auf der Jetzt-Seite und rechnet den Strom im Plan mit - es startet nichts. Derselbe Name ersetzt den Lauf; er verschwindet nach dem Ende.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Was läuft, z. B. Spülmaschine"
+        },
+        "start": {
+          "name": "Start",
+          "description": "Wann es startet"
+        },
+        "minutes": {
+          "name": "Minuten",
+          "description": "Wie lange es läuft"
+        },
+        "kwh": {
+          "name": "Energie",
+          "description": "Ungefähr wie viel es insgesamt braucht (kWh) - leer: gelernt oder ca. 1 kW"
+        },
+        "cancel": {
+          "name": "Abbrechen",
+          "description": "Den Lauf mit diesem Namen entfernen"
+        }
+      }
+    }
+  },
+  "issues": {
+    "warnings": {
+      "title": "Energy Pilot hat etwas zum Ansehen",
+      "description": "Energy Pilot hat in seiner eigenen Prüfung {n} Punkt(e) gefunden, die den Plan verschlechtern oder die Steuerung stoppen. Öffne Energy Pilot: Jeder sagt, was falsch ist, und bietet eine Lösung. Diese Meldung verschwindet von selbst, wenn es behoben ist."
+    },
+    "unreachable": {
+      "title": "Energy Pilot antwortet nicht",
+      "description": "Home Assistant hat Energy Pilot unter {url} seit 15 Minuten nicht erreicht. Prüfe, ob die App läuft. Wenn sich die Adresse geändert hat, wähle Neu konfigurieren bei der Integration. Solange sie weg ist, werden Batterien, die der Begleiter überwacht, auf normal zurückgesetzt."
+    },
+    "moved_repo": {
+      "title": "Energy Pilot ist umgezogen",
+      "description": "Energy Pilot ist jetzt ein Repository. Entferne in HACS das alte \"Energy Pilot companion\" und füge stattdessen {repo} hinzu (Typ Integration). Deine Einstellungen und Entitäten bleiben."
+    }
+  }
+}

@@ -18,6 +18,17 @@
         "data": {
           "url": "Adres"
         }
+      },
+      "app": {
+        "title": "Energy Pilot heeft zijn app nodig",
+        "description": "Energy Pilot heeft zijn app nodig – die wordt nu geïnstalleerd. Druk op Verzenden: de app-winkel wordt toegevoegd, de app geïnstalleerd en gestart. Dit duurt een paar minuten."
+      },
+      "address": {
+        "title": "Energy Pilot",
+        "description": "Geen app-winkel hier (Home Assistant Container of Core): draai de Energy Pilot-app zelf (Docker) en geef het adres op. Hoe: {readme_url}",
+        "data": {
+          "url": "Adres"
+        }
       }
     },
     "error": {
@@ -25,7 +36,15 @@
     },
     "abort": {
       "already_configured": "Energy Pilot is al toegevoegd.",
-      "reconfigure_successful": "Het adres is gewijzigd."
+      "reconfigure_successful": "Het adres is gewijzigd.",
+      "install_failed": "De Energy Pilot-app kon niet worden geïnstalleerd. Kijk bij Instellingen → Apps, of installeer hem zelf: {readme_url}",
+      "start_failed": "De Energy Pilot-app is geïnstalleerd maar startte niet. Open Instellingen → Apps → Energy Pilot en bekijk het logboek.",
+      "not_answering": "De Energy Pilot-app is gestart maar antwoordt nog niet. Wacht een minuut en voeg de integratie opnieuw toe."
+    },
+    "progress": {
+      "install": "De Energy Pilot-app wordt geïnstalleerd – dit duurt een paar minuten …",
+      "start": "De Energy Pilot-app wordt gestart …",
+      "wait": "Wachten tot de Energy Pilot-app antwoordt …"
     }
   },
   "entity": {
@@ -278,6 +297,10 @@
     "unreachable": {
       "title": "Energy Pilot antwoordt niet",
       "description": "Home Assistant heeft Energy Pilot op {url} al 15 minuten niet bereikt. Controleer of de app draait. Is het adres veranderd, kies dan Opnieuw configureren bij de integratie. Zolang hij weg is, worden batterijen die de companion bewaakt weer normaal gezet."
+    },
+    "moved_repo": {
+      "title": "Energy Pilot is verhuisd",
+      "description": "Energy Pilot is nu één repository. Verwijder in HACS de oude \"Energy Pilot companion\" en voeg in plaats daarvan {repo} toe (type Integratie). Je instellingen en entiteiten blijven."
     }
   }
 }

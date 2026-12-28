@@ -1,0 +1,27 @@
+name: HACS
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 4 * * 1"
+
+jobs:
+  hassfest:
+    # Home Assistant's own check of the integration (manifest, strings, translations, services)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    # The repository as a HACS integration (custom_components/energy_pilot, hacs.json)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hacs/action@main
+        with:
+          category: integration
+          # the brand images are in the integration's own brand/ folder (Home Assistant 2025.x+), not in the
+          # home-assistant/brands repository
+          ignore: brands

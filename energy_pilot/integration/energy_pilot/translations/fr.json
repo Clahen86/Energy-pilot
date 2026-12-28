@@ -18,6 +18,17 @@
         "data": {
           "url": "Adresse"
         }
+      },
+      "app": {
+        "title": "Energy Pilot a besoin de son app",
+        "description": "Energy Pilot a besoin de son app – elle est installée maintenant. Appuyez sur Valider : la boutique d'apps est ajoutée, l'app installée et démarrée. Cela prend quelques minutes."
+      },
+      "address": {
+        "title": "Energy Pilot",
+        "description": "Pas de boutique d'apps ici (Home Assistant Container ou Core) : lancez vous-même l'app Energy Pilot (Docker) et indiquez son adresse. Comment : {readme_url}",
+        "data": {
+          "url": "Adresse"
+        }
       }
     },
     "error": {
@@ -25,7 +36,15 @@
     },
     "abort": {
       "already_configured": "Energy Pilot est déjà ajouté.",
-      "reconfigure_successful": "L'adresse est modifiée."
+      "reconfigure_successful": "L'adresse est modifiée.",
+      "install_failed": "L'app Energy Pilot n'a pas pu être installée. Voir Réglages → Apps, ou l'installer à la main : {readme_url}",
+      "start_failed": "L'app Energy Pilot est installée mais n'a pas démarré. Ouvrez Réglages → Apps → Energy Pilot et regardez son journal.",
+      "not_answering": "L'app Energy Pilot a démarré mais ne répond pas encore. Attendez une minute et ajoutez à nouveau l'intégration."
+    },
+    "progress": {
+      "install": "Installation de l'app Energy Pilot – cela prend quelques minutes …",
+      "start": "Démarrage de l'app Energy Pilot …",
+      "wait": "En attente de la réponse de l'app Energy Pilot …"
     }
   },
   "entity": {
@@ -278,6 +297,10 @@
     "unreachable": {
       "title": "Energy Pilot ne répond pas",
       "description": "Home Assistant n'a pas joint Energy Pilot à {url} depuis 15 minutes. Vérifiez que l'application tourne. Si son adresse a changé, choisissez Reconfigurer sur l'intégration. Pendant son absence, les batteries surveillées par le compagnon sont remises en normal."
+    },
+    "moved_repo": {
+      "title": "Energy Pilot a déménagé",
+      "description": "Energy Pilot est maintenant un seul dépôt. Dans HACS, supprimez l'ancien \"Energy Pilot companion\" et ajoutez {repo} à la place (type Intégration). Vos réglages et entités restent."
     }
   }
 }

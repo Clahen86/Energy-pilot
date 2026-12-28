@@ -18,6 +18,17 @@
         "data": {
           "url": "Adresse"
         }
+      },
+      "app": {
+        "title": "Energy Pilot trenger appen sin",
+        "description": "Energy Pilot trenger appen sin – den installeres nå. Trykk Send: appbutikken legges til, appen installeres og startes. Det tar noen minutter."
+      },
+      "address": {
+        "title": "Energy Pilot",
+        "description": "Ingen appbutikk her (Home Assistant Container eller Core): kjør Energy Pilot-appen selv (Docker) og oppgi adressen. Slik: {readme_url}",
+        "data": {
+          "url": "Adresse"
+        }
       }
     },
     "error": {
@@ -25,7 +36,15 @@
     },
     "abort": {
       "already_configured": "Energipilot er allerede lagt til.",
-      "reconfigure_successful": "Adressen er endret."
+      "reconfigure_successful": "Adressen er endret.",
+      "install_failed": "Energy Pilot-appen kunne ikke installeres. Se Innstillinger → Apper, eller installer den selv: {readme_url}",
+      "start_failed": "Energy Pilot-appen er installert, men startet ikke. Åpne Innstillinger → Apper → Energy Pilot og se loggen.",
+      "not_answering": "Energy Pilot-appen har startet, men svarer ikke ennå. Vent et minutt og legg til integrasjonen igjen."
+    },
+    "progress": {
+      "install": "Installerer Energy Pilot-appen – det tar noen minutter …",
+      "start": "Starter Energy Pilot-appen …",
+      "wait": "Venter på at Energy Pilot-appen svarer …"
     }
   },
   "entity": {
@@ -278,6 +297,10 @@
     "unreachable": {
       "title": "Energy Pilot svarer ikke",
       "description": "Home Assistant har ikke nådd Energy Pilot på {url} på 15 minutter. Sjekk at appen kjører. Har adressen endret seg, velg Rekonfigurer på integrasjonen. Mens den er borte, settes batterier som companion passer på tilbake til normal."
+    },
+    "moved_repo": {
+      "title": "Energy Pilot har flyttet",
+      "description": "Energy Pilot er nå ett repository. Fjern det gamle \"Energy Pilot companion\" i HACS og legg til {repo} i stedet (type Integrasjon). Innstillingene og enhetene dine blir værende."
     }
   }
 }

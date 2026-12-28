@@ -14,6 +14,8 @@ jobs:
           python-version: "3.13"
       # The same maths libraries as the add-on: the ML tests run too, not skipped
       - run: pip install pytest pytest-asyncio aiohttp holidays numpy pandas joblib "scikit-learn==1.9.1"
+      # the app's copy of the integration is the same as the source (scripts/sync_integration.py)
+      - run: python scripts/sync_integration.py --check
       - run: pytest -q tests
 
   companion:
@@ -28,7 +30,8 @@ jobs:
       # The AI tools' test sets up Home Assistant's conversation: whatever its manifest needs in this version
       # (read as a file: importing the component would need the very packages it lists)
       - run: pip install $(python -c "import json, pathlib, homeassistant; p = pathlib.Path(homeassistant.__file__).parent / 'components' / 'conversation' / 'manifest.json'; print(' '.join(json.loads(p.read_text()).get('requirements', [])))")
-      - run: mkdir -p custom_components && cp -r energy_pilot/integration/energy_pilot custom_components/ && touch custom_components/__init__.py
+      # the integration's one source is the repo root's custom_components/energy_pilot (what HACS installs)
+      - run: touch custom_components/__init__.py
       - run: python -m pytest -q tests_integration -c /dev/null --rootdir . -o asyncio_mode=auto
 
   docker:

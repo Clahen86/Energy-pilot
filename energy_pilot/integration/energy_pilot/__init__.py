@@ -313,6 +313,21 @@ def guard_calls(control: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     return {k: v for k, v in out.items() if v}
 
 
+def _moved_notice(hass: HomeAssistant) -> None:
+    """Installed from the old companion repository (its copy carries this marker): Energy Pilot is one repository now -
+    a repair says how to switch. The new repository's copy has no marker, so it never shows there."""
+    from pathlib import Path
+
+    from homeassistant.helpers import issue_registry as ir
+
+    if (Path(__file__).parent / "installed_from_old_repo").exists():
+        ir.async_create_issue(hass, DOMAIN, "moved_repo", is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                              translation_key="moved_repo", learn_more_url="https://github.com/Clahen86/Energy-pilot",
+                              translation_placeholders={"repo": "https://github.com/Clahen86/Energy-pilot"})
+    else:
+        ir.async_delete_issue(hass, DOMAIN, "moved_repo")
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     pilot = Pilot(hass, entry.data["url"])
     # The guard from before a restart: kept while the app doesn't answer (setup is then tried again and again by
@@ -322,6 +337,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await pilot.guard.load()
     await pilot.async_config_entry_first_refresh()
     entry.runtime_data = pilot
+    _moved_notice(hass)
     await _card(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     from . import llm_tools

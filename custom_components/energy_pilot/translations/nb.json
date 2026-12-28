@@ -1,0 +1,306 @@
+{
+  "config": {
+    "step": {
+      "confirm": {
+        "title": "Energipilot",
+        "description": "Legge til Energipilotens knapper og sensorer i Home Assistant?"
+      },
+      "user": {
+        "title": "Energipilot",
+        "description": "Adressen til Energipilot-appen (Docker).",
+        "data": {
+          "url": "Adresse"
+        }
+      },
+      "reconfigure": {
+        "title": "Energy Pilots adresse",
+        "description": "Adressen til Energy Pilot-appen, hvis den har flyttet.",
+        "data": {
+          "url": "Adresse"
+        }
+      },
+      "app": {
+        "title": "Energy Pilot trenger appen sin",
+        "description": "Energy Pilot trenger appen sin – den installeres nå. Trykk Send: appbutikken legges til, appen installeres og startes. Det tar noen minutter."
+      },
+      "address": {
+        "title": "Energy Pilot",
+        "description": "Ingen appbutikk her (Home Assistant Container eller Core): kjør Energy Pilot-appen selv (Docker) og oppgi adressen. Slik: {readme_url}",
+        "data": {
+          "url": "Adresse"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Energipilot svarer ikke på den adressen."
+    },
+    "abort": {
+      "already_configured": "Energipilot er allerede lagt til.",
+      "reconfigure_successful": "Adressen er endret.",
+      "install_failed": "Energy Pilot-appen kunne ikke installeres. Se Innstillinger → Apper, eller installer den selv: {readme_url}",
+      "start_failed": "Energy Pilot-appen er installert, men startet ikke. Åpne Innstillinger → Apper → Energy Pilot og se loggen.",
+      "not_answering": "Energy Pilot-appen har startet, men svarer ikke ennå. Vent et minutt og legg til integrasjonen igjen."
+    },
+    "progress": {
+      "install": "Installerer Energy Pilot-appen – det tar noen minutter …",
+      "start": "Starter Energy Pilot-appen …",
+      "wait": "Venter på at Energy Pilot-appen svarer …"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "decision": {
+        "name": "Beslutning",
+        "state": {
+          "discharge": "Batteriet forsyner huset",
+          "charge": "Batteriet lader",
+          "grid": "Lader med billig strøm",
+          "hold": "Sparer strømmen",
+          "export": "Selger strøm fra batteriet"
+        }
+      },
+      "price_now": {
+        "name": "Pris nå"
+      },
+      "battery_target": {
+        "name": "Batterimål"
+      },
+      "plan_saving": {
+        "name": "Planen sparer"
+      },
+      "saved_yesterday": {
+        "name": "Spart i går"
+      },
+      "saved_today": {
+        "name": "Spart i dag"
+      },
+      "saved_month": {
+        "name": "Spart denne måneden"
+      },
+      "saved_year": {
+        "name": "Spart i år"
+      },
+      "saved_total": {
+        "name": "Spart totalt"
+      },
+      "battery_cost": {
+        "name": "Batteriets kostpris"
+      },
+      "next_battery_charge": {
+        "name": "Neste lading av batteriet"
+      },
+      "next_car_charge": {
+        "name": "Neste lading av bilen"
+      },
+      "next_battery_sell": {
+        "name": "Neste salg fra batteriet"
+      },
+      "cheapest_hour": {
+        "name": "Billigste time"
+      },
+      "house_today": {
+        "name": "Husets forbruk i dag"
+      },
+      "solar_forecast_today": {
+        "name": "Solprognose i dag"
+      },
+      "solar_forecast_tomorrow": {
+        "name": "Solprognose i morgen"
+      },
+      "battery_runtime": {
+        "name": "Batteriet rekker til"
+      },
+      "price_level": {
+        "name": "Prisnivå",
+        "state": {
+          "cheap": "Billig",
+          "mid": "Normal",
+          "dear": "Dyr"
+        }
+      },
+      "battery_health": {
+        "name": "Batteriets helse"
+      },
+      "car_next_charge": {
+        "name": "{car}: Neste lading"
+      }
+    },
+    "switch": {
+      "charge_now": {
+        "name": "Lad nå"
+      },
+      "next_trip": {
+        "name": "100 % til neste tur"
+      },
+      "car_charge_now": {
+        "name": "{car}: Lad nå"
+      },
+      "car_next_trip": {
+        "name": "{car}: 100 % til neste tur"
+      },
+      "away": {
+        "name": "Borte"
+      }
+    },
+    "time": {
+      "ready_at": {
+        "name": "Klar kl."
+      },
+      "car_ready_at": {
+        "name": "{car}: Klar kl."
+      }
+    },
+    "number": {
+      "at_most": {
+        "name": "Høyst"
+      },
+      "battery_min": {
+        "name": "Batteriminimum"
+      },
+      "charge_to": {
+        "name": "Lad bilen til"
+      },
+      "car_at_most": {
+        "name": "{car}: Maks"
+      },
+      "car_charge_to": {
+        "name": "{car}: Lad til"
+      }
+    },
+    "select": {
+      "style": {
+        "name": "Stil",
+        "state": {
+          "cheapest": "Billigst mulig",
+          "solar": "Mest sol",
+          "safe": "Trygghet",
+          "car_first": "Bilen først",
+          "battery_first": "Batteriet først"
+        }
+      },
+      "battery_mode": {
+        "name": "Batteristyring",
+        "state": {
+          "shadow": "Skygge",
+          "control": "Styrer",
+          "off": "Av"
+        }
+      },
+      "car_mode": {
+        "name": "Bilstyring",
+        "state": {
+          "shadow": "Skygge",
+          "control": "Styrer",
+          "off": "Av"
+        }
+      },
+      "car_in": {
+        "name": "Bil i laderen"
+      },
+      "car_car_in": {
+        "name": "{car}: Bil i laderen"
+      }
+    },
+    "button": {
+      "all_shadow": {
+        "name": "Alt tilbake i skygge"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
+      }
+    },
+    "date": {
+      "away_until": {
+        "name": "Hjemme igjen"
+      }
+    }
+  },
+  "services": {
+    "charge_to": {
+      "name": "Lad batteriet til",
+      "description": "Energy Pilot lader batteriet til dette nivået før tidspunktet, i de billigste timene før - én gang, deretter som vanlig. F.eks. før et planlagt strømbrudd.",
+      "fields": {
+        "soc": {
+          "name": "Nivå",
+          "description": "Minst så mye på batteriet"
+        },
+        "time": {
+          "name": "Før kl.",
+          "description": "Tidspunktet det skal være nådd"
+        },
+        "date": {
+          "name": "Dato",
+          "description": "Tomt = neste gang klokka er det"
+        }
+      }
+    },
+    "cancel_charge_to": {
+      "name": "Avbryt lad til",
+      "description": "Fjerner alle \"lad batteriet til\"-mål"
+    },
+    "best_start": {
+      "name": "Beste starttid",
+      "description": "Den billigste tiden å starte noe som går en stund (oppvask, vask, tørketrommel), fra Energy Pilots plan med ditt eget soloverskudd regnet med. Gir tiden tilbake; starter ingenting.",
+      "fields": {
+        "run_hours": {
+          "name": "Går i",
+          "description": "Hvor lenge den går, i timer"
+        },
+        "kwh": {
+          "name": "Energi",
+          "description": "Omtrent hvor mye den bruker totalt (kWh) – tomt er ca. 1 kW"
+        },
+        "finish_by": {
+          "name": "Ferdig senest",
+          "description": "Den må være ferdig da"
+        },
+        "within_hours": {
+          "name": "Start innen",
+          "description": "Må starte innen så mange timer (standard 24)"
+        }
+      }
+    },
+    "planned_run": {
+      "name": "Planlagt kjøring",
+      "description": "Fortell Energy Pilot at Home Assistant selv starter noe (en oppvaskmaskin på tiden fra Beste starttid). Energy Pilot viser det på Nå-siden og regner med strømmen i planen - den starter ingenting. Samme navn igjen erstatter den; den forsvinner når den er ferdig.",
+      "fields": {
+        "name": {
+          "name": "Navn",
+          "description": "Hva som går, f.eks. Oppvaskmaskin"
+        },
+        "start": {
+          "name": "Start",
+          "description": "Når den starter"
+        },
+        "minutes": {
+          "name": "Minutter",
+          "description": "Hvor lenge den går"
+        },
+        "kwh": {
+          "name": "Energi",
+          "description": "Omtrent hvor mye den bruker totalt (kWh) - tomt: lært eller ca. 1 kW"
+        },
+        "cancel": {
+          "name": "Avbryt",
+          "description": "Fjern kjøringen med dette navnet"
+        }
+      }
+    }
+  },
+  "issues": {
+    "warnings": {
+      "title": "Energy Pilot har noe som må sjekkes",
+      "description": "Energy Pilot fant {n} ting i sin egen sjekk som gjør planen dårligere eller stopper styringen. Åpne Energy Pilot: hver av dem sier hva som er galt og tilbyr en løsning. Dette forsvinner av seg selv når det er fikset."
+    },
+    "unreachable": {
+      "title": "Energy Pilot svarer ikke",
+      "description": "Home Assistant har ikke nådd Energy Pilot på {url} på 15 minutter. Sjekk at appen kjører. Har adressen endret seg, velg Rekonfigurer på integrasjonen. Mens den er borte, settes batterier som companion passer på tilbake til normal."
+    },
+    "moved_repo": {
+      "title": "Energy Pilot har flyttet",
+      "description": "Energy Pilot er nå ett repository. Fjern det gamle \"Energy Pilot companion\" i HACS og legg til {repo} i stedet (type Integrasjon). Innstillingene og enhetene dine blir værende."
+    }
+  }
+}

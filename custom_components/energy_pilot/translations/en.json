@@ -1,0 +1,306 @@
+{
+  "config": {
+    "step": {
+      "confirm": {
+        "title": "Energy Pilot",
+        "description": "Add Energy Pilot's buttons and sensors to Home Assistant?"
+      },
+      "user": {
+        "title": "Energy Pilot",
+        "description": "The address of the Energy Pilot app (Docker).",
+        "data": {
+          "url": "Address"
+        }
+      },
+      "reconfigure": {
+        "title": "Energy Pilot's address",
+        "description": "The address of the Energy Pilot app, if it has moved.",
+        "data": {
+          "url": "Address"
+        }
+      },
+      "app": {
+        "title": "Energy Pilot needs its app",
+        "description": "Energy Pilot needs its app – it's installed now. Press Submit: the app store entry is added, the app is installed and started. This takes a few minutes."
+      },
+      "address": {
+        "title": "Energy Pilot",
+        "description": "No app store here (Home Assistant Container or Core): run the Energy Pilot app yourself (Docker) and give its address. How: {readme_url}",
+        "data": {
+          "url": "Address"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Energy Pilot isn't answering at that address."
+    },
+    "abort": {
+      "already_configured": "Energy Pilot is already added.",
+      "reconfigure_successful": "The address is changed.",
+      "install_failed": "The Energy Pilot app couldn't be installed. Check Settings → Apps, or install it by hand: {readme_url}",
+      "start_failed": "The Energy Pilot app is installed but didn't start. Open Settings → Apps → Energy Pilot and look at its log.",
+      "not_answering": "The Energy Pilot app started but isn't answering yet. Wait a minute and add the integration again."
+    },
+    "progress": {
+      "install": "Installing the Energy Pilot app – this takes a few minutes …",
+      "start": "Starting the Energy Pilot app …",
+      "wait": "Waiting for the Energy Pilot app to answer …"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "decision": {
+        "name": "Decision",
+        "state": {
+          "discharge": "Battery powers the house",
+          "charge": "Battery charges",
+          "grid": "Charging with cheap power",
+          "hold": "Saving the power",
+          "export": "Selling power from the battery"
+        }
+      },
+      "price_now": {
+        "name": "Price now"
+      },
+      "battery_target": {
+        "name": "Battery target"
+      },
+      "plan_saving": {
+        "name": "Plan saves"
+      },
+      "saved_yesterday": {
+        "name": "Saved yesterday"
+      },
+      "saved_today": {
+        "name": "Saved today"
+      },
+      "saved_month": {
+        "name": "Saved this month"
+      },
+      "saved_year": {
+        "name": "Saved this year"
+      },
+      "saved_total": {
+        "name": "Saved in all"
+      },
+      "battery_cost": {
+        "name": "Battery power cost"
+      },
+      "next_battery_charge": {
+        "name": "Next battery charge"
+      },
+      "next_car_charge": {
+        "name": "Next car charge"
+      },
+      "next_battery_sell": {
+        "name": "Next battery sale"
+      },
+      "cheapest_hour": {
+        "name": "Cheapest hour"
+      },
+      "house_today": {
+        "name": "House use today"
+      },
+      "solar_forecast_today": {
+        "name": "Solar forecast today"
+      },
+      "solar_forecast_tomorrow": {
+        "name": "Solar forecast tomorrow"
+      },
+      "battery_runtime": {
+        "name": "Battery lasts until"
+      },
+      "price_level": {
+        "name": "Price level",
+        "state": {
+          "cheap": "Cheap",
+          "mid": "Normal",
+          "dear": "Dear"
+        }
+      },
+      "battery_health": {
+        "name": "Battery health"
+      },
+      "car_next_charge": {
+        "name": "{car}: Next charge"
+      }
+    },
+    "switch": {
+      "charge_now": {
+        "name": "Charge now"
+      },
+      "next_trip": {
+        "name": "100 % for next trip"
+      },
+      "car_charge_now": {
+        "name": "{car}: Charge now"
+      },
+      "car_next_trip": {
+        "name": "{car}: 100 % for next trip"
+      },
+      "away": {
+        "name": "Away"
+      }
+    },
+    "time": {
+      "ready_at": {
+        "name": "Ready at"
+      },
+      "car_ready_at": {
+        "name": "{car}: Ready at"
+      }
+    },
+    "number": {
+      "at_most": {
+        "name": "At most"
+      },
+      "battery_min": {
+        "name": "Battery minimum"
+      },
+      "charge_to": {
+        "name": "Charge car to"
+      },
+      "car_at_most": {
+        "name": "{car}: At most"
+      },
+      "car_charge_to": {
+        "name": "{car}: Charge to"
+      }
+    },
+    "select": {
+      "style": {
+        "name": "Style",
+        "state": {
+          "cheapest": "Cheapest",
+          "solar": "Most sun",
+          "safe": "Safety",
+          "car_first": "Car first",
+          "battery_first": "Battery first"
+        }
+      },
+      "battery_mode": {
+        "name": "Battery control",
+        "state": {
+          "shadow": "Shadow",
+          "control": "Control",
+          "off": "Off"
+        }
+      },
+      "car_mode": {
+        "name": "Car control",
+        "state": {
+          "shadow": "Shadow",
+          "control": "Control",
+          "off": "Off"
+        }
+      },
+      "car_in": {
+        "name": "Car in charger"
+      },
+      "car_car_in": {
+        "name": "{car}: Car in charger"
+      }
+    },
+    "button": {
+      "all_shadow": {
+        "name": "Everything back to shadow"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
+      }
+    },
+    "date": {
+      "away_until": {
+        "name": "Home again"
+      }
+    }
+  },
+  "services": {
+    "charge_to": {
+      "name": "Charge battery to",
+      "description": "Energy Pilot fills the battery to this level by the time, in the cheapest hours before it - once, then back to normal. For a planned power cut, for example.",
+      "fields": {
+        "soc": {
+          "name": "Level",
+          "description": "At least this much in the battery"
+        },
+        "time": {
+          "name": "By",
+          "description": "The time it must be reached"
+        },
+        "date": {
+          "name": "Date",
+          "description": "Leave empty for the next time it is that time"
+        }
+      }
+    },
+    "cancel_charge_to": {
+      "name": "Cancel charge to",
+      "description": "Drops all \"charge battery to\" targets"
+    },
+    "best_start": {
+      "name": "Best start time",
+      "description": "The cheapest time to start something that runs a while (dishwasher, washing machine, dryer), from Energy Pilot's plan with your own spare sun counted. Gives the time back; it starts nothing.",
+      "fields": {
+        "run_hours": {
+          "name": "Runs for",
+          "description": "How long it runs, in hours"
+        },
+        "kwh": {
+          "name": "Energy",
+          "description": "About how much it uses in all (kWh) - leave empty for about 1 kW"
+        },
+        "finish_by": {
+          "name": "Finished by",
+          "description": "It must be done by then"
+        },
+        "within_hours": {
+          "name": "Start within",
+          "description": "Must start within this many hours (default 24)"
+        }
+      }
+    },
+    "planned_run": {
+      "name": "Planned run",
+      "description": "Tell Energy Pilot that Home Assistant will start something by itself (a dishwasher at the time Best start time gave). Energy Pilot shows it on the Now page and counts its power in the plan - it starts nothing. The same name again replaces it; it clears itself when it is over.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "What runs, e.g. Dishwasher"
+        },
+        "start": {
+          "name": "Start",
+          "description": "When it starts"
+        },
+        "minutes": {
+          "name": "Minutes",
+          "description": "How long it runs"
+        },
+        "kwh": {
+          "name": "Energy",
+          "description": "About how much it uses in all (kWh) - leave empty for a learned or ~1 kW guess"
+        },
+        "cancel": {
+          "name": "Cancel",
+          "description": "Remove the run with this name"
+        }
+      }
+    }
+  },
+  "issues": {
+    "warnings": {
+      "title": "Energy Pilot has something to look at",
+      "description": "Energy Pilot found {n} thing(s) in its own check that make the plan worse or stop it steering. Open Energy Pilot: each one says what is wrong and offers a fix. This goes away by itself when it is fixed."
+    },
+    "unreachable": {
+      "title": "Energy Pilot isn't answering",
+      "description": "Home Assistant hasn't reached Energy Pilot at {url} for 15 minutes. Check that the app is running. If its address has changed, choose Reconfigure on the integration. While it is away, batteries the companion guards are put back to normal."
+    },
+    "moved_repo": {
+      "title": "Energy Pilot has moved",
+      "description": "Energy Pilot is now one repository. In HACS, remove the old \"Energy Pilot companion\" repository and add {repo} instead (type Integration). Your settings and entities stay."
+    }
+  }
+}

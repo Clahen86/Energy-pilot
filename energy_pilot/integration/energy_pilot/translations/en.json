@@ -18,6 +18,17 @@
         "data": {
           "url": "Address"
         }
+      },
+      "app": {
+        "title": "Energy Pilot needs its app",
+        "description": "Energy Pilot needs its app – it's installed now. Press Submit: the app store entry is added, the app is installed and started. This takes a few minutes."
+      },
+      "address": {
+        "title": "Energy Pilot",
+        "description": "No app store here (Home Assistant Container or Core): run the Energy Pilot app yourself (Docker) and give its address. How: {readme_url}",
+        "data": {
+          "url": "Address"
+        }
       }
     },
     "error": {
@@ -25,7 +36,15 @@
     },
     "abort": {
       "already_configured": "Energy Pilot is already added.",
-      "reconfigure_successful": "The address is changed."
+      "reconfigure_successful": "The address is changed.",
+      "install_failed": "The Energy Pilot app couldn't be installed. Check Settings → Apps, or install it by hand: {readme_url}",
+      "start_failed": "The Energy Pilot app is installed but didn't start. Open Settings → Apps → Energy Pilot and look at its log.",
+      "not_answering": "The Energy Pilot app started but isn't answering yet. Wait a minute and add the integration again."
+    },
+    "progress": {
+      "install": "Installing the Energy Pilot app – this takes a few minutes …",
+      "start": "Starting the Energy Pilot app …",
+      "wait": "Waiting for the Energy Pilot app to answer …"
     }
   },
   "entity": {
@@ -278,6 +297,10 @@
     "unreachable": {
       "title": "Energy Pilot isn't answering",
       "description": "Home Assistant hasn't reached Energy Pilot at {url} for 15 minutes. Check that the app is running. If its address has changed, choose Reconfigure on the integration. While it is away, batteries the companion guards are put back to normal."
+    },
+    "moved_repo": {
+      "title": "Energy Pilot has moved",
+      "description": "Energy Pilot is now one repository. In HACS, remove the old \"Energy Pilot companion\" repository and add {repo} instead (type Integration). Your settings and entities stay."
     }
   }
 }

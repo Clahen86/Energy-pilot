@@ -18,6 +18,17 @@
         "data": {
           "url": "Adresse"
         }
+      },
+      "app": {
+        "title": "Energy Pilot skal bruge sin app",
+        "description": "Energy Pilot skal bruge sin app – den installeres nu. Tryk Send: app-butikken tilføjes, appen installeres og startes. Det tager et par minutter."
+      },
+      "address": {
+        "title": "Energy Pilot",
+        "description": "Ingen app-butik her (Home Assistant Container eller Core): kør Energy Pilot-appen selv (Docker) og angiv dens adresse. Sådan: {readme_url}",
+        "data": {
+          "url": "Adresse"
+        }
       }
     },
     "error": {
@@ -25,7 +36,15 @@
     },
     "abort": {
       "already_configured": "Energipilot er allerede tilføjet.",
-      "reconfigure_successful": "Adressen er ændret."
+      "reconfigure_successful": "Adressen er ændret.",
+      "install_failed": "Energy Pilot-appen kunne ikke installeres. Se Indstillinger → Apps, eller installér den selv: {readme_url}",
+      "start_failed": "Energy Pilot-appen er installeret, men startede ikke. Åbn Indstillinger → Apps → Energy Pilot og se dens log.",
+      "not_answering": "Energy Pilot-appen er startet, men svarer ikke endnu. Vent et minut og tilføj integrationen igen."
+    },
+    "progress": {
+      "install": "Installerer Energy Pilot-appen – det tager et par minutter …",
+      "start": "Starter Energy Pilot-appen …",
+      "wait": "Venter på, at Energy Pilot-appen svarer …"
     }
   },
   "entity": {
@@ -278,6 +297,10 @@
     "unreachable": {
       "title": "Energy Pilot svarer ikke",
       "description": "Home Assistant har ikke nået Energy Pilot på {url} i 15 minutter. Tjek, at appen kører. Er adressen ændret, så vælg Omkonfigurer på integrationen. Mens den er væk, sættes batterier, som companion holder øje med, tilbage til normal."
+    },
+    "moved_repo": {
+      "title": "Energy Pilot er flyttet",
+      "description": "Energy Pilot er nu ét repository. Fjern det gamle \"Energy Pilot companion\" i HACS og tilføj {repo} i stedet (type Integration). Dine indstillinger og enheder bliver."
     }
   }
 }

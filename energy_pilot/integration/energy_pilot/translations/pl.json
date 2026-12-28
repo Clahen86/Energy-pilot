@@ -18,6 +18,17 @@
         "data": {
           "url": "Adres"
         }
+      },
+      "app": {
+        "title": "Energy Pilot potrzebuje swojej aplikacji",
+        "description": "Energy Pilot potrzebuje swojej aplikacji – zostanie teraz zainstalowana. Naciśnij Zatwierdź: sklep z aplikacjami zostanie dodany, aplikacja zainstalowana i uruchomiona. To potrwa kilka minut."
+      },
+      "address": {
+        "title": "Energy Pilot",
+        "description": "Brak sklepu z aplikacjami (Home Assistant Container lub Core): uruchom aplikację Energy Pilot samodzielnie (Docker) i podaj jej adres. Jak: {readme_url}",
+        "data": {
+          "url": "Adres"
+        }
       }
     },
     "error": {
@@ -25,7 +36,15 @@
     },
     "abort": {
       "already_configured": "Energy Pilot jest już dodany.",
-      "reconfigure_successful": "Adres został zmieniony."
+      "reconfigure_successful": "Adres został zmieniony.",
+      "install_failed": "Nie udało się zainstalować aplikacji Energy Pilot. Sprawdź Ustawienia → Aplikacje albo zainstaluj ją ręcznie: {readme_url}",
+      "start_failed": "Aplikacja Energy Pilot jest zainstalowana, ale się nie uruchomiła. Otwórz Ustawienia → Aplikacje → Energy Pilot i sprawdź dziennik.",
+      "not_answering": "Aplikacja Energy Pilot uruchomiła się, ale jeszcze nie odpowiada. Poczekaj minutę i dodaj integrację ponownie."
+    },
+    "progress": {
+      "install": "Instalowanie aplikacji Energy Pilot – to potrwa kilka minut …",
+      "start": "Uruchamianie aplikacji Energy Pilot …",
+      "wait": "Czekanie na odpowiedź aplikacji Energy Pilot …"
     }
   },
   "entity": {
@@ -278,6 +297,10 @@
     "unreachable": {
       "title": "Energy Pilot nie odpowiada",
       "description": "Home Assistant od 15 minut nie może połączyć się z Energy Pilot pod adresem {url}. Sprawdź, czy aplikacja działa. Jeśli adres się zmienił, wybierz „Skonfiguruj ponownie” w opcjach integracji. Na czas przerwy w połączeniu magazyny nadzorowane przez moduł pomocniczy wracają do zwykłego trybu pracy."
+    },
+    "moved_repo": {
+      "title": "Energy Pilot się przeniósł",
+      "description": "Energy Pilot to teraz jedno repozytorium. W HACS usuń stare \"Energy Pilot companion\" i dodaj zamiast niego {repo} (typ Integracja). Ustawienia i encje zostają."
     }
   }
 }

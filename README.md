@@ -41,25 +41,44 @@ sped up here) and starts in shadow.
 
 ## Install
 
-**Home Assistant OS / Supervised**
+Energy Pilot is one package: the **app** (it plans and steers, with its own panel) and the **integration** (buttons,
+sensors, actions and the dashboard card in Home Assistant). Pick one way – both give you both.
 
-1. *Settings → Apps → App store → ⋮ → Repositories* → add `https://github.com/Clahen86/Energy-pilot`
-2. Install **Energipilot** and start it. It appears in the sidebar.
-3. The guide shows what it found. Fix anything that's wrong and press **Get started**.
-   It then offers to **test your system** (about 10 minutes) – or skip it and test later.
-4. Restart Home Assistant once. *Energipilot* then appears under *Devices & services* with buttons and sensors.
+**a) HACS – easiest (Home Assistant OS / Supervised)**
 
-**Docker (Home Assistant Container/Core):** see [`docker/docker-compose.yml`](docker/docker-compose.yml). Give it your
-Home Assistant address and a long-lived access token, and open `http://<host>:8099`. The panel asks for a password
-(any user name): set your own with `EP_PASSWORD`, or use the one written to the log at the first start. Changes are
-only taken as JSON from the panel itself, so another web page can't send them.
+1. In HACS: *⋮ → Custom repositories* → add `https://github.com/Clahen86/Energy-pilot`, type **Integration**, and
+   download **Energy Pilot**. Restart Home Assistant.
+2. *Settings → Devices & services → Add integration → Energy Pilot*. If the app isn't there yet, one screen says
+   *"Energy Pilot needs its app – it's installed now"*: press Submit and it adds the app store, installs the app, starts
+   it and connects – a few minutes.
+3. Open **Energy Pilot** in the sidebar. The guide shows what it found; fix anything that's wrong and press
+   **Get started**. It then offers to **test your system** (about 10 minutes) – or skip it and test later.
 
-**What the add-on may reach:** its own folder, and your Home Assistant configuration folder – only to put the companion
-integration in `custom_components/energy_pilot` and the dashboard card in `www/energipilot`. Install the companion from the
-Marketplace (HACS) instead – [energy-pilot-companion](https://github.com/Clahen86/energy-pilot-companion) – and the add-on
-leaves it alone and the integration serves the card; the access to the folder goes once most have moved. It talks to Home
-Assistant through the Supervisor, like other add-ons, and only answers Home Assistant itself and its login (ingress).
-Auto update is your choice – it only suggests it.
+**b) The app store**
+
+[![Add the repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FClahen86%2FEnergy-pilot)
+
+1. Press the button (or *Settings → Apps → App store → ⋮ → Repositories* → add `https://github.com/Clahen86/Energy-pilot`).
+2. Install **Energy Pilot** and start it. It appears in the sidebar; the guide is the same as above.
+3. The integration comes with it: Home Assistant shows *Energy Pilot found* under *Devices & services* (after one
+   restart) – add it.
+
+**Docker (Home Assistant Container/Core):** there is no app store, so run the app another way – see
+[`docker/docker-compose.yml`](docker/docker-compose.yml). Give it your Home Assistant address and a long-lived access
+token, and open `http://<host>:8099`. The panel asks for a password (any user name): set your own with `EP_PASSWORD`, or
+use the one written to the log at the first start. Changes are only taken as JSON from the panel itself, so another web
+page can't send them. Then add the integration from HACS (way a, step 1–2): without an app store it asks for the
+app's address.
+
+**What the app may reach:** its own folder, and your Home Assistant configuration folder – only to put the integration
+in `custom_components/energy_pilot` when HACS didn't, and the dashboard card in `www/energipilot`. A HACS install is
+left alone (HACS keeps it up to date) and the integration serves the card. It talks to Home Assistant through the
+Supervisor, like other apps, and only answers Home Assistant itself and its login (ingress). Auto update is your
+choice – it only suggests it.
+
+**Used the separate energy-pilot-companion repository before?** It still works, and Home Assistant shows a repair
+telling you to switch: in HACS remove it and add `https://github.com/Clahen86/Energy-pilot` instead (type
+Integration). Your settings and entities stay.
 
 ## How it works
 
@@ -324,8 +343,7 @@ Two ways of forecasting side by side, and the better one decides:
 Add them from the card picker – search for *Energipilot* – and pick a view: Everything, Energy flow, **Status** (small, for a
 phone: what it does now, why and what comes next), Battery (with its level the next 24 hours), Today's plan, The car or
 Savings. The plan shows tomorrow's cheapest hours with their prices and the power price now – tap an hour for its price
-and what the plan does. They follow your Home Assistant theme. The card comes with the companion integration – install it from the
-Marketplace (HACS): [energy-pilot-companion](https://github.com/Clahen86/energy-pilot-companion).
+and what the plan does. They follow your Home Assistant theme. The card comes with the integration.
 
 ![Dashboard cards](docs/cards.png)
 
@@ -442,7 +460,7 @@ profile's patterns, the model and the test results – no diagnosis, no installa
 **Downloaded whatever you choose:** once a day the shared fixes and the shared house model. Nothing about your home is
 sent for these.
 
-**The integration** (companion) only talks to the app on your own machine.
+**The integration** only talks to the app on your own machine.
 
 ## Good to know
 

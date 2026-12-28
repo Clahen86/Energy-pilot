@@ -18,6 +18,17 @@
         "data": {
           "url": "Adresse"
         }
+      },
+      "app": {
+        "title": "Energy Pilot braucht seine App",
+        "description": "Energy Pilot braucht seine App – sie wird jetzt installiert. Auf Senden drücken: der App-Store wird hinzugefügt, die App installiert und gestartet. Das dauert ein paar Minuten."
+      },
+      "address": {
+        "title": "Energy Pilot",
+        "description": "Kein App-Store hier (Home Assistant Container oder Core): starte die Energy-Pilot-App selbst (Docker) und gib ihre Adresse an. So geht's: {readme_url}",
+        "data": {
+          "url": "Adresse"
+        }
       }
     },
     "error": {
@@ -25,7 +36,15 @@
     },
     "abort": {
       "already_configured": "Energy Pilot ist bereits hinzugefügt.",
-      "reconfigure_successful": "Die Adresse ist geändert."
+      "reconfigure_successful": "Die Adresse ist geändert.",
+      "install_failed": "Die Energy-Pilot-App konnte nicht installiert werden. Sieh unter Einstellungen → Apps nach oder installiere sie selbst: {readme_url}",
+      "start_failed": "Die Energy-Pilot-App ist installiert, startete aber nicht. Öffne Einstellungen → Apps → Energy Pilot und sieh ins Protokoll.",
+      "not_answering": "Die Energy-Pilot-App ist gestartet, antwortet aber noch nicht. Warte eine Minute und füge die Integration erneut hinzu."
+    },
+    "progress": {
+      "install": "Die Energy-Pilot-App wird installiert – das dauert ein paar Minuten …",
+      "start": "Die Energy-Pilot-App wird gestartet …",
+      "wait": "Warte, bis die Energy-Pilot-App antwortet …"
     }
   },
   "entity": {
@@ -278,6 +297,10 @@
     "unreachable": {
       "title": "Energy Pilot antwortet nicht",
       "description": "Home Assistant hat Energy Pilot unter {url} seit 15 Minuten nicht erreicht. Prüfe, ob die App läuft. Wenn sich die Adresse geändert hat, wähle Neu konfigurieren bei der Integration. Solange sie weg ist, werden Batterien, die der Begleiter überwacht, auf normal zurückgesetzt."
+    },
+    "moved_repo": {
+      "title": "Energy Pilot ist umgezogen",
+      "description": "Energy Pilot ist jetzt ein Repository. Entferne in HACS das alte \"Energy Pilot companion\" und füge stattdessen {repo} hinzu (Typ Integration). Deine Einstellungen und Entitäten bleiben."
     }
   }
 }

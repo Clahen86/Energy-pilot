@@ -7,6 +7,7 @@ Like it? A coffee helps me keep making it – thank you! ☕
 Newest first. Each version lists what changed since the one before.
 
 ## 1.57.0 – 2026-12-28
+- Energy Pilot is now one package: install it from HACS (`https://github.com/Clahen86/Energy-pilot`, type Integration) and the app comes with it – adding the integration installs, starts and connects the app for you. The app store way works as before (integration 1.17.0)
 - Privacy: a new installation shares nothing with the developer until you answer a one-time question ("Help each other?"). If you never chose before, the question shows once on the front page – until then it works as before. A choice you already made is kept
 - "What is shared?" under the question and in Settings, and a new Privacy section in the README – exactly what leaves your home, to whom, and what never does
 - Less is shared: room and floor names are taken out of the setup info, and the controls' current states are only sent with "Share my setup" on

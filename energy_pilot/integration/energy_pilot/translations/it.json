@@ -18,6 +18,17 @@
         "data": {
           "url": "Indirizzo"
         }
+      },
+      "app": {
+        "title": "Energy Pilot ha bisogno della sua app",
+        "description": "Energy Pilot ha bisogno della sua app – viene installata ora. Premi Invia: lo store delle app viene aggiunto, l'app installata e avviata. Ci vogliono alcuni minuti."
+      },
+      "address": {
+        "title": "Energy Pilot",
+        "description": "Nessuno store delle app qui (Home Assistant Container o Core): avvia tu l'app Energy Pilot (Docker) e indica il suo indirizzo. Come: {readme_url}",
+        "data": {
+          "url": "Indirizzo"
+        }
       }
     },
     "error": {
@@ -25,7 +36,15 @@
     },
     "abort": {
       "already_configured": "Energy Pilot è già stato aggiunto.",
-      "reconfigure_successful": "L'indirizzo è cambiato."
+      "reconfigure_successful": "L'indirizzo è cambiato.",
+      "install_failed": "Non è stato possibile installare l'app Energy Pilot. Controlla Impostazioni → App, o installala a mano: {readme_url}",
+      "start_failed": "L'app Energy Pilot è installata ma non si è avviata. Apri Impostazioni → App → Energy Pilot e guarda il registro.",
+      "not_answering": "L'app Energy Pilot si è avviata ma non risponde ancora. Attendi un minuto e aggiungi di nuovo l'integrazione."
+    },
+    "progress": {
+      "install": "Installazione dell'app Energy Pilot – ci vogliono alcuni minuti …",
+      "start": "Avvio dell'app Energy Pilot …",
+      "wait": "In attesa che l'app Energy Pilot risponda …"
     }
   },
   "entity": {
@@ -278,6 +297,10 @@
     "unreachable": {
       "title": "Energy Pilot non risponde",
       "description": "Home Assistant non raggiunge Energy Pilot su {url} da 15 minuti. Controlla che l'app sia in esecuzione. Se l'indirizzo è cambiato, scegli Riconfigura sull'integrazione. Finché è assente, le batterie sorvegliate dal companion tornano normali."
+    },
+    "moved_repo": {
+      "title": "Energy Pilot si è spostato",
+      "description": "Energy Pilot ora è un unico repository. In HACS rimuovi il vecchio \"Energy Pilot companion\" e aggiungi {repo} al suo posto (tipo Integrazione). Impostazioni ed entità restano."
     }
   }
 }

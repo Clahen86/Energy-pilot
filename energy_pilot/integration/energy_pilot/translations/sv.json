@@ -18,6 +18,17 @@
         "data": {
           "url": "Adress"
         }
+      },
+      "app": {
+        "title": "Energy Pilot behöver sin app",
+        "description": "Energy Pilot behöver sin app – den installeras nu. Tryck Skicka: appbutiken läggs till, appen installeras och startas. Det tar några minuter."
+      },
+      "address": {
+        "title": "Energy Pilot",
+        "description": "Ingen appbutik här (Home Assistant Container eller Core): kör Energy Pilot-appen själv (Docker) och ange dess adress. Så här: {readme_url}",
+        "data": {
+          "url": "Adress"
+        }
       }
     },
     "error": {
@@ -25,7 +36,15 @@
     },
     "abort": {
       "already_configured": "Energy Pilot är redan tillagd.",
-      "reconfigure_successful": "Adressen är ändrad."
+      "reconfigure_successful": "Adressen är ändrad.",
+      "install_failed": "Energy Pilot-appen kunde inte installeras. Se Inställningar → Appar, eller installera den själv: {readme_url}",
+      "start_failed": "Energy Pilot-appen är installerad men startade inte. Öppna Inställningar → Appar → Energy Pilot och titta i loggen.",
+      "not_answering": "Energy Pilot-appen har startat men svarar inte än. Vänta en minut och lägg till integrationen igen."
+    },
+    "progress": {
+      "install": "Installerar Energy Pilot-appen – det tar några minuter …",
+      "start": "Startar Energy Pilot-appen …",
+      "wait": "Väntar på att Energy Pilot-appen svarar …"
     }
   },
   "entity": {
@@ -278,6 +297,10 @@
     "unreachable": {
       "title": "Energy Pilot svarar inte",
       "description": "Home Assistant har inte nått Energy Pilot på {url} på 15 minuter. Kontrollera att appen körs. Har adressen ändrats, välj Konfigurera om på integrationen. Medan den är borta återställs batterier som följeslagaren vaktar till normalt."
+    },
+    "moved_repo": {
+      "title": "Energy Pilot har flyttat",
+      "description": "Energy Pilot är nu ett repository. Ta bort det gamla \"Energy Pilot companion\" i HACS och lägg till {repo} i stället (typ Integration). Dina inställningar och entiteter finns kvar."
     }
   }
 }
