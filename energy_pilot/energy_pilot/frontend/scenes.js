@@ -140,6 +140,8 @@
     .dz .dz-tag .n-unit { font-size:clamp(9px,2.5cqw,14px); font-weight:600; letter-spacing:0; margin-left:.22em; }
     .dz .dz-tag .n-cap { display:block; font-size:clamp(9px,2.35cqw,13px); color:#e0e8ed; overflow-wrap:anywhere; }
     .dz .dz-tag.sm .n-val { font-size:clamp(13px,3.8cqw,20px); }
+    /* the price box is narrow: "kr/kWh" on its own line under the number, not out over the box's edge */
+    .dz .dz-tag.pr .n-unit { display:block; margin-left:0; margin-top:.1em; }
     .dz .dz-tag.r { transform:translateX(-100%); }
     .dz .dz-shade { position:absolute; inset:0; pointer-events:none; }
     .dz .dz-pulse { animation:dzpulse 2.2s ease-in-out infinite; } @keyframes dzpulse { 50% { opacity:.45; } }
@@ -731,7 +733,7 @@
       const at = key === "price" ? PRICE_AT[d]?.[wide ? "w" : "p"] : null;
       const [x, y, side] = at ? [left + at[0] * width, top + at[1] * height] : positions[key] || portraitWatched[d];
       const [val, unit, cap] = values[id];
-      return `<div class="dz-tag${small ? " sm" : ""}${side === "r" ? " r" : ""}" style="left:${(x-left)/width*100}%;top:${(y-top)/height*100}%;--room:${(key === "price" && !wide ? 19.5 : Math.max(18, (side === "r" ? x - left : left + width - x) / width * 100 - 2.5)).toFixed(1)}cqw;--tc:${key === "price" ? (ctx.price?.()?.col || "#f5b544") : wiredColors[key] || "#d7dbe3"}"><b>${esc(label)}</b><span class="n-val" id="v-${id}">${val}<span class="n-unit" id="u-${id}">${unit ? " " + unit : ""}</span></span><span class="n-cap" id="c-${id}">${esc(cap)}</span></div>`;
+      return `<div class="dz-tag${small ? " sm" : ""}${side === "r" ? " r" : ""}${key === "price" ? " pr" : ""}" style="left:${(x-left)/width*100}%;top:${(y-top)/height*100}%;--room:${(key === "price" && !wide ? 19.5 : Math.max(18, (side === "r" ? x - left : left + width - x) / width * 100 - 2.5)).toFixed(1)}cqw;--tc:${key === "price" ? (ctx.price?.()?.col || "#f5b544") : wiredColors[key] || "#d7dbe3"}"><b>${esc(label)}</b><span class="n-val" id="v-${id}">${val}<span class="n-unit" id="u-${id}">${unit ? " " + unit : ""}</span></span><span class="n-cap" id="c-${id}">${esc(cap)}</span></div>`;
     };
     const Lb = DZ_LBL[lang] || DZ_LBL.en, wt = watchedOne(f);
     const things = dzThings(ctx), [hx, hy] = positions.home;

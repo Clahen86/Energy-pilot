@@ -5719,6 +5719,24 @@ function carLookPicker(v) {
     <div class="palrow">${tiles}</div>
     <div style="font-weight:600;margin-top:14px">${esc(G.colours)}</div><div class="muted" style="font-size:12.5px">${esc(G.coloursH)}</div>${rows}</div>`;
 }
+// The price sensor picked under "What you have", shown here too (#217: "why prices in two places?") - one tap there
+const T_PSRC = {
+  da: ["Prissensor", "Valgt under Det du har – den vinder over kontrakt og tillæg nedenfor", "Ret"],
+  en: ["Price sensor", "Picked under What you have – it wins over the deal and fees below", "Change"],
+  de: ["Preissensor", "Gewählt unter Was du hast – er gilt vor Vertrag und Aufschlägen unten", "Ändern"],
+  nl: ["Prijssensor", "Gekozen onder Wat je hebt – gaat voor het contract en de toeslagen hieronder", "Wijzig"],
+  fr: ["Capteur de prix", "Choisi sous Ce que vous avez – il passe avant le contrat et les frais ci-dessous", "Modifier"],
+  it: ["Sensore del prezzo", "Scelto in Cosa hai – vale prima del contratto e dei costi qui sotto", "Cambia"],
+  pl: ["Czujnik ceny", "Wybrany w Co masz – ma pierwszeństwo przed umową i opłatami poniżej", "Zmień"],
+  sv: ["Prissensor", "Vald under Det du har – den går före avtal och avgifter nedan", "Ändra"],
+  nb: ["Prissensor", "Valgt under Det du har – den går foran avtale og tillegg nedenfor", "Endre"],
+};
+function priceSensorRow(row) {
+  const e = settings.roles?.price;
+  if (!e) return "";
+  const k = T_PSRC[L] || T_PSRC.en, nm = ((settings.all_sensors || []).find((c) => c.entity_id === e) || {}).name || e;
+  return row(k[0], k[1], `<span><b>${esc(nm)}</b> <button class="link" data-goto="roles">${esc(k[2])}</button></span>`);
+}
 function carList(v, row) {
   const k = T_CARS[L] || T_CARS.en, list = v.cars || [];
   // The list holds at most 150 (#355: a Huawei system's many % sensors hid the car's) - the search field finds any
@@ -6004,7 +6022,7 @@ function styleView() {
       ${chargerList(v, row)}${carList(v, row)}` : fromCharger(row, "main"))}
     ${thingsSection(v, row)}
     ${hasSun ? section("bolt", (T_PANEL[L] || T_PANEL.en).t, (T_PANEL[L] || T_PANEL.en).h, panelsBody(), "panels") : ""}
-    ${section("bolt", y.secPrice, y.secPriceH, `${row((T_TAR[L] || T_TAR.en).show, (T_TAR[L] || T_TAR.en).showH, tog("tariff_show", true))}${tarChoices && tarChoices.length ? row((T_TAR[L] || T_TAR.en).yours, (T_TAR[L] || T_TAR.en).yoursH,
+    ${section("bolt", y.secPrice, y.secPriceH, `${priceSensorRow(row)}${row((T_TAR[L] || T_TAR.en).show, (T_TAR[L] || T_TAR.en).showH, tog("tariff_show", true))}${tarChoices && tarChoices.length ? row((T_TAR[L] || T_TAR.en).yours, (T_TAR[L] || T_TAR.en).yoursH,
       `<select class="tarsel" data-tarset="1" style="max-width:260px"><option value="">${(T_TAR[L] || T_TAR.en).none}</option>${tarOpts(tarChoices, v.tariff_current)}</select>`) : ""}${(v.price_hourly || (data?.plan?.hours || []).some((h) => (h.q || []).length > 2)) ? row((T_HOURLY[L] || T_HOURLY.en).t, (T_HOURLY[L] || T_HOURLY.en).h, tog("price_hourly")) : ""}${row(y.source, y.sourceH, `<div class="seg mini wide">${["auto", "spot", "tou"].map((m) => `<button class="${(v.price_source || "auto") === m ? "on" : ""}" data-psrc="${m}">${y.sources[m]}</button>`).join("")}</div>`)}
       ${v.price_source === "tou" ? touEditor(v) : ""}
       ${!settings.roles.price && v.price_source !== "tou" && (settings.zones || []).length ? `${row(y.area, settings.country === "DK" ? y.areaH : "", `<div class="seg mini">${(settings.zones || ["DK1", "DK2"]).map((a) => `<button class="${(v.price_area || settings.area_guess) === a ? "on" : ""}" data-area="${a}">${a}</button>`).join("")}</div>`)}
