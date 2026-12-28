@@ -31,6 +31,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 CAR_WAIT_MIN = 20  # % - a car below this never waits for a later day's prices
+CAR_MARGIN_H, CAR_MARGIN_SHARE = 1.0, 0.1  # spare charging planned before a ready time: up to an hour, 10 % of the need (#395)
 
 
 def ready_day(value: Any, now: datetime) -> Any:
@@ -3405,6 +3406,9 @@ class Engine:
         if quiet := self.quiet_hours("car"):
             skip = skip | {h.start for h in hours if h.start.hour in quiet}
         kw = car_kw(self)
+        # A margin before a ready time (#395: planned to the minute, the car started a little late and was short at
+        # 08:00): about an hour more planned - the cheapest one there is. The charge still stops when the car is full.
+        need_p = need + min(CAR_MARGIN_H * kw, max(CAR_MARGIN_SHARE * need, 0.5 * kw)) if ready is not None and need > 0 and not ev.get("manual") else need
         pins = car_pins(st, "car")
         kw_of = None
         if (evcc := self._evcc_ours()) is not None:
@@ -3421,7 +3425,7 @@ class Engine:
             from .powertariff import counts
 
             over = {h.start for h in hours if h.house / h.length + kw > pt["limit_kw"] and counts(st, h.start)}
-            chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=st.get("ev_mode") == "solar", skip=skip | over, pins=pins,
+            chosen = plan_car(hours, max(0.0, need_p), kw, ready, now, solar_only=st.get("ev_mode") == "solar", skip=skip | over, pins=pins,
                               kw_of=kw_of, one_run=one_run)
             until = ready or now + timedelta(hours=24)
             fits = sum((kw_of(h) if kw_of else kw) * max(0.0, (min(h.start + timedelta(hours=h.length), until) - max(h.start, now)).total_seconds() / 3600)
@@ -3429,13 +3433,13 @@ class Engine:
             if fits < max(0.0, need) - 0.5:
                 chosen = None
         if chosen is None:
-            chosen = plan_car(hours, max(0.0, need), kw, ready, now, solar_only=wait or st.get("ev_mode") == "solar", skip=skip,
+            chosen = plan_car(hours, max(0.0, need_p), kw, ready, now, solar_only=wait or st.get("ev_mode") == "solar", skip=skip,
                               pins=pins, kw_of=kw_of, one_run=one_run)
             if learned and not wait and not ev.get("ready_day"):
                 # A leaving time Energy Pilot only learned (#186: "Saturdays about 16:20") is a guess, not a promise: it
                 # may pick hours before it, but never dearer ones than the car would get without it. Only a time the
                 # user sets can make it charge in peak hours.
-                free = plan_car(hours, max(0.0, need), kw, None, now, solar_only=st.get("ev_mode") == "solar", skip=skip,
+                free = plan_car(hours, max(0.0, need_p), kw, None, now, solar_only=st.get("ev_mode") == "solar", skip=skip,
                                 pins=pins, kw_of=kw_of, one_run=one_run)
                 price = {h.start: h.price for h in hours}
                 top = max((price[t] for t in free), default=None)
