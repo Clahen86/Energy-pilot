@@ -44,10 +44,11 @@ sped up here) and starts in shadow.
 Energy Pilot is one package: the **app** (it plans and steers, with its own panel) and the **integration** (buttons,
 sensors, actions and the dashboard card in Home Assistant). Pick one way – both give you both.
 
-**a) HACS – easiest (Home Assistant OS / Supervised)**
+**a) Marketplace (HACS) – easiest (Home Assistant OS / Supervised)**
 
-1. In HACS: *⋮ → Custom repositories* → add `https://github.com/Clahen86/Energy-pilot`, type **Integration**, and
-   download **Energy Pilot**. Restart Home Assistant.
+1. In Marketplace (HACS): *⋮ → Custom repositories* → add `https://github.com/Clahen86/Energy-pilot`, type
+   **Integration**, and download **Energy Pilot**. It may say the repository *contains apps, but the Marketplace
+   doesn't install apps* – that's fine: the integration installs the app in step 2. Restart Home Assistant.
 2. *Settings → Devices & services → Add integration → Energy Pilot*. If the app isn't there yet, one screen says
    *"Energy Pilot needs its app – it's installed now"*: press Submit and it adds the app store, installs the app, starts
    it and connects – a few minutes.
@@ -67,7 +68,7 @@ sensors, actions and the dashboard card in Home Assistant). Pick one way – bot
 [`docker/docker-compose.yml`](docker/docker-compose.yml). Give it your Home Assistant address and a long-lived access
 token, and open `http://<host>:8099`. The panel asks for a password (any user name): set your own with `EP_PASSWORD`, or
 use the one written to the log at the first start. Changes are only taken as JSON from the panel itself, so another web
-page can't send them. Then add the integration from HACS (way a, step 1–2): without an app store it asks for the
+page can't send them. Then add the integration from Marketplace (way a, step 1–2): without an app store it asks for the
 app's address.
 
 **What the app may reach:** its own folder, and your Home Assistant configuration folder – only to put the integration
@@ -77,7 +78,7 @@ Supervisor, like other apps, and only answers Home Assistant itself and its logi
 choice – it only suggests it.
 
 **Used the separate energy-pilot-companion repository before?** It still works, and Home Assistant shows a repair
-telling you to switch: in HACS remove it and add `https://github.com/Clahen86/Energy-pilot` instead (type
+telling you to switch: in Marketplace (HACS) remove it and add `https://github.com/Clahen86/Energy-pilot` instead (type
 Integration). Your settings and entities stay.
 
 ## How it works

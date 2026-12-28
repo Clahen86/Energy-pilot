@@ -41,25 +41,43 @@ her vist hurtigere) og starter i skygge.
 
 ## Installation
 
-**Home Assistant OS / Supervised**
+Energy Pilot er én pakke: **appen** (planlægger og styrer, med sit eget panel) og **integrationen** (knapper, sensorer,
+handlinger og dashboard-kortet i Home Assistant). Vælg én vej – begge giver dig begge dele.
 
-1. *Indstillinger → Apps → Butik → ⋮ → Repositories* → tilføj `https://github.com/Clahen86/Energy-pilot`
-2. Installér **Energipilot**, og start den. Den kommer i sidepanelet.
-3. Guiden viser, hvad den fandt. Ret det, der er forkert, og tryk **Kom i gang**.
+**a) Marketplace (HACS) – nemmest (Home Assistant OS / Supervised)**
+
+1. I Marketplace: *⋮ → Brugerdefinerede repositories* → tilføj `https://github.com/Clahen86/Energy-pilot`, type
+   **Integration**, og download **Energy Pilot**. Står der, at repoet *indeholder apps, men Markedspladsen installerer
+   ikke apps*, er det fint – integrationen installerer appen i trin 2. Genstart Home Assistant.
+2. *Indstillinger → Enheder og tjenester → Tilføj integration → Energy Pilot*. Mangler appen, siger én skærm
+   *"Energy Pilot skal bruge sin app – den installeres nu"*: tryk Send, så tilføjer den app-butikken, installerer
+   appen, starter den og forbinder – et par minutter.
+3. Åbn **Energy Pilot** i sidepanelet. Guiden viser, hvad den fandt. Ret det, der er forkert, og tryk **Kom i gang**.
    Bagefter tilbyder den at **teste dit system** (ca. 10 minutter) – eller spring over og test senere.
-4. Genstart Home Assistant én gang. Så kommer *Energipilot* under *Enheder og tjenester* med knapper og sensorer.
 
-**Docker (Home Assistant Container/Core):** se [`docker/docker-compose.yml`](docker/docker-compose.yml). Giv den din
-Home Assistant-adresse og et langtidsadgangstoken, og åbn `http://<vært>:8099`.Panelet beder om en adgangskode (vilkårligt
-brugernavn): vælg din egen med `EP_PASSWORD`, eller brug den, der skrives i loggen ved første start. Ændringer tages
-kun imod som JSON fra panelet selv, så en anden hjemmeside kan ikke sende dem.
+**b) App-butikken**
 
-**Hvad add-on'en kan nå:** sin egen mappe og din Home Assistant-konfigurationsmappe – kun for at lægge følgeintegrationen
-i `custom_components/energy_pilot` og dashboard-kortet i `www/energipilot`. Installér i stedet integrationen fra
-Marketplace (HACS) – [energy-pilot-companion](https://github.com/Clahen86/energy-pilot-companion) – så lader add-on'en
-den være, og integrationen leverer kortet; adgangen til mappen fjernes, når de fleste er flyttet. Den taler med Home
-Assistant gennem Supervisor ligesom andre add-ons og svarer kun Home Assistant selv og dens login (ingress).
-Automatisk opdatering er dit valg – den foreslår det kun.
+[![Tilføj repoet til din Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FClahen86%2FEnergy-pilot)
+
+1. Tryk på knappen (eller *Indstillinger → Apps → Butik → ⋮ → Repositories* → tilføj `https://github.com/Clahen86/Energy-pilot`).
+2. Installér **Energy Pilot**, og start den. Den kommer i sidepanelet, og guiden er den samme som ovenfor.
+3. Integrationen følger med: efter én genstart viser Home Assistant *Energy Pilot fundet* under *Enheder og tjenester* –
+   tilføj den.
+
+**Docker (Home Assistant Container/Core):** der er ingen app-butik, så kør appen på anden vis – se
+[`docker/docker-compose.yml`](docker/docker-compose.yml). Giv den din Home Assistant-adresse og et langtidsadgangstoken,
+og åbn `http://<vært>:8099`. Panelet beder om en adgangskode (vilkårligt brugernavn): vælg din egen med `EP_PASSWORD`,
+eller brug den, der skrives i loggen ved første start. Tilføj derefter integrationen fra Marketplace (vej a, trin 1–2):
+uden app-butik spørger den efter appens adresse.
+
+**Hvad appen kan nå:** sin egen mappe og din Home Assistant-konfigurationsmappe – kun for at lægge integrationen i
+`custom_components/energy_pilot`, når Marketplace ikke gjorde det, og dashboard-kortet i `www/energipilot`. En
+Marketplace-installation lades i fred. Den taler med Home Assistant gennem Supervisor ligesom andre apps og svarer kun
+Home Assistant selv og dens login (ingress). Automatisk opdatering er dit valg – den foreslår det kun.
+
+**Brugte du det separate energy-pilot-companion-repo før?** Det virker stadig, og Home Assistant viser en
+reparationsbesked: fjern det i Marketplace, og tilføj `https://github.com/Clahen86/Energy-pilot` i stedet (type
+Integration). Dine indstillinger og entiteter bliver.
 
 ## Sådan virker den
 
@@ -303,7 +321,7 @@ Tilføj dem fra kortvælgeren – søg efter *Energipilot* – og vælg en visni
 telefon: hvad den gør nu, hvorfor og hvad der sker næste gang), Batteri (med niveauet de næste 24 timer), Dagens plan,
 Bilen eller Besparelse. Planen viser morgendagens billigste timer med priser og elprisen lige nu – tryk på en time for
 dens pris og hvad planen gør. De følger dit Home Assistant-tema. Kortet følger med integrationen – installér den fra
-Marketplace (HACS): [energy-pilot-companion](https://github.com/Clahen86/energy-pilot-companion).
+Marketplace (HACS): `https://github.com/Clahen86/Energy-pilot` (type Integration).
 
 ![Dashboard-kort](docs/cards.png)
 
