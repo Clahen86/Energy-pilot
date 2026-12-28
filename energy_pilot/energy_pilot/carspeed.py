@@ -153,7 +153,8 @@ def decide(flow: dict[str, Any], s: dict[str, Any], planned: bool, manual: bool,
             amps, why = fit, why + "+fuse"
     # The main fuse per phase (phases.py): amps left on the busiest phase. The car's own current is in the meter's
     # reading already, so it comes back on top; on one phase it may be the busiest one, on three it is on all.
-    if charge and s.get("phase_room_a") is not None:
+    # (Off with the fuse guard too: the owner turned it off, and it stopped a Zappi all night, #406.)
+    if charge and s.get("phase_room_a") is not None and s.get("ev_fuse_guard", True):
         car_now_a = car_draw(flow, s) / per_a
         # "Car first": the battery's charging on the phases gives way too (taken as spread over three)
         batt_a = max(0.0, flow.get("battery") or 0.0) / (VOLT * 3) if (car_first or why.startswith("planned")) and (flow.get("grid") or 0) > 0 else 0.0

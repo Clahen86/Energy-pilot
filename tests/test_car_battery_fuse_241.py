@@ -57,3 +57,11 @@ def test_charger_meter_lagging_at_0_isnt_the_house():
     s = {**S, "phase_room_a": 25 - 9300 / 690, "car_on": True}
     assert decide(flow, s, True, False, 20, False)["charge"]
     assert decide(flow, {**s, "car_on": False}, True, False, 20, False)["why"] == "fuse"  # not told to charge: as before
+
+
+def test_fuse_guard_off_also_turns_off_the_per_phase_fuse():
+    # #406: the owner turned the fuse guard off, yet the Zappi was stopped for "fuse" (per phase) again and again all night
+    flow = {"plug": True, "pv": 0, "house": 1200, "battery": 3600, "grid": 15000, "ev": 0}
+    s = {**S, "phase_room_a": 2.0, "car_on": False}
+    assert decide(flow, s, True, False, 20, False)["why"] == "fuse"
+    assert decide(flow, {**s, "ev_fuse_guard": False}, True, False, 20, False)["charge"]
