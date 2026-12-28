@@ -43,3 +43,16 @@ def test_a_chosen_switch_that_is_gone_is_forgotten():
     reg = [{"entity_id": "button.nexblue_nb1620b_start_charging", "device_id": "d1", "platform": "nexblue_modbus"}]
     ctl._chosen_switches(reg, {e["entity_id"]: e for e in reg}, set())
     assert ctl.ov.saved.get("ev_switch", "x") is None and ctl.chosen == {}
+
+
+def test_a_chosen_switch_that_is_disabled_is_forgotten():
+    # report 402: the owner disabled the helper, but it still showed as in use and nothing else could be picked
+    ctl = C.Controller.__new__(C.Controller)
+    ctl.ov, ctl.ha, ctl._devices = _Ov(), type("HA", (), {"states": {}})(), {}
+    ctl.ov.settings["ev_switch"] = "switch.nexblue_oplader"
+    ctl.entities, ctl.platforms, ctl.car_devices = {}, {}, {}
+    ctl.car_parts = lambda: []
+    reg = [{"entity_id": "button.nexblue_nb1620b_start_charging", "device_id": "d1", "platform": "nexblue_modbus"},
+           {"entity_id": "switch.nexblue_oplader", "device_id": None, "platform": "template", "disabled_by": "user"}]
+    ctl._chosen_switches(reg, {e["entity_id"]: e for e in reg}, set())
+    assert ctl.ov.saved.get("ev_switch", "x") is None and ctl.chosen == {}

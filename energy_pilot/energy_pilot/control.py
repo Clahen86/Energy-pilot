@@ -1023,7 +1023,9 @@ class Controller:
         relays = {"car": self.ov.settings.get("ev_relay")} | {p: c.get("relay") for p, c in zip(self.car_parts(), more)}
         self.relays = {p: r for p, r in relays.items() if isinstance(r, str) and r in by_id and r != chosen.get(p)}
         self.chosen = {}
-        gone = [p for p, sw in chosen.items() if isinstance(sw, str) and sw and by_id and sw not in by_id and sw not in self.ha.states]
+        # (also one the owner disabled: it was still shown as in use and nothing else could be picked, report 402)
+        gone = [p for p, sw in chosen.items() if isinstance(sw, str) and sw and by_id
+                and ((sw not in by_id and sw not in self.ha.states) or (by_id.get(sw) or {}).get("disabled_by"))]
         if gone:
             # The chosen switch is gone from Home Assistant (its integration removed): forgotten, so the charger's
             # own controls are found again by themselves - it was kept and shown as in use (#318)
@@ -1038,7 +1040,7 @@ class Controller:
                     if p in gone:
                         c["switch"] = None
                 upd["chargers"] = lst
-            _LOGGER.info("The chosen charger switch is gone from Home Assistant - finding the charger's controls again (%s)", ", ".join(gone))
+            _LOGGER.info("The chosen charger switch is gone from Home Assistant or disabled - finding the charger's controls again (%s)", ", ".join(gone))
             self.ov.save(upd)
             chosen = {p: (None if p in gone else sw) for p, sw in chosen.items()}
         for part, sw in chosen.items():
