@@ -9,6 +9,8 @@ Newest first. Each version lists what changed since the one before.
 ## 1.56.0 – 2026-12-28
 - New action `energy_pilot.planned_run` (companion 1.16.0): tell Energy Pilot that Home Assistant will start a machine itself – for example the dishwasher at the time `best_start` gave. It shows on the Now page as "planned by Home Assistant" and its power counts in the plan, so the battery and the car don't pile onto it under the main fuse. Energy Pilot starts nothing; the same name again replaces the run, `cancel` removes it, and it clears itself when it is over (#228)
 - A watched battery that gives a fixed power (Tibber's Grid Reward) no longer keeps your batteries waiting while the house buys: after 90 seconds they cover the rest (#227)
+- Car first with a charger that waits for surplus itself (e.g. a Zappi on Eco+): the house battery no longer soaks up the sun the car needs – its charging is capped while there's enough sun for the car (report)
+- Self-test: when Octopus Intelligent's smart charge runs the charger, a car start that doesn't take now says so, with the two ways out (report)
 - Huawei: a Batteries device you picked yourself is used for charging, also when its controls sit partly on the inverter – thanks @Keen4e (#229)
 
 ## 1.55.0 – 2026-12-27

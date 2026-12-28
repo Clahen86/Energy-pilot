@@ -27,6 +27,17 @@ MIN_A = 6
 MARGIN_W = 300  # start a little above, stop a little below the 6 A power - no switching on and off
 
 
+def car_min_w(s: dict[str, Any]) -> float:
+    """The least the car can charge with (W): its lowest step on its phases - on 1 phase when it can switch."""
+    kw = float(s.get("charger_kw") or 7.4)
+    phases = int(s.get("charger_phases") or (3 if kw > 7.5 else 1))
+    if s.get("phase_switch"):
+        phases = 1
+    max_a = min(32, max(MIN_A, round(kw * 1000 / (VOLT * phases))))
+    lo = max_a if s.get("onoff") else min(max_a, max(MIN_A, int(s.get("min_a") or MIN_A)))
+    return float(lo * VOLT * phases)
+
+
 def car_draw(flow: dict[str, Any], s: dict[str, Any]) -> float:
     """What the car takes now (W). A charger's own meter can lag behind (a myenergi Zappi read through its cloud):
     it shows 0 while the grid meter still has the car in it, and the fuse guard took the car's own power for the

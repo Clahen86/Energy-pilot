@@ -1562,6 +1562,45 @@ class Controller:
             return False
         return True
 
+    def _sun_car_cap(self, f: dict[str, Any], intent: str, now: float | None = None) -> int | None:
+        """"Car first" with a charger Energy Pilot runs in its own surplus mode (a Zappi on Eco+, "own_sun"): such a
+        charger only starts on export it sees at the grid, so a battery soaking up the whole surplus kept the car at
+        0 W all day (report 20261227-68f394). While there is sun enough for the car's least, the battery may charge
+        only with what is over: max(0, surplus - the car's least - a margin). None: the battery as before.
+        Only where the step sets the charge limit; never on a planned charge from the grid (not normal/hold)."""
+        import time as _time
+
+        from . import carspeed
+
+        now = _time.time() if now is None else now
+        st = self.ov.settings
+        s = self.__dict__.setdefault("_suncap", {"on": False, "since": None, "rest": 0.0})
+        steps = self.profile_steps() or {}
+        step = str(steps.get(intent) or "")
+        ev = self.ov.ev() or {}
+        soc, target = ev.get("soc"), ev.get("target")
+        top = max(float(target or 0), float(ev.get("sun_target") or 0)) if st.get("ev_follow_sun", True) else float(target or 0)
+        platforms, ents = getattr(self, "platforms", {}) or {}, getattr(self, "entities", {}) or {}
+        own_sun = st.get("ev_mode") == "solar" and bool(adapters.charger_sun(platforms.get("car"), ents.get("car", [])))
+        ok = (intent in ("normal", "hold") and st.get("style") == "car_first" and self.mode("car") == "control" and own_sun
+              and bool(f.get("plug")) and ("{max_charge_w}" in step or "{max_charge_kw}" in step)
+              and not (soc is not None and target is not None and float(soc) >= top) and now >= s["rest"]
+              and f.get("pv") is not None and f.get("house") is not None)
+        least = carspeed.car_min_w({**st, "onoff": self.onoff("car"), "min_a": self.min_amps("car")})
+        surplus = float(f["pv"]) - float(f["house"]) + max(0.0, float(f.get("ev") or 0.0)) if ok else 0.0
+        # on above the car's least and a margin, off only below it less the margin: no flapping on a passing cloud
+        ok = ok and surplus >= least + (-carspeed.MARGIN_W if s["on"] else carspeed.MARGIN_W)
+        if not ok:
+            s["on"], s["since"] = False, None
+            return None
+        if (f.get("ev") or 0.0) > 300 or s["since"] is None:
+            s["since"] = now  # the car takes it (or just began): keep going
+        elif now - s["since"] > self.SUN_CAR_WAIT_S:
+            s.update(on=False, since=None, rest=now + self.SUN_CAR_REST_S)  # nothing taken: full or refusing - the sun back
+            return None
+        s["on"] = True
+        return int(max(0.0, surplus - least - carspeed.MARGIN_W) // 100 * 100)  # whole 100 W: not re-sent at every change
+
     def _selling_sun_pays(self, steps: list[dict[str, Any]], bat: Any) -> bool:
         """Does selling the sun's surplus now beat storing it? The plan moves in whole steps of the level (2 % of a big
         battery is about 1 kWh), so a surplus smaller than a step shows as a hold that sells - not as a choice. A kWh of
@@ -2247,6 +2286,9 @@ class Controller:
             if intent in ("normal", "hold") and self._sun_to_car(f):
                 out["battery"]["intent"] = "hold"
                 out["battery"]["ctx"].update(max_charge_w=0, max_charge_kw=0, sun_car=True)
+            elif (cap := self._sun_car_cap(f, intent)) is not None and cap < out["battery"]["ctx"].get("max_charge_w", cap + 1):
+                # ... and one Energy Pilot runs in its own surplus mode: the battery gets only what is over the car's least
+                out["battery"]["ctx"].update(max_charge_w=cap, max_charge_kw=round(cap / 1000, 2), sun_car=True)
         # The car charging: the battery plan has its charge in (engine.car_load) and decides itself whether the
         # battery helps it or holds - no fixed rule here.
         if out.get("battery") and self.bat_parts():
