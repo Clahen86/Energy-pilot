@@ -27,7 +27,7 @@ VALUE_KEYS = ("price", "value", "total", "price_inc_vat", "value_inc_vat", "pric
               "all_in", "injection")  # Belgian prices (be_electricity_prices): all-in buy price, feed-in credit (#217)
 
 
-_TEXT_PRICE = re.compile(r"^\s*[£€$]?\s*(-?\d+(?:[.,]\d+)?)\s*(?:(p|c|ct|cents?|pence|øre|öre)|£|€|\$|gbp|eur|usd|aud|nzd|dkk|sek|nok|kr)?"
+_TEXT_PRICE = re.compile(r"^\s*[£€$]?\s*(-?\d+(?:[.,]\d+)?(?:e[-+]?\d+)?)\s*(?:(p|c|ct|cents?|pence|øre|öre)|£|€|\$|gbp|eur|usd|aud|nzd|dkk|sek|nok|kr)?"
                          r"\s*(?:/\s*kwh)?\s*$", re.I)
 
 
