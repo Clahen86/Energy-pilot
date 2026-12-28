@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"  # the newest Home Assistant test harness needs 3.14
-      - run: pip install pytest-homeassistant-custom-component home-assistant-frontend  # the integration needs frontend
+      - run: pip install pytest-homeassistant-custom-component home-assistant-frontend "habluetooth<8"  # the integration needs frontend; the harness patches habluetooth.util.recover_adapter, gone in habluetooth 8+
       # The AI tools' test sets up Home Assistant's conversation: whatever its manifest needs in this version
       # (read as a file: importing the component would need the very packages it lists)
       - run: pip install $(python -c "import json, pathlib, homeassistant; p = pathlib.Path(homeassistant.__file__).parent / 'components' / 'conversation' / 'manifest.json'; print(' '.join(json.loads(p.read_text()).get('requirements', [])))")
