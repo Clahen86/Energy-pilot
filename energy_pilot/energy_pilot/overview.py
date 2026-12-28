@@ -316,7 +316,7 @@ class Overview:
                          # the self-test and what was mended by itself (selftest.py, autofix.py)
                          "pd_joined", "selftest", "observed", "auto_test", "auto_tested", "self_tune", "profile_fixes", "test_skipped", "autofix_log", "autofix_ignore", "role_scale", "role_scale_for", "price_scale", "price_scale_for", "grid_sign_kept", "ev_ready_own", "alerts_to", "car_min_a", "last_report",
                          # learning together (telemetry.py)
-                         "install_id", "first_seen", "first_control", "share_anonymous", "share_hours", "companion_snooze", "telemetry_sent", "hours_sent_day", "community", "community_ignore", "replies", "replies_seen", "last_error", "replies_hidden", "replies_shown",
+                         "install_id", "first_seen", "first_control", "share_anonymous", "share_asked", "share_new", "share_hours", "companion_snooze", "telemetry_sent", "hours_sent_day", "community", "community_ignore", "replies", "replies_seen", "last_error", "replies_hidden", "replies_shown",
                          # the update card (telemetry.py)
                          "latest", "behind", "update_snooze", "update_told", "whatsnew_seen", "changelog_for", "changelog_remote",
                          # stop selling at negative prices (curtail.py)

@@ -24,8 +24,9 @@ async def _get(session: Any, path: str, params: dict[str, Any]) -> Any:
 
 
 async def grid_company(session: Any, lat: float, lon: float) -> str | None:
-    """The grid company's id at the home ("radius_c")."""
-    rows = await _get(session, "/suppliers/find", {"lat": lat, "long": lon})
+    """The grid company's id at the home ("radius_c"). The place rounded to 2 decimals (about 1 km), like every other
+    service gets it - the grid company is found as well from that (checked in Copenhagen, Aarhus and Odense)."""
+    rows = await _get(session, "/suppliers/find", {"lat": round(float(lat), 2), "long": round(float(lon), 2)})
     return (rows[0] or {}).get("id") if isinstance(rows, list) and rows else None
 
 

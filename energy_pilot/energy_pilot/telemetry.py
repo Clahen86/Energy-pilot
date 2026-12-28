@@ -1,20 +1,27 @@
-"""Learning together: small anonymous lines that make Energy Pilot better for everyone - on unless the user turns it
-off (Settings). Never names, places, entity names or use hour by hour.
+"""Learning together: anonymous lines that make Energy Pilot better for everyone - only after the user said yes to
+the question (a new installation sends nothing before; one from before 1.57.0 that never answered goes on as it did
+until it answers). Off in Settings at any time. README "Privacy" says the same for users.
 
-Sent:
-- once a day: version, Home Assistant version, country, language, which profile/charger/price source, what the house
-  has (battery, car, solar …), Shadow/Control per part, days in shadow before control, saved this month (rounded),
-  battery size (rounded), how well yesterday's forecasts hit, which features are on.
+With this installation's random id (install_id - links one installation's lines, nothing else). Sent:
+- once a day: version, Home Assistant version, country, language, which profile/charger/price source and battery
+  integration, what the house has (battery, car, solar …), Shadow/Control per part, days in shadow before control,
+  saved this month (rounded), battery size (rounded), how well yesterday's forecasts hit, which features are on, and
+  what it learned: the battery's round trip, capacity and type, the sun's bias, reaction times, the car's make, model
+  and learned battery size (never its name). How it is set up (setupinfo.py): the inverter's and charger's maker,
+  model, integration, profile and the entities used - ids with the user's own names (device, people, rooms, floors,
+  zones, home) taken out, their unit, range and options - and what failed.
 - after a self-test: the result per step, and what it mended (the option names the inverter itself offers).
 - when something was mended by itself: only which kind (fuse, kW, price …).
 - when the app itself fails: the kind of error and where in the code - once a day per error.
+- only with the separate "share hour by hour" yes: yesterday hour by hour and a ~10 km area (hours_on).
 
-Answers from the developer: every hour, for 60 days after a "Get help" report or an app error was sent, the
-developer's comments on it are fetched with this installation's own id and shown in the app (Settings); a new one
-also gives a notification in Home Assistant - once per comment.
+Answers from the developer: with sharing on, for 60 days after a "Get help" report or an app error was sent, the
+developer's comments on it are fetched with the install_id and shown in the app (Settings); a new one also gives a
+notification in Home Assistant - once per comment. With sharing off: only while a report the user sent is open, and at
+most 14 days after the last report or answer.
 
-Fetched once a day: fixes that 3 installations with the same profile found - used here too (see control._fixed),
-and how many have tested each profile.
+Fetched once a day whatever the setting (downloads only, nothing of the home sent): fixes that 3 installations with the
+same profile found (control._fixed), how many have tested each profile, and the shared house model (sharedmodel.py).
 """
 
 from __future__ import annotations
@@ -32,6 +39,7 @@ import uuid
 _LOGGER = logging.getLogger(__name__)
 DAY_S = 24 * 3600
 REPLY_DAYS = 60
+REPLY_DAYS_OFF = 14  # sharing off: answers to a report the user sent, at most this long after the last word
 FRESH_S = 7 * DAY_S  # asked every 10 minutes the first week after a report or an error, then hourly
 CLOSED_KEEP_S = 7 * DAY_S  # an answer on a closed issue goes away a week after it was closed
 SEEN_KEEP_S = 14 * DAY_S  # ... or two weeks after it was seen - a new comment brings it back
@@ -60,11 +68,24 @@ class Telemetry:
         self.ov, self.url = overview, url.rstrip("/") if url else ""
         self._errors_sent: dict[str, str] = {}
         if not self.ov.settings.get("install_id"):
-            self.ov.save({"install_id": uuid.uuid4().hex, "first_seen": date.today().isoformat()})
+            # a new installation: nothing goes to the developer until the user has answered the question (1.57.0)
+            self.ov.save({"install_id": uuid.uuid4().hex, "first_seen": date.today().isoformat(), "share_new": True})
 
     @property
     def on(self) -> bool:
-        return bool(self.url) and self.ov.settings.get("share_anonymous", True) is not False
+        """Sharing with the developer. share_anonymous True/False is the user's own answer (the question, or Settings).
+        Not answered yet: a new installation (1.57.0+) shares nothing; an older one goes on as it did until it answers."""
+        if not self.url:
+            return False
+        v = self.ov.settings.get("share_anonymous")
+        if v is None:
+            return not self.ov.settings.get("share_new")
+        return v is not False
+
+    @property
+    def asking(self) -> bool:
+        """The question is still to be answered (shown once: the setup's end, or a card on the front page)."""
+        return self.ov.settings.get("share_anonymous") is None
 
     @property
     def hours_on(self) -> bool:
@@ -255,7 +276,34 @@ class Telemetry:
         return max(float((self.ov.settings.get("last_report") or {}).get("t") or 0), float(self.ov.settings.get("last_error") or 0))
 
     def wants_answers(self) -> bool:
-        return bool(self.url) and time.time() - self._last_sent() < REPLY_DAYS * DAY_S
+        if not self.url:
+            return False
+        if self.on:
+            return time.time() - self._last_sent() < REPLY_DAYS * DAY_S
+        return self._report_open()
+
+    def _report_open(self) -> bool:
+        """Sharing off: answers are fetched only for a "Get help" report the user sent themselves - while it is open,
+        and at most 14 days after the last report or answer. Never otherwise."""
+        from datetime import datetime
+
+        sent = float((self.ov.settings.get("last_report") or {}).get("t") or 0)
+        if not sent:
+            return False
+        got = self.ov.settings.get("replies") or {}
+        last = sent
+        for r in got.get("reports") or []:
+            for m in r.get("msgs") or []:
+                try:
+                    last = max(last, datetime.fromisoformat(str(m.get("t")).replace("Z", "+00:00")).timestamp())
+                except (TypeError, ValueError):
+                    pass
+        if time.time() - last >= REPLY_DAYS_OFF * DAY_S:
+            return False
+        reports = got.get("reports")
+        if not reports:
+            return True  # just sent: not listed yet
+        return any(r.get("state") != "closed" and not r.get("closed_at") for r in reports)
 
     def answer_every(self) -> float | None:
         if self.wants_answers():

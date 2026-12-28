@@ -24,7 +24,7 @@ def test_personal_words():
                                                     "zone.work": {"attributes": {"friendly_name": "Work"}}}, config={"location_name": "Motelvej"}))
     w = dict(setupinfo.personal_words(ov, {"d": {"name_by_user": "Keba garage"}}, ["Living room"]))
     assert dict(setupinfo.personal_words(SimpleNamespace(ha=SimpleNamespace(states={"person.s": {"attributes": {"friendly_name": "Søren"}}}, config={})), {}, []))["soren"] == "<person>"
-    assert w["lilly"] == "<person>" and w["hansen"] == "<person>" and "living_room" not in w
+    assert w["lilly"] == "<person>" and w["hansen"] == "<person>" and w["living_room"] == "<area>"  # rooms masked too (1.57.0)
     assert w["motelvej"] == "<home>" and w["keba_garage"] == "<device>" and w["work"] == "<zone>"
 
 

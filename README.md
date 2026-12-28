@@ -37,7 +37,7 @@ sped up here) and starts in shadow.
 | 🧠 **Learns your home** | A simple forecast from day one, and ML models trained every night on your own data take over when they hit better. |
 | ⏱️ **Plans in quarter hours** | Uses the market's own slots (15 min in Europe, 30 min on UK Agile), so the cheapest quarters are used. |
 | 💰 **Shows what it saved** | Measured from what you really bought and sold, against the same house and sun without the battery. |
-| 🔒 **Stays at home** | Runs on a Raspberry Pi next to Home Assistant. No cloud, no subscription – only a small anonymous daily line you can turn off. |
+| 🔒 **Stays at home** | Runs on a Raspberry Pi next to Home Assistant. No cloud, no subscription. Sharing anonymously with the developer happens only if you say yes – see [Privacy](#privacy--what-leaves-your-home). |
 
 ## Install
 
@@ -404,6 +404,45 @@ No. With just solar it plans and shows your day. With just a charger it charges 
 Run **Test your system** (under Control), then open the **Help** tab – write what's wrong and attach a picture if you
 like. No GitHub account needed. You can also *Download diagnostics* there and attach the file to an
 [issue](https://github.com/Clahen86/Energy-pilot/issues).
+
+## Privacy – what leaves your home
+
+Energy Pilot runs on your own machine. What leaves it:
+
+**To the developer – only if you said yes** (asked once; *Settings → Share anonymously, help each other*, off at any
+time). A new installation sends nothing before you answer. An installation from before 1.57.0 that never chose keeps
+sharing as before until it answers the question on the front page. With sharing on:
+
+- *Once a day:* the app and Home Assistant version, country, language, price source, which features are on, Shadow or
+  Control per part, rounded savings and battery size, how well yesterday's forecasts hit, and what it learned (the
+  battery's efficiency, capacity and type, the sun's bias, reaction times, and your car's make, model and learned
+  battery size – never its name).
+- *How it is set up:* your inverter's and charger's make, model, integration and profile, the battery integration,
+  and the controls used – their ids with your own names taken out (people, rooms, floors, zones, your home and device
+  names) and their unit, range and options – plus what failed. "Share my setup" (off by default) sends the ids as they
+  are and the controls' current states.
+- *After a self-test:* the result per step and what it fixed. *When something fixed itself:* only which kind.
+  *When the app fails:* the kind of error and where in the code, once a day per error.
+- Everything carries a random **installation id** that only ties one installation's lines together.
+
+**Only with a second yes** ("share hour by hour"): yesterday hour by hour (use, sun, battery, price) and an area of
+about 10 km – for the neighbours' sun and power-cut network.
+
+**Never sent:** your name, address or exact location, names you gave things, other devices in Home Assistant.
+
+**Other services** get only what they need: the weather (Open-Meteo) your location rounded to about 100 m; grid tariff
+and plan lookups (Strømligning, NVE, OpenStreetMap Nominatim, OpenEI) rounded to about 1 km; price services only your
+price area.
+
+**Get help** sends a report only when you tap it: a diagnosis of your setup (like the one you can download) and what you
+write. Answers are fetched with the installation id – with sharing off only while that report is open, at most 14 days
+after the last report or answer. "Share it" on a profile of your own that passed the self-test also sends only on tap: the
+profile's patterns, the model and the test results – no diagnosis, no installation id.
+
+**Downloaded whatever you choose:** once a day the shared fixes and the shared house model. Nothing about your home is
+sent for these.
+
+**The integration** (companion) only talks to the app on your own machine.
 
 ## Good to know
 

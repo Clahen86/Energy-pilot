@@ -2726,9 +2726,124 @@ const T_SH = {
   nb: {"c": "Gjør Energy Pilot smartere – for deg og naboene", "b": "Del gårsdagens forbruk, sol, batteri og pris time for time og området ditt (ca. 10 km).", "g": ["Solprognosen rettes med naboenes sol, så du ser skyer komme", "Du får beskjed når strømmen går i området", "Prognosene for forbruk blir bedre for alle"], "n": "Navn og adresse sendes aldri. Kan slås av i Innstillinger.", "y": "Ja, del", "x": "Nei takk", "t": "Del time for time og område", "base": "Merke, modell, testresultater, feil og det Energy Pilot har lært (solkorrigering, batteriets virkningsgrad og ladekurve). Nye brukere starter med det andre har lært. Aldri navn, adresse, område eller forbruk time for time."},
   it: {"c": "Rendi Energy Pilot più intelligente – per te e i tuoi vicini", "b": "Condividi consumi, sole, batteria e prezzo di ieri ora per ora, e la tua zona (circa 10 km).", "g": ["La previsione solare viene corretta col sole dei vicini, così vedi arrivare le nuvole", "Ti avvisa quando manca la corrente nella tua zona", "Le previsioni dei consumi migliorano per tutti"], "n": "Nomi e indirizzo non vengono mai inviati. Puoi disattivarlo nelle Impostazioni.", "y": "Sì, condividi", "x": "No grazie", "t": "Condividi ora per ora e zona", "base": "Marca, modello, risultati dei test, errori e ciò che Energy Pilot ha imparato (correzione solare, efficienza e curva di carica della batteria). I nuovi utenti partono da ciò che hanno imparato gli altri. Mai nomi, indirizzo, zona o consumi ora per ora."},
 };
+// Asked once (1.57.0): share with the developer? A new installation sends nothing before the answer.
+const T_CONSENT = {
+  da: { t: "Hjælp hinanden?", b: "Del anonymt, hvilke indstillinger der virker på dit anlæg, så andre med samme inverter og bil får det til at virke med det samme. Ingen navne, ingen adresse.", y: "Ja, del", n: "Nej tak", w: "Hvad deles?" },
+  en: { t: "Help each other?", b: "Share anonymously which settings work on your system, so others with the same inverter and car get it working straight away. No names, no address.", y: "Yes, share", n: "No thanks", w: "What is shared?" },
+  de: { t: "Einander helfen?", b: "Teile anonym, welche Einstellungen bei deiner Anlage funktionieren, damit andere mit demselben Wechselrichter und Auto es sofort zum Laufen bringen. Keine Namen, keine Adresse.", y: "Ja, teilen", n: "Nein danke", w: "Was wird geteilt?" },
+  fr: { t: "S'entraider ?", b: "Partagez anonymement les réglages qui fonctionnent sur votre installation, pour que d'autres avec le même onduleur et la même voiture y arrivent tout de suite. Pas de noms, pas d'adresse.", y: "Oui, partager", n: "Non merci", w: "Qu'est-ce qui est partagé ?" },
+  nl: { t: "Elkaar helpen?", b: "Deel anoniem welke instellingen bij jouw systeem werken, zodat anderen met dezelfde omvormer en auto het meteen werkend krijgen. Geen namen, geen adres.", y: "Ja, delen", n: "Nee, bedankt", w: "Wat wordt gedeeld?" },
+  sv: { t: "Hjälpa varandra?", b: "Dela anonymt vilka inställningar som fungerar på ditt system, så att andra med samma växelriktare och bil får det att fungera direkt. Inga namn, ingen adress.", y: "Ja, dela", n: "Nej tack", w: "Vad delas?" },
+  nb: { t: "Hjelpe hverandre?", b: "Del anonymt hvilke innstillinger som virker på anlegget ditt, så andre med samme inverter og bil får det til å virke med en gang. Ingen navn, ingen adresse.", y: "Ja, del", n: "Nei takk", w: "Hva deles?" },
+  it: { t: "Aiutarsi a vicenda?", b: "Condividi in forma anonima quali impostazioni funzionano sul tuo impianto, così chi ha lo stesso inverter e la stessa auto lo fa funzionare subito. Niente nomi, niente indirizzo.", y: "Sì, condividi", n: "No grazie", w: "Cosa viene condiviso?" },
+  pl: { t: "Pomagajmy sobie?", b: "Udostępniaj anonimowo, które ustawienia działają w Twojej instalacji, aby inni z tym samym falownikiem i autem od razu mieli działający system. Bez imion, bez adresu.", y: "Tak, udostępniaj", n: "Nie, dziękuję", w: "Co jest udostępniane?" },
+};
+// What leaves the home - the same as README "Privacy" (keep the two alike)
+const T_PRIV = {
+  da: { t: "Hvad deles?", s: [
+    ["Til udvikleren – kun hvis du har sagt ja", "Slås fra under Indstillinger når som helst. En gang om dagen: app- og Home Assistant-version, land, sprog, mærke, model, integration og profil for inverter og lader, de kontroller der bruges (navnene uden dine egne navne – personer, rum, etager, zoner, hjemmet og enhedsnavne – med enhed, område og valgmuligheder), selvtest-resultater, hvad der blev rettet af sig selv, app-fejl (slags og sted i koden) og hvad den har lært: prognosernes træfsikkerhed, batteriets virkningsgrad, kapacitet og type, reaktionstider og bilens mærke, model og lærte batteristørrelse. Besparelse og batteristørrelse afrundet."],
+    ["Installations-id", "Et tilfældigt id, der kun binder én installations linjer sammen."],
+    ["Kun med et ekstra ja", "Gårsdagen time for time (forbrug, sol, batteri, pris) og et område på ca. 10 km."],
+    ["Aldrig", "Dit navn, din adresse eller præcise placering, navne du selv har givet, andre enheder i Home Assistant."],
+    ["Andre tjenester", "Kun det de skal bruge: vejret (Open-Meteo) en placering afrundet til ca. 100 m; nettarif og elaftaler (Strømligning, NVE, OpenStreetMap, OpenEI) afrundet til ca. 1 km; pristjenester kun dit prisområde."],
+    ["Få hjælp", "Sender kun en rapport, når du trykker: en diagnose af din opsætning og det, du skriver. Svar hentes med installations-id'et – med deling slået fra kun mens rapporten er åben, højst 14 dage."],
+    ["Hentes uanset valg", "En gang om dagen de fælles rettelser og den fælles husmodel – intet om dit hjem sendes."],
+    ["Integrationen", "Taler kun med appen på din egen maskine."]] },
+  en: { t: "What is shared?", s: [
+    ["To the developer – only if you said yes", "Off in Settings at any time. Once a day: the app and Home Assistant version, country, language, your inverter's and charger's make, model, integration and profile, the controls used (their names with your own names taken out – people, rooms, floors, zones, your home and device names – with unit, range and options), self-test results, what was fixed by itself, app errors (kind and place in the code) and what it learned: forecast accuracy, the battery's efficiency, capacity and type, reaction times, and your car's make, model and learned battery size. Savings and battery size rounded."],
+    ["Installation id", "A random id that only ties one installation's lines together."],
+    ["Only with a second yes", "Yesterday hour by hour (use, sun, battery, price) and an area of about 10 km."],
+    ["Never", "Your name, address or exact location, names you gave things, or other devices in Home Assistant."],
+    ["Other services", "Only what they need: the weather (Open-Meteo) a location rounded to about 100 m; grid tariff and plan lookups (Strømligning, NVE, OpenStreetMap, OpenEI) rounded to about 1 km; price services only your price area."],
+    ["Get help", "Sends a report only when you tap it: a diagnosis of your setup and what you write. Answers are fetched with the installation id – with sharing off only while the report is open, at most 14 days."],
+    ["Downloaded whatever you choose", "Once a day the shared fixes and the shared house model – nothing about your home is sent."],
+    ["The integration", "Only talks to the app on your own machine."]] },
+  de: { t: "Was wird geteilt?", s: [
+    ["An den Entwickler – nur nach deinem Ja", "Jederzeit in den Einstellungen abschaltbar. Einmal am Tag: App- und Home-Assistant-Version, Land, Sprache, Marke, Modell, Integration und Profil von Wechselrichter und Wallbox, die genutzten Steuerungen (Namen ohne deine eigenen Namen – Personen, Räume, Etagen, Zonen, Zuhause und Gerätenamen – mit Einheit, Bereich und Optionen), Selbsttest-Ergebnisse, was sich selbst behoben hat, App-Fehler (Art und Stelle im Code) und was es gelernt hat: Prognosegenauigkeit, Wirkungsgrad, Kapazität und Typ der Batterie, Reaktionszeiten sowie Marke, Modell und gelernte Batteriegröße des Autos. Ersparnis und Batteriegröße gerundet."],
+    ["Installations-ID", "Eine zufällige ID, die nur die Zeilen einer Installation verbindet."],
+    ["Nur mit einem zweiten Ja", "Gestern Stunde für Stunde (Verbrauch, Sonne, Batterie, Preis) und ein Gebiet von ca. 10 km."],
+    ["Nie", "Dein Name, deine Adresse oder genaue Lage, von dir vergebene Namen, andere Geräte in Home Assistant."],
+    ["Andere Dienste", "Nur das Nötige: das Wetter (Open-Meteo) einen auf ca. 100 m gerundeten Ort; Netzentgelt- und Tarifsuche (Strømligning, NVE, OpenStreetMap, OpenEI) auf ca. 1 km gerundet; Preisdienste nur deine Preiszone."],
+    ["Hilfe holen", "Sendet nur auf Tippen einen Bericht: eine Diagnose deiner Einrichtung und was du schreibst. Antworten werden mit der Installations-ID geholt – bei ausgeschaltetem Teilen nur solange der Bericht offen ist, höchstens 14 Tage."],
+    ["Geladen, egal was du wählst", "Einmal am Tag die geteilten Korrekturen und das geteilte Hausmodell – nichts über dein Zuhause wird gesendet."],
+    ["Die Integration", "Spricht nur mit der App auf deinem eigenen Rechner."]] },
+  fr: { t: "Qu'est-ce qui est partagé ?", s: [
+    ["Au développeur – seulement si vous avez dit oui", "Désactivable à tout moment dans les Réglages. Une fois par jour : versions de l'app et de Home Assistant, pays, langue, marque, modèle, intégration et profil de l'onduleur et de la borne, les commandes utilisées (noms sans vos propres noms – personnes, pièces, étages, zones, maison et noms d'appareils – avec unité, plage et options), résultats d'autotest, ce qui s'est corrigé seul, erreurs de l'app (type et endroit dans le code) et ce qu'il a appris : précision des prévisions, rendement, capacité et type de batterie, temps de réaction, et marque, modèle et taille de batterie apprise de la voiture. Économies et taille de batterie arrondies."],
+    ["Identifiant d'installation", "Un identifiant aléatoire qui relie seulement les lignes d'une installation."],
+    ["Seulement avec un second oui", "Hier heure par heure (consommation, soleil, batterie, prix) et une zone d'environ 10 km."],
+    ["Jamais", "Votre nom, votre adresse ou position exacte, les noms que vous avez donnés, les autres appareils de Home Assistant."],
+    ["Autres services", "Seulement le nécessaire : la météo (Open-Meteo) une position arrondie à environ 100 m ; tarifs réseau et offres (Strømligning, NVE, OpenStreetMap, OpenEI) arrondis à environ 1 km ; services de prix seulement votre zone de prix."],
+    ["Obtenir de l'aide", "Envoie un rapport seulement quand vous appuyez : un diagnostic de votre installation et ce que vous écrivez. Les réponses sont récupérées avec l'identifiant – partage désactivé, seulement tant que le rapport est ouvert, 14 jours au plus."],
+    ["Téléchargé quel que soit votre choix", "Une fois par jour les corrections partagées et le modèle de maison partagé – rien sur votre maison n'est envoyé."],
+    ["L'intégration", "Ne parle qu'à l'app sur votre propre machine."]] },
+  nl: { t: "Wat wordt gedeeld?", s: [
+    ["Naar de ontwikkelaar – alleen als je ja zei", "Altijd uit te zetten in Instellingen. Eén keer per dag: app- en Home Assistant-versie, land, taal, merk, model, integratie en profiel van omvormer en laadpaal, de gebruikte bedieningen (namen zonder je eigen namen – personen, ruimtes, verdiepingen, zones, je huis en apparaatnamen – met eenheid, bereik en opties), zelftestresultaten, wat zichzelf herstelde, app-fouten (soort en plek in de code) en wat hij leerde: trefzekerheid van voorspellingen, rendement, capaciteit en type van de batterij, reactietijden, en merk, model en geleerde accugrootte van de auto. Besparing en accugrootte afgerond."],
+    ["Installatie-id", "Een willekeurige id die alleen de regels van één installatie verbindt."],
+    ["Alleen met een tweede ja", "Gisteren per uur (verbruik, zon, batterij, prijs) en een gebied van ca. 10 km."],
+    ["Nooit", "Je naam, adres of precieze locatie, namen die je zelf gaf, andere apparaten in Home Assistant."],
+    ["Andere diensten", "Alleen wat ze nodig hebben: het weer (Open-Meteo) een locatie afgerond op ca. 100 m; nettarief- en contractzoeker (Strømligning, NVE, OpenStreetMap, OpenEI) afgerond op ca. 1 km; prijsdiensten alleen je prijszone."],
+    ["Hulp vragen", "Stuurt alleen een rapport als je tikt: een diagnose van je opstelling en wat je schrijft. Antwoorden worden met de installatie-id opgehaald – met delen uit alleen zolang het rapport open is, hoogstens 14 dagen."],
+    ["Gedownload wat je ook kiest", "Eén keer per dag de gedeelde fixes en het gedeelde huismodel – er wordt niets over je huis verstuurd."],
+    ["De integratie", "Praat alleen met de app op je eigen machine."]] },
+  sv: { t: "Vad delas?", s: [
+    ["Till utvecklaren – bara om du sagt ja", "Kan stängas av i Inställningar när som helst. En gång om dagen: app- och Home Assistant-version, land, språk, märke, modell, integration och profil för växelriktare och laddare, styrningarna som används (namnen utan dina egna namn – personer, rum, våningar, zoner, hemmet och enhetsnamn – med enhet, intervall och alternativ), självtestresultat, vad som rättades av sig självt, appfel (typ och plats i koden) och vad den lärt sig: prognosernas träffsäkerhet, batteriets verkningsgrad, kapacitet och typ, reaktionstider samt bilens märke, modell och inlärda batteristorlek. Besparing och batteristorlek avrundade."],
+    ["Installations-id", "Ett slumpat id som bara knyter ihop en installations rader."],
+    ["Bara med ett andra ja", "Gårdagen timme för timme (förbrukning, sol, batteri, pris) och ett område på ca 10 km."],
+    ["Aldrig", "Ditt namn, din adress eller exakta plats, namn du själv gett, andra enheter i Home Assistant."],
+    ["Andra tjänster", "Bara det de behöver: vädret (Open-Meteo) en plats avrundad till ca 100 m; nättariff och avtal (Strømligning, NVE, OpenStreetMap, OpenEI) avrundat till ca 1 km; pristjänster bara ditt prisområde."],
+    ["Få hjälp", "Skickar en rapport bara när du trycker: en diagnos av din installation och det du skriver. Svar hämtas med installations-id:t – med delning av bara medan rapporten är öppen, högst 14 dagar."],
+    ["Hämtas oavsett val", "En gång om dagen de delade rättelserna och den delade husmodellen – inget om ditt hem skickas."],
+    ["Integrationen", "Pratar bara med appen på din egen maskin."]] },
+  nb: { t: "Hva deles?", s: [
+    ["Til utvikleren – bare hvis du har sagt ja", "Kan slås av i Innstillinger når som helst. Én gang om dagen: app- og Home Assistant-versjon, land, språk, merke, modell, integrasjon og profil for inverter og lader, kontrollene som brukes (navnene uten dine egne navn – personer, rom, etasjer, soner, hjemmet og enhetsnavn – med enhet, område og valg), selvtestresultater, hva som ble rettet av seg selv, appfeil (type og sted i koden) og hva den har lært: prognosenes treffsikkerhet, batteriets virkningsgrad, kapasitet og type, reaksjonstider og bilens merke, modell og lærte batteristørrelse. Besparelse og batteristørrelse avrundet."],
+    ["Installasjons-id", "En tilfeldig id som bare knytter én installasjons linjer sammen."],
+    ["Bare med et ekstra ja", "Gårsdagen time for time (forbruk, sol, batteri, pris) og et område på ca. 10 km."],
+    ["Aldri", "Navnet ditt, adressen eller nøyaktig plassering, navn du selv har gitt, andre enheter i Home Assistant."],
+    ["Andre tjenester", "Bare det de trenger: været (Open-Meteo) en plassering avrundet til ca. 100 m; nettleie og avtaler (Strømligning, NVE, OpenStreetMap, OpenEI) avrundet til ca. 1 km; pristjenester bare prisområdet ditt."],
+    ["Få hjelp", "Sender en rapport bare når du trykker: en diagnose av oppsettet ditt og det du skriver. Svar hentes med installasjons-id-en – med deling av bare mens rapporten er åpen, høyst 14 dager."],
+    ["Hentes uansett valg", "Én gang om dagen de delte rettelsene og den delte husmodellen – ingenting om hjemmet ditt sendes."],
+    ["Integrasjonen", "Snakker bare med appen på din egen maskin."]] },
+  it: { t: "Cosa viene condiviso?", s: [
+    ["Allo sviluppatore – solo se hai detto sì", "Disattivabile in qualsiasi momento nelle Impostazioni. Una volta al giorno: versione dell'app e di Home Assistant, paese, lingua, marca, modello, integrazione e profilo di inverter e caricatore, i comandi usati (i nomi senza i tuoi nomi – persone, stanze, piani, zone, casa e nomi dei dispositivi – con unità, intervallo e opzioni), risultati dell'autotest, cosa si è corretto da solo, errori dell'app (tipo e punto nel codice) e ciò che ha imparato: precisione delle previsioni, efficienza, capacità e tipo della batteria, tempi di reazione, e marca, modello e capacità appresa della batteria dell'auto. Risparmio e dimensione della batteria arrotondati."],
+    ["ID dell'installazione", "Un ID casuale che collega solo le righe di un'installazione."],
+    ["Solo con un secondo sì", "Ieri ora per ora (consumi, sole, batteria, prezzo) e un'area di circa 10 km."],
+    ["Mai", "Il tuo nome, indirizzo o posizione esatta, i nomi che hai dato, altri dispositivi di Home Assistant."],
+    ["Altri servizi", "Solo il necessario: il meteo (Open-Meteo) una posizione arrotondata a circa 100 m; tariffe di rete e offerte (Strømligning, NVE, OpenStreetMap, OpenEI) arrotondate a circa 1 km; servizi dei prezzi solo la tua zona di prezzo."],
+    ["Chiedi aiuto", "Invia un rapporto solo quando tocchi: una diagnosi della tua configurazione e ciò che scrivi. Le risposte vengono recuperate con l'ID – con la condivisione spenta solo finché il rapporto è aperto, al massimo 14 giorni."],
+    ["Scaricato qualunque sia la scelta", "Una volta al giorno le correzioni condivise e il modello di casa condiviso – nulla della tua casa viene inviato."],
+    ["L'integrazione", "Parla solo con l'app sul tuo dispositivo."]] },
+  pl: { t: "Co jest udostępniane?", s: [
+    ["Do dewelopera – tylko jeśli się zgodzisz", "Można wyłączyć w Ustawieniach w każdej chwili. Raz dziennie: wersja aplikacji i Home Assistant, kraj, język, marka, model, integracja i profil falownika i ładowarki, używane sterowania (nazwy bez Twoich nazw – osób, pomieszczeń, pięter, stref, domu i urządzeń – z jednostką, zakresem i opcjami), wyniki autotestu, co naprawiło się samo, błędy aplikacji (rodzaj i miejsce w kodzie) i to, czego się nauczyła: trafność prognoz, sprawność, pojemność i typ magazynu, czasy reakcji oraz marka, model i wyuczona pojemność baterii auta. Oszczędności i pojemność magazynu zaokrąglone."],
+    ["Identyfikator instalacji", "Losowy identyfikator, który łączy tylko dane jednej instalacji."],
+    ["Tylko po drugiej zgodzie", "Wczoraj godzina po godzinie (zużycie, PV, magazyn, cena) i obszar ok. 10 km."],
+    ["Nigdy", "Twoje imię, adres ani dokładna lokalizacja, nadane przez Ciebie nazwy, inne urządzenia w Home Assistant."],
+    ["Inne usługi", "Tylko to, czego potrzebują: pogoda (Open-Meteo) lokalizacja zaokrąglona do ok. 100 m; taryfy sieciowe i oferty (Strømligning, NVE, OpenStreetMap, OpenEI) zaokrąglone do ok. 1 km; serwisy cen tylko Twoja strefa cenowa."],
+    ["Uzyskaj pomoc", "Wysyła raport tylko po dotknięciu: diagnozę Twojej konfiguracji i to, co napiszesz. Odpowiedzi są pobierane z identyfikatorem – przy wyłączonym udostępnianiu tylko gdy raport jest otwarty, najwyżej 14 dni."],
+    ["Pobierane niezależnie od wyboru", "Raz dziennie wspólne poprawki i wspólny model domu – nic o Twoim domu nie jest wysyłane."],
+    ["Integracja", "Rozmawia tylko z aplikacją na Twoim własnym urządzeniu."]] },
+};
+function openPriv() {
+  const k = T_PRIV[L] || T_PRIV.en, close = (T_INFO[L] || T_INFO.en).close;
+  document.getElementById("ep-info")?.remove();
+  const el = document.createElement("div");
+  el.id = "ep-info";
+  el.innerHTML = `<div class="infosh" role="dialog" aria-modal="true"><div class="infoh"><b>${esc(k.t)}</b><button class="link" data-infox aria-label="${esc(close)}">✕</button></div>
+    ${k.s.map(([h, p]) => `<div class="infol"><span>${esc(h)}</span><p>${esc(p)}</p></div>`).join("")}</div>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add("on"));
+}
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-priv]"); if (b) { e.preventDefault(); openPriv(); } });
+/** The question, once: on the front page until answered (a new installation shares nothing before). */
+function consentCard() {
+  if (!data?.share_ask) return "";
+  const t = T_CONSENT[L] || T_CONSENT.en;
+  return `<div class="card fade"><div class="eyebrow"><span>${esc(t.t)}</span></div><p style="margin:4px 0 10px">${esc(t.b)}</p>
+    <div style="text-align:center"><button class="cta" data-shareask="1">${esc(t.y)}</button><button class="ghostbtn" data-shareask="0">${esc(t.n)}</button>
+    <div style="margin-top:8px"><button class="link" data-priv>${esc(t.w)}</button></div></div></div>`;
+}
 /** The front page asks once: share hour by hour and the area? With what the user gets for it - off until they say yes. */
 function shareCard() {
-  if (data?.share_hours !== null && data?.share_hours !== undefined) return "";
+  if (data?.share_ask || (data?.share_hours !== null && data?.share_hours !== undefined)) return "";
   const t = T_SH[L] || T_SH.en;
   return `<div class="card fade"><div class="eyebrow"><span>${t.c}</span></div><p style="margin:4px 0 8px">${t.b}</p>
     <ul style="margin:0 0 8px 18px;padding:0">${t.g.map((x) => `<li>${x}</li>`).join("")}</ul><div class="muted" style="margin-bottom:10px">${t.n}</div>
@@ -2985,7 +3100,7 @@ function home() {
   ].join("");
   const parts = {
     flow: `<div class="card flow fade${design() ? " design" : ""}" id="flowcard">${design() ? "" : sceneSvg()}<div id="flow">${flowSvg(f)}</div>${sunPotBox(d)}${design() && !priceNow() ? peakLine(d) : ""}</div>`,
-    status: `${dec ? `<div class="card status fade" style="--c:${DECCOL[dec.kind]}"><div class="dotc">${icon(DECICON[dec.kind])}</div>
+    status: `${consentCard()}${dec ? `<div class="card status fade" style="--c:${DECCOL[dec.kind]}"><div class="dotc">${icon(DECICON[dec.kind])}</div>
       <div><h2>${blk ? esc(blk.p) + ": " + esc(dec.text.charAt(0).toLowerCase() + dec.text.slice(1)) : esc(empty ? (RT[L] || RT.en).empty : dec.text)}</h2><p>${esc(reason)}</p>${(() => { const w = blk || empty || dec.key === "AT_MIN" || dec.key === "AT_MIN_EST" ? "" : whyNum(d.why_now || nowHour(d), d); return w ? `<p class="muted">${esc(w)}</p>` : ""; })()}${(dec.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}${dec.engine && dec.saving > 0 ? `<p class="save">${T.saves.replace("{x}", kr(dec.saving))}</p>` : ""}${nextLine(d)}
       ${dec.other ? `<p class="muted">${esc(T.otherSays.replace("{x}", dec.other.text.toLowerCase()))}</p>` : ""}
       ${dec.reason ? `<details><summary>${T.why}</summary>${esc(dec.reason)}</details>` : ""}</div></div>` : ""}`,
@@ -6250,7 +6365,7 @@ function settingsView() {
     ${Object.entries(GROUPS).map(([g, roles]) => `<div class="group"><h4>${icon(GROUPICON[g])}${T.groups[g]}</h4>${g === "battery" ? batOneHead() : ""}${groupRows(roles)}${g === "battery" ? moreBatRows() : ""}</div>`).join("")}
     <button class="ghostbtn" data-setup>${T.runGuide}</button></div>${curtailCard()}${stormCard()}${appCard()}
     ${settings.night_update_ok ? `<div class="card fade"><div class="ctl"><div class="t"><b>${NU.t}</b><span>${NU.h}</span></div><button class="toggle ${(settings.settings.night_update ?? true) ? "on" : ""}" data-bool="night_update" data-def="true"></button></div></div>` : ""}
-    <div class="card fade"><div class="ctl" style="margin-bottom:10px"><div class="t"><b>${TF.share}</b><span>${(T_SH[L] || T_SH.en).base}</span></div><button class="toggle ${(settings.settings.share_anonymous ?? true) ? "on" : ""}" data-bool="share_anonymous" data-def="true"></button></div>${(settings.settings.share_anonymous ?? true) ? `<div class="ctl" style="margin-bottom:10px"><div class="t"><b>${(T_SH[L] || T_SH.en).t}</b><span>${(T_SH[L] || T_SH.en).b} ${(T_SH[L] || T_SH.en).g.join(". ")}.</span></div><button class="toggle ${settings.settings.share_hours ? "on" : ""}" data-bool="share_hours" data-def="false"></button></div>${commonLines()}<div class="ctl" style="margin-bottom:10px"><div class="t"><b>${TF.full}</b><span>${TF.fullH}</span></div><button class="toggle ${settings.settings.share_full ? "on" : ""}" data-bool="share_full" data-def="false"></button></div>` : ""}</div><div id="ep-suggest"></div>`;
+    <div class="card fade"><div class="ctl" style="margin-bottom:10px"><div class="t"><b>${TF.share}</b><span>${(T_SH[L] || T_SH.en).base}</span></div><button class="toggle ${settings.share_on ? "on" : ""}" data-bool="share_anonymous" data-def="${settings.share_on ? "true" : "false"}"></button></div><div style="margin:-4px 0 10px"><button class="link" data-priv>${esc((T_CONSENT[L] || T_CONSENT.en).w)}</button></div>${settings.share_on ? `<div class="ctl" style="margin-bottom:10px"><div class="t"><b>${(T_SH[L] || T_SH.en).t}</b><span>${(T_SH[L] || T_SH.en).b} ${(T_SH[L] || T_SH.en).g.join(". ")}.</span></div><button class="toggle ${settings.settings.share_hours ? "on" : ""}" data-bool="share_hours" data-def="false"></button></div>${commonLines()}<div class="ctl" style="margin-bottom:10px"><div class="t"><b>${TF.full}</b><span>${TF.fullH}</span></div><button class="toggle ${settings.settings.share_full ? "on" : ""}" data-bool="share_full" data-def="false"></button></div>` : ""}</div><div id="ep-suggest"></div>`;
 }
 // "Fits your home too" and "From the same developer" (suggest.js) under the settings - the same file as in the integrations.
 // Kept between draws; what was shown or closed is kept by Energy Pilot.
@@ -6541,6 +6656,8 @@ function wire() {
   document.querySelectorAll("[data-style]").forEach((b) => b.onclick = () => saveSet({ style: b.dataset.style }));
   document.querySelector("[data-movecopy]")?.addEventListener("click", (e) => { const b = e.currentTarget; navigator.clipboard?.writeText(b.dataset.movecopy).then(() => { b.textContent = (T_MV[L] || T_MV.en).done; }).catch(() => {}); });
   document.querySelector("[data-movelater]")?.addEventListener("click", async () => { await api("/api/settings", { companion_snooze: Math.floor(Date.now() / 1000) }); await load(); render(); });
+  document.querySelectorAll("[data-shareask]").forEach((b) => b.onclick = async () => {
+    await api("/api/settings", { share_anonymous: b.dataset.shareask === "1", share_asked: new Date().toISOString() }); await load(); render(); });
   document.querySelectorAll("[data-sharehours]").forEach((b) => b.onclick = async () => { await api("/api/settings", { share_hours: b.dataset.sharehours === "1" }); await load(); render(); });
   document.querySelectorAll("[data-supplierok]").forEach((b) => b.onclick = () => saveSet({ supplier_ok: true }));
   document.querySelectorAll("[data-supcarok]").forEach((b) => b.onclick = () => saveSet({ supplier_car_ok: true }));

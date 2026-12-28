@@ -820,6 +820,10 @@ class Controller:
             self._areas = [a.get("name") or "" for a in await self.ha.command({"type": "config/area_registry/list"})]
         except Exception:  # noqa: BLE001
             self._areas = []
+        try:  # ... and the floors' (setupinfo.py)
+            self._floors = [f.get("name") or "" for f in await self.ha.command({"type": "config/floor_registry/list"})]
+        except Exception:  # noqa: BLE001
+            self._floors = []
         try:
             svc = await self.ha.command({"type": "get_services"})
             self.services = {f"{d}.{n}" for d, names in svc.items() for n in names}

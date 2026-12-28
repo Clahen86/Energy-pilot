@@ -1,7 +1,8 @@
 """How this installation is set up - sent with the daily question when sharing is on, so the brand profiles can be
 fixed: each inverter/battery and charger with its integration, profile, maker and model, the entities used (what for,
-their values), what failed. Entity names are sent with the user's own device name taken out
-("select.<device>_export_limiter") unless "Share my setup" is on. Never names of people or places, never history."""
+their unit, range and options), what failed. Entity ids are sent with the user's own names taken out - the device's
+name, people, rooms, floors, zones and the home ("select.<device>_export_limiter") - unless "Share my setup" is on
+(then the ids as they are, and the controls' states now). Never history."""
 
 from __future__ import annotations
 
@@ -56,7 +57,11 @@ def personal_words(ov: Any, devices: dict[str, Any], areas: list[str], floors: l
             add(nm, "<zone>")
             add(e.split(".", 1)[1], "<zone>")
     add(ov.ha.config.get("location_name"), "<home>")
-    # Rooms and floors stay in the names (the developer wants them - they help the profiles); people do not.
+    # Rooms and floors are the user's own names too: taken out (1.57.0 - the profiles match on the integration's words)
+    for a in areas or []:
+        add(a, "<area>")
+    for f in floors or []:
+        add(f, "<floor>")
     for d in devices.values():
         if d.get("name_by_user"):
             add(d["name_by_user"], "<device>")
@@ -98,10 +103,9 @@ def entity(entity_id: str, use: str, states: dict[str, Any], reg: dict[str, Any]
         if isinstance(a.get(k), (str, int, float)) and len(str(a[k])) < 30:
             out[k] = a[k]
     if isinstance(a.get("options"), list):
-        out["options"] = [str(x)[:40] for x in a["options"][:25]]
-    dom = entity_id.split(".")[0]
-    if dom in ("select", "switch", "binary_sensor") and st.get("state") is not None:
-        out["state"] = str(st["state"])[:40]
+        out["options"] = [str(x)[:40] for x in a["options"][:25]]  # what a control can be set to (the shared fixes use it)
+    if full and entity_id.split(".")[0] in ("select", "switch", "binary_sensor") and st.get("state") is not None:
+        out["state"] = str(st["state"])[:40]  # its state now: only with "Share my setup" on (never by default)
     return out
 
 
@@ -153,7 +157,7 @@ def collect(ov: Any, full: bool) -> dict[str, Any]:
     reg = getattr(c, "_ent_reg", None) or {}
     devices = getattr(c, "_devices", None) or {}
     s = ov.settings
-    words = [] if full else personal_words(ov, devices, getattr(c, "_areas", None) or [])
+    words = [] if full else personal_words(ov, devices, getattr(c, "_areas", None) or [], getattr(c, "_floors", None) or [])
     out_devices: list[dict[str, Any]] = []
     if c:
         for part in c.parts():

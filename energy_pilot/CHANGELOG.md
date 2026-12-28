@@ -6,6 +6,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.57.0 – 2026-12-28
+- Privacy: a new installation shares nothing with the developer until you answer a one-time question ("Help each other?"). If you never chose before, the question shows once on the front page – until then it works as before. A choice you already made is kept
+- "What is shared?" under the question and in Settings, and a new Privacy section in the README – exactly what leaves your home, to whom, and what never does
+- Less is shared: room and floor names are taken out of the setup info, and the controls' current states are only sent with "Share my setup" on
+- With sharing off, answers to a "Get help" report are only fetched while that report is open, at most 14 days after the last word
+- The grid company lookup (Strømligning) gets your location rounded to about 1 km, like the other services
+
 ## 1.56.0 – 2026-12-28
 - New action `energy_pilot.planned_run` (companion 1.16.0): tell Energy Pilot that Home Assistant will start a machine itself – for example the dishwasher at the time `best_start` gave. It shows on the Now page as "planned by Home Assistant" and its power counts in the plan, so the battery and the car don't pile onto it under the main fuse. Energy Pilot starts nothing; the same name again replaces the run, `cancel` removes it, and it clears itself when it is over (#228)
 - A watched battery that gives a fixed power (Tibber's Grid Reward) no longer keeps your batteries waiting while the house buys: after 90 seconds they cover the rest (#227)

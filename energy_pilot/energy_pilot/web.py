@@ -429,7 +429,10 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             any(k.startswith(("sensor.energipilot", "sensor.energy_pilot")) for k in (getattr(runner.ha, "states", None) or {}))
         data["companion_live"] = live if reg else (live or None)  # (registry not read yet and nothing seen: unknown)
         # the front page asks once whether to share hour by hour (None: not answered yet)
-        data["share_hours"] = overview.settings.get("share_hours") if overview.settings.get("share_anonymous", True) is not False else False
+        tel = getattr(overview, "telemetry", None)
+        data["share_hours"] = overview.settings.get("share_hours") if tel and tel.on else False
+        # sharing with the developer not answered yet (1.57.0): asked once on the front page
+        data["share_ask"] = bool(tel and tel.url and tel.asking)
         data["currency"] = runner.ha.config.get("currency") or "EUR"
         from . import away as _away
 
@@ -600,6 +603,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "roles_all": {r: overview.role_all(r) for r in ("pv_power", "solar_today", "solar_tomorrow")},
                                   "charger_switches": once_a_minute("switches", switches), "thing_options": once_a_minute("things", thing_options), "charger_devices": once_a_minute("chargers", charger_devices),
                                   "car_plugs": once_a_minute("car_plugs", car_plugs),
+                                  "share_on": bool(getattr(overview, "telemetry", None) and overview.telemetry.on),
                                   "car_homes": once_a_minute("car_homes", car_homes),
                                   "sl_catalog": getattr(overview.engine, "sl_catalog", None) if overview.engine else None,
                                   "follow_ok": any(bool((__import__("energy_pilot.adapters", fromlist=["PROFILES"]).PROFILES.get(overview.controller.profile_key(p) or "") or {}).get("follow_start"))
