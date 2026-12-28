@@ -63,6 +63,7 @@ def _chosen_device(p: dict, entities: list[dict]) -> tuple[str, str, list[str]] 
 # A hold that keeps the battery through its own minimum (Fox ESS's "Min SoC on Grid"): set a little under the level now.
 # At the level itself (rounded up) the Fox charged from the grid at full power to get back above it (#347).
 HOLD_BELOW = 2
+SP_STEP_W, SP_STEP_SHARE = 500, 0.3  # SolPlanet's charge power only written again in a block when it moved this much (#399)
 _LOGGER = logging.getLogger(__name__)
 EMMA_CHARGE_MIN = 20  # a charge behind a Huawei EMMA runs this long and is renewed while the plan charges (#278)
 CUR_REFUSED_S = 15 * 60  # a charger current refused: tried again after this long (#162)
@@ -2272,6 +2273,11 @@ class Controller:
                 # SolPlanet's schedule services work on this sensor (#277). None found: the call fails loudly, and
                 # "Custom mode" after it is never sent alone.
                 out["battery"]["ctx"]["sp_sensor"] = self._schedule_sensor() or ""
+                if intent == "charge" and "{sp_sensor}" in str((self.profile_steps() or {}).get("charge") or ""):
+                    # Charging at the planned power (sp_charge_limited): each new power is the schedule cleared and
+                    # written again, and in that gap the battery discharged for minutes (#399: -1.8 kW at 02:15). In one
+                    # 2-hour block the power stays unless it moved a lot - the calm ramp's 200 W steps aren't sent.
+                    self._sp_steady(out["battery"]["ctx"])
             if "{house_w}" in str(self.profile_steps() or {}):
                 # Only for profiles that use it (EcoFlow), rounded - so others aren't re-sent at every small change.
                 out["battery"]["ctx"]["house_w"] = int(round((f.get("house") or 0.0) / 50) * 50)
@@ -3452,6 +3458,15 @@ class Controller:
                     prev.pop("confirm", None)  # (a send that failed now never shows an older "confirmed")
             prev["t"] = time.time()
             self._note_resent(part, why)
+
+    def _sp_steady(self, ctx: dict[str, Any]) -> None:
+        """SolPlanet's charge power kept in its 2-hour block unless it moved a lot (#399) - see wants()."""
+        blk, pw, last = (ctx.get("sp_day"), ctx.get("sp_h")), int(ctx.get("power_w") or 0), getattr(self, "_sp_charge", None)
+        if last and last[0] == blk and abs(pw - last[1]) < max(SP_STEP_W, SP_STEP_SHARE * last[1]):
+            pw = last[1]
+        else:
+            self._sp_charge = (blk, pw)
+        ctx.update(power_w=pw, power_kw=round(pw / 1000, 2))
 
     async def _send_kept(self, prof: dict[str, Any], calls: list[dict[str, Any]], force: bool, part: str | None = None) -> str:
         """Forced writes limited to the profile's "keepalive_only" (SolarEdge: the timer and the command) - the rest sits

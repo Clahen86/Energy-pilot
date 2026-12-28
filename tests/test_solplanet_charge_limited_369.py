@@ -34,3 +34,14 @@ def _ctl(on):
 def test_only_when_turned_on():
     assert _ctl(False).profile_steps()["charge"] == adapters.PROFILES["solplanet"]["charge"]
     assert _ctl(True).profile_steps()["charge"] == adapters.PROFILES["solplanet"]["charge_limited"]
+
+
+def test_power_steady_in_its_block_399():
+    """#399: each new power cleared and rewrote the schedule - the battery discharged in the gap. In one block the
+    calm ramp's small steps keep the power sent; a big change or a new block is written."""
+    c = _ctl(True)
+    w = lambda pw, h=2: (lambda x: (c._sp_steady(x), x["power_w"])[1])({"sp_day": "Mon", "sp_h": h, "power_w": pw})  # noqa: E731
+    assert w(1200) == 1200
+    assert w(1400) == 1200 and w(1000) == 1200, "200 W steps: the schedule isn't written again"
+    assert w(2400) == 2400, "a big change is sent"
+    assert w(1400, h=4) == 1400, "a new block takes the power now"
