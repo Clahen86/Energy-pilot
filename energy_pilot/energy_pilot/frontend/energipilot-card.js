@@ -552,6 +552,7 @@ class EnergipilotCard extends HTMLElement {
     if (!root.querySelector(".flow.design")) {
       setv("sun", this._split(f.pv)); setv("house", this._split(f.house)); setv("grid", this._split(f.grid)); setv("battery", [this._n(f.soc, 0), "%"]);
       if (f.ev > 30) setv("car", this._split(f.ev));
+      else { const id = this._carIdle(f); if (id) setv("car", [id.v, "%"]); }
       if (f.extra && f.extra.power > 100) setv("extra", this._split(f.extra.power));
       const cs = root.getElementById("c-sun"); if (cs && f.other != null) cs.textContent = this._sunCap(f);
       const cb = root.getElementById("c-battery"); if (cb) cb.textContent = (f.batt > BATT_NOISE_W ? this.t.charging : f.batt < -BATT_NOISE_W ? this.t.discharging : this.t.idle).toUpperCase();
@@ -672,6 +673,19 @@ class EnergipilotCard extends HTMLElement {
       <div class="stiles">${tile("yesterday")}${tile("month")}${tile("year")}${tile("total")}</div></div>`;
   }
 
+  // The car that isn't charging, as the family sees it on the card (#402): the plugged-in one's level - green with ✓
+  // when it reached its target, orange while it waits for its planned hours. None plugged, or no level: null ("–").
+  _carIdle(f) {
+    const a = this._hass.states[SENSOR]?.attributes || {};
+    const main = a.ev ? [{ soc: a.ev.soc, known: a.ev.soc_known, target: a.ev.target, plug: !!f.plug }] : [];
+    const more = (a.cars || []).map((cv) => ({ soc: cv.soc, known: cv.soc_known, target: cv.target, plug: !!cv.plug }));
+    const cars = [...main, ...more].filter((c) => c.plug && c.known && c.soc != null && !isNaN(Number(c.soc)));
+    if (!cars.length) return null;
+    const c = cars.sort((x, y) => Number(x.soc) - Number(y.soc))[0], soc = Number(c.soc), target = Number(c.target ?? 100);
+    const done = soc >= target - 1;
+    return { v: `${done ? "✓ " : ""}${this._n(soc, 0)}`, col: done ? "#22c55e" : "#f59e0b", done };
+  }
+
   _node(id, x, y, color, value, unit, cap, extra = "", above = false, active = false, iconId = null, cap2 = null, pIcon = null) {
     return `<g transform="translate(${x} ${y})" class="node ${active ? "on" : ""}" style="--nc:${color}"><circle r="40" class="halo"/><circle r="33" class="nbg"/><circle r="33" fill="none" stroke="${color}" stroke-opacity=".6" stroke-width="1.4"/>${extra}
       <g transform="translate(-10 -21) scale(.84)" style="color:${color}"><svg width="24" height="24" viewBox="0 0 24 24" class="ic ${id === "sun" && active && !iconId ? "spin" : ""}" style="width:24px;height:24px">${iconId ? C_SCENE_ICONS[iconId] : P[pIcon || id]}</svg></g>
@@ -699,7 +713,8 @@ class EnergipilotCard extends HTMLElement {
       ${h.grid ? this._node("grid", 320, 150, gc, gr, gru, (f.grid < -f.gn ? t.sell : f.grid > f.gn ? t.buy : t.grid).toUpperCase(), "", false, Math.abs(f.grid || 0) > f.gn) : ""}
       ${this._node("house", 180, 150, "var(--ep-house)", ho, hou, null, cardHouseRing(sc), false, true)}
       ${h.battery ? this._node("battery", 40, 150, "#a78bfa", this._n(f.soc, 0), "%", (f.batt > BATT_NOISE_W ? t.charging : f.batt < -BATT_NOISE_W ? t.discharging : t.idle).toUpperCase(), ring, false, Math.abs(f.batt || 0) > BATT_NOISE_W, null, this._battW(f)) : ""}
-      ${h.ev ? this._node("car", 180, 260, "#f472b6", f.ev > 30 ? ev : "–", f.ev > 30 ? evu : "", (f.ev > 30 ? t.charging : f.plug ? t.plugged : t.notPlugged).toUpperCase(), "", false, (f.ev || 0) > 30) : ""}
+      ${h.ev ? (() => { const id = f.ev > 30 ? null : this._carIdle(f);  // not charging: the plugged-in car's level (green ✓ = done, orange = waiting)
+        return this._node("car", 180, 260, id ? id.col : "#f472b6", f.ev > 30 ? ev : id ? id.v : "–", f.ev > 30 ? evu : id ? "%" : "", (f.ev > 30 ? t.charging : f.plug || id ? t.plugged : t.notPlugged).toUpperCase(), "", false, (f.ev || 0) > 30); })() : ""}
       ${f.watched ? '<path class="base" d="M64 236 L152 172" stroke-dasharray="4 4"/>' + this._node("watched", 40, 260, "#8b93a3", ...this._split(Math.abs(f.watched.power || 0) > BATT_NOISE_W ? Math.abs(f.watched.power) : 0),
         (f.watched.name.length > 16 ? f.watched.name.slice(0, 15) + "…" : f.watched.name || "–").toUpperCase(),
         // its level ring in grey, like the steered battery's (#119)
