@@ -35,6 +35,7 @@ def _is_power_state(s: dict[str, Any] | None) -> bool:
 
 # Known names first (the user's own setup), then words to look for.
 GRID_SELL_PLUS = {"goodwe", "huawei_solar"}  # integrations whose grid power is plus when selling (Huawei's power meter, #203)
+GRID_BUY_PLUS = {"myenergi"}  # integrations whose grid power is always plus when buying (a Zappi's grid CT, #413)
 # Where a price can live: a sensor, a helper, Octopus' rate events - never an update, a button or a switch.
 PRICE_DOMAINS = ("sensor", "input_number", "number", "event")
 # A price by its unit (a currency, with or without "/kWh") or its name - offered as the feed-in price, never picked by itself
@@ -393,6 +394,16 @@ class Overview:
     def grid_sign_found(self) -> int | None:
         """Found from the house's own balance: with the battery resting, what the grid gives is house - sun."""
         e_now = self.role("grid_power") if getattr(self, "ha", None) is not None else None
+        reg0 = getattr(getattr(self, "controller", None), "_ent_reg", None) or {}
+        if e_now and (reg0.get(e_now) or {}).get("platform") in GRID_BUY_PLUS:
+            # known to count buying as plus: never learnt (a Zappi's meter was learnt the wrong way round and kept, #413)
+            kept = self.settings.get("grid_sign_kept") or {}
+            if kept.get("entity") == e_now and kept.get("sign") != 1:
+                try:
+                    self.save({"grid_sign_kept": {"entity": e_now, "sign": 1}})
+                except Exception:  # noqa: BLE001
+                    pass
+            return 1
         if e_now and self._battery_unmeasured():
             # the balance can't tell with a battery whose power isn't read - and what it found before may be wrong
             reg = getattr(getattr(self, "controller", None), "_ent_reg", None) or {}
@@ -433,8 +444,11 @@ class Overview:
 
     def _watch_grid(self, raw: float | None, house: float | None, pv: float | None, batt: float | None, ev: float | None,
                     watched_w: float = 0.0) -> None:
-        if raw is None or house is None or pv is None or (batt is not None and abs(batt) > 150) or abs(raw) < 150:
+        if raw is None or house is None or pv is None or abs(raw) < 150:
             return
+        # a busy battery is part of the balance (charging plus): a battery that seldom rests (a Sigen) gave too few
+        # votes, and a wrong sign found once was kept for good (#413) - counted in, with a closer match asked
+        busy = batt is not None and abs(batt) > 150
         if house < 50:
             return  # a house never uses that little: a sensor that always says 0 (Luxpower's "Load Power" is the backup
             # output, #159) taught the grid's direction the wrong way round
@@ -442,11 +456,14 @@ class Overview:
             return  # a battery whose power isn't read: it may be giving the house what the grid seems to (#121, a Powerwall)
         # (a battery another system steers - a Homevolt, #119 - takes from or gives to the grid beside the house)
         expected = house - pv + (0.0 if (self.engine and self.engine.ev_in_house()) else (ev or 0.0)) + watched_w
+        if busy:
+            expected += batt
         if abs(expected) < 150:
             return
-        if abs(raw - expected) < 0.35 * abs(expected):
+        tol = 0.2 if busy else 0.35
+        if abs(raw - expected) < tol * abs(expected):
             vote = 1
-        elif abs(raw + expected) < 0.35 * abs(expected):
+        elif abs(raw + expected) < tol * abs(expected):
             vote = -1
         else:
             return  # doesn't add up either way - another sensor is off, don't guess

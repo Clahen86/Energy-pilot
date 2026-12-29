@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.60.1 – 2026-12-29
+- A Zappi's grid meter is always read the right way round – buying could show as selling, and the car as charging from the sun (#413)
+- The grid direction is now also learnt while the battery is busy, so a wrong guess doesn't stick
+- Cars that aren't plugged in show their own battery level in the garage and on the car card (#412, #352)
+
 ## 1.60.0 – 2026-12-28
 - Car control: pick the charger's current yourself under Control → Current, for chargers whose current Energy Pilot couldn't find (Alfen and others, #233)
 - Today's plan on the card: every car charging shows with its name and its own colour (#274)

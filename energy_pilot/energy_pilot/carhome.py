@@ -72,5 +72,15 @@ def view(settings: dict[str, Any], reg: dict[str, dict[str, Any]], states: dict[
     for c in cars:
         ent = c.get("home") or find(c.get("soc"), reg, states)
         col = c.get("colour") if c.get("colour") in COLOURS else "white"
-        out.append({"id": c["id"], "name": c.get("name") or "", "home": is_home(ent, states), "colour": col})
+        out.append({"id": c["id"], "name": c.get("name") or "", "home": is_home(ent, states), "colour": col, "soc": level(c.get("soc"), states)})
     return out
+
+
+def level(entity: str | None, states: dict[str, Any]) -> float | None:
+    """A car's own level (0-100 %) from its level sensor - shown for a car that isn't in a charger (#412: "–" for an
+    E-3008 at 76 %). None when not read."""
+    try:
+        v = float(((states or {}).get(entity or "") or {}).get("state"))
+    except (TypeError, ValueError):
+        return None
+    return round(v, 1) if 0 <= v <= 100 else None

@@ -43,3 +43,14 @@ def test_view_with_hand_pick_and_colour():
 def test_options_trackers_first():
     opts = carhome.options(REG, STATES)
     assert opts[0]["entity_id"].startswith("device_tracker.") and any(o["entity_id"] == "person.mor" for o in opts)
+
+
+def test_a_car_not_in_a_charger_has_its_own_level_412():
+    """#412: the second car (not plugged in) showed "–" though its level sensor said 76 %."""
+    settings = {"cars": [{"id": "a", "name": "508", "soc": "sensor.car_a_battery"},
+                         {"id": "b", "name": "E-car", "soc": "sensor.car_b_battery"},
+                         {"id": "c", "name": "No level"}]}
+    states = {"sensor.car_a_battery": {"state": "100"}, "sensor.car_b_battery": {"state": "76"}}
+    v = {c["id"]: c for c in carhome.view(settings, {}, states)}
+    assert v["b"]["soc"] == 76 and v["a"]["soc"] == 100 and v["c"]["soc"] is None
+    assert carhome.level("sensor.x", {"sensor.x": {"state": "unavailable"}}) is None

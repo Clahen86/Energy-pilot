@@ -4163,10 +4163,11 @@ function carsNow() {
   // the cars that aren't in a charger now (the first car's list holds them all)
   const inCharger = new Set(out.filter((c) => c.plug).map((c) => c.name));
   for (const c of ev.car?.choices || []) if (!seen.has(c.id) && c.name && !inCharger.has(c.name) && !out.some((o) => o.name === c.name && o.plug)) {
-    if (!out.some((o) => o.name === c.name)) out.push({ bay: null, id: c.id, name: c.name, soc: null, plug: false, w: 0, home: byId[c.id]?.home ?? null, colour: byId[c.id]?.colour });
+    if (!out.some((o) => o.name === c.name)) out.push({ bay: null, id: c.id, name: c.name, soc: byId[c.id]?.soc ?? null, plug: false, w: 0, home: byId[c.id]?.home ?? null, colour: byId[c.id]?.colour });
   }
   // a car in a charger's place that isn't plugged in: its bay is free - the car is somewhere else (home or away)
   for (const c of out) if (!c.plug && c.bay != null) c.bay = null;
+  for (const c of out) if (c.soc == null && c.id && byId[c.id]?.soc != null) c.soc = byId[c.id].soc;  // its own level (#412)
   // home and not plugged in: the first in bay 3 (no charger), the next in a free charger bay - in the list's order
   const free = [0, 1].filter((b) => !out.some((c) => c.plug && c.bay === b));
   let n = 0;
