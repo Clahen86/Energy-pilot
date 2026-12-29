@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.60.2 – 2026-12-29
+- Self-test: batteries steered by a percentage (Growatt VPP and others) are now asked for the test's own 1 kW – a quiet hour's small setting asked for ~250 W, too little to see, and the charge step said "no reaction" (#419)
+
 ## 1.60.1 – 2026-12-29
 - A Zappi's grid meter is always read the right way round – buying could show as selling, and the car as charging from the sun (#413)
 - The grid direction is now also learnt while the battery is busy, so a wrong guess doesn't stick

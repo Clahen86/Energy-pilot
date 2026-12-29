@@ -1125,6 +1125,11 @@ def _limit(ctx: dict[str, Any], soc: float | None) -> dict[str, Any]:
     for k, top in (("power_w", TEST_W), ("export_w", 800)):
         out[k] = min(top, cap) if cap > 0 else top
     out["power_kw"] = round(out["power_w"] / 1000, 2)
+    # The percent too (Growatt VPP's "vpp power", Sofar and others): it kept the plan's own - a hold hour's 8 % asked
+    # for ~250 W, which the house's swings hide, and the charge step said "no reaction" (#419)
+    base = float(out.get("max_charge_w") or 0) or float(out.get("max_power_w") or 0)
+    if base > 0:
+        out["rate"] = max(1, min(100, round(100 * out["power_w"] / base)))
     out["sell_cap_w"] = out["power_w"]  # the test sells little: the whole export held to it, as before
     if "charge_a" in out:
         out["charge_a"] = max(1, min(int(out["charge_a"] or 20), 20))
