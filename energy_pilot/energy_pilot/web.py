@@ -1038,6 +1038,9 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             ents |= {f.get("entity") for v in chk.values() for f in (v or {}).get("found") or [] if isinstance(f.get("entity"), str)}
         except Exception:  # noqa: BLE001 - diagnostics never fail for this
             pass
+        # EDF Tempo: its colour and price sensors too - a plan without the red day can't be read without them (#424)
+        if "tempo" in str(roles.get("price") or ""):
+            ents |= {e for e in runner.ha.states if e.startswith("sensor.") and "tempo" in e}
         ents = sorted(e for e in ents if e)
         secret =("token", "password", "api_key", "apikey", "secret")
         settings = {k: v for k, v in overview.settings.items() if not any(w in k.lower() for w in secret) and k != "app_links"}
