@@ -156,7 +156,8 @@ def plain_score(role: str, entity_id: str) -> int:
 SMALL_CHARGED = r"(e_?)?bike|bicycle|cykel|fiets|fahrrad|velo(_|$)|scooter|mower|maaier|klipper|rasenm|automower|robot|drill|power_?bank"
 # On a charger's own device, these aren't the car: myenergi's "Lock when plugged in" is a setting, not the plug; its grid
 # CTs (ct1-ct6, "power ct grid") and an Eddi's "internal load" measure the house or the water heater, not the car.
-CHARGER_NOT_PLUG = re.compile(r"lock_when|when_locked|lock_when_plugged", re.I)
+# (Peblar's "limit source" is an enum that names "charging_cable" among what limits the current - no plug, #423)
+CHARGER_NOT_PLUG = re.compile(r"lock_when|when_locked|lock_when_plugged|limit_source|_source$", re.I)
 CHARGER_NOT_POWER = re.compile(r"_ct_?\d|power_ct|_grid(_|$)|internal_load|eddi|active_export|_offered|reactive", re.I)  # OCPP: export/offered are not what the car takes (#235)
 NOT_EV_POWER = re.compile(r"air_?con|klima|heat_?pump|varmepumpe|warmtepomp|w(?:ä|ae)rmepumpe|dryer|t(?:ø|oe)rretumbler|washer|"
                           r"washing|vaskemaskine|dishwasher|opvask|\boven\b|fridge|freezer|fryser|k(?:ø|oe)leskab|boiler|pool|sauna|"
@@ -244,6 +245,7 @@ async def detect(ha: Any, shared: dict[str, Any] | None = None) -> dict[str, dic
     dev_names = {d["id"]: (d.get("name_by_user") or d.get("name") or "") for d in devices}
     makers = {d["id"]: f"{d.get('manufacturer') or ''} {d.get('model') or ''}" for d in devices}
     states = ha.states
+    from .chargers import state_plug  # (chargers imports this module: here, not at the top)
 
     def on_car(entity_id: str) -> bool:
         """On a device a car maker made - a car through MQTT (TeslaMate) or a data service, not only a car integration.
@@ -343,6 +345,8 @@ async def detect(ha: Any, shared: dict[str, Any] | None = None) -> dict[str, dic
             elif eid.startswith("binary_sensor.") and (a.get("device_class") == "plug" or re.search(r"plug|cable|stik", eid)) \
                     and not CHARGER_NOT_PLUG.search(eid):
                 put("ev_plug", eid, f"integration:{platform}")
+            elif eid.startswith("sensor.") and state_plug(a) and not CHARGER_NOT_PLUG.search(eid):
+                put("ev_plug", eid, f"integration:{platform}")  # its status list: Peblar's "State" (no_ev_connected …, #423)
             elif eid.startswith("sensor.") and re.search(r"session_energy|session|energy_charged|added_energy", eid) \
                     and str(a.get("unit_of_measurement") or "").lower() in ("kwh", "wh"):  # (OCPP's "time session" is minutes)
                 put("ev_session", eid, f"integration:{platform}")
@@ -473,7 +477,8 @@ def charger_devices(entities: list[dict[str, Any]], devices: dict[str, Any], sta
         plug = next((x for x in ids if x.startswith("binary_sensor.") and (a(x).get("device_class") == "plug" or CHARGER_PLUG.search(x))
                      and not CHARGER_NOT_PLUG.search(x)), None)
         if plug is None:
-            plug = next((x for x in ids if x.startswith("sensor.") and state_plug(a(x))), None)
+            lists = [x for x in ids if x.startswith("sensor.") and state_plug(a(x)) and not CHARGER_NOT_PLUG.search(x)]
+            plug = next((x for x in lists if re.search(r"status|state", x)), lists[0] if lists else None)
         if plug is None:  # OCPP's status as text (#256): the connector's own first - the box's stays "Available"
             texts = [x for x in ids if text_plug(x, states.get(x))]
             plug = next((x for x in texts if "connector" in x), texts[0] if texts else None)
