@@ -6,7 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
-## 1.60.2 – 2026-12-29
+## 1.61.0 – 2026-12-29
+- "Full" on chargers that can't see the car's battery: tap it next to the kWh field, and Energy Pilot learns how much the cars usually take, charges in the cheapest hours before the ready time, and frees the rest of the hours when the car is full
+- Sungrow (mkaiser's older package): its input_number and input_select helpers are found by the normal Sungrow profile (#418)
+- Zaptec: "Authorize charging" is pressed before charging starts, for chargers that need it (#416)
 - Self-test: batteries steered by a percentage (Growatt VPP and others) are now asked for the test's own 1 kW – a quiet hour's small setting asked for ~250 W, too little to see, and the charge step said "no reaction" (#419)
 
 ## 1.60.1 – 2026-12-29

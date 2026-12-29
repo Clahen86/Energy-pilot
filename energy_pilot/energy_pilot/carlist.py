@@ -1,7 +1,7 @@
 """More cars than chargers: the cars are a list of their own (settings["cars"]), and each charger knows which car is in it.
 
 A car: {"id", "name", "soc" (its battery level, from the car's integration), "plug" (the car's own "plugged in"
-sensor), "car_kwh", "target", "trip", "ready", "need_kwh"}. A car without Home Assistant has only a name and a size,
+sensor), "car_kwh", "target", "trip", "ready", "need_kwh", "need_full" (charge until full, carfull.py)}. A car without Home Assistant has only a name and a size,
 and charges "at most" kWh.
 
 Which car is in a charger ("car" = charger 1, "car2", "car3" …), settings["car_in"]:
@@ -26,7 +26,7 @@ from typing import Any
 import time
 import uuid
 
-CAR_FIELDS = ("soc", "car_kwh", "target", "trip", "ready", "need_kwh")
+CAR_FIELDS = ("soc", "car_kwh", "target", "trip", "ready", "need_kwh", "need_full")
 MIN_W = 1000  # charging (below: waiting, or the last trickle)
 MIN_SESSIONS = 3  # charges a car needs behind it before its power tells it apart
 MATCH = 0.15  # the power now within 15 % of the car's

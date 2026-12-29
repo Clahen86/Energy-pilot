@@ -858,6 +858,13 @@ def extra_kw(engine: Any, c: dict[str, Any], part: str) -> float:
     return capped(float(c.get("charger_kw") or 7.4), engine.ov.settings, part, c)
 
 
+def _full_left(engine: Any, part: str, conf: dict[str, Any] | None, session_kwh: float | None) -> float | None:
+    """"Full" on (carfull.py): what is left of a full charge - None when it is off (or on a bare engine in a test)."""
+    if not hasattr(type(engine), "full_left"):
+        return None
+    return engine.full_left(part, conf, session_kwh)
+
+
 def car_kw(engine: Any) -> float:
     """What the plan counts on the (first) car to take in an hour: the charger's power as set, capped at what the
     car was seen to take (evsoc.charger_kw)."""
@@ -1795,6 +1802,35 @@ class Engine:
             state = learning.state if learning is not None else self.__dict__.setdefault("_kw_state", {})
             seen[key] = PowerSeen(state, key)
         return seen[key]
+
+    def full_watch(self) -> Any:
+        """Cars charged until full (carfull.py): what each usually takes, and whether it is full now."""
+        from .carfull import FullWatch
+
+        w = self.__dict__.get("car_full")
+        if w is None:
+            learning = getattr(self, "learning", None)
+            state = learning.state if learning is not None else self.__dict__.setdefault("_kw_state", {})
+            w = self.car_full = FullWatch(state)
+        return w
+
+    def full_left(self, part: str, conf: dict[str, Any] | None, session_kwh: float | None) -> float | None:
+        """"Full" on for this charger: what is left of a full charge (0 once the car is seen full) - else None.
+        Never more than the car's size when it is given (the extra charger's car_kwh, charger 1's battery setting)."""
+        from . import carfull, chargers
+        from .carlist import car_in
+
+        st = self.ov.settings
+        if not carfull.wanted(st, part, conf):
+            return None
+        car = car_in(st, part)
+        if conf is not None:
+            size = chargers.size_kwh(conf)
+        elif car is not None:
+            size = chargers.size_kwh(car)
+        else:
+            size = chargers.size_kwh({"car_kwh": st.get("ev_battery_kwh")})
+        return self.full_watch().need(part, carfull.key(st, part, conf), session_kwh, size)
 
     def extra_kw(self, c: dict[str, Any], part: str) -> float:
         """What the plan counts on another charger to give: as set (7.4 kW if not), never more than it was seen to."""
@@ -3379,6 +3415,8 @@ class Engine:
         # What the user set wins; otherwise the car's learned habits (when it leaves, how much it takes).
         cap = float(ev.get("cap")) if (self.ov.role("ev_cap") or ev.get("car")) and ev.get("cap") else self.habits.need(float(ev.get("cap") or st.get("ev_need_kwh") or 20))
         need = cap - float(ev.get("session_kwh") or 0)
+        if (left := _full_left(self, "car", None, ev.get("session_kwh"))) is not None:
+            need = left  # "Full" (carfull.py): what this car usually takes to get full, nothing once it is
         if ev.get("soc") is not None:
             # The car says how full it is: what's missing up to the target (100 % before a long trip).
             from . import evsoc
@@ -3483,6 +3521,8 @@ class Engine:
                 ev = self.ov.ev() or {}
                 kw = car_kw(self)
                 need = self.ghosts.need(part, self.habits.need(float(st.get("ev_need_kwh") or 20)))
+                if (left := _full_left(self, "car", None, 0.0)) is not None:
+                    need = left  # the comparison is made once, at plug-in: a whole full charge
                 if ev.get("soc") is not None and ev.get("car_kwh"):
                     from . import evsoc
 
@@ -3495,6 +3535,8 @@ class Engine:
             else:
                 kw = extra_kw(self, c, part)
                 need = self.ghosts.need(part, chargers.at_most(c))
+                if (left := _full_left(self, part, c, 0.0)) is not None:
+                    need = left  # "Full": a whole full charge, as at plug-in
                 now_c = extra_now[int(part[3:]) - 2] if len(extra_now) > int(part[3:]) - 2 else {}
                 if now_c.get("soc") is not None:
                     need = chargers.need(c, now_c)
@@ -3535,8 +3577,10 @@ class Engine:
         out: list[dict[str, Any] | None] = [None] * len(cars)
 
         def wants(c: dict[str, Any], now_c: dict[str, Any]) -> tuple[float, float, datetime | None]:
-            kw = extra_kw(self, c, f"car{more.index(c) + 2}")
-            need = chargers.need(c, now_c)
+            part = f"car{more.index(c) + 2}"
+            kw = extra_kw(self, c, part)
+            left = _full_left(self, part, c, now_c.get("session_kwh"))
+            need = chargers.need(c, now_c) if left is None else chargers.need(c, now_c, left)
             if c.get("now"):
                 return kw, need, now + timedelta(hours=need / kw + 0.25)  # charge now: straight away, whatever the price
             return kw, need, chargers.ready_at(c, now)

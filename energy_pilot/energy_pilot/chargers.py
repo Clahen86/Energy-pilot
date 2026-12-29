@@ -212,13 +212,15 @@ def car_kwh(c: dict[str, Any]) -> float:
     return v if 2 <= v <= 220 else DEFAULT_KWH
 
 
-def need(c: dict[str, Any], now_c: dict[str, Any]) -> float:
+def need(c: dict[str, Any], now_c: dict[str, Any], full_left: float | None = None) -> float:
     """What this car still needs (kWh from the charger): up to its target when its level is known, else "at most"
-    less what this session has given."""
+    less what this session has given. full_left: "Full" is on - what is left of a full charge (carfull.py)."""
     from .evsoc import need_kwh
 
     if now_c.get("soc") is not None:
         return need_kwh(now_c["soc"], target(c), car_kwh(c))
+    if full_left is not None:
+        return max(0.0, float(full_left))
     return max(0.0, at_most(c) - float(now_c.get("session_kwh") or 0))
 
 

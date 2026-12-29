@@ -4341,7 +4341,7 @@ function carCard(ev, f, X = null, K = null) {
     ev.ready != null ? `<div class="evrow"><div class="t"><b>${T.readyAt}</b><span>${T.xChargedBy}</span></div><div class="evpair"><select class="evtime" data-ev="readyday" aria-label="${esc((RDAY[L] || RDAY.en).day)}">${readyDays(ev.ready_day)}</select><input type="time" class="evtime rtn" data-ev="ready" value="${esc(String(ev.ready).slice(0, 5))}"></div></div>
       ${data.engine?.car?.waits ? `<div class="muted" style="margin:-4px 0 8px">${esc((RDAY[L] || RDAY.en).wait)}</div>` : ""}` : "",
     ev.soc_known ? evSocHtml(ev, true) : "",
-    ev.cap != null && !ev.soc_known ? `<div class="evrow"><div class="t"><b>${T.atMost}</b><span>${T.xPerCharge}</span></div><div class="range"><input type="range" min="0" max="${ev.cap_max || 100}" step="1" value="${ev.cap}" data-ev="cap"><b id="capv" class="rtn">${num(ev.cap, 0)} kWh</b></div></div>` : ""].join("");
+    ev.cap != null && !ev.soc_known ? fullRow(ev, `data-ev="full"`, `<div class="range"><input type="range" min="0" max="${ev.cap_max || 100}" step="1" value="${ev.cap}" data-ev="cap"><b id="capv" class="rtn">${num(ev.cap, 0)} kWh</b></div>`) : ""].join("");
   const P = T_PAUSE[L] || T_PAUSE.en, stopIc = `<svg viewBox="0 0 24 24" width="16" height="16"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
   // "Stop" while it charges by plan or sun (#241) - until it is unplugged, or the plan is resumed
   const btn = ev.manual != null && !ev.manual && ev.paused ? `<div class="muted" style="margin:10px 0 0">${esc(P.paused)}</div><button class="evnow on" data-ev="pause" data-on="0">${esc(P.resume)}</button>`
@@ -4355,10 +4355,29 @@ function carCardMore(X, o) {
   const { i, x, cv, cf, p } = X, { C } = o;
   const rows = [o.K ? "" : carPick(`car${i + 2}`, cv.car, "evrow"),
     `<div class="evrow"><div class="t"><b>${T.readyAt}</b><span>${T.xChargedBy}</span></div><div class="evpair"><input type="time" class="evtime rtn" data-chgready="${i}" value="${esc(cf.ready || "")}"></div></div>`,
-    cv.soc_known ? carSocHtml(cv, true) : `<div class="evrow"><div class="t"><b>${T.atMost}</b><span>${T.xPerCharge}</span></div><span class="unitin"><input class="numin" type="number" step="1" data-chgcap="${i}" value="${cf.need_kwh ?? ""}" placeholder="20"><i>kWh</i></span></div>`].join("");
+    cv.soc_known ? carSocHtml(cv, true) : fullRow(cv, `data-chgfull="${i}"`, `<span class="unitin"><input class="numin" type="number" step="1" data-chgcap="${i}" value="${cf.need_kwh ?? ""}" placeholder="20"><i>kWh</i></span>`)].join("");
   const btn = `<button class="evnow ${cf.now ? "on" : ""}" data-chgnow="${i}" aria-label="${T.chargeNow}"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M13 2.5 5.5 13.5H12l-1 8 7.5-11H12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>${cf.now ? esc(o.plug || o.charging ? C.stop : (C.stopWait || C.stop)) : T.chargeNow}</button>`;
   return `<div class="card fade evcard"><div class="rthd"><svg viewBox="0 0 64 28" class="rti" style="color:var(--car);width:24px">${CAR_IC}</svg>${esc(o.title || x.name || (T.chg?.car || "") + " " + (i + 2))}${o.K ? carLockPick(o.K) : ""}${x.session_kwh != null ? `<span class="r rtn" style="font-weight:500;color:var(--muted)">${num(x.session_kwh, 1)} kWh ${T.session}</span>` : ""}</div>
     ${o.top || ""}${o.hero}${x.plug ? carShort(p) : ""}${o.flowLine}${o.graph}${o.sess}${o.today}<div class="rtsec" style="padding-top:4px">${rows}</div>${btn}</div>`;
+}
+// "Full" beside "At most per charge" for a car whose level isn't known: charged until it stops by itself, planned on
+// what it usually takes (carfull.py) - no kWh to guess. Tapped again: the kWh field is back.
+const T_EVFULL = {
+  da: { btn: "Fuld", on: "Fuld · plejer ca. {x} kWh", learn: "Fuld · lærer endnu", done: "Fuld · færdig til den tages ud", hint: "Lader til bilen selv stopper" },
+  en: { btn: "Full", on: "Full · usually about {x} kWh", learn: "Full · still learning", done: "Full · done until unplugged", hint: "Charges until the car stops by itself" },
+  pl: { btn: "Pełny", on: "Pełny · zwykle ok. {x} kWh", learn: "Pełny · jeszcze się uczy", done: "Pełny · gotowe do odłączenia", hint: "Ładuje, aż auto samo przestanie" },
+  de: { btn: "Voll", on: "Voll · meist ca. {x} kWh", learn: "Voll · lernt noch", done: "Voll · fertig bis zum Abstecken", hint: "Lädt, bis das Auto von selbst aufhört" },
+  fr: { btn: "Plein", on: "Plein · env. {x} kWh d'habitude", learn: "Plein · apprend encore", done: "Plein · terminé jusqu'au débranchement", hint: "Charge jusqu'à ce que la voiture s'arrête d'elle-même" },
+  nl: { btn: "Vol", on: "Vol · meestal ca. {x} kWh", learn: "Vol · leert nog", done: "Vol · klaar tot loskoppelen", hint: "Laadt tot de auto zelf stopt" },
+  sv: { btn: "Full", on: "Full · brukar ta ca {x} kWh", learn: "Full · lär sig ännu", done: "Full · klar tills den kopplas ur", hint: "Laddar tills bilen slutar själv" },
+  nb: { btn: "Full", on: "Full · pleier ca. {x} kWh", learn: "Full · lærer fortsatt", done: "Full · ferdig til den kobles fra", hint: "Lader til bilen stopper selv" },
+};
+function fullRow(v, attr, field) {
+  const F = T_EVFULL[L] || T_EVFULL.en, on = !!v.full;
+  const btn = `<div class="seg mini evseg"><button class="${on ? "on" : ""}" ${attr} data-on="${on ? 1 : 0}">${esc(F.btn)}</button></div>`;
+  if (!on) return `<div class="evrow"><div class="t"><b>${T.atMost}</b><span>${T.xPerCharge}</span></div>${field}${btn}</div>`;
+  const head = v.full_now ? F.done : v.full_kwh != null ? F.on.replace("{x}", num(v.full_kwh, 0)) : F.learn;
+  return `<div class="evrow"><div class="t"><b>${esc(head)}</b><span>${esc(F.hint)}</span></div>${btn}</div>`;
 }
 function carShort(plan) {
   // The car won't be ready in time: said plainly on its card (what the planned hours leave short, and when it leaves)
@@ -6911,6 +6930,7 @@ function wire() {
   document.querySelectorAll("[data-chgnow]").forEach((b) => b.onclick = () => { const i = Number(b.dataset.chgnow); carSet(i + 2, { manual: !b.classList.contains("on") }); });
   document.querySelectorAll("[data-chgready]").forEach((el) => el.onchange = () => carSet(Number(el.dataset.chgready) + 2, { ready: el.value || null }));
   document.querySelectorAll("[data-chgcap]").forEach((el) => el.onchange = () => { if (el.value !== "") carSet(Number(el.dataset.chgcap) + 2, { cap: Number(el.value) }); });
+  document.querySelectorAll("[data-chgfull]").forEach((b) => b.onclick = () => carSet(Number(b.dataset.chgfull) + 2, { full: b.dataset.on !== "1" }));
   document.querySelectorAll("[data-cartarget]").forEach((b) => b.onclick = () => { const [n, v] = b.dataset.cartarget.split(":").map(Number); carSet(n, { target: v }); });
   document.querySelectorAll("[data-cartrip]").forEach((b) => b.onclick = () => carSet(Number(b.dataset.cartrip), { trip: !b.classList.contains("on") }));
   document.querySelectorAll("[data-fix]").forEach((b) => b.onclick = async () => { await api("/api/settings", JSON.parse(b.dataset.fix)); settings = await api("/api/settings"); await load(); render(); });
@@ -7017,6 +7037,7 @@ function wire() {
   };
   $("[data-ev=manual]")?.addEventListener("click", async (e) => { const b = e.currentTarget, on = !b.classList.contains("on"); b.classList.toggle("on", on); await evSet({ manual: on }); });
   $("[data-ev=pause]")?.addEventListener("click", (e) => evSet({ pause: e.currentTarget.dataset.on === "1" }));
+  $("[data-ev=full]")?.addEventListener("click", (e) => evSet({ full: e.currentTarget.dataset.on !== "1" }));
   $("[data-ev=ready]")?.addEventListener("change", (e) => evSet({ ready: e.target.value ? e.target.value + ":00" : "" }));
   $("[data-ev=readyday]")?.addEventListener("change", (e) => evSet({ ready_day: e.target.value }));
   document.querySelectorAll("[data-evtarget]").forEach((b) => b.onclick = async () => { await api("/api/ev", { target: Number(b.dataset.evtarget), trip: false }); await load(); render(); });

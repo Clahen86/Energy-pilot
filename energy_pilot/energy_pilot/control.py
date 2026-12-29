@@ -115,6 +115,9 @@ def steady(prev: dict | None, want: dict, eeprom_floor: bool = False) -> dict:
 
 YAML_CONTROLS = re.compile(r"^(select\.(ems_mode|battery_forced_charge_discharge)|number\.battery_(forced_charge_discharge_power|"
                            r"max_charge_power|max_discharge_power|min_soc|max_soc)"
+                           # mkaiser's older package: input helpers its own automations write to the registers (#418)
+                           r"|input_select\.set_sg_(ems_mode|battery_forced_charge_discharge_cmd)"
+                           r"|input_number\.set_sg_(forced_charge_discharge_power|battery_max_charge_power|battery_max_discharge_power|min_soc|max_soc)"
                            # Alpha ESS through Modbus TCP (the hillviewlodge package): its own helpers start a dispatch (#164)
                            r"|input_(boolean|number)\.alphaess_helper_force_(charging|discharging)(_power|_duration|_cutoff_soc)?)$")
 
@@ -3621,6 +3624,12 @@ class Controller:
                         todo[todo.index(c):todo.index(c) + 1] = meant
                         calls = [y for x in calls for y in (meant if x == c else [x])]
                         sent.extend(meant)
+                        continue
+                    if adapters.soft_press(c):
+                        # (Zaptec's "Authorize charging" when it wasn't waiting for it, #416)
+                        _LOGGER.debug("%s refused - not needed now", c["data"].get("entity_id"))
+                        todo.remove(c)
+                        calls = [x for x in calls if x is not c]
                         continue
                     _LOGGER.warning("Control call %s.%s failed: %s", c["domain"], c["service"], err)
                     self.last_send_error = f"{c['domain']}.{c['service']}: {err}"[:300]

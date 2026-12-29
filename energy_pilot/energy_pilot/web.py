@@ -814,6 +814,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                 mine["ready"] = str(body.pop("ready"))[:5] or None
             if "cap" in body:
                 mine["need_kwh"] = max(0.0, min(200.0, float(body.pop("cap"))))
+            if "full" in body:
+                mine["need_full"] = bool(body.pop("full"))  # charge until full (carfull.py)
             if "target" in body:
                 mine.update(target=max(20, min(100, int(body.pop("target")))), trip=False)
             if "trip" in body:
@@ -874,6 +876,10 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                 await runner.ha.call_service("input_number", "set_value", {"entity_id": ents["ev_cap"], "value": cap})
             elif cap is not None:
                 overview.save({"ev_need_kwh": cap})
+        if "full" in body:  # charge until full - no kWh to guess (carfull.py)
+            overview.save({"ev_need_full": bool(body["full"])})
+            if overview.engine:
+                overview.engine.run_soon()
         if "target" in body:
             overview.save({"ev_target": max(20, min(100, int(body["target"])))})
         if "trip" in body:
@@ -905,6 +911,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                 mine["ready"] = str(body.pop("ready"))[:5] if body.get("ready") else None
             if "cap" in body:
                 mine["need_kwh"] = max(0.0, min(200.0, float(body.pop("cap"))))
+            if "full" in body:
+                mine["need_full"] = bool(body.pop("full"))
             if "target" in body:
                 mine.update(target=max(20, min(100, int(body.pop("target")))), trip=False)
             if "trip" in body:
@@ -917,6 +925,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             c["ready"] = str(body["ready"])[:5] if body["ready"] else None
         if "cap" in body:
             c["need_kwh"] = max(0.0, min(200.0, float(body["cap"])))
+        if "full" in body:
+            c["need_full"] = bool(body["full"])  # charge until full (carfull.py)
         if "target" in body:
             c["target"] = max(20, min(100, int(body["target"])))
             c["trip"] = False

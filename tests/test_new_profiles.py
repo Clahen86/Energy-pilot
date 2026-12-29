@@ -24,6 +24,23 @@ def test_mkaiser_template_controls_are_picked_up_and_matched():
     assert ("select_option", "select.ems_mode", "Self-consumption mode (default)") in n
 
 
+def test_mkaiser_older_input_helpers_are_picked_up_and_matched():
+    """#418: mkaiser's older package has input_select/input_number helpers (its automations write the registers)."""
+    ents = ["input_select.set_sg_ems_mode", "input_select.set_sg_battery_forced_charge_discharge_cmd",
+            "input_number.set_sg_forced_charge_discharge_power", "input_number.set_sg_battery_max_charge_power",
+            "input_number.set_sg_battery_max_discharge_power"]
+    assert all(YAML_CONTROLS.match(e) for e in ents)
+    assert not YAML_CONTROLS.match("input_number.set_sg_something_else")
+    full = [(c["domain"], c["service"], c["data"].get("entity_id"), c["data"].get("option", c["data"].get("value")))
+            for c in resolve(PROFILES["sungrow"]["charge"], ents, CTX)]
+    assert ("input_select", "select_option", ents[0], "Forced mode") in full
+    assert ("input_number", "set_value", ents[2], 3000) in full
+    assert ("input_select", "select_option", ents[1], "Forced charge") in full
+    n = _calls("sungrow", "normal", ents)
+    assert ("select_option", ents[1], "Stop (default)") in n and ("select_option", ents[0], "Self-consumption mode (default)") in n
+    assert guess_profile(ents, {"modbus"}) == "sungrow"
+
+
 def test_sungrow_hass_by_its_translated_battery_mode():
     ents = ["select.vekselretter_batteritilstand", "number.vekselretter_effekt"]
     adapters.ALIASES = {ents[0]: "select.tk_battery_mode", ents[1]: "number.tk_charge_discharge_power"}

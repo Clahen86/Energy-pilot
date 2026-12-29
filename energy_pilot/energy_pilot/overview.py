@@ -301,7 +301,7 @@ class Overview:
                          "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_mult", "sell_mult", "sell_vat", "price_hourly", "price_hourly_asked", "transfer", "sell_bonus_pct", "sell_bonus_from", "sell_bonus_to", "sell_bonus_sun", "sl_buy", "sl_sell", "sl_grid", "be_sell", "be_buy", "peak_reserve", "emma_tou", "emma_force", "sp_charge_limited", "refused_steps", "solar_value", "ev_in_house", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
                          "battery_export", "nl_2027_ok", "zero_margin_w", "rival_from", "rival_skip", "bill_fixed_day", "battery_no_export_cheap", "scene_fx", "battery_wear", "battery_care", "battery_eff_pct", "price_fields_vat", "be_auto", "battery_type", "battery_price", "fuse_ok", "capacity_ok", "fuse_peak_ok", "limit_ok", "own_history", "things", "things_dismissed", "power_tariff_price", "power_tariff_kind", "power_tariff_hours", "power_tariff_cover", "power_tariff_area", "power_tariff_tiers", "power_tariff_source", "power_tariff_floor", "power_tariff_lookup", "power_tariff_price_off", "power_tariff_peaks", "power_tariff_night", "power_tariff_ref", "power_tariff_checked", "battery_grid_max", "export_limit_kw", "agile_region", "restore_values", "hand_back_due", "owner_settings", "owner_pending", "owner_last", "battery_control_device",
                          "offgrid", "reserve_soc", "emergency_soc", "gen_stop_soc", "gen_charge_kw", "gen_min_run_h",
-                         "quiet_gen_from", "quiet_gen_to", "battery_charge_kw", "battery_discharge_kw", "ev_mode", "car_design", "car_colour", "car_home", "charger_kw", "ev_need_kwh", "evcc_url", "evcc_smart", "battery_name", "follow_house",
+                         "quiet_gen_from", "quiet_gen_to", "battery_charge_kw", "battery_discharge_kw", "ev_mode", "car_design", "car_colour", "car_home", "charger_kw", "ev_need_kwh", "ev_need_full", "evcc_url", "evcc_smart", "battery_name", "follow_house",
                          "quiet_from", "quiet_to", "quiet_battery", "quiet_car",
                          "quiet_battery_from", "quiet_battery_to", "quiet_car_from", "quiet_car_to",
                          # free power the supplier gives at a time chosen in its own app (Eneco, #248)
@@ -1674,7 +1674,19 @@ class Overview:
                 **self._ev_soc(), "charge": self._ev_charge(), "today": self._ev_today(),
                 # the card's title without a car picked: the device the car's level comes from ("Polestar 4", #274)
                 "name": self._device_name(r["ev_soc"]),
+                **self._full_view("car", None),
                 "entities": {k: r[k] for k in ("ev_manual", "ev_ready", "ev_cap", "ev_soc")}}
+
+    def _full_view(self, part: str, conf: dict[str, Any] | None) -> dict[str, Any]:
+        """"Full" (carfull.py) for the card: on or off, what the car usually takes to get full, full now."""
+        from . import carfull
+
+        out = {"full": carfull.wanted(self.settings, part, conf), "full_kwh": None, "full_n": 0, "full_now": False}
+        eng = getattr(self, "engine", None)
+        w = eng.full_watch() if eng is not None and hasattr(type(eng), "full_watch") else None
+        if w is not None:
+            out.update(w.view(part, carfull.key(self.settings, part, conf)))
+        return out
 
     def _planned_runs(self) -> list[dict[str, Any]]:
         """What Home Assistant will start by itself (energy_pilot.planned_run, #228) - for the Now page."""
@@ -1719,7 +1731,8 @@ class Overview:
                         else float(c.get("charger_kw") or 7.4),
                         "hours": p.get("hours") or [], "need_kwh": p.get("need_kwh"), "car": view(self.settings, f"car{i + 2}"),
                         # this charge and today's, like the first car's card (#274)
-                        "charge": self._ev_charge(f"car{i + 2}"), "today": self._ev_today(f"car{i + 2}")})
+                        "charge": self._ev_charge(f"car{i + 2}"), "today": self._ev_today(f"car{i + 2}"),
+                        **self._full_view(f"car{i + 2}", c)})
         return out
 
     def _device_name(self, entity: str | None) -> str:

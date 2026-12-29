@@ -490,6 +490,13 @@ async def main() -> None:
                     engine.ghosts.see(f"car{i + 2}", now, c.get("plug"), c.get("power"), price, 30)
                 for i, (c, x) in enumerate(zip(chargers_live(st), extra)):  # what each charger really gives (#274)
                     engine.charger_power(c, f"car{i + 2}").see(x.get("plug"), x.get("power"))
+                try:  # a car charged until full (carfull.py): seen full, its hours are freed - and its kWh learned
+                    from . import carfull
+
+                    if carfull.watch_all(engine, controller, overview, ha.states, f, ev, own_w, plug1, time.time()):
+                        engine.run_soon()
+                except Exception:  # noqa: BLE001 - seen again next round
+                    log.debug("Full watch failed", exc_info=True)
                 car1 = carlist.car_in(st, "car")
                 if car1 is None:  # with more cars on one charger the size is each car's own, not learned as one
                     if controller is not None and hasattr(controller, "car_model"):

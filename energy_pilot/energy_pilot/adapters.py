@@ -1622,7 +1622,10 @@ CHARGER_SERVICES = {
     # Zaptec (custom-components/zaptec): "Available current" and the Resume/Stop charging buttons
     # Zaptec asks for the installation's current to change at most once every 15 minutes - more often can interrupt
     # the car's charging (docs.zaptec.com, API usage guidelines; #162)
-    "zaptec": {"current_every_s": 900, "charge": [(r"number\..*available_current$", "number", "{current}"), (r"button\..*resume_charging$", "press", None)],
+    # A Zaptec that needs authorising first (#416): "Authorize charging" before Resume - refused when it isn't waiting
+    # for it, which is fine (SOFT_PRESS)
+    "zaptec": {"current_every_s": 900, "charge": [(r"number\..*available_current$", "number", "{current}"),
+                                                  (r"button\..*authori[sz]e_charg(e|ing)$", "press", None), (r"button\..*resume_charging$", "press", None)],
                "stop": [(r"button\..*stop_charging$", "press", None)]},
     # go-e (marq24/ha-goecharger-api2): "Requested current" and "Force state" (2 = charge, 1 = don't charge)
     # (never the load balancer's "lot_amp")
@@ -1894,6 +1897,16 @@ def _s32_block(anchor: str, spec: dict[str, Any], entities: list[str], ctx: dict
         if pat and (e := _find(pat, entities)):
             out.append({"domain": e.split(".")[0], "service": "set_value", "data": {"entity_id": e, "value": v}})
     return out
+
+
+# Buttons a charger may refuse without harm: pressed in case it waits for them (Zaptec's "Authorize charging" when
+# authorisation is off or already done, #416) - a refusal is let go and the rest of the command still goes.
+SOFT_PRESS = (r"button\..*authori[sz]e_charg(e|ing)$",)
+
+
+def soft_press(c: dict[str, Any]) -> bool:
+    e = str((c.get("data") or {}).get("entity_id") or "")
+    return c.get("service") == "press" and any(hit(p, e) for p in SOFT_PRESS)
 
 
 def resolve(steps: list, entities: list[str], ctx: dict[str, Any], regs: dict[str, Any] | None = None) -> list[dict[str, Any]]:
