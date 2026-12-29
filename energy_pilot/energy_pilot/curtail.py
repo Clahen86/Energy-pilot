@@ -16,8 +16,9 @@ from typing import Any
 _LOGGER = logging.getLogger(__name__)
 # Settings that limit what goes to the grid, by brand: a number in W or %, a mode to choose, or a switch.
 PATTERNS = [
-    r"^number\..*(export_limit|export_power_limit|feed_?in_limit|max_feed_?in|grid_export_limit|export_control_user_limit|export_power_rate|active_power_limit|zero_export|export_max)",
-    r"^select\..*(export_limiter|active_power_control|export_rule|allow_export|limit_control_mode|export_limit_mode|zero_export)",
+    # (input_number/input_select: mkaiser's older Sungrow package keeps them as helpers its automations write, #416)
+    r"^(input_)?number\..*(export_limit|export_power_limit|feed_?in_limit|max_feed_?in|grid_export_limit|export_control_user_limit|export_power_rate|active_power_limit|zero_export|export_max)",
+    r"^(input_)?select\..*(export_limiter|active_power_control|export_rule|allow_export|limit_control_mode|export_limit_mode|export_power_limit_mode|zero_export)",
     r"^switch\..*(export_limit|export_power_limit|feed_?in|zero_export|grid_export|solar_sell$)",
 ]
 # By brand (the battery's inverter profile): the settings that stop the export, and the value. Growatt needs the
@@ -32,6 +33,11 @@ PRESETS = {
 # set_zero_power_grid_connection stops the export, reset_maximum_feed_grid_power gives it back. Kept as a setting of
 # its own, "huawei_solar:<device id>", with the values "zero" and "reset".
 HUAWEI = "huawei_solar:"
+
+
+def _is(e: str, kind: str) -> bool:
+    """A number/select/switch - or Home Assistant's own helper of that kind (input_number, input_select)."""
+    return e.startswith((f"{kind}.", f"input_{kind}."))
 
 
 def huawei_inverter(registry: list[dict[str, Any]] | None) -> str | None:
@@ -64,7 +70,7 @@ def candidates(states: dict[str, Any]) -> list[dict[str, Any]]:
             a = st.get("attributes") or {}
             out.append({"entity_id": e, "name": a.get("friendly_name") or e, "state": st.get("state"), "options": a.get("options"),
                         "unit": a.get("unit_of_measurement"), "min": a.get("min")})
-    return sorted(out, key=lambda c: (not c["entity_id"].startswith("number."), c["name"]))
+    return sorted(out, key=lambda c: (not _is(c["entity_id"], "number"), c["name"]))
 
 
 PUT_BACK_TRIES = 10  # rounds the owner's value is written again until the entity shows it
@@ -87,7 +93,7 @@ class Curtail:
                 found.append((e, val))
         if found:
             return {"entity": found[0][0], "value": found[0][1], "extra": [list(x) for x in found[1:]], "from": key}
-        num = next((c for c in candidates(self.ha.states) if c["entity_id"].startswith("number.") and "solar_sell" not in c["entity_id"]), None)
+        num = next((c for c in candidates(self.ha.states) if _is(c["entity_id"], "number") and "solar_sell" not in c["entity_id"]), None)
         if num:
             return {"entity": num["entity_id"], "value": "0", "extra": [], "from": None}
         if (dev := huawei_inverter(getattr(self.ctl, "registry", None) if self.ctl else None)):
@@ -130,9 +136,9 @@ class Curtail:
     def target(self) -> str | None:
         """The value that stops selling: 0 for a number, the chosen option for a mode, on/off for a switch."""
         e, c = self.cfg.get("entity") or "", self.cfg
-        if e.startswith("number."):
+        if _is(e, "number"):
             return str(c.get("value") if c.get("value") not in (None, "") else 0)
-        if e.startswith(("select.", "switch.")):
+        if (_is(e, "select") or e.startswith("switch.")):
             return str(c.get("value") or "") or None
         if e.startswith(HUAWEI):
             return "zero"
@@ -144,7 +150,7 @@ class Curtail:
         if e.startswith(HUAWEI):
             return (v, True) if v in ("zero", "reset") else (None, False)
         a = (self.ha.states.get(e) or {}).get("attributes") or {}
-        if e.startswith("number."):
+        if _is(e, "number"):
             try:
                 n = float(v)
             except (TypeError, ValueError):
@@ -165,7 +171,7 @@ class Curtail:
                 m = n
             m = round(m, 6)
             return (str(int(m)) if float(m).is_integer() else str(m)), abs(m - n) < 1e-6
-        if e.startswith("select.") and a.get("options") and v not in a["options"]:
+        if _is(e, "select") and a.get("options") and v not in a["options"]:
             return None, False
         return v, True
 
@@ -177,11 +183,11 @@ class Curtail:
                                            {"device_id": dev})
                 self.__dict__.setdefault("_svc", {})[e] = v  # a service has no state to read back: what was sent last
                 return True
-            if e.startswith("number."):
+            if _is(e, "number"):
                 n = float(v)
                 await self.ha.call_service(e.split(".")[0], "set_value", {"entity_id": e, "value": int(n) if n.is_integer() else n})
-            elif e.startswith("select."):
-                await self.ha.call_service("select", "select_option", {"entity_id": e, "option": v})
+            elif _is(e, "select"):
+                await self.ha.call_service(e.split(".")[0], "select_option", {"entity_id": e, "option": v})
             elif e.startswith("switch."):
                 await self.ha.call_service("switch", f"turn_{'on' if v == 'on' else 'off'}", {"entity_id": e})
             return True

@@ -117,7 +117,8 @@ YAML_CONTROLS = re.compile(r"^(select\.(ems_mode|battery_forced_charge_discharge
                            r"max_charge_power|max_discharge_power|min_soc|max_soc)"
                            # mkaiser's older package: input helpers its own automations write to the registers (#418)
                            r"|input_select\.set_sg_(ems_mode|battery_forced_charge_discharge_cmd)"
-                           r"|input_number\.set_sg_(forced_charge_discharge_power|battery_max_charge_power|battery_max_discharge_power|min_soc|max_soc)"
+                           r"|input_number\.set_sg_(forced_charge_discharge_power|battery_max_charge_power|battery_max_discharge_power|min_soc|max_soc|export_power_limit)"
+                           r"|input_select\.set_sg_export_power_limit_mode"
                            # Alpha ESS through Modbus TCP (the hillviewlodge package): its own helpers start a dispatch (#164)
                            r"|input_(boolean|number)\.alphaess_helper_force_(charging|discharging)(_power|_duration|_cutoff_soc)?)$")
 
