@@ -700,6 +700,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "hold_without": (r"number\..*battery_max_discharge_power$",
                          [(r"select\..*ems_mode.*$", "select", "Forced mode"), (r"number\..*forced_charge_discharge_power.*$", "number", "0"),
                           (r"select\..*battery_forced_charge_discharge.*$", "select", "Stop (default)")]),
+        "hold_dark": True,  # no sun (night): hold_sun's Forced + Stop - the 10 W limit still let it slide (#434)
         "hold_sun": [(r"select\..*ems_mode.*$", "select", "Forced mode"), (r"number\..*forced_charge_discharge_power.*$", "number", "0"),
                      (r"select\..*battery_forced_charge_discharge.*$", "select", "Stop (default)")],
         "charge": [(r"select\..*ems_mode.*$", "select", "Forced mode"), (r"number\..*forced_charge_discharge_power.*$", "number", "{power_w}"),
