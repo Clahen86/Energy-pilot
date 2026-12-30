@@ -6,6 +6,14 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.65.0 – 2026-12-30
+- Sungrow: hold without sun (night) uses Forced + Stop, so the battery doesn't slide; with sun it lets the sun charge as before (#434)
+- Growatt through SolaX Modbus VPP: the self-test waits up to 5 minutes for the battery to react (#435)
+- Grid meter and car: a wrong guess that the meter doesn't see the car now corrects itself, and you can choose "Grid meter sees the car: Auto / Yes / No" – a false import peak is cleared with it (#437)
+- "The car doesn't charge from the home battery" no longer lets the battery feed the car when the house sensor still has the car in it (#437)
+- Away: the days you're away are left out of the learning and shown as "Away" in the accuracy instead of 0 % (#438)
+- With no buy price chosen, it says so – it said the price integration wasn't answering (#439)
+
 ## 1.64.0 – 2026-12-30
 - Growatt MIN/MOD TL-XH through Home Assistant's Growatt Server (API token): charging and selling now work through Energy Pilot's own time slot 9 – your own slots 1-8 are left alone (#429)
 - The panel answers much faster, also on a Home Assistant Green, and buttons show your tap at once (#430)
