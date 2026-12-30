@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.62.0 – 2026-12-30
+- Sungrow: the export limit is now found with mkaiser's older input_number/input_select helpers too (#416)
+- Peblar: the charger's own state sensor is used as "plugged in", never its "limit source", so the garage shows the car again. It fixes itself, nothing to change (#423)
+- Tempo: reports now include all Tempo sensors, so a missing red day can be found (#424)
+
 ## 1.61.0 – 2026-12-29
 - "Full" on chargers that can't see the car's battery: tap it next to the kWh field, and Energy Pilot learns how much the cars usually take, charges in the cheapest hours before the ready time, and frees the rest of the hours when the car is full
 - The card's car circle shows the plugged-in car's level when it isn't charging: green with ✓ when it is done, orange while it waits for its planned hours (#402)
