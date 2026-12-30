@@ -6,6 +6,14 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.66.0 – 2026-12-30
+- The car's "at most … kWh per charge" field is back on cars without a battery level – it was gone since 1.61.0 (#445)
+- "Automatic" now says what it uses: the inverter found, or a warning that nothing was found and the battery isn't controlled; the sell price says whether it uses the market price or the fixed one (#444)
+- Self-test: a battery power sensor counting the other way is turned round, also when the direction was chosen by hand – kept only if the step then passes (#441)
+- Extra battery: its controls are also found on a device beside it under the same inverter, and you can pick the device yourself; the main battery no longer takes another inverter's controls (#442)
+- Battery power from two sensors: choose separate charge and discharge sensors, for the main or an extra battery (#442)
+- Sungrow: a hold uses Forced + Stop until the sun gives more than the house uses, not just while it's dark (#434)
+
 ## 1.65.0 – 2026-12-30
 - Sungrow: hold without sun (night) uses Forced + Stop, so the battery doesn't slide; with sun it lets the sun charge as before (#434)
 - Growatt through SolaX Modbus VPP: the self-test waits up to 5 minutes for the battery to react (#435)
