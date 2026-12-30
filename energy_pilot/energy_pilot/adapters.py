@@ -1219,6 +1219,37 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"number\..*vpp_time$", "number", "60"), (r"select\..*vpp_remote_control$", "select", "Enabled")],
         "optional": [r"number\..*vpp_ac_charge_max_power_2$", r"select\..*vpp_allow_ac_charging$"],
     },
+    # Growatt WIT (its "Mode (VPP)" and cut-off SOC controls are WIT-only) through 0xAHA's Growatt Modbus (HACS, domain
+    # growatt_modbus), checked in its source (2.0.11, #444). Charging and selling go through its own action growatt_modbus.set_battery_mode: it
+    # writes VPP control authority (30100), the setpoint (30409, % of the inverter's rated power, + charge / - discharge,
+    # which runs the inverter in Grid First) and remote control on (30407) in the right order. "release" clears 30407,
+    # the VPP schedule count (30411) and 30100: the inverter's own mode again - authority left on alone puts a WIT in
+    # VPP standby (the grid carries the house). The integration's own "hold" is a +1 % schedule for 2 hours, which
+    # charges a little from the grid and runs out: Energy Pilot holds instead with the inverter's own on-grid discharge
+    # floor (30405, also what ShinePhone sets) raised to the level, released - the sun still fills it. The floor and
+    # the charge stop (30404) are EEPROM: written in steps only (eeprom_floor), and the integration skips a write of the
+    # value it already holds. Not reasserted every 30 minutes: 30100/30411 are EEPROM too, and 30407 doesn't run out
+    # unless its duration (30408, disabled by default) is set - set to 0 (no end) when the owner has turned it on.
+    "growatt_modbus": {
+        "name": "Growatt WIT (Growatt Modbus, VPP)", "platform": "growatt_modbus",
+        "match": r"mode_vpp$|on_grid_discharge_cutoff_soc$",
+        "reassert_s": 4 * 3600,
+        "eeprom_floor": True,
+        "normal": [("growatt_modbus.set_battery_mode", "service", {"device_id": "{device_id}", "mode": "release"}),
+                   (r"number\..*on_grid_discharge_cutoff_soc$", "number", "{min_soc}"),
+                   (r"number\..*(?<!dis)charge_cutoff_soc$", "number", "100")],
+        "hold": [("growatt_modbus.set_battery_mode", "service", {"device_id": "{device_id}", "mode": "release"}),
+                 (r"number\..*on_grid_discharge_cutoff_soc$", "number", "{soc_hold}"),
+                 (r"number\..*(?<!dis)charge_cutoff_soc$", "number", "100")],
+        "charge": [(r"number\..*(?<!dis)charge_cutoff_soc$", "number", "{target}"),
+                   (r"number\..*remote_power_control_charging_time$", "number", "0"),
+                   ("growatt_modbus.set_battery_mode", "service", {"device_id": "{device_id}", "mode": "charge", "power_percent": "{rate_pct}"})],
+        # Selling from the battery (only when the user turns it on): down to the target at the power asked.
+        "export": [(r"number\..*on_grid_discharge_cutoff_soc$", "number", "{target}"),
+                   (r"number\..*remote_power_control_charging_time$", "number", "0"),
+                   ("growatt_modbus.set_battery_mode", "service", {"device_id": "{device_id}", "mode": "discharge", "power_percent": "{rate_pct}"})],
+        "optional": [r"number\..*remote_power_control_charging_time$"],
+    },
     # Solinteg (MHT/MHS) through SolaX Modbus: "EMS BattCtrl" runs the battery at a set power in kW (minus = charging,
     # plus = giving), "EMS General" is its own self-use. Hold is BattCtrl at 0 kW - it keeps the sun out too, so sun the
     # plan didn't foresee is let in by Controller._sun_into_hold (#92, an owner's own write-up of the same).
@@ -1828,6 +1859,8 @@ def fill(value: Any, ctx: dict[str, Any]) -> Any:
             # to 0.1 kW: the inverter keeps its power target in 100 W steps (Solinteg) - -2.88 read back as -2.9 was
             # taken for something else setting it back (#207)
             ctx = {**ctx, "power_kw1": round(ctx["power_kw"], 1)}
+        if "{rate_pct}" in value and isinstance(ctx.get("rate"), (int, float)):
+            ctx = {**ctx, "rate_pct": int(min(100, max(1, round(ctx["rate"]))))}  # a whole 1-100 % (Growatt Modbus' action, #444)
         out = value.format(**{k: (round(v, 2) if isinstance(v, float) else v) for k, v in ctx.items()})
         if re.fullmatch(r"\{(serial|\w*_?id)\}", value):
             return str(out)  # an identifier stays text, even "45" (Easee refuses a number as device_id)
