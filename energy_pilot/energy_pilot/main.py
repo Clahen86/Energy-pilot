@@ -106,6 +106,7 @@ async def main() -> None:
     overview.engine = engine
     controller = Controller(ha, overview, engine)
     overview.controller = controller
+    controller.watch_plugs()  # a car plugged in: the charger's round within seconds (#447)
     from .curtail import Curtail
 
     curtail = Curtail(ha, overview, controller)  # stop selling solar when the price is negative

@@ -924,10 +924,26 @@ class Controller:
                         by_dev[d] = by_dev.get(d, 0) + 1
                 devs = getattr(self, "_devices", None) or {}
                 pick = self.ov.settings.get("battery_control_device")
+                # One inverter split into sub-devices (Growatt Modbus: "Growatt", "Growatt Battery", "Growatt Grid",
+                # #444) is one inverter: asked only between real inverters - each shown by its main device
+                from . import batteries as _bat
+
+                inv = _bat.inverters(devs, list(by_dev) + ([dev] if dev else []))
+                by_inv: dict[str, int] = {}
+                for d, n in by_dev.items():
+                    by_inv[inv[d]] = by_inv.get(inv[d], 0) + n
                 self.control_devices = [{"id": d, "name": (devs.get(d) or {}).get("name_by_user") or (devs.get(d) or {}).get("name") or d,
-                                         "n": n, "soc": d == dev} for d, n in sorted(by_dev.items())] if len(by_dev) > 1 or pick else []
+                                         "n": n, "soc": d == inv.get(dev, dev)} for d, n in sorted(by_inv.items())] if len(by_inv) > 1 else []
+                if pick and pick in by_dev and pick not in by_inv:
+                    pick = inv[pick]  # picked before 1.68 as a sub-device: its inverter
+                if pick and (len(by_inv) <= 1 or pick not in by_inv):
+                    pick = None  # one inverter only (an old pick of its sub-device narrows nothing), or the pick is gone
+                if pick:
+                    by_dev = {d: n for d, n in by_dev.items() if inv[d] == pick}
+                    by_dev.setdefault(pick, 0)  # (the inverter's main device may hold no control itself)
                 if pick and pick in by_dev:
-                    near = {pick, (devs.get(pick) or {}).get("via_device_id")} | {d for d, i in devs.items() if i.get("via_device_id") == pick}
+                    near = {pick, (devs.get(pick) or {}).get("via_device_id")} | {d for d, i in devs.items() if i.get("via_device_id") == pick} \
+                        | {d for d in by_dev if inv.get(d) == pick}
                     found = [e for e in found if (by_id.get(e) or {}).get("device_id") in near]
                     dev = pick  # its services (Huawei, GivEnergy) are sent to this one too
                     pd = devs.get(pick) or {}
@@ -948,6 +964,13 @@ class Controller:
                 self.car_timer = cartimer.find(found) if plain else None
             if part == "battery":
                 self.battery_device = dev  # for services that want the device (Huawei, GivEnergy)
+                # The device its actions are sent to: growatt_modbus.set_battery_mode wants "the Growatt inverter
+                # device" (its services.yaml, 2.0.11) - it finds the inverter through the device's config entry, so a
+                # sub-device works too, but the inverter's main device is sent, not the "Growatt Battery" the level is
+                # on (#444). battery_device itself stays: the battery's own sensors (temperature) are found on it.
+                from . import batteries as _bat
+
+                self.service_device = _bat.inverter_of(getattr(self, "_devices", None) or {}, dev) if plat == "growatt_modbus" and dev else None
                 # (also with a device picked by hand - #270: the EMMA picked, and Huawei refused "stop forcible charge")
                 if plat == "huawei_solar":
                     # Huawei's forcible services want the Batteries device - the level may come from the EMMA or the
@@ -2371,7 +2394,7 @@ class Controller:
                 "max_power_kw": round(min(bat.max_discharge_kw, house_cap / 1000) if house_cap else bat.max_discharge_kw, 2), "export_w": export_w,
                 # the whole export's ceiling (sun + battery) where one setting caps both: the export limit, else the battery's
                 "sell_cap_w": int(bat.export_limit_kw * 1000) if bat.export_limit_kw else round(charge_kw * 1000),
-                "device_id": getattr(self, "battery_device", None) or "", "serial": getattr(self, "battery_serial", "") or "",
+                "device_id": getattr(self, "service_device", None) or getattr(self, "battery_device", None) or "", "serial": getattr(self, "battery_serial", "") or "",
                 **self._windows(b, step)}}
             if any("{charge_a}" in str(self.profile_steps(p) or {}) for p in ["battery", *self.bat_parts()]):
                 # Deye limits charging from the grid by a current: the planned power over the battery's voltage.
@@ -2827,6 +2850,115 @@ class Controller:
             taken += watts(want, kw, d.get("phases") or c.get("phases"))
         return out
 
+    # A charger told to stop (#447): many (Easee without authorisation, most others) start by themselves the moment a
+    # car is plugged in, and a pause sent while no car was in is forgotten. So the stop is sent again at plug-in, when
+    # the owner presses stop, and when power still flows after it - and the owner is told when it goes on charging.
+    CAR_STILL_W = 500.0  # drawing more than this after a stop: still charging
+    CAR_VERIFY_S = 75.0  # this long after the stop was sent (longer for slow kit, react.py): sent once more, then told
+    CAR_STILL_AGAIN_S = 600.0  # while it goes on charging regardless: the stop again at most this often
+    PLUG_SETTLE_S = 3.0  # a plug sensor changed: the car's round this soon after (not at the next minute)
+
+    def _car_now(self, part: str, f: dict[str, Any]) -> tuple[bool | None, float | None]:
+        """A charger's plug and its measured power now (power None: not measured - a guessed power proves nothing)."""
+        cars = list(f.get("cars") or [])
+        if part == "car":
+            ev = f.get("ev")
+            if f.get("ev_est") or ev is None or not getattr(self.ov, "role", lambda _r: None)("ev_power"):
+                return f.get("plug"), None
+            return f.get("plug"), max(0.0, float(ev) - sum(float(c.get("power") or 0.0) for c in cars))
+        try:
+            c = cars[self.car_parts().index(part)] or {}
+        except (ValueError, IndexError):
+            return None, None
+        p = c.get("power")
+        return c.get("plug"), None if p is None else float(p)
+
+    def _car_watch(self, part: str, prev: dict[str, Any] | None, want: dict[str, Any], mode: str, f: dict[str, Any],
+                   now_t: float) -> str | None:
+        """Why a charger's stop is sent again now: "plugged" (a car just came in), "pressed" (the owner's stop),
+        "still_on" (power still flows after the stop). None: nothing to send again. Any charger, not only Easee."""
+        plug, power = self._car_now(part, f)
+        seen = self.__dict__.setdefault("_plug_seen", {})
+        was, seen[part] = seen.get(part), plug
+        still = self.__dict__.setdefault("car_still", {})
+        pressed = self.__dict__.setdefault("_car_pressed", set())
+        if (mode != "control" or self.blocked(part) or not prev or "result" not in prev or prev.get("intent") != "stop"
+                or want.get("intent") != "stop" or (part == "car" and getattr(self, "car_timer", None))):
+            still.pop(part, None)
+            pressed.discard(part)
+            return None
+        if part in pressed:
+            pressed.discard(part)
+            return "pressed"
+        if plug is True and was is False:
+            still.pop(part, None)
+            return "plugged"
+        if plug is False or power is None or power < self.CAR_STILL_W:
+            if still.pop(part, None) is not None:
+                _LOGGER.info("%s stopped charging after the stop was sent again", part)
+            return None
+        wait = react.wait(self.CAR_VERIFY_S, self.ov.settings if isinstance(getattr(self.ov, "settings", None), dict) else {},
+                          react.key("car", (getattr(self, "platforms", {}) or {}).get(part)))
+        if now_t - float(prev.get("t") or 0) < wait:
+            return None
+        s = still.get(part)
+        if s is None:
+            still[part] = {"since": round(now_t), "tries": 1, "w": round(power), "warn": False}
+            _LOGGER.info("%s still charges (%d W) although told to stop - sending the stop again", part, power)
+            return "still_on"
+        s["w"] = round(power)
+        if not s["warn"]:
+            s["warn"] = True
+            _LOGGER.warning("%s keeps charging (%d W) although told to stop twice - the owner is told", part, power)
+        if now_t - float(prev.get("t") or 0) >= self.CAR_STILL_AGAIN_S:
+            s["tries"] += 1
+            return "still_on"
+        return None
+
+    def car_still_on(self) -> dict[str, dict[str, Any]]:
+        """The chargers that go on charging although told to stop twice (for Styring and the message)."""
+        return {p: dict(s) for p, s in (self.__dict__.get("car_still") or {}).items() if s.get("warn")}
+
+    def stop_pressed(self, part: str = "car") -> None:
+        """The owner pressed stop: the next round sends the stop again even when it was already the order."""
+        self.__dict__.setdefault("_car_pressed", set()).add(part)
+
+    def _plug_entities(self) -> set[str]:
+        from . import chargers
+
+        st = self.ov.settings if isinstance(getattr(self.ov, "settings", None), dict) else {}
+        out = {getattr(self.ov, "role", lambda _r: None)("ev_plug")}
+        out |= {c.get("plug") for c in chargers.extras(st) if isinstance(c, dict)}
+        out |= {c.get("plug") for c in st.get("cars") or [] if isinstance(c, dict)}
+        return {e for e in out if isinstance(e, str) and e}
+
+    def watch_plugs(self) -> None:
+        """Listen to the chargers' plug sensors: a car plugged in gets its round within seconds (#447)."""
+        if not getattr(self, "_plug_listening", False) and hasattr(self.ha, "on_state"):
+            self.ha.on_state.append(self._on_plug)
+            self._plug_listening = True
+
+    def _on_plug(self, entity_id: str, old: dict | None, new: dict | None) -> None:
+        if entity_id not in (self.__dict__.get("_plug_ents") or ()) or self.__dict__.get("_plug_pending"):
+            return
+        if old is None or new is None or old.get("state") == new.get("state"):
+            return
+        try:
+            if not any(self.mode(p) == "control" for p in ["car", *self.car_parts()]):
+                return
+            loop = asyncio.get_running_loop()
+        except Exception:  # noqa: BLE001 - only a quicker round; the minute's round comes anyway
+            return
+        self._plug_pending = True
+        loop.call_later(self.PLUG_SETTLE_S, lambda: loop.create_task(self._plug_tick()))
+
+    async def _plug_tick(self) -> None:
+        self._plug_pending = False
+        try:
+            await self.tick(("car",))
+        except Exception:  # noqa: BLE001 - the minute's round does it then
+            _LOGGER.debug("Car round after plug-in failed", exc_info=True)
+
     ONE_DRAW_W = 300  # one charger at a time: a charger drawing more than this keeps the next from starting
     ONE_WAIT_S = 300  # a charger before it that wants to but draws nothing for this long is full: the next may go
     PHASE_HOLD_S = 600  # at most one change between 1 and 3 phases per 10 minutes (the car pauses at each)
@@ -3203,6 +3335,11 @@ class Controller:
         await self._axle_begin()
         await self._supplier_car_back()
         await self._car_limit()
+        car_flow: dict[str, Any] | None = None  # the flow for the chargers' check, read once a round
+        try:
+            self._plug_ents = self._plug_entities()  # the plug sensors listened to (watch_plugs)
+        except Exception:  # noqa: BLE001
+            pass
         for part, want in self.intents().items():
             if part in testing or (part.startswith("car") and "car" in testing):
                 continue  # the test drives it now (selftest.py)
@@ -3251,6 +3388,17 @@ class Controller:
             # Home Assistant came back (a restart, a lost connection): what the battery was told is written again in
             # full once its controls are there - it may have been reset meanwhile, while the states look as before (#119)
             resync = mode == "control" and self.is_battery(part) and self._resync_ready(part, want, calls)
+            # A charger told to stop: again at plug-in, at the owner's stop, and while power still flows (#447)
+            again_why = None
+            if not self.is_battery(part) and part.startswith("car"):
+                if car_flow is None:
+                    try:
+                        car_flow = self.ov.flow() or {}
+                    except Exception:  # noqa: BLE001 - only the check after a stop
+                        car_flow = {}
+                again_why = self._car_watch(part, prev, want, mode, car_flow, time.time())
+                if again_why:
+                    due = True
             # A value that held and then changed by itself is set again at once (at most once a minute) - the
             # inverter put back its default, or something else changed it.
             if not (changed or due or resync) and mode == "control" and prev.get("result") == "ok" and not prev.get("backoff") and time.time() - prev["t"] > 60:
@@ -3320,7 +3468,7 @@ class Controller:
                 else:
                     if self._leaves(part):
                         continue
-                    entry["result"] = await self._send(calls, part=part)
+                    entry["result"] = await self._send(calls, force=bool(again_why), part=part)
                 # Not taken several rounds in a row: the user is told (the self-check), not only the developer's view.
                 fails = self.__dict__.setdefault("fails", {})
                 if entry["result"] != "stopped":
@@ -3338,7 +3486,7 @@ class Controller:
                 if resync:
                     self._resync.discard(part)  # once: a failed write is tried again like any other (RETRY_FAILED_S)
                 if not changed:
-                    self._note_resent(part, "reconnect" if resync else "due")
+                    self._note_resent(part, "reconnect" if resync else again_why or "due")
                 if entry["result"] == "ok" and want["intent"] != "export" and self.is_battery(part):
                     back = {c["data"].get("entity_id") for c in calls[len(calls) - len(restored):]} if restored else set()
                     left = {e: v for e, v in (self.ov.settings.get("restore_values") or {}).items() if e not in back}
@@ -4461,6 +4609,8 @@ class Controller:
                                       "regs": len(snap.get("regs") or {})}
             if part in names:
                 out[part].update(name=names[part], why=self.more_why.get(part, ""))
+            if (still := self.car_still_on().get(part)):
+                out[part]["still_on"] = still  # told to stop twice and still charging (#447)
             if (fb := self.fallback(part, want)) is not None:
                 out[part]["fallback"] = fb
             if self.is_battery(part):

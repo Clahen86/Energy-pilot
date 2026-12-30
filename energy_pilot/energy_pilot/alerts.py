@@ -12,41 +12,41 @@ _LOGGER = logging.getLogger(__name__)
 AGAIN_S = 6 * 3600
 
 TEXT = {
-    "da": {"outside": "Noget andet ændrede batteri {name}: {why}. Energipilot styrer videre – se efter en automatisering, Predbat eller inverterens egen tidsplan.", "car": "Bilen bliver ikke klar til {t} – der mangler {k} kWh. Sæt den til at lade nu, eller ryk tiden.",
+    "da": {"car_on": "{name} lader stadig, selvom Energipilot har sendt stop to gange. Stop opladningen i laderens egen app, og se efter en tidsplan eller en anden app, der starter den.", "car_word": "Bilen", "outside": "Noget andet ændrede batteri {name}: {why}. Energipilot styrer videre – se efter en automatisering, Predbat eller inverterens egen tidsplan.", "car": "Bilen bliver ikke klar til {t} – der mangler {k} kWh. Sæt den til at lade nu, eller ryk tiden.",
            "back": "Batteriet blev ikke givet tilbage til normal – Energipilot prøver igen. Tjek inverteren, hvis det fortsætter.",
            "prices": "Energipilot har ingen priser – batteriet kører normalt, til de er tilbage.",
            "opposite": "Batteriet gjorde det modsatte af det, det fik besked på – det kører normalt den næste time."},
-    "en": {"outside": "Something else changed battery {name}: {why}. Energy Pilot keeps control – look for an automation, Predbat or the inverter's own schedule.", "car": "The car won't be ready by {t} – {k} kWh short. Charge now, or move the time.",
+    "en": {"car_on": "{name} is still charging although Energy Pilot sent stop twice. Stop it in the charger's own app, and look for a schedule or another app that starts it.", "car_word": "The car", "outside": "Something else changed battery {name}: {why}. Energy Pilot keeps control – look for an automation, Predbat or the inverter's own schedule.", "car": "The car won't be ready by {t} – {k} kWh short. Charge now, or move the time.",
            "back": "The battery wasn't handed back to normal – Energy Pilot keeps trying. Check the inverter if this goes on.",
            "prices": "Energy Pilot has no prices – the battery runs as normal until they're back.",
            "opposite": "The battery did the opposite of what it was told – it runs as normal for the next hour."},
-    "de": {"outside": "Etwas anderes hat Batterie {name} verändert: {why}. Energy Pilot steuert weiter – such nach einer Automation, Predbat oder dem eigenen Zeitplan des Wechselrichters.", "car": "Das Auto wird bis {t} nicht fertig – es fehlen {k} kWh. Jetzt laden oder die Zeit verschieben.",
+    "de": {"car_on": "{name} lädt weiter, obwohl Energy Pilot zweimal Stopp gesendet hat. Stoppe das Laden in der App des Ladegeräts und such nach einem Zeitplan oder einer anderen App, die es startet.", "car_word": "Das Auto", "outside": "Etwas anderes hat Batterie {name} verändert: {why}. Energy Pilot steuert weiter – such nach einer Automation, Predbat oder dem eigenen Zeitplan des Wechselrichters.", "car": "Das Auto wird bis {t} nicht fertig – es fehlen {k} kWh. Jetzt laden oder die Zeit verschieben.",
            "back": "Die Batterie wurde nicht auf normal zurückgegeben – Energy Pilot versucht es weiter. Prüfe den Wechselrichter, wenn es so bleibt.",
            "prices": "Energy Pilot hat keine Preise – die Batterie läuft normal, bis sie wieder da sind.",
            "opposite": "Die Batterie tat das Gegenteil des Befehls – sie läuft die nächste Stunde normal."},
-    "fr": {"outside": "Quelque chose d'autre a modifié la batterie {name} : {why}. Energy Pilot garde la main – cherche une automatisation, Predbat ou le programme de l'onduleur.", "car": "La voiture ne sera pas prête pour {t} – il manque {k} kWh. Charge maintenant ou décale l'heure.",
+    "fr": {"car_on": "{name} charge toujours alors qu'Energy Pilot a envoyé stop deux fois. Arrête la charge dans l'app de la borne, et cherche un programme ou une autre app qui la démarre.", "car_word": "La voiture", "outside": "Quelque chose d'autre a modifié la batterie {name} : {why}. Energy Pilot garde la main – cherche une automatisation, Predbat ou le programme de l'onduleur.", "car": "La voiture ne sera pas prête pour {t} – il manque {k} kWh. Charge maintenant ou décale l'heure.",
            "back": "La batterie n'a pas été remise en normal – Energy Pilot réessaie. Vérifie l'onduleur si cela continue.",
            "prices": "Energy Pilot n'a pas de prix – la batterie fonctionne normalement jusqu'à leur retour.",
            "opposite": "La batterie a fait l'inverse de l'ordre – elle fonctionne normalement pendant l'heure qui vient."},
-    "nl": {"outside": "Iets anders veranderde batterij {name}: {why}. Energy Pilot blijft sturen – zoek naar een automatisering, Predbat of het eigen schema van de omvormer.", "car": "De auto is om {t} niet klaar – er ontbreekt {k} kWh. Laad nu of verschuif de tijd.",
+    "nl": {"car_on": "{name} laadt nog, hoewel Energy Pilot twee keer stop stuurde. Stop het laden in de eigen app van de laadpaal en zoek naar een schema of een andere app die hem start.", "car_word": "De auto", "outside": "Iets anders veranderde batterij {name}: {why}. Energy Pilot blijft sturen – zoek naar een automatisering, Predbat of het eigen schema van de omvormer.", "car": "De auto is om {t} niet klaar – er ontbreekt {k} kWh. Laad nu of verschuif de tijd.",
            "back": "De batterij is niet teruggezet naar normaal – Energy Pilot blijft het proberen. Controleer de omvormer als het zo blijft.",
            "prices": "Energy Pilot heeft geen prijzen – de batterij draait normaal tot ze terug zijn.",
            "opposite": "De batterij deed het tegenovergestelde van de opdracht – ze draait het komende uur normaal."},
-    "sv": {"outside": "Något annat ändrade batteri {name}: {why}. Energy Pilot fortsätter styra – leta efter en automation, Predbat eller växelriktarens eget schema.", "car": "Bilen blir inte klar till {t} – det saknas {k} kWh. Ladda nu eller flytta tiden.",
+    "sv": {"car_on": "{name} laddar fortfarande, fast Energy Pilot har skickat stopp två gånger. Stoppa laddningen i laddarens egen app och leta efter ett schema eller en annan app som startar den.", "car_word": "Bilen", "outside": "Något annat ändrade batteri {name}: {why}. Energy Pilot fortsätter styra – leta efter en automation, Predbat eller växelriktarens eget schema.", "car": "Bilen blir inte klar till {t} – det saknas {k} kWh. Ladda nu eller flytta tiden.",
            "back": "Batteriet lämnades inte tillbaka till normalt – Energy Pilot försöker igen. Kontrollera växelriktaren om det fortsätter.",
            "prices": "Energy Pilot har inga priser – batteriet går normalt tills de är tillbaka.",
            "opposite": "Batteriet gjorde motsatsen till ordern – det går normalt nästa timme."},
-    "nb": {"outside": "Noe annet endret batteri {name}: {why}. Energipilot styrer videre – se etter en automasjon, Predbat eller vekselretterens egen tidsplan.", "car": "Bilen blir ikke klar til {t} – det mangler {k} kWh. Lad nå, eller flytt tiden.",
+    "nb": {"car_on": "{name} lader fortsatt, selv om Energipilot har sendt stopp to ganger. Stopp ladingen i laderens egen app, og se etter en tidsplan eller en annen app som starter den.", "car_word": "Bilen", "outside": "Noe annet endret batteri {name}: {why}. Energipilot styrer videre – se etter en automasjon, Predbat eller vekselretterens egen tidsplan.", "car": "Bilen blir ikke klar til {t} – det mangler {k} kWh. Lad nå, eller flytt tiden.",
            "back": "Batteriet ble ikke gitt tilbake til normalt – Energipilot prøver igjen. Sjekk vekselretteren hvis det fortsetter.",
            "prices": "Energipilot har ingen priser – batteriet går normalt til de er tilbake.",
            "opposite": "Batteriet gjorde det motsatte av ordren – det går normalt den neste timen."},
-    "it": {"outside": "Qualcos'altro ha modificato la batteria {name}: {why}. Energy Pilot mantiene il controllo – cerca un'automazione, Predbat o il programma dell'inverter.", "car": "L'auto non sarà pronta per le {t} – mancano {k} kWh. Ricarica ora o sposta l'orario.",
+    "it": {"car_on": "{name} sta ancora caricando anche se Energy Pilot ha inviato stop due volte. Ferma la ricarica nell'app del caricatore e cerca un programma o un'altra app che la avvia.", "car_word": "L'auto", "outside": "Qualcos'altro ha modificato la batteria {name}: {why}. Energy Pilot mantiene il controllo – cerca un'automazione, Predbat o il programma dell'inverter.", "car": "L'auto non sarà pronta per le {t} – mancano {k} kWh. Ricarica ora o sposta l'orario.",
            "back": "La batteria non è stata rimessa in normale – Energy Pilot riprova. Controlla l'inverter se continua.",
            "prices": "Energy Pilot non ha prezzi – la batteria funziona normalmente finché non tornano.",
            "opposite": "La batteria ha fatto il contrario dell'ordine – funziona normalmente per la prossima ora."},
-    "pl": {"outside": "Coś innego zmieniło magazyn {name}: {why}. Energy Pilot steruje dalej – poszukaj automatyzacji, Predbata lub harmonogramu falownika.", "car": "Samochód nie będzie gotowy na {t} – brakuje {k} kWh. Naładuj teraz albo przesuń godzinę.", "back": "Magazyn nie wrócił do normalnej pracy – Energy Pilot wciąż próbuje. Jeśli to potrwa, sprawdź falownik.", "prices": "Energy Pilot nie ma cen – magazyn działa normalnie, dopóki nie wrócą.", "opposite": "Magazyn zrobił odwrotnie, niż mu kazano – przez następną godzinę działa normalnie."},
+    "pl": {"car_on": "{name} nadal się ładuje, choć Energy Pilot dwa razy wysłał stop. Zatrzymaj ładowanie w aplikacji ładowarki i sprawdź, czy nie uruchamia go harmonogram albo inna aplikacja.", "car_word": "Samochód", "outside": "Coś innego zmieniło magazyn {name}: {why}. Energy Pilot steruje dalej – poszukaj automatyzacji, Predbata lub harmonogramu falownika.", "car": "Samochód nie będzie gotowy na {t} – brakuje {k} kWh. Naładuj teraz albo przesuń godzinę.", "back": "Magazyn nie wrócił do normalnej pracy – Energy Pilot wciąż próbuje. Jeśli to potrwa, sprawdź falownik.", "prices": "Energy Pilot nie ma cen – magazyn działa normalnie, dopóki nie wrócą.", "opposite": "Magazyn zrobił odwrotnie, niż mu kazano – przez następną godzinę działa normalnie."},
 }
-SERIOUS = {"back", "prices", "opposite", "outside"}  # also in Home Assistant's notifications
+SERIOUS = {"back", "prices", "opposite", "outside", "car_on"}  # also in Home Assistant's notifications
 
 
 def phones(services: set[str] | None) -> list[str]:
@@ -96,6 +96,14 @@ class Alerts:
                 if d and ctl.mode(part) == "control" and not _out.ignored(self.ov.settings, part, t):
                     why = ctl.outside_why(d, self.lang()) or "?"
                     out.append((f"outside:{part}:{int(float(d.get('since') or 0))}", "outside", {"name": ctl._bat_name(part), "why": why}))
+        # a charger told to stop twice that goes on charging (#447)
+        if ctl and hasattr(ctl, "car_still_on"):
+            from . import chargers as _ch
+
+            names = {p: c.get("name") or "" for p, c in zip(ctl.car_parts(), _ch.extras(self.ov.settings))}
+            for part, s in ctl.car_still_on().items():
+                name = names.get(part) or TEXT[self.lang()].get("car_word", "")
+                out.append((f"car_on:{part}:{int(s.get('since') or 0)}", "car_on", {"name": name}))
         # the car won't be ready - only when Energy Pilot charges it
         car = ((eng.result if eng else None) or {}).get("car") or {}
         if ctl and ctl.mode("car") == "control" and (self.ov.flow() or {}).get("plug") and (car.get("short_kwh") or 0) >= 1:

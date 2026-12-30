@@ -136,6 +136,48 @@ def control_near(devs: dict[str, Any], entities: list[dict[str, Any]], dev: str 
     return near | family
 
 
+def _entries(devs: dict[str, Any], d: str) -> set[str]:
+    x = devs.get(d) or {}
+    one = x.get("config_entry_id")  # (Home Assistant 2026.8+: one config entry per device)
+    return {one} if one else {e for e in (x.get("config_entries") or []) if e}
+
+
+def _serial(devs: dict[str, Any], d: str) -> str:
+    return str((devs.get(d) or {}).get("serial_number") or "").strip()
+
+
+def inverter_of(devs: dict[str, Any], d: str) -> str:
+    """The inverter a device belongs to (#444): integrations split one inverter into sub-devices - Growatt Modbus has
+    "Growatt Battery" and "Growatt Grid" under "Growatt". Up the via_device chain while the parent is in the same
+    config entry and the child has no serial number of its own (a second inverter in a cascade has one)."""
+    k, seen = d, {d}
+    while True:
+        p = (devs.get(k) or {}).get("via_device_id")
+        if not p or p in seen or p not in devs or not (_entries(devs, k) & _entries(devs, p)):
+            return k
+        if _serial(devs, k) and _serial(devs, k) != _serial(devs, p):
+            return k
+        seen.add(p)
+        k = p
+
+
+def inverters(devs: dict[str, Any], ids: Any) -> dict[str, str]:
+    """device -> the inverter it belongs to (see inverter_of). Devices of one config entry where exactly one has a
+    serial number are one inverter too (sub-devices without via_device) - with a serial each, or none at all, they
+    stay apart (a cloud account with two inverters; two Modbus slaves on one link)."""
+    key = {d: inverter_of(devs, d) for d in ids}
+    by_entry: dict[str, set[str]] = {}
+    for k in set(key.values()):
+        es = _entries(devs, k)
+        if len(es) == 1:
+            by_entry.setdefault(next(iter(es)), set()).add(k)
+    for ks in by_entry.values():
+        if len(ks) > 1 and sum(1 for k in ks if _serial(devs, k)) == 1:
+            main = next(k for k in sorted(ks) if _serial(devs, k))  # the one with the serial
+            key = {d: (main if k in ks else k) for d, k in key.items()}
+    return key
+
+
 def control_devices(devs: dict[str, Any], entities: list[dict[str, Any]], platform: str | None,
                     near: set[str]) -> list[dict[str, Any]]:
     """The devices an extra battery's controls can be taken from (Settings → its inverter): those with controls of
