@@ -103,7 +103,7 @@ const DESIGN_T = {
 };
 const IT_SCENE_CAPTIONS = { idle: "a riposo", buy: "Prelievo", sell: "Immissione",
   charging: "In carica", discharging: "In scarica", plugged: "Collegata", notPlugged: "Non collegata" };
-const SCENES_URL = new URL("static/scenes.js?v=7", import.meta.url);
+const SCENES_URL = new URL("static/scenes.js?v=8", import.meta.url);
 const SCENE_ART = new URL("art/scenes/", SCENES_URL).href.slice(0, -1);
 let scenesLoading;
 
@@ -368,6 +368,19 @@ function macTimes(root) {
   }, true);
 }
 
+// A plug sensor read as the app reads it (chargers.plug_value + is_plugged): the word anywhere in the state, so a
+// Zappi's "EV Connected" is plugged (#425); a cable lock is "off" when locked, i.e. a car in.
+const UNPLUGGED = new Set(["off", "false", "available", "disconnected", "unplugged", "fault_unplugged", "not_connected", "no_car",
+  "idle", "unavailable", "unknown", "none", "", "ready", "locked"]);
+function isPlugged(st) {
+  let v = String(st?.state ?? "").toLowerCase();
+  if (st?.attributes?.device_class === "lock" && (v === "on" || v === "off")) v = v === "off" ? "on" : "off";
+  const s = v.trim().replace(/ /g, "_");
+  if (UNPLUGGED.has(s) || s.includes("unplug") || s.includes("disconnect") || s.includes("not_connected") || s.includes("not_plug") || s.startsWith("no_")) return false;
+  if (s === "free" || s.endsWith("_free") || s.includes("_free_") || s.startsWith("free_")) return false;
+  return ["on", "true", "1"].includes(s) || ["plug", "connect", "charg", "wait", "paus", "suspend", "prepar", "finish", "complete", "occupied", "ready", "car"].some((w) => s.includes(w));
+}
+
 class EnergipilotCard extends HTMLElement {
   connectedCallback() {
     this._sceneSize ||= new ResizeObserver(() => this._updateScene());
@@ -450,7 +463,8 @@ class EnergipilotCard extends HTMLElement {
       things: [...(f?.extra?.power > 100 ? [{ id: "extra_load", status: "running", name: (XL_T[lang] || XL_T.en)[f.extra.heat ? 0 : 1] }] : []),
         ...(attrs.engine?.things || attrs.things || [])], num: (v, d) => this._n(v, d),
       gridW: (f) => quiet(f.grid, f.gn), quiet, NOISE_W, BATT_NOISE_W, flowPaths,
-      watchedOne: (f) => f.watched, sunCap: (f) => this._sunCap(f), price: () => this._scenePrice(), peak: () => this._scenePeak() };
+      watchedOne: (f) => f.watched, sunCap: (f) => this._sunCap(f), price: () => this._scenePrice(), peak: () => this._scenePeak(),
+      carIdle: (f) => this._carIdle(f) };  // the waiting car's level in the designs too (#427)
   }
 
   _updateScene() {
@@ -497,8 +511,7 @@ class EnergipilotCard extends HTMLElement {
     let house = this._w(r.house_power); const batt = rawBatt == null ? null : rawBatt * sign, soc = this._num(r.battery_soc);
     const gsign = this._hass.states[SENSOR]?.attributes?.grid_sign || 1;  // SolaX/Solis PCC count buying as minus
     let grid = this._w(r.grid_power); if (grid != null) grid *= gsign; const ev = this._w(r.ev_power);
-    const ps = r.ev_plug ? String(this._hass.states[r.ev_plug]?.state || "").toLowerCase() : null;
-    const plug = ps == null ? null : ps === "on" || /^(charg|plug|connect|wait|paus|suspend|ready|finish|complete|occupied)/.test(ps);  // an "on" or a charger's own state
+    const plug = r.ev_plug ? isPlugged(this._hass.states[r.ev_plug]) : null;  // the app's own reading (#425: Zappi "EV Connected")
     // the car in the house's own sensor (#224, a Clever charger): shown on its own, as the app does
     if (house != null && ev && this._hass.states[SENSOR]?.attributes?.ev_in_house) house = Math.max(0, house - ev);
     if (grid == null && pv != null && house != null) grid = house + (ev || 0) + (batt || 0) - pv;

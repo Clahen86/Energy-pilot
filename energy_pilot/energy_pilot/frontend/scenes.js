@@ -548,7 +548,9 @@
       grid: [...kwPair(f.grid), power.grid < 0 ? T.sell : power.grid > 0 ? T.buy : T.idle],
       house: [...kwPair(f.house), power.home ? uses : T.idle],
       battery: [...kwPair(batt == null ? null : power.batt), [power.batt > 0 ? T.charging : power.batt < 0 ? T.discharging : T.idle, f.soc == null ? "" : `${num(f.soc, 0)} %`].filter(Boolean).join(" · ")],
-      car: [...kwPair(f.ev == null ? null : power.ev), power.ev > 0 ? T.charging : power.ev < 0 ? T.discharging : f.plug ? T.plugged : T.notPlugged],
+      // not charging: the plugged-in car's level, when the host gives it (#427, like the card's circle #402)
+      car: (() => { const id = !power.ev && ctx.carIdle?.(f);
+        return id ? [id.v, "%", T.plugged] : [...kwPair(f.ev == null ? null : power.ev), power.ev > 0 ? T.charging : power.ev < 0 ? T.discharging : f.plug ? T.plugged : T.notPlugged]; })(),
       watched: [...kwPair(wt?.power), wt?.soc == null ? T.idle : `${num(wt.soc, 0)} %`],
       ...(ctx.price?.() ? { price: [num(ctx.price().v, 2), ctx.price().unit || "", [ctx.price().cap, ctx.peak?.()].filter(Boolean).join(" · ")] } : {}),
     };
@@ -733,7 +735,7 @@
       const at = key === "price" ? PRICE_AT[d]?.[wide ? "w" : "p"] : null;
       const [x, y, side] = at ? [left + at[0] * width, top + at[1] * height] : positions[key] || portraitWatched[d];
       const [val, unit, cap] = values[id];
-      return `<div class="dz-tag${small ? " sm" : ""}${side === "r" ? " r" : ""}${key === "price" ? " pr" : ""}" style="left:${(x-left)/width*100}%;top:${(y-top)/height*100}%;--room:${(key === "price" && !wide ? 19.5 : Math.max(18, (side === "r" ? x - left : left + width - x) / width * 100 - 2.5)).toFixed(1)}cqw;--tc:${key === "price" ? (ctx.price?.()?.col || "#f5b544") : wiredColors[key] || "#d7dbe3"}"><b>${esc(label)}</b><span class="n-val" id="v-${id}">${val}<span class="n-unit" id="u-${id}">${unit ? " " + unit : ""}</span></span><span class="n-cap" id="c-${id}">${esc(cap)}</span></div>`;
+      return `<div class="dz-tag${small ? " sm" : ""}${side === "r" ? " r" : ""}${key === "price" ? " pr" : ""}" style="left:${(x-left)/width*100}%;top:${(y-top)/height*100}%;--room:${(key === "price" && !wide ? 19.5 : Math.max(18, (side === "r" ? x - left : left + width - x) / width * 100 - 2.5)).toFixed(1)}cqw;--tc:${key === "price" ? (ctx.price?.()?.col || "#f5b544") : key === "ev" && !power.ev && ctx.carIdle?.(f)?.col || wiredColors[key] || "#d7dbe3"}"><b>${esc(label)}</b><span class="n-val" id="v-${id}">${val}<span class="n-unit" id="u-${id}">${unit ? " " + unit : ""}</span></span><span class="n-cap" id="c-${id}">${esc(cap)}</span></div>`;
     };
     const Lb = DZ_LBL[lang] || DZ_LBL.en, wt = watchedOne(f);
     const things = dzThings(ctx), [hx, hy] = positions.home;
@@ -784,6 +786,8 @@
     }
     const pt = ctx.price?.(), pb = pt && root.querySelector(".dz #v-price")?.closest(".dz-tag");
     if (pb) pb.style.setProperty("--tc", pt.col);
+    const cb = ctx.carIdle && root.querySelector(".dz #v-car")?.closest(".dz-tag");
+    if (cb) cb.style.setProperty("--tc", (!power.ev && ctx.carIdle(f)?.col) || wiredColors.ev || "#d7dbe3");
     updateBattery(svg, f.soc, power.batt);
     updateWired(svg, f, ctx, power);
   }
