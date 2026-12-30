@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.63.0 – 2026-12-30
+- An extra battery only uses controls from its own inverter – a Growatt on the cloud could get another inverter's controls (#428)
+- The card sees a car as plugged in the same way the app does – a Zappi's "EV Connected" showed as not plugged in (#425)
+- The panel's car circle now shows the plugged-in car's level like the card: green with ✓ when done, orange while it waits – also in the designs (#427)
+- Control: "Controlling nothing right now" is shown when everything is in shadow
+
 ## 1.62.0 – 2026-12-30
 - Sungrow: the export limit is now found with mkaiser's older input_number/input_select helpers too (#416)
 - Peblar: the charger's own state sensor is used as "plugged in", never its "limit source", so the garage shows the car again. It fixes itself, nothing to change (#423)
