@@ -1009,7 +1009,7 @@ def dynamic_export_kw(states: dict[str, Any]) -> float | None:
     setting (number) is what Energy Pilot writes itself, never taken as the grid's limit."""
     low = None
     for e, s in states.items():
-        if not DYN_EXPORT.search(e):
+        if not e.startswith("sensor.") or not DYN_EXPORT.search(e):  # (entity ids are lower case: the rest skipped fast)
             continue
         a = s.get("attributes") or {}
         unit = str(a.get("unit_of_measurement") or "").lower()

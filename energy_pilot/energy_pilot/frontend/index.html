@@ -6687,7 +6687,14 @@ function wire() {
   wireTariffs();
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = async () => {
     tab = b.dataset.tab; localStorage.setItem("ep_tab", tab);
-    if (tab === "shadow") { status = await api("/api/status"); control = await api("/api/control").catch(() => control); selftest = await api("/api/selftest").catch(() => null); setupChk = await api("/api/setupcheck").catch(() => setupChk); }
+    if (tab === "shadow") {
+      // The tab at once (what was read last time), then the four answers side by side: 3-4 s on a Green (#430)
+      render(); window.scrollTo(0, 0);
+      const [s, c, t, k] = await Promise.all([api("/api/status").catch(() => status), api("/api/control").catch(() => control), api("/api/selftest").catch(() => null), api("/api/setupcheck").catch(() => setupChk)]);
+      status = s; control = c; selftest = t; setupChk = k;
+      if (tab === "shadow") render();
+      return;
+    }
     if (tab === "settings") {
       // The page at once (what was read last time, or "Loading …"), then the three answers side by side - not one
       // after another: 4-5 s on a small machine before anything moved (#216)
@@ -6717,9 +6724,18 @@ function wire() {
     $("#tip").innerHTML = `<b>${clock(h.t)}</b> · ${kr(h.price)}/kWh${h.sun != null ? ` · ${T.legSun} ${num(h.sun, 1)} kWh` : ""}${h.house != null ? ` · ${T.legHouse} ${num(h.house, 1)} kWh` : ""}${h.soc != null ? ` · ${T.battery} ${num(h.soc, 0)} %${data.engine?.capacity ? ` · ${num(h.soc * data.engine.capacity / 100, 1)} kWh` : ""}` : ""}${h.charge ? ` · ${T.legCharge}` : ""}${h.export ? ` · ${T.legExport}` : ""}${h.car ? ` · ${T.legCar}${h.car_kwh ? ` ${num(h.car_kwh, 1)} kWh` : ""}` : ""}` + ((w) => w ? `<div class="muted">${esc(w)}</div>` : "")(whyNum(h, data)) + manButtons(h) + carManButtons(h);
     wireMan(h);
   });
+  // A segment button shows the press at once (a Green takes seconds to answer, #430) and goes back if it failed
+  const press = (b) => {
+    const all = [...b.parentElement.querySelectorAll("button")], was = all.find((x) => x.classList.contains("on"));
+    all.forEach((x) => x.classList.toggle("on", x === b));
+    return () => all.forEach((x) => x.classList.toggle("on", x === was));
+  };
   document.querySelectorAll("[data-cmode]").forEach((b) => b.onclick = async () => {
     if (b.dataset.cmode === "control" && !confirm(T.ctl.confirm)) return;
-    control = await api("/api/control", { part: b.dataset.cpart, mode: b.dataset.cmode }); await load(); render();
+    const undo = press(b);
+    const c = await api("/api/control", { part: b.dataset.cpart, mode: b.dataset.cmode }).catch(() => (toast(TT.off, false), null));
+    if (!c || c.error) { undo(); return; }
+    control = c; await load(); render();
   });
   $("[data-ctldev]")?.addEventListener("change", async (e) => { await api("/api/settings", { battery_control_device: e.target.value || null }); settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); render(); });
   $("[data-iprof]")?.addEventListener("change", async (e) => { await api("/api/settings", { inverter_profile: e.target.value || null }); settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); render(); });
@@ -6741,7 +6757,10 @@ function wire() {
   document.querySelectorAll("[data-cdel]").forEach((b) => b.onclick = async () => { const c = cust(), [intent, i] = b.dataset.cdel.split(":"); c[intent].splice(Number(i), 1); await api("/api/settings", { custom_profile: c }); settings = await api("/api/settings"); render(); });
   document.querySelectorAll("[data-mode]").forEach((b) => b.onclick = async () => {
     if (b.dataset.mode === "control" && !confirm(T.confirm)) return;
-    await api("/api/mode", { app: b.dataset.app, mode: b.dataset.mode }); status = await api("/api/status"); await load(); render();
+    const undo = press(b);
+    const r = await api("/api/mode", { app: b.dataset.app, mode: b.dataset.mode }).catch(() => (toast(TT.off, false), null));
+    if (!r || r.error) { undo(); return; }
+    status = await api("/api/status"); await load(); render();
   });
   $("[data-stopall]")?.addEventListener("click", async () => { await api("/api/shadow_all", {}); status = await api("/api/status"); await load(); render(); });
   const saveRole = async (r, v) => { await api("/api/settings", { roles: { [r]: v } }); roleAdd = {}; roleFind = {}; settings = await api("/api/settings"); await load(); render(); };
