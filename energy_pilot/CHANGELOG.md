@@ -6,6 +6,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.68.0 – 2026-12-31
+- A charger that starts by itself when the car is plugged in (like Easee) is stopped at once when the plan says wait, and pressing stop sends it straight away. About a minute after a stop Energy Pilot checks the charger really stopped, tries once more, and warns you if it keeps charging (#447)
+- One inverter that its integration splits into several devices (Growatt Modbus: inverter, battery, grid) is no longer asked about as several inverters, and its commands go to the inverter itself (#444)
+- Extra chargers keep their kWh field and ready time when "Show car" is set to one of them and it isn't plugged in (#448)
+- The export limit can't be set above your grid connection, and the import limit shows what it is in amps (#446)
+- Tariff comparison: where no deals are known, you can enter your own fixed price and monthly fee and see it against hourly prices with and without Energy Pilot, per month and per year (#236)
+
 ## 1.67.0 – 2026-12-30
 - Growatt WIT via the Growatt Modbus integration (0xAHA) is now supported: hold, charge from the grid, sell and back to normal – not yet tested on a real inverter (#444)
 - A chosen offer is used as the buy price when no price sensor is picked (Italy, Australia, USA). For Italy, grid fees and taxes are estimated (#439)
