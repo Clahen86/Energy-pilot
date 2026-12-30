@@ -122,6 +122,43 @@ def sched_price(deal: dict[str, Any], t: datetime) -> float:
     return per["rules"][0]["rate"]
 
 
+# Italy: what every offer shares on top of its energy part, per kWh incl. VAT - grid, system charges (ASOS/ARIM),
+# excise and the regulated dispatching for a home up to 3 kW (ARERA, about 0.075 excl. VAT). Only an estimate: the
+# offers price the energy alone, and without the user's own price sensor there is nothing to measure it against.
+IT_COMMON = 0.085
+
+
+def offer_prices(deal: dict[str, Any], day0: datetime, tz: Any, index: dict[datetime, float] | None = None) -> dict[datetime, float]:
+    """The user's own deal as the buy price (#439: picked as "your deal", but no price sensor): {hour start: price per
+    kWh} for today and tomorrow from day0 (local midnight). An index-linked deal (Italy: PUN + spread) takes the index
+    hour by hour from `index` ({start: EUR/kWh}); without it only a deal with the index folded in (the month's PUN) is
+    priced, flat. Its hours run to the index's last hour. {} when it can't be priced."""
+    from .pricefeed import _key
+
+    bare = bool(deal.get("index"))  # the spread only: the index itself is needed
+    if bare and not index:
+        return {}
+    mult = float(deal.get("index_mult") or 1.0)
+    out: dict[datetime, float] = {}
+    t = day0.astimezone(timezone.utc)
+    end = (day0 + timedelta(days=2)).replace(hour=0)
+    while t.astimezone(tz) < end:
+        loc = t.astimezone(tz)
+        rate = sum(sched_price(deal, loc + timedelta(minutes=m)) for m in (0, 15, 30, 45)) / 4  # rules on the half hour
+        if index and (bare or deal.get("index_val") is not None):
+            vals = [v for k, v in index.items() if t <= k < t + timedelta(hours=1)]
+            if vals:
+                rate += mult * (sum(vals) / len(vals) - (0.0 if bare else float(deal["index_val"])))
+            elif bare:
+                t += timedelta(hours=1)
+                continue  # the index not out for this hour (tomorrow before ~13:00): the plan estimates it
+        if deal.get("partial"):
+            rate += IT_COMMON
+        out[_key(loc, tz)] = round(rate, 5)
+        t += timedelta(hours=1)
+    return out
+
+
 def _sched_deals(rows: list, sched: list[dict[str, Any]], current: str | None, plain: Any, n_days: int) -> list[dict[str, Any]]:
     """Each deal's cost a month: all of them without a battery first, then the 8 cheapest (and the user's own) with
     their own battery plan - the battery would run differently on each."""
@@ -258,7 +295,7 @@ def compare(days: list, b: Any | None, tz: Any, offers: list[dict[str, Any]], sp
 
 # ---------- fetching ----------
 
-SCHED_V = 2  # Australia: one network, no duplicates (#112) - fetched again at once
+SCHED_V = 3  # 2: Australia, one network, no duplicates (#112); 3: Italy's index value kept (#439) - fetched again at once
 
 class Tariffs:
     def __init__(self, data_dir: Path) -> None:

@@ -4427,9 +4427,21 @@ function evSocHtml(ev, compact = false) {
     <div class="ctl"><div class="t"><b>${E.trip}</b><span>${E.tripH}</span></div><button class="toggle car ${ev.trip ? "on" : ""}" data-evtrip aria-label="${E.trip}"></button></div>
     <div class="muted" style="font-size:12px;margin-top:6px">${E.size.replace("{x}", num(ev.car_kwh, 0))} · ${E.from[ev.car_kwh_from] || ""}</div>`;
 }
+// #439: no buy price chosen, the deal picked under "Your deal" is used as the buy price
+const OFFER_T = {
+  da: { n: "Din aftale bruges som købspris: {x}", h: "Bruges som din købspris, så længe ingen prissensor er valgt", e: " (net og afgifter anslået)" },
+  en: { n: "Using your deal as the buy price: {x}", h: "Used as your buy price while no price sensor is chosen", e: " (grid charges and taxes estimated)" },
+  de: { n: "Dein Tarif wird als Bezugspreis genutzt: {x}", h: "Wird als dein Bezugspreis genutzt, solange kein Preissensor gewählt ist", e: " (Netzentgelte und Steuern geschätzt)" },
+  fr: { n: "Ton offre sert de prix d'achat : {x}", h: "Sert de prix d'achat tant qu'aucun capteur de prix n'est choisi", e: " (réseau et taxes estimés)" },
+  nl: { n: "Je contract wordt gebruikt als inkoopprijs: {x}", h: "Gebruikt als je inkoopprijs zolang er geen prijssensor is gekozen", e: " (netkosten en belastingen geschat)" },
+  sv: { n: "Ditt avtal används som inköpspris: {x}", h: "Används som ditt inköpspris så länge ingen prissensor är vald", e: " (nätavgift och skatter uppskattade)" },
+  nb: { n: "Avtalen din brukes som innkjøpspris: {x}", h: "Brukes som innkjøpsprisen din så lenge ingen prissensor er valgt", e: " (nettleie og avgifter anslått)" },
+  pl: { n: "Twoja oferta jest używana jako cena zakupu: {x}", h: "Używana jako cena zakupu, dopóki nie wybrano czujnika ceny", e: " (opłaty sieciowe i podatki szacunkowo)" },
+  it: { n: "La tua offerta è usata come prezzo di acquisto: {x}", h: "Usata come prezzo di acquisto finché non è scelto un sensore di prezzo", e: " (rete, oneri e imposte stimati)" } };
 function priceNote() {
   const i = data?.price_info || {};
   if (i.estimated) return `<p class="pnote">${T.priceEstimated}</p>`;
+  if (i.offer) { const o = OFFER_T[L] || OFFER_T.en; return `<p class="pnote">${o.n.replace("{x}", esc(i.offer))}${i.offer_est ? o.e : ""}</p>`; }
   if (i.unchosen) return `<p class="pnote warn">${({ da: "Ingen købspris valgt. Vælg den under Indstillinger → Det du har → Pris – til da bruges de seneste dages priser.",
     en: "No buy price chosen. Pick it under Settings → What you have → Price – until then the last days' prices are used.",
     de: "Kein Bezugspreis gewählt. Wähle ihn unter Einstellungen → Was du hast → Preis – bis dahin gelten die Preise der letzten Tage.",
@@ -6209,7 +6221,7 @@ function styleView() {
       ${chargerList(v, row)}${carList(v, row)}` : fromCharger(row, "main"))}
     ${thingsSection(v, row)}
     ${hasSun ? section("bolt", (T_PANEL[L] || T_PANEL.en).t, (T_PANEL[L] || T_PANEL.en).h, panelsBody(), "panels") : ""}
-    ${section("bolt", y.secPrice, y.secPriceH, `${priceSensorRow(row)}${row((T_TAR[L] || T_TAR.en).show, (T_TAR[L] || T_TAR.en).showH, tog("tariff_show", true))}${tarChoices && tarChoices.length ? row((T_TAR[L] || T_TAR.en).yours, (T_TAR[L] || T_TAR.en).yoursH,
+    ${section("bolt", y.secPrice, y.secPriceH, `${priceSensorRow(row)}${row((T_TAR[L] || T_TAR.en).show, (T_TAR[L] || T_TAR.en).showH, tog("tariff_show", true))}${tarChoices && tarChoices.length ? row((T_TAR[L] || T_TAR.en).yours, data?.price_info?.offer ? (OFFER_T[L] || OFFER_T.en).h + (data.price_info.offer_est ? (OFFER_T[L] || OFFER_T.en).e : "") : (T_TAR[L] || T_TAR.en).yoursH,
       `<select class="tarsel" data-tarset="1" style="max-width:260px"><option value="">${(T_TAR[L] || T_TAR.en).none}</option>${tarOpts(tarChoices, v.tariff_current)}</select>`) : ""}${(v.price_hourly || (data?.plan?.hours || []).some((h) => (h.q || []).length > 2)) ? row((T_HOURLY[L] || T_HOURLY.en).t, (T_HOURLY[L] || T_HOURLY.en).h, tog("price_hourly")) : ""}${row(y.source, y.sourceH, `<div class="seg mini wide">${["auto", "spot", "tou"].map((m) => `<button class="${(v.price_source || "auto") === m ? "on" : ""}" data-psrc="${m}">${y.sources[m]}</button>`).join("")}</div>`)}
       ${v.price_source === "tou" ? touEditor(v) : ""}
       ${!settings.roles.price && v.price_source !== "tou" && (settings.zones || []).length ? `${row(y.area, settings.country === "DK" ? y.areaH : "", `<div class="seg mini">${(settings.zones || ["DK1", "DK2"]).map((a) => `<button class="${(v.price_area || settings.area_guess) === a ? "on" : ""}" data-area="${a}">${a}</button>`).join("")}</div>`)}

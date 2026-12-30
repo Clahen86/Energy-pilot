@@ -95,6 +95,7 @@ def test_bands():
 def test_index_linked():
     with_pun = by_id(parse(XML, {"PUN": 0.12, "lambda": 0.10}, today=TODAY))["it:PUN"]
     assert rate(with_pun, WED_9) == round((0.12 * 1.10 + 0.02) * 1.10, 5) and "index" not in with_pun
+    assert with_pun["index_val"] == 0.12 and with_pun["index_mult"] == round(1.10 * 1.10, 4)  # hour by hour (#439)
     bare = by_id(parse(XML, today=TODAY))["it:PUN"]
     assert rate(bare, WED_9) == round(0.02 * 1.10, 5)
     assert bare["index"] == "PUN" and bare["index_mult"] == round(1.10 * 1.10, 4)

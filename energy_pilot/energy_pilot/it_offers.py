@@ -114,6 +114,8 @@ def _deal(oid: str, name: str, supplier: str, url: str, year_fee: float, bands: 
         "periods": [{"from": "01-01", "to": "12-31", "rules": _rules({b: round(v * VAT, 5) for b, v in bands.items()})}]}
     if idx and value is None:
         d["index"], d["index_mult"] = idx, round(mult * VAT, 4)
+    elif idx:  # the month's index folded in: kept, so the buy price can follow it hour by hour (#439)
+        d["index_of"], d["index_val"], d["index_mult"] = idx, value, round(mult * VAT, 4)
     return d
 
 

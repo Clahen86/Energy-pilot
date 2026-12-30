@@ -34,7 +34,7 @@ def _is_power_state(s: dict[str, Any] | None) -> bool:
 
 
 # Known names first (the user's own setup), then words to look for.
-GRID_SELL_PLUS = {"goodwe", "huawei_solar"}  # integrations whose grid power is plus when selling (Huawei's power meter, #203)
+GRID_SELL_PLUS = {"goodwe", "huawei_solar", "growatt_modbus"}  # integrations whose grid power is plus when selling (Huawei's power meter, #203; Growatt Modbus #444)
 GRID_BUY_PLUS = {"myenergi"}  # integrations whose grid power is always plus when buying (a Zappi's grid CT, #413)
 # Where a price can live: a sensor, a helper, Octopus' rate events - never an update, a button or a switch.
 PRICE_DOMAINS = ("sensor", "input_number", "number", "event")
@@ -1417,6 +1417,49 @@ class Overview:
             logging.getLogger(__name__).debug("Price memory failed", exc_info=True)
             return prices
 
+    def _offer_prices(self, prices: dict[datetime, float], tz: Any, now: datetime) -> tuple[dict[datetime, float], str | None]:
+        """The deal picked under "your deal" (Australia, Italy, the US: tariffs.offer_prices) as the buy price - only
+        when no price is chosen: a price sensor, spot, an own tariff or a Strømligning deal always wins (#439). An
+        index-linked deal with no hourly index leaves Energy Pilot's own spot prices in place (they follow the market)."""
+        st = self.settings
+        cur, src = st.get("tariff_current"), st.get("price_source")
+        tf = getattr(self, "tariffs", None)
+        if not cur or tf is None or src in ("spot", "tou") or st.get("sl_buy") or self.role("price") is not None:
+            return {}, None
+        from .sources import ZONES
+
+        country = str(self.ha.config.get("country") or "").upper()
+        if st.get("tou") and (src in (None, "auto") and country not in ZONES):
+            return {}, None  # the own tariff filled in is used (engine.refresh_prices)
+        d = next((x for x in (tf.c.get("sched") or []) if x.get("id") == cur), None)
+        if not d:
+            return {}, None
+        try:
+            from .pricefeed import parse
+            from .tariffs import offer_prices
+
+            day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            index: dict[datetime, float] = {}
+            if d.get("index") or d.get("index_val") is not None:
+                # the market price the deal follows: the PUN sensor picked as the sell price (Italy), hour by hour
+                sell = self.role("sell_price")
+                st_s = (self.ha.states.get(sell) or {}) if sell else {}
+                label = f"{sell} {(st_s.get('attributes') or {}).get('friendly_name') or ''}".lower()
+                if sell and "pun" in label:
+                    got = parse(st_s.get("attributes") or {}, tz, day0)
+                    index = {k: v for k, v in got.items() if v is not None and -0.5 < v < 1.5}  # EUR/kWh only
+            if (d.get("index") or d.get("index_val") is not None) and not index and prices:
+                return {}, None
+            out = offer_prices(d, day0, tz, index)
+        except Exception:  # noqa: BLE001 - as before without it
+            import logging
+
+            logging.getLogger(__name__).debug("Offer prices failed", exc_info=True)
+            return {}, None
+        if out and d.get("partial") and isinstance(getattr(self, "price_info", None), dict):
+            self.price_info["offer_est"] = True  # Italy: the grid charges and taxes on top are an estimate (IT_COMMON)
+        return out, (f"{d.get('name')} ({d.get('supplier')})" if d.get("supplier") else str(d.get("name") or cur)) if out else None
+
     def _price_gone(self, entity: str | None) -> str | None:
         """The integration whose price sensor gave the prices and is now gone or unavailable - by its name."""
         if not entity:
@@ -1455,6 +1498,10 @@ class Overview:
                                           *self.spot_extra())
         if self.settings.get("price_hourly"):
             prices = hourly_avg(prices)  # the supplier bills each hour at its quarters' average (#118: Budget Energie)
+        offer, oname = self._offer_prices(prices, tz, now)
+        if offer:  # no buy price chosen, but the user's own deal is (#439): its prices, before any remembered ones
+            prices = offer
+            self.price_info["offer"] = oname
         prices = self._remembered(prices, now, tz)  # the price sensor gone (#344): the last days' prices stand in
         self.fine_prices = prices  # quarter/half-hour prices as they come - the engine plans in those slots
         if self.engine and getattr(self.engine, "service_failed", None):
