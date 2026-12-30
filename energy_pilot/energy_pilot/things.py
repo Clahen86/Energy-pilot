@@ -951,10 +951,12 @@ POOL_WORDS = re.compile(r"pool|swim|spa_|_spa|jacuzzi|hot.?tub|whirlpool|svømme
 HEATER_WORDS = re.compile(r"water.?heater|boiler|vvb|varmtvand|varmvand|varmvann|varmvatten|elpatron|immersion|warmwasser|"
                           r"warmwater|chauffe.?eau|ballon|eddi", re.I)
 NOT_THING = re.compile(r"phone|iphone|pixel|galaxy|ipad|tablet|laptop|macbook|watch|_tv|tv_|television|heat.?pump|varmepumpe|"
-                       r"light|lys|lamp|inverter|growatt|battery_soc|ev_|charger|wallbox|keba|easee|zappi|car_", re.I)
+                       r"light|lys|lamp|inverter|growatt|battery_soc|ev_|charger|wallbox|keba|easee|zappi|car_|"
+                       # a floor heating valve or a thermostat runs by its own room temperature (#432: a telestat offered)
+                       r"telestat|termostat|thermostat|aktuator|actuator|ventil|valve|radiator|gulvvarme|floor_?heat|fussboden|stellantrieb", re.I)
 
 
-ROOM_WORDS = re.compile(r"vaskerum|bryggers|laundry|utility|waschk|buanderie|wasruimte|tvättstuga|vaskerom|_room|rum_|fp300|presence|motion|sensor", re.I)
+ROOM_WORDS = re.compile(r"vaskerum|vaskehus|bryggers|laundry|utility|waschk|buanderie|wasruimte|tvättstuga|vaskerom|_room|rum_|fp300|presence|motion|sensor", re.I)
 SMART_DOMAINS = ("lawn_mower", "vacuum")
 START = re.compile(r"(?<!re)(?<!re_)start(?!_time)", re.I)
 
@@ -1011,6 +1013,16 @@ def find(registry: list[dict[str, Any]], devices: dict[str, dict[str, Any]], sta
         elif BATTERY_WORDS.search(text) and switch:
             out.append({"device": dev, "kind": "battery", "name": dname or ids[0], "icon": icon_for(text), "switch": switch, "power": power})
     return sorted(out, key=lambda c: (c["kind"] != "machine", c["name"].lower()))
+
+
+def dismissed_after(old: Any, new: Any, reg: dict[str, dict[str, Any]], dismissed: Any) -> list[str]:
+    """The devices said no to once things are saved: a thing removed is a thing said no to, so its device isn't
+    offered again (#432: a removed suggestion came back)."""
+    keep = {t.get("id") for t in new or [] if isinstance(t, dict)}
+    gone = {(reg.get(v) or {}).get("device_id") for t in old or [] if isinstance(t, dict) and t.get("id") not in keep
+            for v in t.values() if isinstance(v, str) and v in reg}
+    out = list(dismissed or [])
+    return out + [d for d in sorted(x for x in gone if x) if d not in out]
 
 
 # ---------- what to pick from (Settings) ----------

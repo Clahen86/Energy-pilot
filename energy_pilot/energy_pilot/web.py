@@ -769,6 +769,14 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             if by_register():
                 return web.json_response({"error": "hand_back_pending"}, status=409)
             c.set_mode("battery", "shadow")
+        if isinstance(body.get("things"), list):
+            # A thing removed is a thing said no to: its device isn't offered again (#432, it came back as a suggestion)
+            from . import things as _things
+
+            was = body.get("things_dismissed", overview.settings.get("things_dismissed"))
+            more = _things.dismissed_after(overview.settings.get("things"), body["things"], getattr(c, "_ent_reg", None) or {}, was)
+            if more != list(was or []):
+                body["things_dismissed"] = more
         body = clean_settings(body)
         ua = req.headers.get("User-Agent") or ""
         overview.save(body, "home_assistant" if "HomeAssistant" in ua or "aiohttp" in ua.lower() else "app")

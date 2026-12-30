@@ -130,7 +130,8 @@ POWER_FACTOR = re.compile(r"power_?factor|leistungsfaktor|cos_?phi|effektfaktor|
 # Settings, not measurements: a limit, a reference, a rating (any language the integrations use)
 NOT_MEASURE = re.compile(r"referen|grenzwert|begrenzung|(^|[._ ])limit|setpoint|sollwert|nennleistung|rated_power|nominal", re.I)
 # One part's meter taken for another's (all found in the shared setups).
-NOT_HOUSE = re.compile(r"grid|import|export|feed_?in|(^|[._])net([._]|$)|solar_to|pv_to|(^|[._])batter|generator", re.I)
+NOT_HOUSE = re.compile(r"grid|import|export|feed_?in|(^|[._])net([._]|$)|solar_to|pv_to|(^|[._])batter|generator|"
+                       r"(^|[._])psu([._]|$)|home_assistant_(psu|green|yellow)|(^|\.)home_assistant_", re.I)  # HA's own box (#431)
 # A solar-only inverter's own "grid power" is its output to the grid - the sun, not the home's grid meter (#134).
 PV_INVERTER_GRID = re.compile(r"danfoss_tlx.*grid_power", re.I)
 # The battery's health, never its level: Solis' "state of health", a Marstek's Dutch "batterijconditie" (#152)
