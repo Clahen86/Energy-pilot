@@ -171,6 +171,10 @@ SETTLE_S = {r"select\..*storage_control_mode$": 4}
 # setpoint only in "third party control" - until the new mode is read back they are unavailable, and a write to them
 # is dropped by Home Assistant (the self-test's charge did nothing, #211). Waited for, like Sigenergy's Remote EMS.
 UNLOCK_SELECT = re.compile(r"select\..*(anker|solix).*operating_mode|select\..*operating_mode_device_runs_by_command")
+# An action that can never work on this install - not a cloud's hiccup (rate limit, no connection): only then is a
+# profile's "may_refuse" action left out from now on (growatt_server's time segment with a password login, #429)
+SERVICE_GONE = re.compile(r"token authentication|not configured for actions|not a growatt device|"
+                          r"(service|action) .*not found|unknown (service|action)", re.I)
 
 class _OneByOne(Exception):
     """An inverter known to take its register block only one register at a time (control._send)."""
@@ -1746,12 +1750,15 @@ class Controller:
             return {i: src[i] for i in ("normal", "hold", "charge")}
         steps = {i: p[i] for i in ("normal", "hold", "hold_sun", "hold_car_sun", "charge", "export", "normal_nocharge") if i in p}
         gone = set((getattr(self.ov, "settings", None) or {}).get("refused_steps") or []) & set(p.get("may_refuse") or [])
-        if part == "battery" and gone:  # a control this inverter refused (#282): left out, the rest still steers
-            steps = {i: [s for s in v if s[0] not in gone] for i, v in steps.items()}
+        svc = getattr(self, "services", None)
+        if svc is not None:  # an action the profile may do without that this Home Assistant hasn't got (older, #429)
+            gone |= {pt for pt in p.get("may_refuse") or [] if re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", pt) and pt not in svc}
         if part == "battery" and p.get("charge_limited") and (getattr(self.ov, "settings", None) or {}).get("sp_charge_limited"):
             steps["charge"] = p["charge_limited"]  # charging at the planned power, in test (#369)
         if p.get("hold_without") and not adapters._find(p["hold_without"][0], self._pool(part)):
             steps["hold"] = p["hold_without"][1]  # its integration lacks the control the better hold needs
+        if part == "battery" and gone:  # a control this inverter refused (#282): left out, the rest still steers
+            steps = {i: [s for s in v if s[0] not in gone] for i, v in steps.items()}
         return steps
 
     def _limit_numbers(self, part: str = "battery") -> list[tuple[str, str, bool]]:
@@ -3477,9 +3484,15 @@ class Controller:
             return None
         return float(end), (t1 - t0).total_seconds() / 3600
 
-    def _may_refuse(self, c: dict[str, Any]) -> str | None:
-        """The battery profile's pattern for a control it may do without when the inverter refuses it."""
-        e = str((c.get("data") or {}).get("entity_id") or "")
+    def _may_refuse(self, c: dict[str, Any], err: Any = None) -> str | None:
+        """The battery profile's pattern for a control it may do without when the inverter refuses it. An action (no
+        entity) only when its error says it can never work here (SERVICE_GONE) and it was sent to a device."""
+        d = c.get("data") or {}
+        e = str(d.get("entity_id") or "")
+        if not e:
+            if not (d.get("device_id") and err is not None and SERVICE_GONE.search(str(err))):
+                return None
+            e = f"{c.get('domain')}.{c.get('service')}"
         try:
             pats = (adapters.PROFILES.get(self.profile_key("battery") or "") or {}).get("may_refuse") or []
         except (KeyError, AttributeError):
@@ -3638,11 +3651,13 @@ class Controller:
                         continue
                     _LOGGER.warning("Control call %s.%s failed: %s", c["domain"], c["service"], err)
                     self.last_send_error = f"{c['domain']}.{c['service']}: {err}"[:300]
-                    if (pat := self._may_refuse(c)):
+                    if (pat := self._may_refuse(c, err)):
                         # A control the profile may do without, refused by this inverter (#282): left out from now
                         # on, and the rest of the command still goes
-                        _LOGGER.warning("%s was refused - left out from now on", c["data"].get("entity_id"))
+                        _LOGGER.warning("%s was refused - left out from now on", c["data"].get("entity_id") or pat)
                         self.ov.save({"refused_steps": sorted({*(self.ov.settings.get("refused_steps") or []), pat})})
+                        # why, for the self-test (an action can't be read back: its step would only show "no reaction")
+                        self.__dict__.setdefault("refused_why", {})[pat] = self.last_send_error
                         todo.remove(c)
                         calls = [x for x in calls if x is not c]
                         self.last_send_error = None

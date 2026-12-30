@@ -699,6 +699,8 @@ class SelfTest:
             why = "car_no_reaction"  # (said about the charger and the car, not "the battery")
             if _supplier_runs_car(getattr(getattr(self.ctl, "ha", None), "states", None) or {}):
                 why = "supplier_car"  # Octopus Intelligent's smart charge runs the charger through its own cloud (report 397)
+        if part == "battery" and why == "no_reaction" and not err and (left := self._left_out(intent)):
+            why, err = "rejected", left  # the step's action was left out (refused before, or not in this Home Assistant)
         if why == "rejected" and err and not offline_kind:
             offline_kind = error_kind(err)  # for the developer: what kind of refusal (no names)
         rejected = [{"entity": c["data"].get("entity_id"), "value": c["data"].get("option", c["data"].get("value"))}
@@ -708,6 +710,20 @@ class SelfTest:
         self._result(part, intent, "failed", why=why, rejected=rejected, error=err,
                      seen={k: f.get(k) for k in ("battery", "grid", "ev") if f}, **({"offline": offline_kind} if offline_kind else {}), **split,
                      sent=str(sent)[:20], ncalls=len(calls), nmiss=len(rejected))
+
+    def _left_out(self, intent: str) -> str | None:
+        """Why the battery step's action wasn't sent: refused before as never working here (a password login to
+        growatt_server, #429), or missing from this Home Assistant. None when nothing of it was left out."""
+        p = _adapters().PROFILES.get(self.ctl.profile_key("battery") or "") or {}
+        pats = [s[0] for s in p.get(intent) or [] if len(s) > 1 and s[1] == "service" and s[0] in (p.get("may_refuse") or [])]
+        refused = set((getattr(self.ov, "settings", None) or {}).get("refused_steps") or [])
+        svc = getattr(self.ctl, "services", None)
+        for pt in pats:
+            if pt in refused:
+                return (getattr(self.ctl, "refused_why", None) or {}).get(pt) or f"{pt}: refused before - left out"
+            if svc is not None and pt not in svc:
+                return f"{pt}: action not found in Home Assistant"
+        return None
 
     def _alternatives(self, calls: list[dict[str, Any]], intent: str = "") -> list[tuple[dict[str, Any], str]]:
         """Other safe options for the selects in a step, the most alike first; at most a handful in all. Never the

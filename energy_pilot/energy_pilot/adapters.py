@@ -24,6 +24,7 @@ intent, the engine won't control at all and says what is missing - never half a 
 
 from __future__ import annotations
 
+import functools
 import re
 from typing import Any
 
@@ -53,6 +54,12 @@ _SIG_EMS = r"switch\..*remote_ems(_enable|_controlled_by_home_assistant)?$"
 # (with or without "ess_": newer versions of the integration name them "Plant Max Charging Limit", #239)
 _SIG_CH = r"number\..*(plant_|ess_)(max_charging_limit|maximum_charging_power_limit)$"
 _SIG_DIS = r"number\..*(plant_|ess_)(max_discharging_limit|maximum_discharging_power_limit)$"
+# Growatt MIN/TLX through growatt_server: Energy Pilot's own time segment (9 - the owner's 1-8 are left alone, #429).
+# Off: "Load first" with a valid time pair, never enabled.
+GROWATT_SEG = "growatt_server.update_time_segment"
+GROWATT_SEG_ON = {"device_id": "{device_id}", "segment_id": 9, "start_time": "{lease_from}", "end_time": "{lease_to}", "enabled": True}
+GROWATT_SEG_OFF = {"device_id": "{device_id}", "segment_id": 9, "batt_mode": "load_first", "start_time": "00:00", "end_time": "00:01",
+                   "enabled": False}
 
 # Deye via ESPHome: the global "Grid Charge" switch - not a time point's own (Lewa-Reka: "time_of_use_1_grid_charge")
 PEAK_SHAVING = r"switch\..*grid_peak_shaving$"  # Deye's "Grid Peak Shaving": off while selling, put back after (#156)
@@ -1101,24 +1108,37 @@ PROFILES: dict[str, dict[str, Any]] = {
     },
     # Growatt via the cloud (built-in growatt_server, MIN/TLX): no work modes, but limits - how low it may discharge
     # on the grid, how full it may charge, how hard, and "Charge from grid". Entity names from a user's install.
+    # A MIN/TLX only charges from the grid inside a "Battery first" time segment and only sells from the battery inside
+    # a "Grid first" one (#429): Energy Pilot uses segment 9 alone (the owner's 1-8 are left as they are), through the
+    # action growatt_server.update_time_segment (token login, V1 API). Written from the lease, so it runs out by itself;
+    # normal and hold turn it off again. An install without the action (older Home Assistant, a password login, where
+    # it raises) still steers by the limits: the action is left out once refused (may_refuse).
     "growatt_server": {
         "name": "Growatt (cloud, growatt_server)",
         "match": r"battery_discharge_soc_limit_on_grid|charge_from_grid",
-        "normal": [(r"number\..*battery_discharge_soc_limit_on_grid$", "number", "{min_soc}"),
+        "normal": [(GROWATT_SEG, "service", GROWATT_SEG_OFF),
+                   (r"number\..*battery_discharge_soc_limit_on_grid$", "number", "{min_soc}"),
                    (r"number\..*battery_charge_soc_limit$", "number", "100"), (r"switch\..*(charge_from_grid|ac_charge)$", "off", None),
                    (r"number\..*battery_discharge_power_limit$", "number", "100"), (r"number\..*battery_charge_power_limit$", "number", "100")],
         # Hold: the discharge power at 0 % - Growatt's cloud refused the on-grid discharge stop SOC on one (#129,
         # "Error during writing parameter on_grid_discharge_stop_soc"). Without that control: the SOC floor at the level now.
-        "hold": [(r"number\..*battery_discharge_power_limit$", "number", "0"),
+        "hold": [(GROWATT_SEG, "service", GROWATT_SEG_OFF), (r"number\..*battery_discharge_power_limit$", "number", "0"),
                  (r"number\..*battery_charge_soc_limit$", "number", "100"), (r"switch\..*(charge_from_grid|ac_charge)$", "off", None),
                  (r"number\..*battery_charge_power_limit$", "number", "100")],
         "hold_without": (r"number\..*battery_discharge_power_limit$",
-                         [(r"number\..*battery_discharge_soc_limit_on_grid$", "number", "{soc}"),
+                         [(GROWATT_SEG, "service", GROWATT_SEG_OFF), (r"number\..*battery_discharge_soc_limit_on_grid$", "number", "{soc}"),
                           (r"number\..*battery_charge_soc_limit$", "number", "100"), (r"switch\..*(charge_from_grid|ac_charge)$", "off", None),
                           (r"number\..*battery_charge_power_limit$", "number", "100")]),
+        # The limits first, the time segment last: it switches the inverter only once they are in place.
         "charge": [(r"number\..*battery_charge_soc_limit$", "number", "{target}"),
-                   (r"number\..*battery_charge_power_limit$", "number", "{rate}"), (r"switch\..*(charge_from_grid|ac_charge)$", "on", None)],
+                   (r"number\..*battery_charge_power_limit$", "number", "{rate}"), (r"switch\..*(charge_from_grid|ac_charge)$", "on", None),
+                   (GROWATT_SEG, "service", {**GROWATT_SEG_ON, "batt_mode": "battery_first"})],
+        # Selling from the battery (only when the user turns it on): "Grid first" down to the target at the power asked.
+        "export": [(r"number\..*battery_discharge_soc_limit_on_grid$", "number", "{target}"),
+                   (r"number\..*battery_discharge_power_limit$", "number", "{rate}"), (r"switch\..*(charge_from_grid|ac_charge)$", "off", None),
+                   (GROWATT_SEG, "service", {**GROWATT_SEG_ON, "batt_mode": "grid_first"})],
         "optional": [r"number\..*battery_discharge_power_limit$", r"number\..*battery_charge_power_limit$"],
+        "may_refuse": [GROWATT_SEG],
     },
     # Anker SOLIX Solarbank 2/3/4 and Max AC (thomluther/ha-anker-solix, the cloud), checked in its source (3.9.2).
     # The usage mode's options are its keys: "smartmeter", "smart", "manual", "backup" … Normal: self consumption with
@@ -1831,19 +1851,36 @@ def alias_for(entity_id: str, translation_key: str | None) -> str | None:
     return f"{entity_id.split('.')[0]}.tk_{translation_key}" if translation_key else None
 
 
+@functools.lru_cache(maxsize=4096)
+def _rx(pattern: str, flags: int = 0) -> re.Pattern:
+    """A compiled pattern, kept: the profiles hold far more patterns than re's own cache (512), which on a slow
+    Home Assistant Green had them compiled again and again (#430)."""
+    return re.compile(pattern, flags)
+
+
+_NTH = re.compile(r"_\d+$")
+
+
 def hit(pattern: str, entity: str) -> bool:
     """The pattern matches the entity's id, or its name in the integration's own words (any language)."""
-    if re.search(pattern, entity) or ((a := ALIASES.get(entity)) and re.search(pattern, a)):
+    return _hit(pattern, entity, ALIASES.get(entity))
+
+
+@functools.lru_cache(maxsize=1 << 17)
+def _hit(pattern: str, entity: str, alias: str | None) -> bool:
+    rx = _rx(pattern)
+    if rx.search(entity) or (alias and rx.search(alias)):
         return True
     # Home Assistant's "_2" for a second entity of the same name (a re-added integration): the control is the same
-    base = re.sub(r"_\d+$", "", entity)
-    return base != entity and bool(re.search(pattern, base))
+    base = _NTH.sub("", entity)
+    return base != entity and bool(rx.search(base))
 
 
 def _find(pattern: str, entities: list[str]) -> str | None:
     if "." in pattern and not any(c in pattern for c in "\\*^$[(+"):
         return pattern if pattern in entities else None  # an exact entity (custom profiles)
-    return next((e for e in entities if re.search(pattern, e)), None) or next((e for e in entities if hit(pattern, e)), None)
+    rx = _rx(pattern)
+    return next((e for e in entities if rx.search(e)), None) or next((e for e in entities if hit(pattern, e)), None)
 
 
 def check(steps: dict[str, list], entities: list[str], optional: list[str] | None = None,
@@ -1990,10 +2027,27 @@ def resolve(steps: list, entities: list[str], ctx: dict[str, Any], regs: dict[st
     return calls
 
 
+_GUESSED: dict[tuple, str | None] = {}
+
+
 def guess_profile(entities: list[str], platforms: set[str], model: str | None = None,
                   by_register: set[str] | None = None) -> str | None:
     """The built-in profile for the inverter in this home: its model first, then its integration or entity names.
-    by_register: profiles whose controls were found in the inverter's own registers (registers.py) - they fit."""
+    by_register: profiles whose controls were found in the inverter's own registers (registers.py) - they fit.
+    Kept per answer: the status and the panel ask for it again and again with the same entities (#430)."""
+    entities = list(entities)
+    key = (tuple(entities), frozenset(platforms), model, frozenset(by_register or ()),
+           tuple(ALIASES.get(e) for e in entities))  # (a changed name in the integration's own words counts too)
+    if key in _GUESSED:
+        return _GUESSED[key]
+    if len(_GUESSED) > 256:
+        _GUESSED.clear()
+    _GUESSED[key] = out = _guess_profile(entities, set(platforms), model, by_register)
+    return out
+
+
+def _guess_profile(entities: list[str], platforms: set[str], model: str | None = None,
+                   by_register: set[str] | None = None) -> str | None:
     auto = {k: p for k, p in PROFILES.items() if not p.get("manual_only")}  # some are only ever picked by hand
     regs_ok = by_register or set()
 
@@ -2009,11 +2063,11 @@ def guess_profile(entities: list[str], platforms: set[str], model: str | None = 
         # The model only counts when the profile's controls are there too: a Deye through deye_modbus or Solar
         # Assistant (MQTT) has none of Solarman's programme controls (#62-64)
         for key in regs_ok:  # read and checked in its own registers: that one, before a profile that only half fits
-            if key in auto and auto[key].get("models") and re.search(auto[key]["models"], model, re.I):
+            if key in auto and auto[key].get("models") and _rx(auto[key]["models"], re.I).search(model):
                 return key
         for key, p in auto.items():
-            if p.get("models") and re.search(p["models"], model, re.I) and fits(p) and \
-                    (any(re.search(p["match"], e) for e in entities) or key.split("_")[0] in platforms or any(key.startswith(x) for x in platforms if x)):
+            if p.get("models") and _rx(p["models"], re.I).search(model) and fits(p) and \
+                    (any(_rx(p["match"]).search(e) for e in entities) or key.split("_")[0] in platforms or any(key.startswith(x) for x in platforms if x)):
                 return key
     def gaps(p: dict) -> int:
         """How many of the profile's own (not optional) controls aren't here: the one with fewest wins."""
@@ -2023,7 +2077,7 @@ def guess_profile(entities: list[str], platforms: set[str], model: str | None = 
     # one integration, several makes or generations (SolaX Modbus: Gen3, Growatt) - the one that fits best, not just
     # the first that half fits (#266: a Growatt with VPP controls took the TOU profile and missed "allow grid charge")
     same = [key for key, p in auto.items() if p.get("platform") in platforms and fits(p)
-            and not (model and p.get("models") and not re.search(p["models"], model, re.I))]
+            and not (model and p.get("models") and not _rx(p["models"], re.I).search(model))]
     if same:
         return min(same, key=lambda k: gaps(auto[k]))  # (a TL-XH through SolarAssistant isn't taken for an SPH)
     for key, p in auto.items():
