@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.64.0 – 2026-12-30
+- Growatt MIN/MOD TL-XH through Home Assistant's Growatt Server (API token): charging and selling now work through Energy Pilot's own time slot 9 – your own slots 1-8 are left alone (#429)
+- The panel answers much faster, also on a Home Assistant Green, and buttons show your tap at once (#430)
+- Home Assistant's own power supply sensor is never taken as the house's consumption (#431)
+- Telestats, thermostats and valves are no longer suggested under Things, and a thing you remove isn't suggested again (#432)
+
 ## 1.63.0 – 2026-12-30
 - An extra battery only uses controls from its own inverter – a Growatt on the cloud could get another inverter's controls (#428)
 - The card sees a car as plugged in the same way the app does – a Zappi's "EV Connected" showed as not plugged in (#425)
