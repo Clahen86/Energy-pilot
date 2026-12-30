@@ -87,3 +87,18 @@ def test_the_memory_and_the_price_history_keep_their_own_files(tmp_path):
     pm.save()
     assert json.loads((tmp_path / "energy_pilot_price_memory.json").read_text())["prices"]
     assert json.loads(old.read_text())["hist"]
+
+
+def test_no_price_chosen_says_so_not_isnt_answering_439(tmp_path):
+    class HA:
+        states = {}  # the price sensor remembered is no longer there at all, and none is picked
+        config = {"time_zone": "Europe/London"}
+
+    (tmp_path / "energy_pilot_settings.json").write_text(json.dumps({"roles": {}}))
+    now = datetime.now(TZ)
+    m = PriceMemory(tmp_path / "energy_pilot_prices.json")
+    m.keep(go_day(now.date() - timedelta(days=1)), "sensor.old_price", now)
+    m.save()
+    ov = Overview(HA(), tmp_path)
+    ov.plan()
+    assert ov.price_info.get("unchosen") and not ov.price_info.get("gone")

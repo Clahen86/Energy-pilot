@@ -4004,6 +4004,18 @@ const CARNOB = {
   it: { t: "L'auto non si carica dalla batteria di casa", h: "Mentre l'auto carica, la batteria resta ferma – l'auto prende rete e sole. La batteria resta per la casa.", w: "Funziona solo con la batteria su {c} – ora è su {s}." },
   fr: { t: "La voiture ne charge pas depuis la batterie", h: "Pendant la charge de la voiture, la batterie reste en attente – la voiture prend le réseau et le soleil. La batterie est gardée pour la maison.", w: "Ne fonctionne que si la batterie est sur {c} – elle est en {s} maintenant." },
 };
+// Does the grid meter see the car? (#437: learned wrong, the car was counted twice) - the owner's own say
+const EVGRID = {
+  da: { t: "Netmåleren ser bilen", h: "Nej: laderen sidder før netmåleren, og Energipilot lægger selv bilen til nettet.", auto: "Find selv", yes: "Ja", no: "Nej", fy: "Fundet: ja – måleren har bilen med", fn: "Fundet: nej – bilen lægges til nettet", fu: "Har ikke set bilen lade nok endnu til at vide det" },
+  en: { t: "The grid meter sees the car", h: "No: the charger is wired before the grid meter, and Energy Pilot adds the car to the grid itself.", auto: "Find out", yes: "Yes", no: "No", fy: "Found: yes – the meter has the car in it", fn: "Found: no – the car is added to the grid", fu: "Hasn't seen the car charge enough yet to tell" },
+  pl: { t: "Licznik sieci widzi auto", h: "Nie: ładowarka jest podłączona przed licznikiem sieci, a Energy Pilot sam dolicza auto do sieci.", auto: "Sprawdź", yes: "Tak", no: "Nie", fy: "Wykryto: tak – licznik obejmuje auto", fn: "Wykryto: nie – auto jest doliczane do sieci", fu: "Za mało danych z ładowania auta" },
+  nl: { t: "De netmeter ziet de auto", h: "Nee: de laadpaal zit vóór de netmeter, en Energy Pilot telt de auto zelf bij het net op.", auto: "Zelf vinden", yes: "Ja", no: "Nee", fy: "Gevonden: ja – de meter telt de auto mee", fn: "Gevonden: nee – de auto wordt bij het net opgeteld", fu: "Heeft de auto nog niet genoeg zien laden om het te weten" },
+  de: { t: "Der Netzzähler sieht das Auto", h: "Nein: die Wallbox hängt vor dem Netzzähler, und Energy Pilot rechnet das Auto selbst zum Netz dazu.", auto: "Selbst finden", yes: "Ja", no: "Nein", fy: "Gefunden: ja – der Zähler hat das Auto mit drin", fn: "Gefunden: nein – das Auto wird zum Netz dazugerechnet", fu: "Hat das Auto noch nicht genug laden sehen, um es zu wissen" },
+  sv: { t: "Nätmätaren ser bilen", h: "Nej: laddaren sitter före nätmätaren, och Energy Pilot lägger själv till bilen på nätet.", auto: "Ta reda på", yes: "Ja", no: "Nej", fy: "Hittat: ja – mätaren har bilen med", fn: "Hittat: nej – bilen läggs till på nätet", fu: "Har inte sett bilen ladda tillräckligt än för att veta" },
+  nb: { t: "Nettmåleren ser bilen", h: "Nei: laderen sitter før nettmåleren, og Energipilot legger selv bilen til nettet.", auto: "Finn selv", yes: "Ja", no: "Nei", fy: "Funnet: ja – måleren har bilen med", fn: "Funnet: nei – bilen legges til nettet", fu: "Har ikke sett bilen lade nok ennå til å vite det" },
+  it: { t: "Il contatore di rete vede l'auto", h: "No: il caricatore è collegato prima del contatore di rete, ed Energy Pilot aggiunge da solo l'auto alla rete.", auto: "Rileva", yes: "Sì", no: "No", fy: "Rilevato: sì – il contatore include l'auto", fn: "Rilevato: no – l'auto viene aggiunta alla rete", fu: "Non ha ancora visto l'auto caricare abbastanza per capirlo" },
+  fr: { t: "Le compteur réseau voit la voiture", h: "Non : la borne est branchée avant le compteur réseau, et Energy Pilot ajoute lui-même la voiture au réseau.", auto: "Détecter", yes: "Oui", no: "Non", fy: "Détecté : oui – le compteur inclut la voiture", fn: "Détecté : non – la voiture est ajoutée au réseau", fu: "N'a pas encore vu la voiture charger assez pour le savoir" },
+};
 const ONECHG = {
   da: { t: "Kun én lader ad gangen", h: "Laderne planlægges uden overlap – lader 1 får de billigste timer først. Også på solen: lader 2 venter, mens lader 1 lader." },
   en: { t: "Only one charger at a time", h: "The chargers are planned without overlap – charger 1 gets the cheapest hours first. On the sun too: charger 2 waits while charger 1 charges." }, pl: { t: "Tylko jedna ładowarka naraz", h: "Ładowarki mają osobne godziny pracy – najtańsze przypadają najpierw ładowarce 1. Tak samo przy ładowaniu z fotowoltaiki: ładowarka 2 czeka, aż ładowarka 1 skończy." },
@@ -4418,6 +4430,16 @@ function evSocHtml(ev, compact = false) {
 function priceNote() {
   const i = data?.price_info || {};
   if (i.estimated) return `<p class="pnote">${T.priceEstimated}</p>`;
+  if (i.unchosen) return `<p class="pnote warn">${({ da: "Ingen købspris valgt. Vælg den under Indstillinger → Det du har → Pris – til da bruges de seneste dages priser.",
+    en: "No buy price chosen. Pick it under Settings → What you have → Price – until then the last days' prices are used.",
+    de: "Kein Bezugspreis gewählt. Wähle ihn unter Einstellungen → Was du hast → Preis – bis dahin gelten die Preise der letzten Tage.",
+    fr: "Aucun prix d'achat choisi. Choisissez-le dans Réglages → Ce que vous avez → Prix – en attendant, les prix des derniers jours sont utilisés.",
+    nl: "Geen inkoopprijs gekozen. Kies die bij Instellingen → Wat je hebt → Prijs – tot dan worden de prijzen van de laatste dagen gebruikt.",
+    sv: "Inget inköpspris valt. Välj det under Inställningar → Det du har → Pris – tills dess används de senaste dagarnas priser.",
+    nb: "Ingen innkjøpspris valgt. Velg den under Innstillinger → Det du har → Pris – til da brukes de siste dagenes priser.",
+    pl: "Nie wybrano ceny zakupu. Wybierz ją w Ustawienia → Co masz → Cena – do tego czasu używane są ceny z ostatnich dni.",
+    it: "Nessun prezzo di acquisto scelto. Sceglilo in Impostazioni → Cosa hai → Prezzo – fino ad allora si usano i prezzi degli ultimi giorni." })[L]
+    || "No buy price chosen. Pick it under Settings → What you have → Price – until then the last days' prices are used."}</p>`;
   if (i.remembered || (i.none && i.gone)) {
     const x = esc(i.gone || ({ da: "Pris-integrationen", de: "Die Preis-Integration", fr: "L'intégration de prix", nl: "De prijsintegratie", sv: "Prisintegrationen", nb: "Prisintegrasjonen", pl: "Integracja cen", it: "L'integrazione dei prezzi" })[L] || "The price integration");
     const head = ({ da: "{x} svarer ikke.", en: "{x} isn't answering.", de: "{x} antwortet nicht.", fr: "{x} ne répond pas.", nl: "{x} reageert niet.", sv: "{x} svarar inte.", nb: "{x} svarer ikke.", pl: "{x} nie odpowiada.", it: "{x} non risponde." })[L] || "{x} isn't answering.";
@@ -4749,12 +4771,13 @@ function pvrCard(yd) {
   const unit = kind === "soc" ? " %" : " kWh", fmt = (v) => v == null ? "–" : kind === "soc" ? `${num(v, 0)} %` : `${num(v, 1)} kWh`;
   const sum = (i) => by.reduce((t, r) => t + (r && r[kind] && r[kind][0] != null && r[kind][1] != null ? r[kind][i] : 0), 0);
   const a = acc[kind], tone = a == null ? "var(--text)" : a >= 85 ? "var(--ok)" : a >= 65 ? "var(--text)" : "var(--warn)";
+  const off = kind === "house" && yd && yd.away; // a day "Away" was on: the house isn't measured against a normal day (#438)
   const sub = kind === "soc" ? "" : `${k.plan} ${num(sum(0), 1)} kWh · ${k.real} ${num(sum(1), 1)} kWh`;
   const hr = pvrHour != null && by[pvrHour] && by[pvrHour][kind] ? by[pvrHour][kind] : null;
   // the hour as a span: the level is the one at its end (what the plan aims for), the use and the sun its total
   const tip = hr ? `<b>${String(pvrHour).padStart(2, "0")}–${String((pvrHour + 1) % 24).padStart(2, "0")}</b> · ${k.plan} ${fmt(hr[0])} · ${k.real} ${fmt(hr[1])}` : k.tap;
   return `${head}${seg}
-    <div style="display:flex;align-items:baseline;gap:8px"><b style="color:${tone};font-size:28px;letter-spacing:-.02em">${a == null ? "–" : `${a} %`}</b><span class="muted">${k.hit}</span></div>
+    <div style="display:flex;align-items:baseline;gap:8px"><b style="color:${tone};font-size:28px;letter-spacing:-.02em">${off ? esc((T_AWAY[L] || T_AWAY.en).t) : a == null ? "–" : `${a} %`}</b>${off ? "" : `<span class="muted">${k.hit}</span>`}</div>
     ${sub ? `<div class="muted" style="font-size:13px;margin-top:2px">${sub}</div>` : ""}
     <svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;margin-top:10px">${g}</svg>
     <div style="display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:4px"><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:12px;height:10px;border-radius:2px;background:${col};opacity:.7;display:inline-block"></i>${k.real}</span><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:12px;height:10px;border-radius:2px;border:1.3px dashed var(--text);opacity:.75;display:inline-block"></i>${k.plan}</span></div>
@@ -6128,7 +6151,9 @@ function styleView() {
         `<input type="text" data-text="evcc_url" value="${esc(v.evcc_url || "")}" placeholder="http://192.168.1.10:7070">`) : ""}
       ${quietRow("car")}
       ${row(y.evInHouse + infoB("s_evinhouse"), settings.ev_detected == null ? y.evInHouseUnknown : settings.ev_detected ? y.evInHouseYes : y.evInHouseNo,
-        `<div class="seg mini">${[["auto", null], ["yes", true], ["no", false]].map(([k, val]) => `<button class="${(v.ev_in_house ?? null) === val ? "on" : ""}" data-evhouse="${k}">${y.evHouse[k]}</button>`).join("")}</div>`)}`)}
+        `<div class="seg mini">${[["auto", null], ["yes", true], ["no", false]].map(([k, val]) => `<button class="${(v.ev_in_house ?? null) === val ? "on" : ""}" data-evhouse="${k}">${y.evHouse[k]}</button>`).join("")}</div>`)}
+      ${((G) => row(G.t, `${G.h}<br>${settings.ev_grid_found == null ? G.fu : settings.ev_grid_found ? G.fy : G.fn}`,
+        `<div class="seg mini">${[["auto", null], ["yes", true], ["no", false]].map(([k, val]) => `<button class="${(v.ev_in_grid ?? null) === val ? "on" : ""}" data-evgrid="${k}">${G[k]}</button>`).join("")}</div>`))(EVGRID[L] || EVGRID.en)}`)}
       ${chargerList(v, row)}${carList(v, row)}` : fromCharger(row, "main"))}
     ${thingsSection(v, row)}
     ${hasSun ? section("bolt", (T_PANEL[L] || T_PANEL.en).t, (T_PANEL[L] || T_PANEL.en).h, panelsBody(), "panels") : ""}
@@ -7057,6 +7082,7 @@ function wire() {
   $("[data-carhome1]")?.addEventListener("change", (e) => saveSet({ car_home: e.target.value || null }));
   document.querySelectorAll(".garage").forEach((g) => garageSeen.observe(g));  // the cable light only while the garage is on screen
   document.querySelectorAll("[data-evhouse]").forEach((b) => b.onclick = () => saveSet({ ev_in_house: { auto: null, yes: true, no: false }[b.dataset.evhouse] }));
+  document.querySelectorAll("[data-evgrid]").forEach((b) => b.onclick = () => saveSet({ ev_in_grid: { auto: null, yes: true, no: false }[b.dataset.evgrid] }));
   document.querySelectorAll("[data-step]").forEach((b) => b.onclick = () => { step = Number(b.dataset.step); render(); window.scrollTo(0, 0); });
   $("[data-finish]")?.addEventListener("click", async () => { await api("/api/settings", { setup_done: true }); await load(); tab = "home"; localStorage.setItem("ep_tab", tab); render(); });
   $("[data-setup]")?.addEventListener("click", () => { step = 1; tab = "setup"; render(); window.scrollTo(0, 0); });

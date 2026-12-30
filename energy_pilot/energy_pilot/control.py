@@ -173,6 +173,8 @@ SETTLE_S = {r"select\..*storage_control_mode$": 4}
 UNLOCK_SELECT = re.compile(r"select\..*(anker|solix).*operating_mode|select\..*operating_mode_device_runs_by_command")
 # An action that can never work on this install - not a cloud's hiccup (rate limit, no connection): only then is a
 # profile's "may_refuse" action left out from now on (growatt_server's time segment with a password login, #429)
+# A hold without sun (#434): under DARK_W for DARK_S is night, over LIGHT_W is day again
+DARK_W, LIGHT_W, DARK_S = 30, 100, 600
 SERVICE_GONE = re.compile(r"token authentication|not configured for actions|not a growatt device|"
                           r"(service|action) .*not found|unknown (service|action)", re.I)
 
@@ -2199,7 +2201,13 @@ class Controller:
             if (self.car_hold and (getattr(self.ov, "settings", None) or {}).get("car_not_battery") and self.can_cap_house()
                     and f.get("house") is not None):
                 # It can still cover the house - not the car: its power limited to what the house uses now (#259)
-                house_cap = int(math.ceil((float(f["house"]) + 150) / 100) * 100)
+                house = float(f["house"])
+                ev = float(f.get("ev") or 0)
+                if ev > 1000 and house >= 0.9 * ev:
+                    # A house as big as the car while it charges: the car is most likely still in it (a house sensor with
+                    # the car, not found as such - #437, 10 kW to the car). The safe side: the car taken off
+                    house = max(0.0, house - ev)
+                house_cap = int(math.ceil((house + 150) / 100) * 100)
                 self.car_hold = False
             elif self.car_hold:
                 intent = "hold"
@@ -2871,6 +2879,23 @@ class Controller:
             return live + [{"domain": dom, "service": "turn_off", "data": {"entity_id": relay}}]
         return out
 
+    def _dark(self, now: float | None = None) -> bool:
+        """No sun now: under DARK_W for DARK_S, until it is over LIGHT_W again (a margin, so it doesn't flip)."""
+        now = time.time() if now is None else now
+        pv = (self.ov.flow() or {}).get("pv")
+        if pv is None:
+            return False  # no solar measured: the soft hold, as before
+        if pv >= LIGHT_W:
+            self._dark_since, self._is_dark = None, False
+        elif pv < DARK_W:
+            if getattr(self, "_dark_since", None) is None:
+                self._dark_since = now
+            if now - self._dark_since >= DARK_S:
+                self._is_dark = True
+        else:
+            self._dark_since = None
+        return bool(getattr(self, "_is_dark", False))
+
     def _car_on_sun(self) -> bool:
         """A car charging on the sun now (the first charger or any other)."""
         return bool(getattr(self, "_sun_on", False)) or any((getattr(self, "_sun_on_more", None) or {}).values())
@@ -2887,6 +2912,11 @@ class Controller:
             # the sun is sold: the profile's own hold for that, when it has one (Kostal's Block Charge).
             key = want["intent"]
             if key == "hold" and want["ctx"].get("sell_sun") and steps.get("hold_sun"):
+                key = "hold_sun"
+            if key == "hold" and steps.get("hold_sun") and (adapters.PROFILES.get(self.profile_key(part) or "") or {}).get("hold_dark") \
+                    and self._dark():
+                # No sun to take in (night): the profile's stiff hold - Sungrow's self-consumption with a 10 W limit
+                # still let the level slide overnight (#434); back to the soft hold when the sun is up again
                 key = "hold_sun"
             if key == "hold" and steps.get("hold_car_sun") and self._car_on_sun():
                 # Held while a car charges on the sun: the profile's own hold that leaves the sun to the car (GoodWe's

@@ -294,11 +294,18 @@ class Overview:
                 if key != "roles" and not isinstance(value, (dict, list)) and value != old:
                     log.append({"t": datetime.now(ZoneInfo(self.ha.config.get("time_zone") or "UTC")).isoformat(timespec="seconds"), "key": key, "from": old, "to": value, "by": source})
             self.settings["change_log"] = log[-40:]
+        if "ev_in_grid" in changes and changes["ev_in_grid"] != self.settings.get("ev_in_grid") and self.engine:
+            # "Grid meter sees the car" changed (#437): what was learned starts again - and the highest buy, which may
+            # have had the car in it twice
+            ls = getattr(getattr(self.engine, "learning", None), "state", None)
+            if isinstance(ls, dict):
+                ls["ev_grid"] = {}
+                ls.pop("grid_peak", None)
         for key, value in changes.items():
             if key == "roles":
                 self.settings.setdefault("roles", {}).update({k: v for k, v in value.items() if k in ROLES})
             elif key in ("battery_kwh", "import_limit_kw", "fuse_a", "language", "setup_done", "style", "price_area", "tariff", "markup", "price_source", "tou", "vat", "battery_min_soc", "grid_charge",
-                         "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_mult", "sell_mult", "sell_vat", "price_hourly", "price_hourly_asked", "transfer", "sell_bonus_pct", "sell_bonus_from", "sell_bonus_to", "sell_bonus_sun", "sl_buy", "sl_sell", "sl_grid", "be_sell", "be_buy", "peak_reserve", "emma_tou", "emma_force", "sp_charge_limited", "refused_steps", "solar_value", "ev_in_house", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
+                         "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_mult", "sell_mult", "sell_vat", "price_hourly", "price_hourly_asked", "transfer", "sell_bonus_pct", "sell_bonus_from", "sell_bonus_to", "sell_bonus_sun", "sl_buy", "sl_sell", "sl_grid", "be_sell", "be_buy", "peak_reserve", "emma_tou", "emma_force", "sp_charge_limited", "refused_steps", "solar_value", "ev_in_house", "ev_in_grid", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
                          "battery_export", "nl_2027_ok", "zero_margin_w", "rival_from", "rival_skip", "bill_fixed_day", "battery_no_export_cheap", "scene_fx", "battery_wear", "battery_care", "battery_eff_pct", "price_fields_vat", "be_auto", "battery_type", "battery_price", "fuse_ok", "capacity_ok", "fuse_peak_ok", "limit_ok", "own_history", "things", "things_dismissed", "power_tariff_price", "power_tariff_kind", "power_tariff_hours", "power_tariff_cover", "power_tariff_area", "power_tariff_tiers", "power_tariff_source", "power_tariff_floor", "power_tariff_lookup", "power_tariff_price_off", "power_tariff_peaks", "power_tariff_night", "power_tariff_ref", "power_tariff_checked", "battery_grid_max", "export_limit_kw", "agile_region", "restore_values", "hand_back_due", "owner_settings", "owner_pending", "owner_last", "battery_control_device",
                          "offgrid", "reserve_soc", "emergency_soc", "gen_stop_soc", "gen_charge_kw", "gen_min_run_h",
                          "quiet_gen_from", "quiet_gen_to", "battery_charge_kw", "battery_discharge_kw", "ev_mode", "car_design", "car_colour", "car_home", "charger_kw", "ev_need_kwh", "ev_need_full", "evcc_url", "evcc_smart", "battery_name", "follow_house",
@@ -1090,9 +1097,12 @@ class Overview:
         if house is not None and ev and self.engine and (self.engine.ev_in_house()
                                                          or (from_car and self.settings.get("ev_in_house") is None)):
             house = max(0.0, house - ev)  # the car is in the house's sensor: it is shown (and planned) on its own
-        ev_grid_added = False
-        if grid is not None and ev and ev > 0 and self.engine and _evgrid.outside(self.engine.learning.state.get("ev_grid")):
-            grid, ev_grid_added = grid + ev, True  # the grid meter doesn't see the car (#346): it's bought beside it
+        ev_grid_added, grid_raw = False, grid
+        votes = (getattr(getattr(self.engine, "learning", None), "state", None) or {}).get("ev_grid") if self.engine else None
+        if grid is not None and ev and ev > 0 and _evgrid.add_car(self.settings, votes):
+            # the grid meter doesn't see the car (#346): it's bought beside it - the owner's "No", or learned (the votes
+            # go on from grid_raw and can take it back, #437)
+            grid, ev_grid_added = grid + ev, True
         measured_grid = grid is not None  # from a meter, not worked out from the others below
         if grid is None and None not in (pv, house):
             grid = (house or 0) + (ev or 0) + (batt or 0) + wpow - (pv or 0)
@@ -1101,7 +1111,8 @@ class Overview:
         return {
             "pv": pv, "sun": sun, "other": other, "house": house, "battery": batt, "soc": soc, "grid": grid, "ev": ev, "plug": plug,
             "batteries": packs, "cars": cars, "grid_measured": measured_grid, "ev_est": ev_est, "watched": seen or None,
-            "extra": self._extra_now(st), "ev_grid_added": ev_grid_added, "mains": self.mains_power(st),
+            "extra": self._extra_now(st), "ev_grid_added": ev_grid_added, "grid_raw": grid_raw,
+            "ev_grid_learned": ev_grid_added and _evgrid.chosen(self.settings) is None, "mains": self.mains_power(st),
             "has": {"pv": pv is not None, "battery": soc is not None or batt is not None, "grid": grid is not None,
                     "ev": r["ev_power"] is not None or r["ev_plug"] is not None},
         }
@@ -1370,7 +1381,12 @@ class Overview:
                 return prices
             if self.settings.get("offgrid"):
                 return prices
-            if (name := self._price_gone(memo.entity)):
+            down = memo.entity in (self.ha.states or {}) and (self.ha.states[memo.entity] or {}).get("state") in ("unavailable", "unknown", None)
+            if not down and self.role("price") is None and self.settings.get("price_source") not in ("spot", "tou"):
+                # no price in use and the one remembered isn't down (removed, or working but not picked): say that no
+                # price is chosen - "isn't answering" sent a user to reload a working integration (#439)
+                self.price_info["unchosen"] = True
+            elif (name := self._price_gone(memo.entity)):
                 self.price_info["gone"] = name
             got = memo.fill(now, tz)
             if got:
