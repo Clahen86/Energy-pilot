@@ -1007,10 +1007,14 @@ class Controller:
         for part, bt in zip(self.bat_parts(), batteries.extras(self.ov.settings)):
             reg = by_id.get(bt.get("soc")) or {}
             dev, plat = reg.get("device_id"), reg.get("platform")
+            devs = getattr(self, "_devices", None) or {}
+            # Its own device and the devices under it only - never another inverter's of the same integration: Growatt
+            # Server gives an SPH no controls of its own, and a MIN's on the same account were taken for it (#428).
+            near = {dev} | {k for k, i in devs.items() if i.get("via_device_id") == dev} if dev else set()
+            same = plat and plat not in ("mqtt", "template") and plat != self.platforms.get("battery")
             found = [e["entity_id"] for e in entities if not e.get("disabled_by") and e["entity_id"].split(".")[0] in ("select", "number", "switch", "button", "time")
-                     and ((dev and e.get("device_id") == dev) or (plat and e.get("platform") == plat and plat not in ("mqtt", "template")
-                                                                   and plat != self.platforms.get("battery")))]
-            d = (devices or {}).get(dev or "") if "devices" in dir() else None
+                     and ((dev and e.get("device_id") in near) or (same and e.get("platform") == plat and not (dev and e.get("device_id"))))]
+            d = devs.get(dev or "")
             # the owner's own name for the device first: two "Marstek Venus Modbus" told apart (#119)
             model = " ".join(dict.fromkeys(x for x in ((d or {}).get("name_by_user"), (d or {}).get("model"), (d or {}).get("model_id"), (d or {}).get("name")) if x)) or None
             self.entities[part], self.platforms[part] = sorted(found), plat
