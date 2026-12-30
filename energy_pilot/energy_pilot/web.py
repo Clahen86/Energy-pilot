@@ -384,10 +384,11 @@ INTERNAL = {"install_id", "hand_back_due", "restore_values", "community", "lates
             "role_scale_for", "price_scale_for", "telemetry_sent", "first_seen", "first_control", "behind", "app_links"}
 # Numbers a setting can sensibly have: an unreadable one is left out (the old value stays), one outside is brought in.
 RANGES = {"battery_kwh": (0.5, 2000), "battery_min_soc": (0, 100), "import_limit_kw": (0, 1000), "fuse_a": (1, 400),
-          "battery_charge_kw": (0.1, 500), "battery_discharge_kw": (0.1, 500), "charger_kw": (0.5, 400), "ev_car_max_kw": (0.5, 400), "ev_need_kwh": (0, 300),
+          "battery_charge_kw": (0.1, 500), "battery_discharge_kw": (0.1, 500), "charger_kw": (0.5, 400), "ev_car_max_kw": (0.5, 400), "ev_need_kwh": (0, 300), "export_limit_kw": (0, 1000),
           "ev_target": (10, 100), "ev_sun_target": (10, 100), "ev_battery_kwh": (1, 300), "reserve_soc": (0, 100),
           "emergency_soc": (0, 100), "gen_stop_soc": (0, 100), "markup": (-10000, 10000), "sell_bonus_pct": (0, 1000), "sell_bonus_from": (0, 23), "sell_bonus_to": (0, 23), "vat": (0, 100), "sell_price": (-10000, 10000),
-          "sell_fee": (-10000, 10000), "battery_wear": (0, 10000), "battery_eff_pct": (50, 100), "battery_price": (0, 10_000_000)}
+          "sell_fee": (-10000, 10000), "battery_wear": (0, 10000), "battery_eff_pct": (50, 100), "battery_price": (0, 10_000_000),
+          "tariff_own_price": (0, 10000), "tariff_own_monthly": (0, 1_000_000)}
 
 
 def clean_settings(body: dict[str, Any]) -> dict[str, Any]:
@@ -406,6 +407,22 @@ def clean_settings(body: dict[str, Any]) -> dict[str, Any]:
             v = min(hi, max(lo, f))
         out[k] = v
     return out
+
+
+def cap_export(body: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
+    """The export limit never above the grid connection (the import limit - the main fuse, #446): 25 A on three phases
+    is about 17 kW, more can't go out either. Also when the import limit is lowered below a limit already set."""
+    if "export_limit_kw" not in body and "import_limit_kw" not in body:
+        return body
+    try:
+        grid = float(body.get("import_limit_kw", settings.get("import_limit_kw")) or 0)
+        lim = body.get("export_limit_kw", settings.get("export_limit_kw"))
+        lim = None if lim in (None, "") else float(str(lim).replace(",", "."))
+    except (TypeError, ValueError):
+        return body
+    if grid > 0 and lim is not None and lim > grid:
+        body = {**body, "export_limit_kw": grid}
+    return body
 
 
 def make_app(runner: Runner, overview: Overview, password: str | None = None) -> web.Application:
@@ -800,7 +817,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             more = _things.dismissed_after(overview.settings.get("things"), body["things"], getattr(c, "_ent_reg", None) or {}, was)
             if more != list(was or []):
                 body["things_dismissed"] = more
-        body = clean_settings(body)
+        body = cap_export(clean_settings(body), overview.settings)
         ua = req.headers.get("User-Agent") or ""
         overview.save(body, "home_assistant" if "HomeAssistant" in ua or "aiohttp" in ua.lower() else "app")
         # "batteries": a second battery's controls are found at once - else only in the hourly round, and it stayed in
@@ -813,6 +830,9 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                 pass
         if overview.engine and set(body) & {"tariff", "transfer", "markup", "vat", "price_area", "price_source", "price_mult", "be_buy", "price_fields_vat", "be_auto", "power_tariff_area"}:
             overview.engine._prices_at = 0.0  # the own spot prices are fetched again with the new taxes and area
+        if overview.engine and set(body) & {"tariff_own_price", "tariff_own_monthly"}:
+            # the own fixed contract (#236): the comparison worked out again now, not in the next 5-minute round
+            overview.engine._tariff_task = asyncio.create_task(overview.engine.refresh_tariffs())
         if overview.engine and set(body) - {"saved_view", "grid_gln"}:  # only what the card shows: no new plan
             overview.engine.run_soon()  # in the background: the answer isn't held up by the plan (#216)
         return web.json_response({"ok": True})
@@ -864,6 +884,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                     overview.engine.run_soon()  # in the background: the answer isn't held up by the plan (#216)
                 if overview.controller:
                     try:
+                        if body.get("pause"):
+                            overview.controller.stop_pressed("car")  # sent again even when "stop" was already the order (#447)
                         await overview.controller.tick(("car",))
                     except Exception:  # noqa: BLE001 - the next round does it then
                         logging.getLogger("energy_pilot.control").warning("Stop: could not tell the charger at once", exc_info=True)

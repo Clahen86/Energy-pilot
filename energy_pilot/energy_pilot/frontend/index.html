@@ -3528,6 +3528,27 @@ const T_TAR = {
         hint: "Calcolato sui tuoi ultimi {n} giorni – la batteria pianificata per ogni offerta · {src}", src: { dk: "offerte da elpris.dk (autorità danese di regolazione)", uk: "prezzi Octopus per la tua regione" , au: "le offerte di tutti i fornitori dall'AER", it: "tutte le offerte sul Portale Offerte di ARERA", us: "le tariffe del tuo fornitore da OpenEI" }, of: "{n} offerte confrontate",
         flatT: "Prezzo orario o fisso?", hourly: "Con prezzo orario ed Energy Pilot", fixed: "Con prezzo fisso ({p}/kWh)", hourlyWins: "Il prezzo orario ti fa risparmiare {d} al mese", fixedWins: "Un prezzo fisso sarebbe costato {d} in meno al mese", flatHint: "Calcolato sui tuoi ultimi {n} giorni, un prezzo fisso alla stessa media" },
 };
+// The user's own fixed contract (#236): only where no deals are known - against the hourly price, with the battery
+// only on the sun and with Energy Pilot steering it. Year = the same days over 365.
+const T_TAR_OWN = {
+  da: { add: "Har du fast pris? Sammenlign med din egen aftale", price: "Din faste pris pr. kWh (med moms)", monthly: "Abonnement pr. måned", own: "Din faste aftale ({p}/kWh)", plain: "Timepris, batteriet bruger kun solen", hourly: "Timepris med Energy Pilot", year: "{y} om året", hourlyWins: "Timepris med Energy Pilot sparer dig {m} om måneden · {y} om året", ownWins: "Din faste aftale er {m} billigere om måneden · {y} om året", hint: "Regnet på dine sidste {n} dage med din salgspris – i hele timer · tom pris = samme gennemsnit som timeprisen" },
+  en: { add: "On a fixed price? Compare with your own contract", price: "Your fixed price per kWh (incl. VAT)", monthly: "Monthly fee", own: "Your fixed contract ({p}/kWh)", plain: "Hourly price, battery only on the sun", hourly: "Hourly price with Energy Pilot", year: "{y} a year", hourlyWins: "The hourly price with Energy Pilot saves you {m} a month · {y} a year", ownWins: "Your fixed contract is {m} cheaper a month · {y} a year", hint: "Worked out on your last {n} days with your feed-in price – in whole hours · empty price = the hourly price's average" },
+  pl: { add: "Masz stałą cenę? Porównaj ze swoją umową", price: "Twoja stała cena za kWh (z VAT)", monthly: "Opłata miesięczna", own: "Twoja umowa ze stałą ceną ({p}/kWh)", plain: "Cena godzinowa, magazyn tylko na słońcu", hourly: "Cena godzinowa z Energy Pilot", year: "{y} rocznie", hourlyWins: "Cena godzinowa z Energy Pilot oszczędza {m} miesięcznie · {y} rocznie", ownWins: "Twoja stała umowa jest tańsza o {m} miesięcznie · {y} rocznie", hint: "Obliczenia z ostatnich {n} dni z twoją ceną sprzedaży – w pełnych godzinach · pusta cena = średnia ceny godzinowej" },
+  de: { add: "Festpreis? Mit deinem eigenen Vertrag vergleichen", price: "Dein Festpreis pro kWh (inkl. MwSt.)", monthly: "Grundgebühr pro Monat", own: "Dein Festpreisvertrag ({p}/kWh)", plain: "Stundenpreis, Batterie nur mit Sonne", hourly: "Stundenpreis mit Energy Pilot", year: "{y} im Jahr", hourlyWins: "Der Stundenpreis mit Energy Pilot spart dir {m} im Monat · {y} im Jahr", ownWins: "Dein Festpreisvertrag ist {m} im Monat günstiger · {y} im Jahr", hint: "Berechnet mit deinen letzten {n} Tagen und deinem Einspeisepreis – in ganzen Stunden · leerer Preis = Durchschnitt des Stundenpreises" },
+  nl: { add: "Vaste prijs? Vergelijk met je eigen contract", price: "Je vaste prijs per kWh (incl. btw)", monthly: "Vaste kosten per maand", own: "Je vaste contract ({p}/kWh)", plain: "Dynamische prijs, batterij alleen op zon", hourly: "Dynamische prijs met Energy Pilot", year: "{y} per jaar", hourlyWins: "Dynamisch met Energy Pilot bespaart je {m} per maand · {y} per jaar", ownWins: "Je vaste contract is {m} per maand goedkoper · {y} per jaar", hint: "Berekend op je laatste {n} dagen met je terugleverprijs – in hele uren · lege prijs = gemiddelde van de dynamische prijs" },
+  fr: { add: "Prix fixe ? Compare avec ton propre contrat", price: "Ton prix fixe par kWh (TTC)", monthly: "Abonnement par mois", own: "Ton contrat à prix fixe ({p}/kWh)", plain: "Prix horaire, batterie seulement au soleil", hourly: "Prix horaire avec Energy Pilot", year: "{y} par an", hourlyWins: "Le prix horaire avec Energy Pilot t'économise {m} par mois · {y} par an", ownWins: "Ton contrat à prix fixe coûte {m} de moins par mois · {y} par an", hint: "Calculé sur tes {n} derniers jours avec ton prix de revente – en heures entières · prix vide = moyenne du prix horaire" },
+  sv: { add: "Fast pris? Jämför med ditt eget avtal", price: "Ditt fasta pris per kWh (inkl. moms)", monthly: "Månadsavgift", own: "Ditt fastprisavtal ({p}/kWh)", plain: "Timpris, batteriet bara på sol", hourly: "Timpris med Energy Pilot", year: "{y} om året", hourlyWins: "Timpris med Energy Pilot sparar dig {m} i månaden · {y} om året", ownWins: "Ditt fastprisavtal är {m} billigare i månaden · {y} om året", hint: "Räknat på dina senaste {n} dagar med ditt försäljningspris – i hela timmar · tomt pris = timprisets snitt" },
+  nb: { add: "Fastpris? Sammenlign med din egen avtale", price: "Din fastpris per kWh (med mva.)", monthly: "Fastbeløp per måned", own: "Din fastprisavtale ({p}/kWh)", plain: "Timepris, batteriet bruker bare sol", hourly: "Timepris med Energipilot", year: "{y} i året", hourlyWins: "Timepris med Energipilot sparer deg {m} i måneden · {y} i året", ownWins: "Fastprisavtalen din er {m} billigere i måneden · {y} i året", hint: "Regnet på dine siste {n} dager med salgsprisen din – i hele timer · tom pris = timeprisens snitt" },
+  it: { add: "Prezzo fisso? Confronta con il tuo contratto", price: "Il tuo prezzo fisso per kWh (IVA inclusa)", monthly: "Quota fissa al mese", own: "Il tuo contratto a prezzo fisso ({p}/kWh)", plain: "Prezzo orario, batteria solo col sole", hourly: "Prezzo orario con Energy Pilot", year: "{y} all'anno", hourlyWins: "Il prezzo orario con Energy Pilot ti fa risparmiare {m} al mese · {y} all'anno", ownWins: "Il tuo contratto a prezzo fisso costa {m} in meno al mese · {y} all'anno", hint: "Calcolato sui tuoi ultimi {n} giorni con il tuo prezzo di vendita – in ore intere · prezzo vuoto = media del prezzo orario" },
+};
+let tarOwnOpen = false;
+function tarOwnForm(t) {
+  const o = T_TAR_OWN[L] || T_TAR_OWN.en;
+  if (t.mode !== "own" && !tarOwnOpen) return `<button class="link" data-tarown="1" style="font-size:12px;margin-top:6px">${esc(o.add)}</button>`;
+  const f = (lbl, key, v, ph) => `<label class="muted" style="font-size:12px;display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:6px">${esc(lbl)}
+    <input class="numin" type="number" inputmode="decimal" min="0" step="0.001" data-tarownv="${key}" value="${v ?? ""}" placeholder="${ph}" style="width:90px"></label>`;
+  return f(o.price, "tariff_own_price", t.own_price, num(t.flat_price ?? 0.25, 3)) + f(o.monthly, "tariff_own_monthly", t.own_monthly || "", "0");
+}
 let tarChoices = null;
 function tariffCard() {
   const t = data.tariffs, k = T_TAR[L] || T_TAR.en;
@@ -3539,7 +3560,17 @@ function tariffCard() {
       <div class="wrow"><span>${k.hourly}</span><b>${krR(t.hourly)}${k.month}</b></div>
       <div class="wrow"><span>${k.fixed.replace("{p}", kr(t.flat_price))}</span><b>${krR(t.fixed)}${k.month}</b></div>
       <p class="tarhead" style="color:${d >= 0 ? "var(--ok)" : "var(--muted)"}">${(d >= 0 ? k.hourlyWins : k.fixedWins).replace("{d}", krR(Math.abs(d)))}</p>
-      <div class="muted" style="margin-top:6px;font-size:12px">${esc(k.flatHint.replace("{n}", t.days))}</div></div>`;
+      <div class="muted" style="margin-top:6px;font-size:12px">${esc(k.flatHint.replace("{n}", t.days))}</div>${tarOwnForm(t)}</div>`;
+  }
+  if (t.mode === "own") {
+    const o = T_TAR_OWN[L] || T_TAR_OWN.en, y = t.year || {}, d = t.own - t.hourly, dy = (y.own ?? 0) - (y.hourly ?? 0);
+    const line = (lbl, m, yr) => `<div class="wrow"><span>${esc(lbl)}<br><small class="muted">${esc(o.year.replace("{y}", krR(yr)))}</small></span><b>${krR(m)}${k.month}</b></div>`;
+    return `<div class="card fade"><div class="eyebrow"><span>${k.flatT}</span>${hide}</div>
+      ${line(o.own.replace("{p}", kr(t.own_price)), t.own, y.own)}
+      ${data.flow?.has?.battery ? line(o.plain, t.plain, y.plain) : ""}
+      ${line(o.hourly, t.hourly, y.hourly)}
+      <p class="tarhead" style="color:${d >= 0 ? "var(--ok)" : "var(--muted)"}">${esc((d >= 0 ? o.hourlyWins : o.ownWins).replace("{m}", krR(Math.abs(d))).replace("{y}", krR(Math.abs(dy))))}</p>
+      <div class="muted" style="margin-top:6px;font-size:12px">${esc(o.hint.replace("{n}", t.days))}</div>${tarOwnForm(t)}</div>`;
   }
   const pickBtn = (cur) => tarChoices ? `<select class="tarsel" data-tarpick="1"><option value="">${k.choose}</option>${tarOpts(tarChoices, cur && cur.id)}</select>`
     : `<button class="link" data-tarload="1">${cur ? k.change : k.pick}</button>`;
@@ -3566,6 +3597,14 @@ function wireTariffs() {
   $("[data-tarload]")?.addEventListener("click", async () => { tarChoices = (await api("/api/tariffs")).choices || []; render(); });
   $("[data-tarpick]")?.addEventListener("change", async (e) => { await api("/api/settings", { tariff_current: e.target.value || null }); await load(); render(); });
   $("[data-tarset]")?.addEventListener("change", async (e) => { await api("/api/settings", { tariff_current: e.target.value || null }); settings = await api("/api/settings"); await load(); render(); });
+  // own fixed contract (#236): saved on change, worked out again in the background - the card a few seconds later
+  $("[data-tarown]")?.addEventListener("click", () => { tarOwnOpen = true; render(true); $('[data-tarownv="tariff_own_price"]')?.focus(); });
+  document.querySelectorAll("[data-tarownv]").forEach((el) => el.addEventListener("change", async (e) => {
+    const v = e.target.value.trim().replace(",", "."), n = Number(v);
+    await api("/api/settings", { [e.target.dataset.tarownv]: v === "" || isNaN(n) || n < 0 ? null : n });
+    tarOwnOpen = true;
+    setTimeout(async () => { await load(); render(true); }, 6000);
+  }));
 }
 // No battery yet: would one pay? Worked out on the home's own last days - its use, its sun, its prices.
 const T_BUY = {
@@ -4220,8 +4259,13 @@ function carLock() {
   const is = (c) => c && (c.id === k || (c.name && c.name.toLowerCase() === k.toLowerCase()));
   const all = carsNow(), me = all.find(is);
   if (!me) return null;  // a car that is gone: all of them, as before
-  const extra = (data?.cars || []).findIndex((cv, i) => is(cv.car) && (data?.flow?.cars || [])[i]);
-  const where = is(data?.ev?.car) || (me.bay === 0 && me.plug) ? "main" : extra >= 0 ? extra : null;
+  const fc = data?.flow?.cars || [], cvs = data?.cars || [], ev = data?.ev, slots = carSlots();
+  const extra = cvs.findIndex((cv, i) => is(cv.car) && fc[i]);
+  // without a list of cars the charger is its car: its own card with its buttons, plugged in or not (#448 - an
+  // unplugged charger was shown as a parked car, its kWh field and ready time gone)
+  const mainChg = !!ev && !ev.car && is({ name: slots[0]?.name || ev.name || T.carTitle });
+  const chg = fc.findIndex((x, i) => !cvs[i]?.car && is({ name: slots[i + 1]?.name || x.name }));
+  const where = is(ev?.car) || (me.bay === 0 && me.plug) || mainChg ? "main" : extra >= 0 ? extra : chg >= 0 ? chg : null;
   return { ...me, where };
 }
 function carLockPick(cur) {
@@ -4567,6 +4611,21 @@ function blendRows() {
     ${data.ev ? `<div class="lrow"><span>${k.car}</span><b>${days ? k.carDays.replace("{n}", days) : k.carNone}</b><em>${car.need_seen ? k.carNeed.replace("{n}", car.need_seen) : ""}</em></div>` : ""}`;
 }
 // The main fuse per phase (phases.py) - shown only when the meter gives a current per phase
+// The main fuse in amps beside the import limit in kW (#446): not everyone knows 25 A is about 17 kW - three phases at
+// 230 V; the export limit can't be set above it either (web.py cap_export)
+const T_GRIDCAP = {
+  da: { most: "højst {x} kW – din hovedsikring", amps: "{x} kW ≈ {a} A pr. fase (3 × 230 V)" },
+  en: { most: "at most {x} kW – your main fuse", amps: "{x} kW ≈ {a} A per phase (3 × 230 V)" },
+  pl: { most: "maks. {x} kW – zabezpieczenie główne", amps: "{x} kW ≈ {a} A na fazę (3 × 230 V)" },
+  de: { most: "höchstens {x} kW – deine Hauptsicherung", amps: "{x} kW ≈ {a} A pro Phase (3 × 230 V)" },
+  fr: { most: "au plus {x} kW – votre disjoncteur principal", amps: "{x} kW ≈ {a} A par phase (3 × 230 V)" },
+  nl: { most: "hoogstens {x} kW – je hoofdzekering", amps: "{x} kW ≈ {a} A per fase (3 × 230 V)" },
+  sv: { most: "högst {x} kW – din huvudsäkring", amps: "{x} kW ≈ {a} A per fas (3 × 230 V)" },
+  nb: { most: "høyst {x} kW – hovedsikringen din", amps: "{x} kW ≈ {a} A per fase (3 × 230 V)" },
+  it: { most: "al massimo {x} kW – il tuo contatore", amps: "{x} kW ≈ {a} A per fase (3 × 230 V)" },
+};
+function gridCapT() { return T_GRIDCAP[L] || T_GRIDCAP.en; }
+function fuseAmps(v) { const kw = Number(v.import_limit_kw); return kw > 0 ? String(Math.round(kw * 1000 / 690)) : ""; }
 const T_FUSEPH = {
   da: { t: "Hovedsikring pr. fase", h: "Din måler viser hver fase: batteri og bil skruer ned, før en fase når sikringen" },
   en: { t: "Main fuse per phase", h: "Your meter shows each phase: the battery and the car turn down before a phase reaches the fuse" }, pl: { t: "Główne zabezpieczenie na fazę", h: "Licznik mierzy każdą fazę osobno: magazyn i ładowarka auta zmniejszają moc, zanim prąd na którejkolwiek fazie osiągnie limit bezpiecznika" },
@@ -4992,21 +5051,23 @@ function readyList(st) {
 }
 // The last command and how sure it is that it took: read back with its value, or only sent (can't be read back).
 const T_CONFIRM = {
-  da: { seen: "Sidste kommando {t}: bekræftet ✓✓", unseen: "Sidste kommando {t}: sendt ✓ – {n} kan ikke læses tilbage", failed: "Sidste kommando {t}: blev ikke taget" },
-  en: { seen: "Last command {t}: confirmed ✓✓", unseen: "Last command {t}: sent ✓ – {n} can't be read back", failed: "Last command {t}: not taken" }, pl: { seen: "Ostatnie polecenie {t}: potwierdzone ✓✓", unseen: "Ostatnie polecenie {t}: wysłane ✓ – nie można odczytać z powrotem wartości {n}", failed: "Ostatnie polecenie {t}: nieprzyjęte" },
-  de: { seen: "Letzter Befehl {t}: bestätigt ✓✓", unseen: "Letzter Befehl {t}: gesendet ✓ – {n} nicht rücklesbar", failed: "Letzter Befehl {t}: nicht übernommen" },
-  fr: { seen: "Dernière commande {t} : confirmée ✓✓", unseen: "Dernière commande {t} : envoyée ✓ – {n} non relisible(s)", failed: "Dernière commande {t} : non prise" },
-  nl: { seen: "Laatste opdracht {t}: bevestigd ✓✓", unseen: "Laatste opdracht {t}: verstuurd ✓ – {n} niet terug te lezen", failed: "Laatste opdracht {t}: niet overgenomen" },
-  sv: { seen: "Senaste kommando {t}: bekräftat ✓✓", unseen: "Senaste kommando {t}: skickat ✓ – {n} kan inte läsas tillbaka", failed: "Senaste kommando {t}: togs inte" },
-  nb: { seen: "Siste kommando {t}: bekreftet ✓✓", unseen: "Siste kommando {t}: sendt ✓ – {n} kan ikke leses tilbake", failed: "Siste kommando {t}: ble ikke tatt" },
-  it: { seen: "Ultimo comando {t}: confermato ✓✓", unseen: "Ultimo comando {t}: inviato ✓ – {n} non rileggibili", failed: "Ultimo comando {t}: non accettato" },
+  da: { still: "Lader stadig ({w} W), selvom stop er sendt {n} gange – stop den i laderens egen app", seen: "Sidste kommando {t}: bekræftet ✓✓", unseen: "Sidste kommando {t}: sendt ✓ – {n} kan ikke læses tilbage", failed: "Sidste kommando {t}: blev ikke taget" },
+  en: { still: "Still charging ({w} W) although stop was sent {n} times – stop it in the charger's own app", seen: "Last command {t}: confirmed ✓✓", unseen: "Last command {t}: sent ✓ – {n} can't be read back", failed: "Last command {t}: not taken" }, pl: { still: "Nadal ładuje ({w} W), choć stop wysłano {n} razy – zatrzymaj w aplikacji ładowarki", seen: "Ostatnie polecenie {t}: potwierdzone ✓✓", unseen: "Ostatnie polecenie {t}: wysłane ✓ – nie można odczytać z powrotem wartości {n}", failed: "Ostatnie polecenie {t}: nieprzyjęte" },
+  de: { still: "Lädt weiter ({w} W), obwohl {n}-mal Stopp gesendet wurde – stoppe es in der App des Ladegeräts", seen: "Letzter Befehl {t}: bestätigt ✓✓", unseen: "Letzter Befehl {t}: gesendet ✓ – {n} nicht rücklesbar", failed: "Letzter Befehl {t}: nicht übernommen" },
+  fr: { still: "Charge toujours ({w} W) alors que stop a été envoyé {n} fois – arrête-la dans l'app de la borne", seen: "Dernière commande {t} : confirmée ✓✓", unseen: "Dernière commande {t} : envoyée ✓ – {n} non relisible(s)", failed: "Dernière commande {t} : non prise" },
+  nl: { still: "Laadt nog ({w} W), hoewel {n} keer stop is gestuurd – stop het in de app van de laadpaal", seen: "Laatste opdracht {t}: bevestigd ✓✓", unseen: "Laatste opdracht {t}: verstuurd ✓ – {n} niet terug te lezen", failed: "Laatste opdracht {t}: niet overgenomen" },
+  sv: { still: "Laddar fortfarande ({w} W) fast stopp skickats {n} gånger – stoppa den i laddarens egen app", seen: "Senaste kommando {t}: bekräftat ✓✓", unseen: "Senaste kommando {t}: skickat ✓ – {n} kan inte läsas tillbaka", failed: "Senaste kommando {t}: togs inte" },
+  nb: { still: "Lader fortsatt ({w} W) selv om stopp er sendt {n} ganger – stopp den i laderens egen app", seen: "Siste kommando {t}: bekreftet ✓✓", unseen: "Siste kommando {t}: sendt ✓ – {n} kan ikke leses tilbake", failed: "Siste kommando {t}: ble ikke tatt" },
+  it: { still: "Sta ancora caricando ({w} W) anche se stop è stato inviato {n} volte – fermala nell'app del caricatore", seen: "Ultimo comando {t}: confermato ✓✓", unseen: "Ultimo comando {t}: inviato ✓ – {n} non rileggibili", failed: "Ultimo comando {t}: non accettato" },
 };
 function confirmLine(st) {
   const e = st.last && st.last.result && st.last.result !== "stopped" ? st.last : (st.log || []).find((x) => x.result && x.result !== "stopped");
   if (!e) return "";
   const k = T_CONFIRM[L] || T_CONFIRM.en, t = new Date(e.t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const txt = e.result !== "ok" ? k.failed : e.confirm && e.confirm.unseen ? k.unseen.replace("{n}", e.confirm.unseen) : k.seen;
-  return `<div class="muted" style="margin:6px 0 2px;${e.result !== "ok" ? "color:var(--bad, #ef4444)" : ""}">${txt.replace("{t}", t)}</div>`;
+  // told to stop twice and still charging (#447)
+  const still = st.still_on ? `<div class="muted" style="margin:2px 0;color:var(--bad, #ef4444)">⚠️ ${esc(k.still.replace("{w}", st.still_on.w).replace("{n}", (st.still_on.tries || 1) + 1))}</div>` : "";
+  return `<div class="muted" style="margin:6px 0 2px;${e.result !== "ok" ? "color:var(--bad, #ef4444)" : ""}">${txt.replace("{t}", t)}</div>${still}`;
 }
 function controlView() {
   if (!control || !control.battery) return "";
@@ -6131,7 +6192,7 @@ function styleView() {
     if (areas) return row(k.area, k.areaH.replace("{y}", areas.year) + (areas.src === "vnr" ? " ✓" : ""), `<select data-pt-area><option value="">–</option>${Object.entries(areas.areas).map(([n, y]) => `<option value="${esc(n)}" ${v.power_tariff_area === n ? "selected" : ""}>${esc(n)} · ${num(y, 2)} €/kW</option>`).join("")}</select>`);
     return "";
   };
-  const numIn = (key, ph, step = "0.1", unit = "") => `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="${step}" data-num="${key}" value="${v[key] ?? ""}" placeholder="${ph ?? ""}"><i>${unit}</i></span>`;
+  const numIn = (key, ph, step = "0.1", unit = "", max = null) => `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="${step}" data-num="${key}" value="${v[key] ?? ""}" placeholder="${ph ?? ""}"${max ? ` min="0" max="${max}"` : ""}><i>${unit}</i></span>`;
   const row = (title, hint, ctl) => `<div class="ctl"><div class="t"><b>${title}</b>${hint ? `<span>${hint}</span>` : ""}</div>${ctl}</div>`;
   // Present = found, chosen by the user (even while its sensor is away) or measured - so a section never vanishes just
   // when a sensor is gone and needs fixing, nor for a battery with only a power sensor.
@@ -6167,7 +6228,7 @@ function styleView() {
       ${hasBatt ? `${row(y.grid + infoB("s_grid"), y.gridH, tog("grid_charge", true))}
       ${data?.sell_sun?.can ? row(y.sellSun || T_EN_Y.sellSun, y.sellSunH || T_EN_Y.sellSunH, tog("sell_sun", !!data.sell_sun.on)) : ""}
       ${row(y.export + infoB("s_export"), y.exportH, tog("battery_export"))}
-      ${v.battery_export ? row(y.exportLimit, y.exportLimitH, numIn("export_limit_kw", "", "0.1", "kW")) : ""}
+      ${v.battery_export ? row(y.exportLimit, y.exportLimitH + (v.import_limit_kw ? ` · ${esc(gridCapT().most.replace("{x}", num(v.import_limit_kw, 0)))}` : ""), numIn("export_limit_kw", "", "0.1", "kW", v.import_limit_kw)) : ""}
       ${v.battery_export ? row(y.noExpCheap + infoB("s_noexp"), y.noExpCheapH, tog("battery_no_export_cheap")) : ""}` : ""}`, "prio")}
     ${section("battery", y.secBattery, y.secBatteryH, hasBatt ? `${(v.batteries || []).length ? `<div class="muted" style="margin:2px 0 6px">${T.bat.hint}</div>` : ""}${row(y.minSoc + infoB("s_minsoc"), y.minSocH, `<div class="range"><input type="range" min="0" max="60" step="1" value="${v.battery_min_soc ?? 10}" data-range="battery_min_soc"><b id="r-battery_min_soc">${v.battery_min_soc ?? 10} %</b></div>${(v.battery_min_soc ?? 10) < 5 ? `<div class="muted" style="font-size:12.5px;margin-top:4px">${esc(T_MIN0[L] || T_MIN0.en)}</div>` : ""}`)}
       ${targetsRow()}
@@ -6250,7 +6311,7 @@ function styleView() {
         ${quietRow("gen")}
         ${roleRows(["generator_switch", "generator_running"])}` : ""}`)}
     ${alertSection(section, row, v)}
-    ${section("grid", y.secGrid, y.secGridH, `${row(y.fuse, y.fuseH, numIn("import_limit_kw", 10, "1", "kW"))}
+    ${section("grid", y.secGrid, y.secGridH, `${row(y.fuse, y.fuseH + (fuseAmps(v) ? ` · ${esc(gridCapT().amps.replace("{a}", fuseAmps(v)).replace("{x}", num(v.import_limit_kw, 0)))}` : ""), numIn("import_limit_kw", 10, "1", "kW"))}
       ${settings.phase_meters ? row((T_FUSEPH[L] || T_FUSEPH.en).t, (T_FUSEPH[L] || T_FUSEPH.en).h, numIn("fuse_a", 25, "1", "A")) : ""}
       ${ptOffer()}
       ${!PT_NONE.includes(settings.country) || v.power_tariff_price || v.power_tariff_tiers?.length || settings.pt_offer || settings.pt_areas

@@ -929,7 +929,7 @@ ${this._carSel(1)}
     if (!lock) return this._carHtml() + this._moreCars();
     const a = this._hass.states[SENSOR]?.attributes || {}, is = (c) => c && (c.id === lock || (c.name || "").toLowerCase() === lock.toLowerCase());
     if (is(a.ev?.car)) return this._carHtml();
-    const i = (a.cars || []).findIndex((cv) => is(cv.car));
+    const i = (a.cars || []).findIndex((cv) => is(cv.car) || (!cv.car && is({ name: cv.name })));  // no list of cars: the charger is its car (#448)
     if (i >= 0) return this._moreCars(false, i);
     const name = (a.ev?.car?.choices || []).find(is)?.name;
     return name ? `<div class="pad"><div class="eyebrow">${ic("car")} ${esc(name)}</div><div class="big" style="font-size:20px">${this.t.notPlugged}</div></div>`
