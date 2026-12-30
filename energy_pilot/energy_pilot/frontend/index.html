@@ -1244,7 +1244,7 @@ const T_SW = {
   it: { t: "Controllo", ideas: ["Perché la batteria fa così?", "Quando costa meno l'energia?", "Quanto ho risparmiato oggi?"], h: "L'interruttore che avvia e ferma il caricatore", auto: "Trova da solo", used: "In uso: {x}", none: "Nessuno trovato – scegli l'interruttore che accende il caricatore", onoff: "Solo acceso/spento: carica a piena potenza – col sole solo quando ce n'è abbastanza per tutto" },
 };
 T.sw = T_SW[L] || T_SW.en;
-const GROUPS = { sun: ["pv_power", "other_power", "solar_today", "solar_tomorrow", "light_sensor"], battery: ["battery_soc", "battery_power", "battery_plan", "battery_temp", "battery_cabinet_temp"],
+const GROUPS = { sun: ["pv_power", "other_power", "solar_today", "solar_tomorrow", "light_sensor"], battery: ["battery_soc", "battery_power", "battery_charge_power", "battery_discharge_power", "battery_plan", "battery_temp", "battery_cabinet_temp"],
   grid: ["grid_power", "house_power", "house_forecast", "extra_load", "extra_load_power"], car: ["ev_power", "ev_plug", "ev_session", "ev_soc", "ev_manual", "ev_ready", "ev_cap"], data: ["price"] };
 const DEC = { discharge: ["#7c3aed", "#2563eb"], charge: ["#f59e0b", "#16a34a"], grid: ["#0ea5e9", "#6366f1"], hold: ["#334155", "#6d28d9"] };
 
@@ -4366,7 +4366,7 @@ function carCard(ev, f, X = null, K = null) {
     ev.ready != null ? `<div class="evrow"><div class="t"><b>${T.readyAt}</b><span>${T.xChargedBy}</span></div><div class="evpair"><select class="evtime" data-ev="readyday" aria-label="${esc((RDAY[L] || RDAY.en).day)}">${readyDays(ev.ready_day)}</select><input type="time" class="evtime rtn" data-ev="ready" value="${esc(String(ev.ready).slice(0, 5))}"></div></div>
       ${data.engine?.car?.waits ? `<div class="muted" style="margin:-4px 0 8px">${esc((RDAY[L] || RDAY.en).wait)}</div>` : ""}` : "",
     ev.soc_known ? evSocHtml(ev, true) : "",
-    ev.cap != null && !ev.soc_known ? fullRow(ev, `data-ev="full"`, `<div class="range"><input type="range" min="0" max="${ev.cap_max || 100}" step="1" value="${ev.cap}" data-ev="cap"><b id="capv" class="rtn">${num(ev.cap, 0)} kWh</b></div>`) : ""].join("");
+    ev.cap != null && !ev.soc_known ? evFullRow(ev, `data-ev="full"`, `<div class="range"><input type="range" min="0" max="${ev.cap_max || 100}" step="1" value="${ev.cap}" data-ev="cap"><b id="capv" class="rtn">${num(ev.cap, 0)} kWh</b></div>`) : ""].join("");
   const P = T_PAUSE[L] || T_PAUSE.en, stopIc = `<svg viewBox="0 0 24 24" width="16" height="16"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
   // "Stop" while it charges by plan or sun (#241) - until it is unplugged, or the plan is resumed
   const btn = ev.manual != null && !ev.manual && ev.paused ? `<div class="muted" style="margin:10px 0 0">${esc(P.paused)}</div><button class="evnow on" data-ev="pause" data-on="0">${esc(P.resume)}</button>`
@@ -4380,7 +4380,7 @@ function carCardMore(X, o) {
   const { i, x, cv, cf, p } = X, { C } = o;
   const rows = [o.K ? "" : carPick(`car${i + 2}`, cv.car, "evrow"),
     `<div class="evrow"><div class="t"><b>${T.readyAt}</b><span>${T.xChargedBy}</span></div><div class="evpair"><input type="time" class="evtime rtn" data-chgready="${i}" value="${esc(cf.ready || "")}"></div></div>`,
-    cv.soc_known ? carSocHtml(cv, true) : fullRow(cv, `data-chgfull="${i}"`, `<span class="unitin"><input class="numin" type="number" step="1" data-chgcap="${i}" value="${cf.need_kwh ?? ""}" placeholder="20"><i>kWh</i></span>`)].join("");
+    cv.soc_known ? carSocHtml(cv, true) : evFullRow(cv, `data-chgfull="${i}"`, `<span class="unitin"><input class="numin" type="number" step="1" data-chgcap="${i}" value="${cf.need_kwh ?? ""}" placeholder="20"><i>kWh</i></span>`)].join("");
   const btn = `<button class="evnow ${cf.now ? "on" : ""}" data-chgnow="${i}" aria-label="${T.chargeNow}"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M13 2.5 5.5 13.5H12l-1 8 7.5-11H12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>${cf.now ? esc(o.plug || o.charging ? C.stop : (C.stopWait || C.stop)) : T.chargeNow}</button>`;
   return `<div class="card fade evcard"><div class="rthd"><svg viewBox="0 0 64 28" class="rti" style="color:var(--car);width:24px">${CAR_IC}</svg>${esc(o.title || x.name || (T.chg?.car || "") + " " + (i + 2))}${o.K ? carLockPick(o.K) : ""}${x.session_kwh != null ? `<span class="r rtn" style="font-weight:500;color:var(--muted)">${num(x.session_kwh, 1)} kWh ${T.session}</span>` : ""}</div>
     ${o.top || ""}${o.hero}${x.plug ? carShort(p) : ""}${o.flowLine}${o.graph}${o.sess}${o.today}<div class="rtsec" style="padding-top:4px">${rows}</div>${btn}</div>`;
@@ -4397,7 +4397,7 @@ const T_EVFULL = {
   sv: { btn: "Full", on: "Full · brukar ta ca {x} kWh", learn: "Full · lär sig ännu", done: "Full · klar tills den kopplas ur", hint: "Laddar tills bilen slutar själv" },
   nb: { btn: "Full", on: "Full · pleier ca. {x} kWh", learn: "Full · lærer fortsatt", done: "Full · ferdig til den kobles fra", hint: "Lader til bilen stopper selv" },
 };
-function fullRow(v, attr, field) {
+function evFullRow(v, attr, field) {  // (its own name: the battery's fullRow below took its place - the car's kWh field gone since 1.61.0, #445)
   const F = T_EVFULL[L] || T_EVFULL.en, on = !!v.full;
   const btn = `<div class="seg mini evseg"><button class="${on ? "on" : ""}" ${attr} data-on="${on ? 1 : 0}">${esc(F.btn)}</button></div>`;
   if (!on) return `<div class="evrow"><div class="t"><b>${T.atMost}</b><span>${T.xPerCharge}</span></div>${field}${btn}</div>`;
@@ -5691,11 +5691,34 @@ function roleRows(roles) {
       <div class="rolemore">${multi && (list.length || foundId) ? `<button class="link" data-roleadd="${r}">+ ${T.addArray}</button>` : ""}
         ${roleFind[r] ? `<input class="rolefind" list="ep-all" data-rolefind="${r}" placeholder="${T.findSensor}">`
           : `<button class="link" data-rolesearch="${r}">${T.findOther}</button>`}</div>
-      ${r === "battery_power" ? `<p style="opacity:.7;font-size:.85em;margin:4px 0 0">${esc(T_BATT_AC[L] || T_BATT_AC.en)}</p>` : ""}</div>`;
+      ${r === "battery_power" ? `<p style="opacity:.7;font-size:.85em;margin:4px 0 0">${esc(T_BATT_AC[L] || T_BATT_AC.en)}</p>` : ""}
+      ${r === "battery_power" && !roleIsSet("battery_charge_power") && !roleIsSet("battery_discharge_power") ? `<button class="link" data-rolepair>${esc(TBP.two)}</button>` : ""}
+      ${r === "sell_price" && !foundId && chosen == null && (T_AUTO[L] || T_AUTO.en).sell[settings.sell_source] ? `<p style="opacity:.7;font-size:.85em;margin:4px 0 0">${esc((T_AUTO[L] || T_AUTO.en).sell[settings.sell_source])}</p>` : ""}</div>`;
   }).join("") + sensors;
 }
+// "Automatic" says what it found and uses (#444): no inverter profile, and the feed-in price without a sensor
+const T_AUTO = {
+  da: { noInv: "Automatisk · intet fundet – Energipilot styrer ikke batteriet. Vælg din inverter herunder, eller send en rapport under Hjælp.",
+    sell: { stromligning: "Automatisk · ingen sensor – bruger salgsprisen fra Strømligning", deal: "Automatisk · ingen sensor – bruger din aftales formel", market: "Automatisk · ingen sensor – bruger markedsprisen", tou: "Automatisk · ingen sensor – bruger salgstiderne i din tarifplan", fixed: "Automatisk · ingen sensor – bruger den faste salgspris herunder" } },
+  en: { noInv: "Automatic · nothing found – Energy Pilot doesn't control the battery. Pick your inverter below, or send a report under Help.",
+    sell: { stromligning: "Automatic · no sensor – uses the sale price from Strømligning", deal: "Automatic · no sensor – uses your deal's formula", market: "Automatic · no sensor – uses the market price", tou: "Automatic · no sensor – uses the feed-in times in your tariff plan", fixed: "Automatic · no sensor – uses the fixed sell price below" } },
+  de: { noInv: "Automatisch · nichts gefunden – Energy Pilot steuert die Batterie nicht. Wähle unten deinen Wechselrichter oder sende einen Bericht unter Hilfe.",
+    sell: { stromligning: "Automatisch · kein Sensor – nutzt den Verkaufspreis von Strømligning", deal: "Automatisch · kein Sensor – nutzt die Formel deines Vertrags", market: "Automatisch · kein Sensor – nutzt den Marktpreis", tou: "Automatisch · kein Sensor – nutzt die Einspeisezeiten deines Tarifplans", fixed: "Automatisch · kein Sensor – nutzt den festen Verkaufspreis unten" } },
+  fr: { noInv: "Automatique · rien trouvé – Energy Pilot ne pilote pas la batterie. Choisissez votre onduleur ci-dessous, ou envoyez un rapport via Aide.",
+    sell: { stromligning: "Automatique · pas de capteur – utilise le prix de revente de Strømligning", deal: "Automatique · pas de capteur – utilise la formule de votre contrat", market: "Automatique · pas de capteur – utilise le prix du marché", tou: "Automatique · pas de capteur – utilise les plages de revente de votre plan tarifaire", fixed: "Automatique · pas de capteur – utilise le prix de revente fixe ci-dessous" } },
+  nl: { noInv: "Automatisch · niets gevonden – Energy Pilot stuurt de batterij niet aan. Kies hieronder je omvormer, of stuur een rapport via Help.",
+    sell: { stromligning: "Automatisch · geen sensor – gebruikt de verkoopprijs van Strømligning", deal: "Automatisch · geen sensor – gebruikt de formule van je contract", market: "Automatisch · geen sensor – gebruikt de marktprijs", tou: "Automatisch · geen sensor – gebruikt de terugleveruren in je tariefplan", fixed: "Automatisch · geen sensor – gebruikt de vaste terugleverprijs hieronder" } },
+  sv: { noInv: "Automatiskt · inget hittat – Energy Pilot styr inte batteriet. Välj din växelriktare nedan, eller skicka en rapport under Hjälp.",
+    sell: { stromligning: "Automatiskt · ingen sensor – använder försäljningspriset från Strømligning", deal: "Automatiskt · ingen sensor – använder ditt avtals formel", market: "Automatiskt · ingen sensor – använder marknadspriset", tou: "Automatiskt · ingen sensor – använder försäljningstiderna i din tariffplan", fixed: "Automatiskt · ingen sensor – använder det fasta försäljningspriset nedan" } },
+  nb: { noInv: "Automatisk · ingenting funnet – Energy Pilot styrer ikke batteriet. Velg inverteren din nedenfor, eller send en rapport under Hjelp.",
+    sell: { stromligning: "Automatisk · ingen sensor – bruker salgsprisen fra Strømligning", deal: "Automatisk · ingen sensor – bruker avtalens formel", market: "Automatisk · ingen sensor – bruker markedsprisen", tou: "Automatisk · ingen sensor – bruker salgstidene i tariffplanen din", fixed: "Automatisk · ingen sensor – bruker den faste salgsprisen nedenfor" } },
+  pl: { noInv: "Automatycznie · nic nie znaleziono – Energy Pilot nie steruje magazynem. Wybierz falownik poniżej albo wyślij raport w Pomocy.",
+    sell: { stromligning: "Automatycznie · brak czujnika – używa ceny sprzedaży ze Strømligning", deal: "Automatycznie · brak czujnika – używa wzoru z umowy", market: "Automatycznie · brak czujnika – używa ceny rynkowej", tou: "Automatycznie · brak czujnika – używa godzin sprzedaży z planu taryfowego", fixed: "Automatycznie · brak czujnika – używa stałej ceny sprzedaży poniżej" } },
+  it: { noInv: "Automatico · nulla trovato – Energy Pilot non controlla la batteria. Scegli il tuo inverter qui sotto, o invia un rapporto da Aiuto.",
+    sell: { stromligning: "Automatico · nessun sensore – usa il prezzo di vendita di Strømligning", deal: "Automatico · nessun sensore – usa la formula del tuo contratto", market: "Automatico · nessun sensore – usa il prezzo di mercato", tou: "Automatico · nessun sensore – usa le fasce di immissione del tuo piano tariffario", fixed: "Automatico · nessun sensore – usa il prezzo di vendita fisso qui sotto" } } };
 function foundLine(p = control?.profile) {
   const c = T.ctl;
+  if (p === control?.profile && !p?.key && !settings?.settings?.inverter_profile) return `<span style="color:var(--warn,#c77700)">${esc((T_AUTO[L] || T_AUTO.en).noInv)}</span>`;
   if (!p?.key || p.key === "custom") return c.profileH;
   const miss = Object.values(p.check || {}).reduce((n, r) => n + r.missing.length, 0);
   return `${c.found}: <strong style="display:inline;font-weight:650">${esc(control?.profile?.choices?.[p.key] || p.name || p.key)}</strong>${p.model ? ` (${esc(p.model)})` : ""} – ${miss ? c.missingN.replace("{n}", miss) : c.allFound}${p.tested === false ? ` · 🧪 ${c.notTested}` : ""}`;
@@ -5920,6 +5943,23 @@ function carSocHtml(cv, compact = false) {
     <div class="ctl"><div class="t"><b>${E.trip}</b><span>${E.tripH}</span></div><button class="toggle car ${cv.trip ? "on" : ""}" data-cartrip="${n}" aria-label="${E.trip}"></button></div>
     <div class="muted" style="font-size:12px;margin-top:6px">${E.size.replace("{x}", num(cv.car_kwh, 0))}</div>`;
 }
+// Battery power as two sensors, charge and discharge, both 0 or more (#442: a Growatt SPH through SolaX Modbus) - and
+// the device an extra battery's controls come from, picked by the owner when the right one wasn't found
+const T_BATPAIR = {
+  da: { two: "Separate sensorer for opladning og afladning", one: "Én sensor for effekten", cin: "Opladeeffekt (sensor)", cout: "Afladeeffekt (sensor)", dev: "Knapperne sidder på", devH: "Vælg enheden med batteriets knapper, hvis den forkerte blev fundet", auto: "Fundet af sig selv" },
+  en: { two: "Separate charge and discharge sensors", one: "One sensor for the power", cin: "Charge power (sensor)", cout: "Discharge power (sensor)", dev: "Controls on", devH: "Pick the device with this battery's controls if the wrong one was found", auto: "Found by itself" },
+  de: { two: "Getrennte Sensoren für Laden und Entladen", one: "Ein Sensor für die Leistung", cin: "Ladeleistung (Sensor)", cout: "Entladeleistung (Sensor)", dev: "Steuerung auf", devH: "Wähle das Gerät mit der Steuerung dieser Batterie, falls das falsche gefunden wurde", auto: "Selbst gefunden" },
+  fr: { two: "Capteurs séparés de charge et de décharge", one: "Un seul capteur de puissance", cin: "Puissance de charge (capteur)", cout: "Puissance de décharge (capteur)", dev: "Commandes sur", devH: "Choisis l'appareil qui porte les commandes de cette batterie si le mauvais a été trouvé", auto: "Trouvé tout seul" },
+  nl: { two: "Aparte sensoren voor laden en ontladen", one: "Eén sensor voor het vermogen", cin: "Laadvermogen (sensor)", cout: "Ontlaadvermogen (sensor)", dev: "Bediening op", devH: "Kies het apparaat met de bediening van deze batterij als het verkeerde is gevonden", auto: "Zelf gevonden" },
+  sv: { two: "Separata sensorer för laddning och urladdning", one: "En sensor för effekten", cin: "Laddeffekt (sensor)", cout: "Urladdningseffekt (sensor)", dev: "Styrningen sitter på", devH: "Välj enheten med batteriets styrning om fel enhet hittades", auto: "Hittad automatiskt" },
+  nb: { two: "Egne sensorer for lading og utlading", one: "Én sensor for effekten", cin: "Ladeeffekt (sensor)", cout: "Utladingseffekt (sensor)", dev: "Styringen sitter på", devH: "Velg enheten med batteriets styring hvis feil enhet ble funnet", auto: "Funnet automatisk" },
+  pl: { two: "Osobne czujniki ładowania i rozładowania", one: "Jeden czujnik mocy", cin: "Moc ładowania (czujnik)", cout: "Moc rozładowania (czujnik)", dev: "Sterowanie na", devH: "Wybierz urządzenie ze sterowaniem tego magazynu, jeśli znaleziono niewłaściwe", auto: "Znalezione samo" },
+  it: { two: "Sensori separati di carica e scarica", one: "Un solo sensore di potenza", cin: "Potenza di carica (sensore)", cout: "Potenza di scarica (sensore)", dev: "Comandi su", devH: "Scegli il dispositivo con i comandi di questa batteria se è stato trovato quello sbagliato", auto: "Trovato da solo" },
+};
+const TBP = T_BATPAIR[L] || T_BATPAIR.en;
+T.roles.battery_charge_power ??= TBP.cin;
+T.roles.battery_discharge_power ??= TBP.cout;
+const batPairOpen = new Set();  // extra batteries switched to two sensors, before one is picked
 /** The extra battery's own inverter: found by itself (with what is missing), or picked. */
 function batControl(x, i) {
   const st = control?.[`bat${i + 2}`], p = st?.profile, choices = control?.profile?.choices;
@@ -5927,7 +5967,17 @@ function batControl(x, i) {
   const auto = p?.key && !x.profile ? `: ${esc(choices[p.key] || p.name || "")}` : "";
   return `<div class="ctl"><div class="t"><b>${T.ctl.profile}</b><span>${p?.key ? foundLine(p) : T.bat.noCtl}</span></div>
     <select data-bat="${i}:profile"><option value="">${T.auto}${auto}</option>
-    ${Object.entries(choices).map(([k, n]) => `<option value="${k}" ${x.profile === k ? "selected" : ""}>${(control.profile.tested_keys || []).includes(k) ? "✅" : "🧪"} ${esc(n)}</option>`).join("")}</select></div>`;
+    ${Object.entries(choices).map(([k, n]) => `<option value="${k}" ${x.profile === k ? "selected" : ""}>${(control.profile.tested_keys || []).includes(k) ? "✅" : "🧪"} ${esc(n)}</option>`).join("")}</select></div>${batDevice(x, i, p)}`;
+}
+/** Which device the extra battery's controls come from - found by itself, or picked (#442). */
+function batDevice(x, i, p) {
+  const ds = [...(p?.devices || [])], cur = x.control_device;
+  if (cur && !ds.some((d) => d.id === cur)) ds.push({ id: cur, name: cur, n: 0 });
+  if (!ds.length) return "";
+  const found = !cur && p?.device ? ds.find((d) => d.id === p.device)?.name : "";
+  return `<div class="ctl"><div class="t"><b>${esc(TBP.dev)}</b><span>${esc(TBP.devH)}</span></div>
+    <select data-bat="${i}:control_device"><option value="">${esc(TBP.auto)}${found ? `: ${esc(found)}` : ""}</option>
+    ${ds.map((d) => `<option value="${esc(d.id)}" ${cur === d.id ? "selected" : ""}>${esc(d.name)}${d.n ? ` (${d.n})` : ""}</option>`).join("")}</select></div>`;
 }
 function batteryList(v, row, numIn) {
   const b = T.bat, list = v.batteries || [];
@@ -5937,8 +5987,10 @@ function batteryList(v, row, numIn) {
   return `${list.map((x, i) => `<div class="batbox" id="bat-${i}"><h4 class="bathead">${b.n.replace("{n}", i + 2)}${x.name ? ` · ${esc(x.name)}` : ""}</h4>
       ${row(b.name, "", `<input class="pname" data-batt="${i}:name" value="${esc(x.name || "")}">`)}
       ${row(b.soc, "", pick(i, "soc", "battery_soc"))}
-      ${row(b.power, "", pick(i, "power", "battery_power"))}
-      ${row(T.y.sign, "", `<div class="seg mini">${[["auto", 0], ["norm", 1], ["rev", -1]].map(([k, val]) => `<button class="${(x.sign === 1 || x.sign === -1 ? x.sign : 0) === val ? "on" : ""}" data-batsign="${i}:${val}">${T.y.signs[k]}</button>`).join("")}</div>`)}
+      ${!x.power && (x.power_in || x.power_out || batPairOpen.has(i))
+        ? `${row(TBP.cin, "", pick(i, "power_in", "battery_power"))}${row(TBP.cout, "", pick(i, "power_out", "battery_power"))}<button class="link" data-batpair="${i}:0">${esc(TBP.one)}</button>`
+        : `${row(b.power, "", pick(i, "power", "battery_power"))}<button class="link" data-batpair="${i}:1">${esc(TBP.two)}</button>
+      ${row(T.y.sign, "", `<div class="seg mini">${[["auto", 0], ["norm", 1], ["rev", -1]].map(([k, val]) => `<button class="${(x.sign === 1 || x.sign === -1 ? x.sign : 0) === val ? "on" : ""}" data-batsign="${i}:${val}">${T.y.signs[k]}</button>`).join("")}</div>`)}`}
       ${row(T.y.size, "", field(i, "kwh", 10, "kWh"))}
       ${row(T.y.power, T.y.powerH, field(i, "charge_kw", 3, "kW"))}
       ${row(T.y.powerOut, T.y.powerOutH, field(i, "discharge_kw", x.charge_kw ?? 3, "kW"))}
@@ -6805,6 +6857,8 @@ function wire() {
     saveRole(r, l.length > 1 ? l : (l[0] ?? null));
   });
   document.querySelectorAll("[data-roleopen]").forEach((b) => b.onclick = () => { roleOpen.add(b.dataset.roleopen); render(); });
+  // Battery power as two sensors (#442): both rows shown to pick from
+  document.querySelectorAll("[data-rolepair]").forEach((b) => b.onclick = () => { roleOpen.add("battery_charge_power"); roleOpen.add("battery_discharge_power"); render(); });
   document.querySelectorAll("[data-roleadd]").forEach((b) => b.onclick = () => { roleAdd[b.dataset.roleadd] = true; render(); });
   document.querySelectorAll("[data-rolesearch]").forEach((b) => b.onclick = () => {
     roleFind[b.dataset.rolesearch] = true; render(); document.querySelector(`[data-rolefind="${b.dataset.rolesearch}"]`)?.focus();
@@ -6902,6 +6956,12 @@ function wire() {
   document.querySelectorAll("[data-batdel]").forEach((x) => x.onclick = () => { const l = bats(); l.splice(Number(x.dataset.batdel), 1); saveBats(l); });
   document.querySelectorAll("[data-batwatch]").forEach((x) => x.onclick = () => { const l = bats(), i = Number(x.dataset.batwatch); l[i].watch = !l[i].watch || null; saveBats(l); });
   // Each extra battery's own direction (#117: a GoodWe and a Solinteg, both "+ is discharging" - only the first could be turned)
+  // One power sensor or two, charge and discharge (#442)
+  document.querySelectorAll("[data-batpair]").forEach((x) => x.onclick = () => {
+    const [i, two] = x.dataset.batpair.split(":").map(Number), l = bats();
+    if (two) { batPairOpen.add(i); l[i].power = null; } else { batPairOpen.delete(i); l[i].power_in = null; l[i].power_out = null; }
+    saveBats(l);
+  });
   document.querySelectorAll("[data-batsign]").forEach((x) => x.onclick = () => { const [i, v] = x.dataset.batsign.split(":"), l = bats(); l[Number(i)].sign = Number(v) || null; saveBats(l); });
   document.querySelectorAll("[data-bat],[data-batn],[data-batt]").forEach((el) => el.onchange = () => {
     const [i, key] = (el.dataset.bat || el.dataset.batn || el.dataset.batt).split(":"), l = bats();

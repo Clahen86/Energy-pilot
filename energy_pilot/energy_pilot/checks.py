@@ -315,10 +315,11 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
     main = engine.ov.role("battery_soc")
     if main and not st.get("offgrid"):
         more = batteries.extras(st)
-        taken = [b.get("soc") for b in more] + [b.get("power") for b in more]
+        taken = [b.get(k) for b in more for k in ("soc", "power", "power_in", "power_out")]
         for cand in batteries.find(engine.ha.states, main, taken, list(st.get("battery_dismissed") or []),
                                     getattr(getattr(engine.ov, "controller", None), "phones", None) or frozenset())[:1]:
-            new = {"name": cand["name"], "soc": cand["soc"], "power": cand["power"]}
+            new = {"name": cand["name"], "soc": cand["soc"], "power": cand["power"],
+                   **{k: cand[k] for k in ("power_in", "power_out") if cand.get(k)}}
             out.append({"key": "battery_found", "level": "info", "vals": {"name": cand["name"]},
                         "fix": {"batteries": list(st.get("batteries") or []) + [new]},
                         "dismiss": {"battery_dismissed": list(st.get("battery_dismissed") or []) + [cand["soc"]]}, "goto": "battery"})

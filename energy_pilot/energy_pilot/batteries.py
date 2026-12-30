@@ -28,7 +28,8 @@ def extras(settings: dict[str, Any]) -> list[dict[str, Any]]:
 
 def watched(settings: dict[str, Any]) -> list[dict[str, Any]]:
     """Batteries another system steers (a Homevolt run by Tibber, #119): shown, never planned nor controlled."""
-    return [b for b in (settings.get("batteries") or []) if isinstance(b, dict) and b.get("watch") and (b.get("soc") or b.get("power"))]
+    return [b for b in (settings.get("batteries") or []) if isinstance(b, dict) and b.get("watch")
+            and (b.get("soc") or b.get("power") or (b.get("power_in") and b.get("power_out")))]
 
 
 def main_kw(settings: dict[str, Any], top: float | None = None,
@@ -70,7 +71,84 @@ def read(states: dict[str, Any], b: dict[str, Any], found: int | None = None) ->
     sign = b.get("sign") if b.get("sign") in (1, -1) else found
     if w is not None and sign == -1:
         w = -w
-    return {"name": b.get("name") or "", "soc": _num(states.get(b["soc"])), "power": w, "kwh": float(b.get("kwh") or 10)}
+    if not b.get("power") and (pair := power_pair(b)):
+        # No power of its own, but a charge and a discharge sensor, both 0 or more (a Growatt SPH through SolaX
+        # Modbus, #442): charge less discharge - never turned, the names say which way
+        c, d = (_watts(states.get(x)) for x in pair)
+        w = None if c is None and d is None else (c or 0.0) - (d or 0.0)
+    return {"name": b.get("name") or "", "soc": _num(states.get(b.get("soc") or "")), "power": w, "kwh": float(b.get("kwh") or 10)}
+
+
+def power_pair(b: dict[str, Any]) -> tuple[str, str] | None:
+    """(charge, discharge) when an extra battery's power is two sensors that each show one way only (#442)."""
+    i, o = b.get("power_in"), b.get("power_out")
+    return (i, o) if isinstance(i, str) and i and isinstance(o, str) and o and i != o else None
+
+
+# A battery power that shows one way only: "..._battery_charge_power" / "..._battery_discharge_power"
+ONE_WAY = re.compile(r"(?:battery|bat)_(dis)?(charg(?:e|ing))_power$")
+
+CONTROL_DOMAINS = ("select", "number", "switch", "button", "time")
+
+
+def _kids(devs: dict[str, Any], dev: str) -> set[str]:
+    return {k for k, i in devs.items() if (i or {}).get("via_device_id") == dev}
+
+
+def control_near(devs: dict[str, Any], entities: list[dict[str, Any]], dev: str | None, pick: str | None = None,
+                 main_devs: set[str] | frozenset[str] = frozenset()) -> set[str]:
+    """The devices whose controls belong to an extra battery (#428, #442).
+
+    Picked by the owner: that device and the devices under it. Else the device of its level sensor and the devices
+    under it - and, when that device hangs under a parent of its own (SolaX Modbus puts an SPH's VPP controls on a device
+    "connected via" the inverter, #442), the parent and its other devices too. Never a parent shared by more than one
+    inverter (a hub, a cloud account): one where battery 1 sits, or another device under it has a battery level of its
+    own, or more than one device under it has both controls and power sensors - another inverter's controls were taken
+    for this one before (#428)."""
+    if pick and pick in devs:
+        return {pick} | _kids(devs, pick)
+    if not dev:
+        return set()
+    near = {dev} | _kids(devs, dev)
+    parent = (devs.get(dev) or {}).get("via_device_id")
+    if not parent or parent not in devs or parent == dev:
+        return near
+    family = {parent} | _kids(devs, parent)
+    if family & set(main_devs):
+        return near  # battery 1's inverter (or one under the same hub)
+    soc_on, ctl_on, pow_on = set(), set(), set()
+    for e in entities:
+        d, eid = e.get("device_id"), str(e.get("entity_id") or "")
+        if d not in family or e.get("disabled_by"):
+            continue
+        dom, obj = eid.split(".", 1) if "." in eid else (eid, "")
+        if dom == "sensor" and any(w in obj for w in SOC_WORDS) and not any(w in obj for w in NOT_A_HOME_BATTERY):
+            soc_on.add(d)
+        elif dom == "sensor" and "power" in obj:
+            pow_on.add(d)
+        elif dom in CONTROL_DOMAINS:
+            ctl_on.add(d)
+    others = family - {dev, parent}
+    if others & soc_on:
+        return near  # another battery under the same parent
+    if len([d for d in family - {parent} if d in ctl_on and d in pow_on]) > 1:
+        return near  # more than one inverter of its own under it
+    return near | family
+
+
+def control_devices(devs: dict[str, Any], entities: list[dict[str, Any]], platform: str | None,
+                    near: set[str]) -> list[dict[str, Any]]:
+    """The devices an extra battery's controls can be taken from (Settings → its inverter): those with controls of
+    its own integration, and the ones found for it - the owner picks one when the right one wasn't found (#442)."""
+    n: dict[str, int] = {}
+    for e in entities:
+        d, eid = e.get("device_id"), str(e.get("entity_id") or "")
+        if not d or e.get("disabled_by") or eid.split(".")[0] not in CONTROL_DOMAINS:
+            continue
+        if d in near or (platform and e.get("platform") == platform):
+            n[d] = n.get(d, 0) + 1
+    name = lambda d: (devs.get(d) or {}).get("name_by_user") or (devs.get(d) or {}).get("name") or d  # noqa: E731
+    return [{"id": d, "name": name(d), "n": c, "found": d in near} for d, c in sorted(n.items(), key=lambda kv: (name(kv[0]).lower(), kv[0]))]
 
 
 def watch_sign(votes: dict[str, Any], prev: dict[str, Any], key: str, raw_w: float | None, soc: float | None) -> None:
@@ -260,11 +338,23 @@ def find(states: dict[str, Any], main_soc: str | None, taken: list[str], dismiss
                 continue
             pobj = p.split(".", 1)[1]
             common = len(pre) if pobj.startswith(pre) else len(_device(e))
-            if "power" in pobj and common > best:
+            # (a power that shows both ways before one that shows only charging or only discharging, #442)
+            if "power" in pobj and (common > best or (common == best and power and ONE_WAY.search(power) and not ONE_WAY.search(p))):
                 power, best = p, common
         if power is None and not any(w in obj for w in ("state_of_charge", "state_of_energy", "_soc")):
             continue  # "battery_level" without a battery power beside it: a phone or a tablet, not a home battery
-        out.append({"soc": e, "power": power, "name": a.get("friendly_name") or e})
+        pair = None
+        if power and (m := ONE_WAY.search(power)):
+            # Only "Battery Charge Power" and "Battery Discharge Power" (a Growatt SPH through SolaX Modbus, #442):
+            # both taken, charge less discharge - one alone would show only one way
+            other = power[:m.start(1)] + ("" if m.group(1) == "dis" else "dis") + power[m.start(1) + len(m.group(1) or ""):] \
+                if m.group(1) else power[:m.start(2)] + "dis" + power[m.start(2):]
+            if other in states:
+                pair = (power, other) if not m.group(1) else (other, power)
+        if pair:
+            out.append({"soc": e, "power": None, "power_in": pair[0], "power_out": pair[1], "name": a.get("friendly_name") or e})
+        else:
+            out.append({"soc": e, "power": power, "name": a.get("friendly_name") or e})
         seen_devices.add(_device(e))  # one battery per device
     return out
 

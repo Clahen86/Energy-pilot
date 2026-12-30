@@ -611,6 +611,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "capacity_learned": overview.engine.batt_learn.capacity() if overview.engine else None,
                                   "wear_default": overview.engine.wear(own=False) if overview.engine else None,
                                   "market_sell_ok": bool(overview.engine and overview.engine.market_spot()),
+                                  "sell_source": overview.engine.sell_source() if overview.engine else None,  # #444
                                   "battery_type_found": overview.engine.battery_type() if overview.engine else None,
                                   "roles_all": {r: overview.role_all(r) for r in ("pv_power", "solar_today", "solar_tomorrow")},
                                   "charger_switches": once_a_minute("switches", switches), "thing_options": once_a_minute("things", thing_options), "charger_devices": once_a_minute("chargers", charger_devices),
@@ -781,6 +782,16 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             if by_register():
                 return web.json_response({"error": "hand_back_pending"}, status=409)
             c.set_mode("battery", "shadow")
+        if c and isinstance(body.get("batteries"), list):
+            # An extra battery's inverter picked again (#442): the one controlled now is let go first, then shadow
+            from . import batteries as _bats
+
+            was_l, now_l = _bats.extras(overview.settings), _bats.extras({"batteries": body["batteries"]})
+            for part, a, b in zip(c.bat_parts(), was_l, now_l):
+                if a.get("soc") == b.get("soc") and (a.get("control_device") or None) != (b.get("control_device") or None) \
+                        and c.mode(part) == "control":
+                    await c.hand_back(part)
+                    c.set_mode(part, "shadow")
         if isinstance(body.get("things"), list):
             # A thing removed is a thing said no to: its device isn't offered again (#432, it came back as a suggestion)
             from . import things as _things

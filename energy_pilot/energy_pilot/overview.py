@@ -53,6 +53,10 @@ ROLES: dict[str, dict[str, Any]] = {
     "other_power": {"known": [], "class": "power", "words": []},
     "house_power": {"known": ["sensor.husets_forbrug_uden_bil", "sensor.ferroamp_consumption_power"], "class": "power", "words": ["house", "hus", "load", "forbrug", "consumption"]},
     "battery_power": {"known": ["sensor.growatt_sph_battery_power", "sensor.ferroamp_battery_power"], "class": "power", "words": ["battery_power", "batteri_effekt"]},
+    # A battery with no power sensor of its own, only "Battery Charge Power" and "Battery Discharge Power", both 0 or
+    # more (a Growatt SPH through SolaX Modbus, #442): the two picked instead - only when chosen
+    "battery_charge_power": {"known": [], "class": "power", "words": []},
+    "battery_discharge_power": {"known": [], "class": "power", "words": []},
     "battery_soc": {"known": ["sensor.growatt_sph_battery_state_of_charge", "sensor.ferroamp_system_state_of_charge"], "class": "battery", "words": ["state_of_charge", "soc", "battery_level"]},
     "grid_power": {"known": ["sensor.growatt_sph_grid_power", "sensor.ferroamp_grid_power"], "class": "power", "words": ["grid_power", "net_effekt", "grid"]},
     "ev_power": {"known": ["sensor.keba_p30_charging_power"], "class": "power", "words": ["charging_power", "ladeeffekt", "wallbox", "charger"]},
@@ -649,9 +653,20 @@ class Overview:
         except Exception:  # noqa: BLE001 - only a hint on the front page
             return None
 
+    def _chosen_battery_pair(self) -> tuple[str, str] | None:
+        """(charge, discharge) picked as two sensors under the battery's roles, both in Home Assistant (#442)."""
+        r = (getattr(self, "settings", None) or {}).get("roles") or {}
+        c, d = r.get("battery_charge_power"), r.get("battery_discharge_power")
+        if not (c and d):
+            return None
+        st = self.ha.states
+        return (c, d) if isinstance(c, str) and isinstance(d, str) and c and d and c != d and c in st and d in st else None
+
     def battery_pair(self) -> tuple[str, str] | None:
         """(charge, discharge) when the battery's power is two sensors that each show one way only - Fox ESS Modbus
         has "Battery Charge" and "Battery Discharge", both 0 or more. Then the power is charge less discharge."""
+        if (chosen := Overview._chosen_battery_pair(self)) and ((getattr(self, "settings", None) or {}).get("roles") or {}).get("battery_power") is None:
+            return chosen  # the two picked by the owner (#442: a Growatt SPH through SolaX Modbus)
         e = self.role("battery_power") or ""
         m = re.match(r"^(sensor\..*(?:battery|bat)_)(dis)?charge(_power)?$", e)  # Fox ESS cloud: "bat_charge_power" (#151)
         if not m:
@@ -790,10 +805,12 @@ class Overview:
         chosen = (self.settings.get("roles") or {}).get(name)
         states = self.ha.states
         if name in ("sell_price", "generator_switch", "generator_running", "other_power", "extra_load", "extra_load_power",
-                    "battery_cabinet_temp", "light_sensor") and not chosen:
+                    "battery_cabinet_temp", "light_sensor", "battery_charge_power", "battery_discharge_power") and not chosen:
             return None  # a changing feed-in price only when the user picks one
         if isinstance(chosen, list):  # several (solar arrays): the first stands for them where only one fits
             chosen = next((e for e in chosen if e in states), None)
+        if name == "battery_power" and chosen is None and (pair := self._chosen_battery_pair()):
+            return pair[0]  # charge and discharge picked as two sensors (#442): the charge one stands for both
         if chosen == "":
             return None  # switched off by the user
         if name == "battery_soc" and chosen in self._phones():
@@ -868,6 +885,8 @@ class Overview:
         chosen = (self.settings.get("roles") or {}).get(name)
         if chosen and not (name == "battery_soc" and chosen in self._phones()):
             return "chosen"
+        if name == "battery_power" and chosen is None and self._chosen_battery_pair():
+            return "chosen"  # as two sensors (#442)
         e = self.role(name)
         if e is None:
             if name == "house_power" and self.role("grid_power") and self.role("pv_power"):

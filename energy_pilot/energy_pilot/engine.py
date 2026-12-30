@@ -2729,6 +2729,24 @@ class Engine:
         fee = self.sell_fee()
         return {k: round(v - fee, 5) for k, v in out.items()} if fee else out
 
+    def sell_source(self) -> str:
+        """Where the feed-in price comes from, in sell_prices' order - said under "Automatic" in the settings (#444):
+        sensor, stromligning, deal (Belgium), market, tou, fixed (the typed price) or none (selling is off)."""
+        st = self.ov.settings
+        if self.ov.role("sell_price"):
+            return "sensor"
+        if not st.get("sell"):
+            return "none"
+        if st.get("sl_sell") and getattr(self, "sl_sell", None):
+            return "stromligning"
+        if (getattr(self, "be_deals", None) or {}).get(str(st.get("be_sell") or "")):
+            return "deal"
+        if st.get("sell_market") and self.market_spot():
+            return "market"
+        if (plan := self.tou_plan()) and plan.get("sell_periods"):
+            return "tou"
+        return "fixed"
+
     def market_spot(self) -> dict[datetime, float]:
         """The raw market price per kWh (no tax, no VAT) of Energy Pilot's own prices, by slot - empty without them."""
         out: dict[datetime, float] = {}

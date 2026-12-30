@@ -41,3 +41,12 @@ def test_only_sungrow_has_it_and_its_dark_hold_is_forced_stop():
     hs = dict((p, v) for p, _k, v in adapters.PROFILES["sungrow"]["hold_sun"])
     assert hs[r"select\..*ems_mode.*$"] == "Forced mode"
     assert sum(1 for p in adapters.PROFILES.values() if p.get("hold_dark")) == 1
+
+
+def test_sun_under_the_house_is_no_sun_to_spare():
+    """#434: 300 W of sun under a 900 W house charges nothing - Forced + Stop, until the sun is over the house."""
+    c, flow = _ctl(300)
+    flow["house"] = 900
+    assert not c._dark(now=0) and c._dark(now=700)
+    flow["pv"], flow["house"] = 1100, 900  # 200 W to spare: the sun can charge again
+    assert not c._dark(now=800)

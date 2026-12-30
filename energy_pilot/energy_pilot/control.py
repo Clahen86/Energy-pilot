@@ -173,7 +173,7 @@ SETTLE_S = {r"select\..*storage_control_mode$": 4}
 UNLOCK_SELECT = re.compile(r"select\..*(anker|solix).*operating_mode|select\..*operating_mode_device_runs_by_command")
 # An action that can never work on this install - not a cloud's hiccup (rate limit, no connection): only then is a
 # profile's "may_refuse" action left out from now on (growatt_server's time segment with a password login, #429)
-# A hold without sun (#434): under DARK_W for DARK_S is night, over LIGHT_W is day again
+# A hold without sun to spare (#434): the sun over the house under DARK_W for DARK_S, over LIGHT_W the sun can charge again
 DARK_W, LIGHT_W, DARK_S = 30, 100, 600
 SERVICE_GONE = re.compile(r"token authentication|not configured for actions|not a growatt device|"
                           r"(service|action) .*not found|unknown (service|action)", re.I)
@@ -208,6 +208,7 @@ class Controller:
         self.log: dict[str, deque] = {"battery": deque(maxlen=60), "car": deque(maxlen=60), "generator": deque(maxlen=60)}
         self.car_devices: dict[str, str | None] = {}  # the extra chargers' devices (car2, car3 …)
         self.bat_info: dict[str, dict[str, Any]] = {}  # the extra batteries' inverter: device, model, serial
+        self.bat_devices: dict[str, list[dict[str, Any]]] = {}  # the devices an extra battery's controls can come from (#442)
         self._sun_on_more: dict[str, bool] = {}
         self.more_why: dict[str, str] = {}
         self._sun_on = False  # the car is charging on the sun's surplus (for the start/stop margin)
@@ -1016,10 +1017,21 @@ class Controller:
             devs = getattr(self, "_devices", None) or {}
             # Its own device and the devices under it only - never another inverter's of the same integration: Growatt
             # Server gives an SPH no controls of its own, and a MIN's on the same account were taken for it (#428).
-            near = {dev} | {k for k, i in devs.items() if i.get("via_device_id") == dev} if dev else set()
-            same = plat and plat not in ("mqtt", "template") and plat != self.platforms.get("battery")
+            # Its device's parent too, when that one is no hub shared by several inverters (SolaX Modbus: an SPH's VPP
+            # controls on a device "connected via" it, #442) - or the device the owner picked for it (and those under it).
+            pick = bt.get("control_device") if isinstance(bt.get("control_device"), str) and bt.get("control_device") in devs else None
+            main_devs = {x for x in [getattr(self, "battery_device", None), (by_id.get(self.ov.role("battery_soc") or "") or {}).get("device_id")] if x}
+            near = batteries.control_near(devs, entities, dev, pick, main_devs)
+            if near and not near & main_devs:
+                # this battery's own inverter: its controls are never battery 1's too (the same integration found them
+                # for battery 1 - an SPH's VPP controls sat in a MIN's list, #442)
+                self.entities["battery"] = [e for e in self.entities.get("battery", []) if (by_id.get(e) or {}).get("device_id") not in near]
+            same = plat and plat not in ("mqtt", "template") and plat != self.platforms.get("battery") and not pick
             found = [e["entity_id"] for e in entities if not e.get("disabled_by") and e["entity_id"].split(".")[0] in ("select", "number", "switch", "button", "time")
-                     and ((dev and e.get("device_id") in near) or (same and e.get("platform") == plat and not (dev and e.get("device_id"))))]
+                     and ((near and e.get("device_id") in near) or (same and e.get("platform") == plat and not (dev and e.get("device_id"))))]
+            self.__dict__.setdefault("bat_devices", {})[part] = batteries.control_devices(devs, entities, plat, near)
+            if pick:
+                dev = pick  # its services and model are the picked device's
             d = devs.get(dev or "")
             # the owner's own name for the device first: two "Marstek Venus Modbus" told apart (#119)
             model = " ".join(dict.fromkeys(x for x in ((d or {}).get("name_by_user"), (d or {}).get("model"), (d or {}).get("model_id"), (d or {}).get("name")) if x)) or None
@@ -2880,11 +2892,15 @@ class Controller:
         return out
 
     def _dark(self, now: float | None = None) -> bool:
-        """No sun now: under DARK_W for DARK_S, until it is over LIGHT_W again (a margin, so it doesn't flip)."""
+        """No sun to spare now: the sun over the house under DARK_W for DARK_S, until it is over LIGHT_W again (a margin,
+        so it doesn't flip). The spare, not the sun: 300 W of sun under a 900 W house charges nothing either (#434)."""
         now = time.time() if now is None else now
-        pv = (self.ov.flow() or {}).get("pv")
+        f = self.ov.flow() or {}
+        pv = f.get("pv")
         if pv is None:
             return False  # no solar measured: the soft hold, as before
+        if f.get("house") is not None:
+            pv = float(pv) - max(0.0, float(f["house"]))
         if pv >= LIGHT_W:
             self._dark_since, self._is_dark = None, False
         elif pv < DARK_W:
@@ -4456,7 +4472,11 @@ class Controller:
                 prof = adapters.PROFILES.get(key or "") or {}
                 out[part].update(name=self._extra_battery(part).get("name") or "", profile={
                     "key": key, "name": prof.get("name"), "model": (self.bat_info.get(part) or {}).get("model"),
-                    "tested": bool(prof.get("tested")) if key else None, "check": self.check(part)})
+                    "tested": bool(prof.get("tested")) if key else None, "check": self.check(part),
+                    # which device its controls come from - the owner can pick another (#442)
+                    "devices": (self.__dict__.get("bat_devices") or {}).get(part) or [],
+                    "device": (self.bat_info.get(part) or {}).get("device") or "",
+                    "device_chosen": self._extra_battery(part).get("control_device") or None})
         out["guard"] = self.guarded()
         out["car_parts"] = self.car_parts()
         out["bat_parts"] = self.bat_parts()
