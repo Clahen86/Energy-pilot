@@ -30,6 +30,7 @@ def test_a_house_sensor_with_the_car_in_it_doesnt_fool_it():
 def test_learned_after_a_few_votes():
     votes: dict = {}
     t = 0.0
+    evgrid.watch(votes, FLOW, t)  # the first look only starts the steady time (#437)
     for _ in range(3):
         t += evgrid.VOTE_S
         evgrid.watch(votes, FLOW, t)
@@ -40,12 +41,13 @@ def test_learned_after_a_few_votes():
     assert evgrid.outside(votes)
     # a meter that sees the car gets "in" votes, and stays "in"
     votes2: dict = {}
+    evgrid.watch(votes2, {**FLOW, "grid": 6686}, 0.0)
     for i in range(5):
         evgrid.watch(votes2, {**FLOW, "grid": 6686}, (i + 1) * evgrid.VOTE_S)
     assert votes2.get("in") == 5 and not evgrid.outside(votes2)
-    # once flow() adds the car itself, no more votes
-    evgrid.watch(votes, {**FLOW, "ev_grid_added": True}, t + 10 * evgrid.VOTE_S)
-    assert votes["out"] == 4
+    # once flow() adds the car itself, the votes go on from the meter's own value (#437)
+    evgrid.watch(votes, {**FLOW, "grid": 6676, "grid_raw": 490, "ev_grid_added": True}, t + 10 * evgrid.VOTE_S)
+    assert votes["out"] == 5 and evgrid.outside(votes)
 
 
 def test_the_car_stays_under_the_fuse_when_the_meter_misses_it():

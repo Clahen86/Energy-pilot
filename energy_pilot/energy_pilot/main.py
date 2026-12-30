@@ -412,7 +412,11 @@ async def main() -> None:
                 f = overview.flow()
                 from . import evgrid as evgrid_mod
 
-                evgrid_mod.watch(engine.learning.state.setdefault("ev_grid", {}), f, __import__("time").time())  # #346
+                votes = engine.learning.state.setdefault("ev_grid", {})
+                was_out = votes.get("side") == "out"
+                evgrid_mod.watch(votes, f, __import__("time").time())  # #346
+                if was_out and votes.get("side") == "in":
+                    engine.learning.state.pop("grid_peak", None)  # learned wrong (#437): the highest buy had the car twice
                 try:  # the battery's own kWh counters, once they have shown they agree with its power (battcount.py)
                     counted = engine.batt_counters.step(ha.states, f.get("battery"), __import__("time").time(),
                                                         max(b.max_charge_kw, b.max_discharge_kw))
@@ -541,7 +545,9 @@ async def main() -> None:
                 else:
                     engine.cycles.reset()  # no measured grid this time: the point under way isn't whole
                 engine.batt_learn.see_temp(f.get("battery"), f.get("soc"), engine.battery_temp())
-                engine.grid_peak.see(now, f.get("grid"))
+                # the car added by what was learned, not the owner's "No": the meter's own value (#437 - a wrong "out"
+                # made a 23 kW "highest buy" on a 16 kW limit, and the note offered to clear the limit)
+                engine.grid_peak.see(now, f.get("grid_raw") if f.get("ev_grid_learned") else f.get("grid"))
                 engine.export_cap.see(now, f.get("grid"))
                 # The house's own history (used when HA keeps no statistics) - without a heat pump on its own meter.
                 engine.house_hist.see(now, engine.house_without_extra(f.get("house")))

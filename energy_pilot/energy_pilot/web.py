@@ -31,6 +31,17 @@ FRONTEND = Path(__file__).parent / "frontend"
 REPORT_URL = os.environ.get("EP_REPORT_URL", "https://ep-reports.clahen86.workers.dev")
 
 
+def _ev_grid_found(overview: Any) -> bool | None:
+    """What was learned of the grid meter and the car (evgrid.py): True = it sees the car, False = it doesn't, None =
+    not enough charging seen yet."""
+    from .evgrid import CLEAR, outside
+
+    votes = ((getattr(getattr(overview.engine, "learning", None), "state", None) or {}).get("ev_grid") or {}) if overview.engine else {}
+    if outside(votes):
+        return False
+    return True if int(votes.get("in") or 0) >= CLEAR else None
+
+
 def _meterless_ask(overview: Any, follow: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The battery stood still for 10 minutes while it should cover the house (checks.FollowWatch, only in control):
     for one that can follow the house itself (a Marstek), the question whether it has a meter of its own - with the
@@ -591,6 +602,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "candidates": once_a_minute("candidates", overview.candidates),
                                   "phase_ctl": _phase_ctl(),
                                   "ev_detected": overview.engine.ev_detected if overview.engine else None,
+                                  "ev_grid_found": _ev_grid_found(overview),  # does the grid meter see the car? (#437)
                                   "all_sensors": once_a_minute("all_sensors", overview.all_sensors),
                                   "battery_sign_found": overview.engine.sign_found() if overview.engine else None,
                                   "grid_sign_found": overview.grid_sign_found(),

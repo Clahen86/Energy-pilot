@@ -81,3 +81,13 @@ def test_victron_covers_only_the_house_while_the_car_charges_259():
     w = c.intents()["battery"]
     assert w["intent"] == "normal" and not c.car_hold and c.car_house_only
     assert w["ctx"]["max_power_w"] == 800  # 600 W house + a little margin, in 100 W steps
+
+
+def test_a_house_that_still_has_the_car_in_it_is_capped_without_it_437():
+    """#437: the house sensor had the car in it (not found as such): 11.8 kW house with a 9.8 kW car - the cap gave the
+    battery 10 kW for the car. A house as big as the charging car: the car is taken off, the safe side."""
+    c = _ctl(9800)
+    c.ov.settings = {"inverter_profile": "victron_ha", "car_not_battery": True}
+    c.ov.flow = lambda: {"soc": 50, "house": 11800, "pv": 0, "ev": 9800}
+    w = c.intents()["battery"]
+    assert c.car_house_only and w["ctx"]["max_power_w"] == 2200  # 2000 W house + margin, not 11.9 kW
