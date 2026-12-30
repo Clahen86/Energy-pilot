@@ -9,7 +9,9 @@ fixed one), with the same house, sun and grid charges; only the supplier's part 
 - Italy: every household offer on ARERA's Portale Offerte open data (it_offers.py).
 - The US: the utility's residential tariffs from OpenEI's Utility Rate Database (us_rates.py).
 Everywhere else: the house's own hourly price against a fixed price at the same average - does an hourly price
-(with Energy Pilot) pay here? Nothing to set; the user may pick their own deal (Denmark, UK) to see what they'd save.
+(with Energy Pilot) pay here? Nothing to set; the user may pick their own deal (Denmark, UK) to see what they'd save,
+or there give their own fixed price and monthly fee (#236): then that contract against the hourly price, with the
+battery just using the sun and with Energy Pilot steering it.
 Fetched once a week (deals) and once a day (prices); a source that changes or fails just shows nothing."""
 from __future__ import annotations
 
@@ -211,9 +213,64 @@ def _plan_cost(hours: list[Any], b: Any, end: float) -> tuple[list[float], float
     return [max(0.0, s.grid_kwh) for s in p.steps], -left * end
 
 
+def own_fixed(settings: dict[str, Any]) -> dict[str, float] | None:
+    """The user's own fixed contract (#236): price per kWh incl. VAT and the monthly fee - only where no deals are
+    known (the "flat" comparison). None when no price is set: then a fixed price at the same average is compared."""
+    try:
+        price = float(str(settings.get("tariff_own_price")).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(price) or price <= 0:
+        return None
+    try:
+        monthly = float(str(settings.get("tariff_own_monthly") or 0).replace(",", "."))
+    except (TypeError, ValueError):
+        monthly = 0.0
+    return {"price": price, "monthly": monthly if math.isfinite(monthly) and monthly > 0 else 0.0}
+
+
+def _own_compare(rows: list, plain: Any, n_days: int, own: dict[str, float]) -> dict[str, Any]:
+    """Three ways over the same hours (#236), each billed for what it buys and sells (the feed-in price as it was):
+    - own: the user's fixed contract, the battery planned for it,
+    - plain: the hourly price with the battery not following it (planned on flat prices: sun in, house out),
+    - hourly: the hourly price with Energy Pilot planning the battery for it.
+    The hours are the house's own hours (whatif.Hourly keeps whole hours: a quarter-hour price is in its hour's average)."""
+    from .engine import Hour, plan_battery
+
+    total = [r["price"] for _, r in rows]
+    sells = [r["sell"] for _, r in rows]
+    avg_buy, avg_sell = sum(total) / len(total), sum(sells) / len(sells)
+    # what is left in the battery at the end: the same worth in all three, so none wins by ending fuller
+    worth = median(total) * math.sqrt(plain.efficiency) if plain else 0.0
+
+    def cost(plan_buy: list[float], plan_sell: list[float], bill_buy: list[float]) -> float:
+        grid: dict[Any, float] = {}
+        left = 0.0
+        if plain:
+            hours = [Hour(t, p, s, r["house"], r["sun"]) for (t, r), p, s in zip(rows, plan_buy, plan_sell)]
+            pl = plan_battery(hours, plain.min_soc, plain, end_value=median(plan_buy) * math.sqrt(plain.efficiency), step_pct=2.0)
+            grid = {s.start: s.grid_kwh for s in pl.steps}
+            left = ((pl.steps[-1].soc_end if pl.steps else plain.min_soc) - plain.min_soc) / 100 * plain.capacity_kwh
+        money = 0.0
+        for (t, r), p, s in zip(rows, bill_buy, sells):
+            g = grid.get(t, r["house"] - r["sun"])  # an hour the plan left out (or no battery): use less sun
+            money += g * p if g > 0 else g * s
+        return money - left * worth
+
+    per_month, per_year = 30 / n_days, 365 / n_days
+    fixed = [own["price"]] * len(rows)
+    a = cost(fixed, sells, fixed) + own["monthly"] * n_days / 30
+    b = cost([avg_buy] * len(rows), [avg_sell] * len(rows), total)
+    c = cost(total, sells, total)
+    return {"days": n_days, "mode": "own", "own_price": round(own["price"], 4), "own_monthly": round(own["monthly"], 2),
+            "flat_price": round(avg_buy, 3),
+            "own": round(a * per_month), "plain": round(b * per_month), "hourly": round(c * per_month),
+            "year": {"own": round(a * per_year), "plain": round(b * per_year), "hourly": round(c * per_year)}}
+
+
 def compare(days: list, b: Any | None, tz: Any, offers: list[dict[str, Any]], spot: dict[str, float],
             current: str | None, uk_rates: dict[str, dict[str, float]] | None = None,
-            sched: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+            sched: list[dict[str, Any]] | None = None, own: dict[str, float] | None = None) -> dict[str, Any] | None:
     """Cost a month for each deal (and the user's own) on the last days, cheapest first."""
     from .engine import Hour
 
@@ -273,7 +330,9 @@ def compare(days: list, b: Any | None, tz: Any, offers: list[dict[str, Any]], sp
     elif sched and (sched := [d for d in sched if not d.get("index")]):  # Australia, Italy, the US (sched_price)
         # (an index-linked deal whose index wasn't found is left out: priced on its markup only it would look cheap)
         result["deals"] = _sched_deals(rows, sched, current, plain, n_days)
-    else:  # everywhere else: an hourly price against a fixed one at the same average
+    else:  # everywhere else: an hourly price against a fixed one at the same average - or the user's own (#236)
+        if own:
+            return _own_compare(rows, plain, n_days, own)
         flat = sum(total) / len(total)
         hourly = sum(k * p for k, p in zip(run(total), total))
         fixed = sum(k * flat for k in run([flat] * len(total)))
@@ -449,13 +508,13 @@ class Tariffs:
                              "url": "https://octopus.energy/smart/" if code.startswith(("AGILE", "GO", "COSY", "SNUG", "FLUX")) else "https://octopus.energy/"}
         return out
 
-    def compute(self, days: list, b: Any | None, tz: Any, current: str | None) -> dict[str, Any] | None:
+    def compute(self, days: list, b: Any | None, tz: Any, current: str | None, own: dict[str, float] | None = None) -> dict[str, Any] | None:
         uk = self.c.get("uk") or None
         if uk:
             # the house's hours are whole hours: the half-hours averaged
             uk = {k: {**v, "rates": _hourly(v["rates"])} for k, v in uk.items()}
         return compare(days, b, tz, self.offers() if self.c.get("spot") else [], self.c.get("spot") or {}, current, uk,
-                       self.c.get("sched") or None)
+                       self.c.get("sched") or None, own)
 
 
 def _gone(source: str) -> None:

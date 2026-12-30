@@ -1434,7 +1434,10 @@ class Engine:
         tf, hourly = getattr(self.ov, "tariffs", None), getattr(self.ov, "hourly", None)
         today = datetime.now(self.tz).date().isoformat()
         st = self.ov.settings
-        key = (today, st.get("tariff_current"))
+        from .tariffs import own_fixed
+
+        own = own_fixed(st)  # the user's own fixed price and fee (#236): a change is worked out again at once
+        key = (today, st.get("tariff_current"), tuple(sorted(own.items())) if own else None)
         if not tf or not hourly or getattr(self, "_tariff_key", None) == key:
             return
         self._tariff_key = key
@@ -1447,7 +1450,7 @@ class Engine:
             await tf.refresh(country, area, st.get("agile_region"), float(lat) if lat is not None else None,
                              float(lon) if lon is not None else None)
             b = self.settings(live=False) if (self.ov.flow() or {}).get("soc") is not None else None
-            tf.result = await asyncio.to_thread(tf.compute, hourly.days(today)[-30:], b, self.tz, st.get("tariff_current"))
+            tf.result = await asyncio.to_thread(tf.compute, hourly.days(today)[-30:], b, self.tz, st.get("tariff_current"), own)
         except Exception:  # noqa: BLE001 - a comparison never stops the plan
             _LOGGER.debug("Tariff comparison failed", exc_info=True)
 

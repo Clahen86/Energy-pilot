@@ -323,6 +323,8 @@ class Overview:
                          "planned_runs",
                          "control", "inverter_profile", "custom_profile", "battery_takeover", "ev_now", "ev_relay", "ev_target", "ev_limit", "ev_sun_target", "ev_trip", "ev_battery_kwh", "charger_phases", "ev_ready", "ev_ready_day", "ev_pause", "chargers_one", "car_not_battery", "supplier_ok", "supplier_car_ok", "not_twins", "ev_switch", "ev_phase_switch", "ev_current", "ev_car_max_kw",
                          "batteries", "battery_dismissed", "chargers", "charger_dismissed", "battery_targets", "manual", "car_manual", "tariff_current", "tariff_show",
+                         # the user's own fixed contract in the comparison (tariffs.own_fixed, #236)
+                         "tariff_own_price", "tariff_own_monthly",
                          # more cars than chargers (carlist.py)
                          "cars", "car_in", "car_in_manual", "car_in_sure", "car_in_unsure", "car_soc0", "profile_switched", "own_limits",
                          # the self-test and what was mended by itself (selftest.py, autofix.py)
