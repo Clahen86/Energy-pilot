@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.67.0 – 2026-12-30
+- Growatt WIT via the Growatt Modbus integration (0xAHA) is now supported: hold, charge from the grid, sell and back to normal – not yet tested on a real inverter (#444)
+- A chosen offer is used as the buy price when no price sensor is picked (Italy, Australia, USA). For Italy, grid fees and taxes are estimated (#439)
+
 ## 1.66.0 – 2026-12-30
 - The car's "at most … kWh per charge" field is back on cars without a battery level – it was gone since 1.61.0 (#445)
 - "Automatic" now says what it uses: the inverter found, or a warning that nothing was found and the battery isn't controlled; the sell price says whether it uses the market price or the fixed one (#444)
