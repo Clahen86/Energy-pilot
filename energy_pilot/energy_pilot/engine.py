@@ -475,10 +475,11 @@ AWAY_SHARE = 0.45  # a day using less than this share of a normal day's power: n
 AWAY_RUN = 2  # ... two such days in a row or more (a holiday, not one quiet Sunday)
 
 
-def without_away_days(rows: list[tuple[datetime, float]], tz: Any) -> list[tuple[datetime, float]]:
+def without_away_days(rows: list[tuple[datetime, float]], tz: Any, marked: Any = None) -> list[tuple[datetime, float]]:
     """The house's hours without the days nobody was home (a holiday): they taught the forecast a house that uses
     almost nothing, and the first week back was planned too low. Found from the use itself - no trackers needed;
-    the forecast for days away comes from away.py (the "Away" button)."""
+    the forecast for days away comes from away.py (the "Away" button). marked: the days the "Away" button was on
+    (away.days) - left out however much was used (#438)."""
     days: dict[Any, float] = {}
     count: dict[Any, int] = {}
     for t, kw in rows:
@@ -486,18 +487,17 @@ def without_away_days(rows: list[tuple[datetime, float]], tz: Any) -> list[tuple
         days[d] = days.get(d, 0.0) + (kw or 0.0)
         count[d] = count.get(d, 0) + 1
     full = sorted(d for d, n in count.items() if n >= 20)  # whole days only
-    if len(full) < 10:
-        return rows
-    normal = median(days[d] for d in full)
-    low = {d for d in full if days[d] < normal * AWAY_SHARE}
-    away = set()
-    for d in sorted(low):
-        run = [d]
-        while (n := run[-1] + timedelta(days=1)) in low:
-            run.append(n)
-        if len(run) >= AWAY_RUN:
-            away.update(run)
-    if not away or len(full) - len(away) < 7:
+    away = {d for d in (marked or ()) if d in count}
+    if len(full) >= 10:
+        normal = median(days[d] for d in full)
+        low = {d for d in full if days[d] < normal * AWAY_SHARE}
+        for d in sorted(low):
+            run = [d]
+            while (n := run[-1] + timedelta(days=1)) in low:
+                run.append(n)
+            if len(run) >= AWAY_RUN:
+                away.update(run)
+    if not away or len([d for d in full if d not in away]) < 7:
         return rows  # (most days "away": that is how this house is - kept)
     return [(t, kw) for t, kw in rows if (t.astimezone(tz).date() if t.tzinfo else t.date()) not in away]
 
@@ -2222,7 +2222,9 @@ class Engine:
                     rows = evsplit.subtract(rows, list((await self._all_cars(60)).items()))  # the cars are planned on their own
             rows = await self._minus_extra(rows, 60)  # the heat pump too, when it has its own meter
         rows = self._without_boosts(rows)
-        rows = without_away_days(rows, self.tz)
+        from . import away as _away
+
+        rows = without_away_days(rows, self.tz, _away.days(self.learning.state))
         if rows:
             self.house_rows = {t: kw for t, kw in rows}  # this home's own hours - the shared model's level (sharedmodel.py)
             self.profile = house_profile(rows, now)
@@ -3129,6 +3131,11 @@ class Engine:
         # Away (away.py - the "Away" button): the house only uses what runs by itself in those hours.
         from . import away as _away
 
+        try:
+            if _away.remember(L.state, self.ov.settings, now):
+                L.save()  # (a day away isn't learned from - kept even if Home Assistant restarts before the review, #438)
+        except Exception:  # noqa: BLE001 - never stops the plan
+            _LOGGER.debug("away day not remembered", exc_info=True)
         if (spans := _away.spans(self.ov.settings, now)) and (base := _away.standby(house)) is not None:
             hit = False
             for i, h in enumerate(hours):

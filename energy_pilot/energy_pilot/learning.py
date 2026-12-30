@@ -142,9 +142,14 @@ class Learning:
             return None
         exp = self._expected(key)
         report: dict[str, Any] = {"day": key}
+        # A day the "Away" button was on (away.remember): the house used only what runs by itself, against a forecast
+        # of a normal day - no measure of the house forecast, and nothing it learns from (#438).
+        away = key in {str(d) for d in (self.state.get("away_days") or [])}
+        if away:
+            report["away"] = True
         # How good were the forecasts?
         h_err = [abs(exp[h]["house"] - house[h]) for h in exp if h in house and exp[h].get("house") is not None]
-        if h_err:
+        if h_err and not away:
             report["house_error"] = round(mean(h_err), 3)
             margin = sorted(h_err)[int(len(h_err) * 0.7)] if len(h_err) > 3 else mean(h_err)
             self.state["house_margin"] = round(0.8 * self.margin + 0.2 * margin, 3)
@@ -205,6 +210,8 @@ class Learning:
             report.update(saving=round(p.saving + stored, 2), stored=stored, cost=p.cost, cost_without=p.cost_without, best_factor=best)
         # Both ways of forecasting, each against what really happened (for the blend).
         for kind, real in (("house", house), ("sun", self.unlimited(pv))):
+            if kind == "house" and away:
+                continue
             for way, col in (("simple", f"{kind}_s"), ("ml", f"{kind}_m")):
                 pairs = [(exp[h][col], real[h]) for h in exp if h in real and exp[h].get(col) is not None
                          and (kind == "house" or (exp[h].get("sun_s") or 0) > 0.05 or real[h] > 0.05)]
@@ -214,7 +221,7 @@ class Learning:
         # very same hours - the move earns its say only by hitting better here (blend.Mixer.update_common).
         both = [(exp[h]["house_l"], exp[h]["house_cb"], house[h]) for h in exp if h in house
                 and exp[h].get("house_l") is not None and exp[h].get("house_cb") is not None]
-        if len(both) >= 6:
+        if len(both) >= 6 and not away:
             report["house_err_own"] = round(mean(abs(o - r) for o, _m, r in both), 3)
             report["house_err_moved"] = round(mean(abs(m - r) for _o, m, r in both), 3)
         # Plan against what happened, hour by hour - the "Plan vs. real" chart. Only the newest day keeps them.
@@ -227,8 +234,11 @@ class Learning:
         report["hours"] = rows
         from . import tune
 
-        tune.keep(self.state, key, rows)
+        if not away:  # (the nightly test replays the house's real days - a day away isn't one)
+            tune.keep(self.state, key, rows)
         report["accuracy"] = accuracy(rows)
+        if away:
+            report["accuracy"]["house"] = None
         old = [{k: v for k, v in r.items() if k != "hours"} for r in (self.state.get("reports") or [])[-29:]]
         self.state["reports"] = old + [report]
         self.state["reviewed"] = key

@@ -124,3 +124,25 @@ def in_spans(events: list[tuple[datetime, datetime]], start: datetime, end: date
     """The slot lies mostly in one of the periods."""
     half = (end - start) / 2
     return any(min(b, end) - max(a, start) >= half for a, b in events)
+
+
+REMEMBER_DAYS = 120  # the days away are remembered this long (ended periods drop out of the settings at once)
+
+
+def remember(state: dict[str, Any], settings: dict[str, Any] | None, now: datetime) -> bool:
+    """Write down today as a day away while a period is under way (the day you left and the day home count too):
+    the nightly review and the house forecast's learning leave those days out (#438). True when a new day was added."""
+    if current(settings, now) is None and not in_spans(spans(settings, now), now, now + timedelta(minutes=1)):
+        return False
+    today = now.date().isoformat()
+    seen = [str(d) for d in (state.get("away_days") or []) if _day(d)]
+    if today in seen:
+        return False
+    cut = (now.date() - timedelta(days=REMEMBER_DAYS)).isoformat()
+    state["away_days"] = sorted(d for d in set(seen + [today]) if d >= cut)
+    return True
+
+
+def days(state: dict[str, Any] | None) -> set[date]:
+    """The days remembered as away (remember)."""
+    return {d for v in ((state or {}).get("away_days") or []) if (d := _day(v)) is not None}
