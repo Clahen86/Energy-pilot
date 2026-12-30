@@ -595,14 +595,17 @@ class SelfTest:
         # (Marstek's "+ discharging", #110) - turned round, and the step watched again; kept only if it then passes.
         bw = (f or {}).get("battery") or 0
         if part == "battery" and intent in ("charge", "export") and not reg_refused and f \
-                and (bw <= -300 if intent == "charge" else bw >= 300) and self.ov.settings.get("battery_sign") not in (1, -1) \
+                and (bw <= -300 if intent == "charge" else bw >= 300) \
                 and not (hasattr(self.ov, "battery_pair") and self.ov.battery_pair()):
+            # also a direction set by hand: kept turned only when the step then passes - a Growatt MIN charged 1317 W
+            # while read as -1319 W with "reversed" chosen, every test failed on it (#441)
+            was = self.ov.settings.get("battery_sign")
             self.ov.save({"battery_sign": -self.ov.battery_sign()})
             ok, f = await self._watch(check, wait_s, base)
             if ok:
                 self._result(part, intent, "fixed", entity=self.ov.role("battery_power"), option_from="+", option_to="-")
                 return
-            self.ov.save({"battery_sign": None})
+            self.ov.save({"battery_sign": was})
             if self._stop:
                 return
         # The battery already discharged but nothing was sold: the control worked, selling is limited in the inverter

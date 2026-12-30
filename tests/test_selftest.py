@@ -157,3 +157,17 @@ def test_no_controls_names_what_is_missing():
     run(t)
     hold = next(r for r in store["selftest"]["results"] if r["step"] == "hold")
     assert hold["why"] == "no_controls" and hold["missing"] == ["battery hold mode"]
+
+
+def test_a_direction_chosen_the_wrong_way_is_turned_round_too_441():
+    """#441: "reversed" was chosen, but the Growatt MIN's sensor counts the other way: it charged 1317 W read as -1319 W."""
+    t, inv, store = make({"Self Use": 0, "Battery Hold": 0, "Force Charge": 900, "Force Discharge": -800}, OPTS, STEPS)
+    raw = inv.flow
+    store["battery_sign"] = -1
+    t.ov.settings["battery_sign"] = -1
+    t.ov.battery_sign = lambda: store.get("battery_sign") or 1
+    t.ov.role = lambda _r: "sensor.min_battery_power"
+    t.ov.flow = lambda: {**raw(), "battery": raw()["battery"] * t.ov.battery_sign()}
+    run(t)
+    charge = next(r for r in store["selftest"]["results"] if r["step"] == "charge")
+    assert charge["result"] == "fixed" and store["battery_sign"] == 1
