@@ -80,6 +80,13 @@ class Rival:
         s["pw"] += price * hours
         s["sw"] += (sell or 0.0) * hours
         s["cost"] += g * price if g > 0 else g * (sell or 0.0)
+        batt = flow.get("battery")
+        if batt is not None:
+            # what really went into and out of the battery (AC side, + charging): its wear is counted on the own side
+            # the same way the plan pays it (#237)
+            s["bin"] = s.get("bin", 0.0) + max(0.0, batt) / 1000 * hours
+            s["bout"] = s.get("bout", 0.0) + max(0.0, -batt) / 1000 * hours
+            s["bh"] = s.get("bh", 0.0) + hours
         if cur.get("soc0") is None:
             cur["soc0"] = soc
         cur["soc1"] = soc
@@ -116,11 +123,16 @@ class Rival:
         rows = [r for r in shown if not r.get("skip")]
         own, ep = sum(r["own"] for r in rows), sum(r["ep"] for r in rows)
         return {"own": round(own, 2), "ep": round(ep, 2), "diff": round(sum(r["diff"] for r in rows), 2),
-                "days": len(rows), "last": shown[-7:]}
+                "days": len(rows), "last": shown[-7:],
+                # the battery's wear in the two bills (#237): the same wear per kWh on both sides
+                "own_wear": round(sum(r.get("own_wear") or 0.0 for r in rows), 2),
+                "ep_wear": round(sum(r.get("ep_wear") or 0.0 for r in rows), 2),
+                "wear_days": sum(1 for r in rows if r.get("wear") == "both")}
 
 
 def compare(cur: dict[str, Any], b: Any) -> dict[str, float] | None:
-    """{"own", "ep", "diff"} for one day, or None (not whole, not in shadow, no battery)."""
+    """{"own", "ep", "diff", "own_wear", "ep_wear", "own_kwh", "ep_kwh", "wear"} for one day, or None (not whole, not
+    in shadow, no battery). wear: "both" - the battery's wear is in both bills; "none" - in neither (not measured)."""
     from .engine import Hour, plan_battery
 
     slots = cur.get("slots") or {}
@@ -128,7 +140,8 @@ def compare(cur: dict[str, Any], b: Any) -> dict[str, float] | None:
         return None
     if not b or not getattr(b, "capacity_kwh", 0):
         return None
-    hours, own = [], 0.0
+    hours, own, moved, measured, ticked = [], 0.0, 0.0, 0.0, 0.0
+    one_way = math.sqrt(max(0.5, min(1.0, float(b.efficiency or 1.0))))
     for k, s in sorted(slots.items()):
         if s["h"] <= 0:
             continue
@@ -137,6 +150,11 @@ def compare(cur: dict[str, Any], b: Any) -> dict[str, float] | None:
         hours.append(Hour(datetime.fromisoformat(k), s["pw"] / s["h"], s["sw"] / s["h"], max(0.0, s["use"] * f),
                           max(0.0, s["sun"] * f), SLOT_MIN / 60))
         own += s["cost"] * f
+        ticked += s["h"]
+        if s.get("bh"):
+            # kWh in and out of the cells, as the plan counts them: in after the loss on the way in, out before it
+            moved += (s.get("bin", 0.0) * one_way + s.get("bout", 0.0) / one_way) * (SLOT_MIN / 60) / s["bh"]
+            measured += s["bh"]
     if not hours:
         return None
     worth = median(h.price for h in hours) * math.sqrt(max(0.5, b.efficiency))  # a kWh left at the end, used later
@@ -146,8 +164,19 @@ def compare(cur: dict[str, Any], b: Any) -> dict[str, float] | None:
         return None
     left_own = (float(cur["soc1"]) - start) / 100 * b.capacity_kwh
     left_ep = (plan.steps[-1].soc_end - start) / 100 * b.capacity_kwh
-    own_net, ep_net = own - left_own * worth, plan.cost - left_ep * worth
+    # Battery wear counted alike on both sides (#237): the plan's cost pays every kWh in or out of the battery; the own
+    # plan's measured bill paid none. With the battery's power measured (nearly) all day its kWh in and out pay the same
+    # wear; without it the wear is taken out of the plan's side too, so neither side pays it.
+    wear = float(getattr(b, "wear", 0.0) or 0.0)
+    ep_kwh = sum(abs(st.soc_end - st.soc_start) for st in plan.steps) / 100 * b.capacity_kwh
+    ep_wear = ep_kwh * wear
+    both = wear > 0 and ticked > 0 and measured >= 0.9 * ticked
+    own_wear = moved * wear if both else 0.0
+    plan_cost = plan.cost if both or wear <= 0 else plan.cost - ep_wear
+    own_net, ep_net = own + own_wear - left_own * worth, plan_cost - left_ep * worth
     diff = own_net - ep_net
     if diff > 0:
         diff *= FORESIGHT  # the plan saw the whole day: its edge counted a fifth lower
-    return {"own": round(own_net, 2), "ep": round(own_net - diff, 2), "diff": round(diff, 2)}
+    return {"own": round(own_net, 2), "ep": round(own_net - diff, 2), "diff": round(diff, 2),
+            "own_wear": round(own_wear, 2), "ep_wear": round(ep_wear if both else 0.0, 2),
+            "own_kwh": round(moved, 1), "ep_kwh": round(ep_kwh, 1), "wear": "both" if both else "none"}
