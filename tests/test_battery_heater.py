@@ -68,8 +68,8 @@ def test_cold_share_uses_the_chosen_role():
 
     bl = BatteryLearner({})
     for _ in range(20):
-        bl.see_temp(5000, 50, 20.0)
-        bl.see_temp(2500, 50, 1.0)
+        bl.see_temp(5000, 50, 20.0, full=True)
+        bl.see_temp(2500, 50, 1.0, full=True)
     assert bl.cold_share(eng.battery_temp()) == 0.5
 
 

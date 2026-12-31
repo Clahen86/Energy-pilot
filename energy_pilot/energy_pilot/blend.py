@@ -440,6 +440,39 @@ def temp_band(temp: float) -> str:
     return "cold" if temp < 5 else "cool" if temp < 15 else "warm"
 
 
+TEMP_KEY = "temp_w2"  # full-power charging per temperature band: [[time, W], ...]
+TEMP_KEPT = 60
+TEMP_SURE = 15  # full-power charges in a band (and warm) before it is believed
+TEMP_DAYS = 30  # older ones are let go: a band proven slow is looked at again at full power
+FULL_ASK = 0.9  # asked for at least this share of the uncapped charge power: the battery, not we, set the pace
+
+
+def full_ask(intent: str | None, ctx: dict[str, Any] | None, full_kw: float | None, mode: str | None,
+             pv: float | None, house: float | None) -> bool:
+    """Was the battery free to charge as hard as it can (#452)? Energy Pilot controlling it and asking a grid charge
+    of (nearly) the whole uncapped power - or more sun over the house than that power, with no limit of ours on the
+    charging. A slow charge the plan asked for, a calm ramp, a fuse or import limit, the sun falling short: the
+    battery's own limit isn't what was seen."""
+    if not full_kw or full_kw <= 0:
+        return False
+    full_w = full_kw * 1000
+    ctx = ctx or {}
+    if ctx.get("no_charge") or ctx.get("sell_sun") or ctx.get("sun_car"):
+        return False
+    mc = ctx.get("max_charge_w")
+    if mc is not None and float(mc) < FULL_ASK * full_w:
+        return False  # a charge limit of ours below its power
+    if mode == "control" and intent == "charge":
+        try:
+            return float(ctx.get("power_kw") or 0) * 1000 >= FULL_ASK * full_w
+        except (TypeError, ValueError):
+            return False
+    if mode == "control" and intent not in ("normal", "charge"):
+        return False  # held, selling: what it takes is ours
+    # The sun: only a clear surplus over the charge power - the battery's own pace, whatever the mode
+    return pv is not None and house is not None and float(pv) - float(house) >= 1.1 * full_w
+
+
 TAPER_BANDS = (98, 95, 90, 85)  # levels where charging is watched on its own (highest first)
 
 
@@ -464,6 +497,8 @@ class BatteryLearner:
         self.s.setdefault("in_pp", [])
         self.s.setdefault("out_pp", [])
         self.s.setdefault("seg", None)
+        # temp_w (before 1.69) counted every charge, Energy Pilot's own slow ones too - it taught itself a cold battery
+        self.s.pop("temp_w", None)
 
     def see(self, batt_w: float | None, soc: float | None, hours: float, capacity: float | None = None,
             packs: list[dict[str, Any]] | None = None, ratio: tuple[float, float] | None = None) -> None:
@@ -518,24 +553,51 @@ class BatteryLearner:
             self.s.setdefault("charge_w", {})
             self.s["charge_w"][key] = (self.s["charge_w"].get(key) or [])[-59:] + [round(batt_w)]
 
-    def see_temp(self, batt_w: float | None, soc: float | None, temp: float | None) -> None:
-        """How hard it charges when cold, cool and warm (below the levels where it slows down when nearly full)."""
-        if batt_w is None or soc is None or temp is None or batt_w <= 300 or soc >= 85:
+    def see_temp(self, batt_w: float | None, soc: float | None, temp: float | None, full: bool = False,
+                 now: float | None = None) -> None:
+        """How hard it charges when cold, cool and warm (below the levels where it slows down when nearly full).
+        Only a charge nothing of ours or the sun's held back counts (full, see full_ask): Energy Pilot's own slower
+        charging - asked for because of what was learned - was learned again as a battery that can't, and a cool
+        battery ended at a fifth of its power (#452)."""
+        if not full or batt_w is None or soc is None or temp is None or batt_w <= 300 or soc >= 85:
             return
         band = temp_band(temp)
-        tw = self.s.setdefault("temp_w", {})
-        tw[band] = (tw.get(band) or [])[-59:] + [round(batt_w)]
+        tw = self.s.setdefault(TEMP_KEY, {})
+        t = time.time() if now is None else now
+        tw[band] = (tw.get(band) or [])[-(TEMP_KEPT - 1):] + [[round(t), round(batt_w)]]
 
-    def cold_share(self, temp: float | None) -> float:
-        """The share of its charge power it really takes at this temperature - from the hardest charging seen when
-        warm against when this cold. 1 when warm, unknown, or not seen enough yet. An indoor battery stays at 1."""
+    def _temp_seen(self, band: str, now: float | None = None) -> list[float]:
+        """The full-power charging seen in this band in the last TEMP_DAYS days (older ones may be another season)."""
+        t = time.time() if now is None else now
+        return sorted(float(x[1]) for x in (self.s.get(TEMP_KEY) or {}).get(band) or []
+                      if isinstance(x, (list, tuple)) and len(x) == 2 and t - float(x[0]) <= TEMP_DAYS * 86400)
+
+    def cold_share(self, temp: float | None, now: float | None = None) -> float:
+        """The share of its charge power it really takes at this temperature - from the hardest full-power charging
+        seen warm against seen this cold. 1 when warm, unknown, or not proven yet. An indoor battery stays at 1."""
         if temp is None or (band := temp_band(temp)) == "warm":
             return 1.0
-        tw = self.s.get("temp_w") or {}
-        warm, here = sorted(tw.get("warm") or []), sorted(tw.get(band) or [])
-        if len(warm) < 15 or len(here) < 15:
+        warm, here = self._temp_seen("warm", now), self._temp_seen(band, now)
+        if len(warm) < TEMP_SURE or len(here) < TEMP_SURE:
             return 1.0
         return round(max(0.2, min(1.0, here[int(len(here) * 0.9)] / warm[int(len(warm) * 0.9)])), 2)
+
+    def temp_info(self, now: float | None = None) -> dict[str, Any]:
+        """For the diagnostics: per band how many full-power charges were seen, and why its share is what it is."""
+        out = {}
+        for band in ("cold", "cool", "warm"):
+            n = len(self._temp_seen(band, now))
+            if band == "warm":
+                why = "reference"
+            elif n < TEMP_SURE:
+                why = "few"
+            elif len(self._temp_seen("warm", now)) < TEMP_SURE:
+                why = "few_warm"
+            else:
+                why = "learned"
+            out[band] = {"n": n, "why": why}
+        out["need"] = TEMP_SURE
+        return out
 
     def days_since_full(self) -> float:
         """Days since the battery was last full - 0 until it has been watched for a while (no full charge at once)."""

@@ -449,7 +449,11 @@ async def main() -> None:
                         # each charger its own charge (#274): the first takes what's left of the cars' power together
                         first = float(f.get("ev") or 0.0) - sum(float(c.get("power") or 0.0) for c in more)
                         parts = [("car", main_name, max(0.0, first), f.get("plug"))]
-                        parts += [(f"car{i + 2}", str(c.get("name") or ""), c.get("power"), c.get("plug")) for i, c in enumerate(more)]
+                        from .carlist import GUEST_NAME, car_in as _car_in, is_guest
+
+                        # a guest in an extra charger is counted as "Gæst", not under the charger's car (#352)
+                        parts += [(f"car{i + 2}", GUEST_NAME if is_guest(_car_in(st, f"car{i + 2}")) else str(c.get("name") or ""),
+                                   c.get("power"), c.get("plug")) for i, c in enumerate(more)]
                         engine.uselog.tick_all(now, f, price, sell, parts)
                     else:
                         engine.uselog.tick(now, f, price, sell, main_name)
@@ -476,8 +480,9 @@ async def main() -> None:
                 if done and carlist.cars(st) and (learned := carlist.learn(st, done)):
                     overview.save(learned)  # what each car takes, from charges where it was sure which car it was
                 await carlist.refresh_levels(ha, st, plugged, engine)  # a sleepy car's level asked for at 5 and 15 min
+                homes = carlist.homes(st, getattr(controller, "_ent_reg", None) or {}, ha.states) if carlist.cars(st) else {}
                 if moved := carlist.assign(st, ha.states, plugged, {p: watch.now_kw(p) for p in plugged},
-                                           {p: watch.kwh.get(p, 0.0) for p in plugged}):
+                                           {p: watch.kwh.get(p, 0.0) for p in plugged}, home=homes):
                     overview.save(moved)
                     engine.run_soon()  # another car: its level, target and ready time - a new plan now
                 own_w = None if f.get("ev") is None else f["ev"] - sum((c.get("power") or 0.0) for c in extra)
@@ -545,7 +550,17 @@ async def main() -> None:
                     engine.cycles.see(__import__("time").time(), {**f, "has": has}, engine.ac_steps.share_out)  # whole points
                 else:
                     engine.cycles.reset()  # no measured grid this time: the point under way isn't whole
-                engine.batt_learn.see_temp(f.get("battery"), f.get("soc"), engine.battery_temp())
+                # only a charge at the battery's own pace (blend.full_ask): its slow charging asked by us isn't learned (#452)
+                try:
+                    from .blend import full_ask as _full_ask
+
+                    lb = (controller.last.get("battery") if hasattr(controller, "last") else None) or {}
+                    b_now = engine.settings()
+                    free = _full_ask(lb.get("intent"), lb.get("ctx"), b_now.full_charge_kw or b_now.max_charge_kw,
+                                     controller.mode("battery"), f.get("pv"), f.get("house"))
+                except Exception:  # noqa: BLE001 - not learned this time
+                    free = False
+                engine.batt_learn.see_temp(f.get("battery"), f.get("soc"), engine.battery_temp(), full=free)
                 # the car added by what was learned, not the owner's "No": the meter's own value (#437 - a wrong "out"
                 # made a 23 kW "highest buy" on a 16 kW limit, and the note offered to clear the limit)
                 engine.grid_peak.see(now, f.get("grid_raw") if f.get("ev_grid_learned") else f.get("grid"))

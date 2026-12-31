@@ -241,6 +241,7 @@ class Battery:
     at: tuple = ()  # (datetime, soc %): at least this much at that very time (a storm coming: storm.py)
     force: dict = field(default_factory=dict)  # "YYYY-MM-DDTHH" -> "charge" / "sell" / "hold": the user's own hours
     calm: bool = False  # the charge power is set by Energy Pilot (not only on and off): charge calmly (CALM)
+    full_charge_kw: float | None = None  # the charge power before the cold's share (blend.full_ask, #452); None = max_charge_kw
 
 
 GENTLE = 0.0015  # gentle charging: the extra per kWh is 2 x GENTLE x kW of the typical price (1.8 % at 6 kW)
@@ -1656,12 +1657,16 @@ class Engine:
             own = None
         charge, discharge = batteries.main_kw(s, top, own)
         # A cold battery charges slower (learned from its own temperature): the plan counts on what it really takes.
+        # Only once it has seen the battery charge slower at full power asked (blend.full_ask): its own slow charging
+        # isn't learned back as a cold battery (#452).
+        full_charge = charge
         charge *= self.batt_learn.cold_share(self.battery_temp())
 
         if more := batteries.extras(s):
             # More than one battery: planned as one, everything added up.
             cap = self.ov.main_battery_kwh() + sum(float(b.get("kwh") or 10) for b in more)
             charge += sum(float(b.get("charge_kw") or 3) for b in more)
+            full_charge += sum(float(b.get("charge_kw") or 3) for b in more)
             discharge += sum(float(b.get("discharge_kw") or b.get("charge_kw") or 3) for b in more)
         targets = battery_targets(s)
         from . import storm as _storm
@@ -1685,6 +1690,7 @@ class Engine:
         return Battery(
             capacity_kwh=cap,
             max_charge_kw=charge,
+            full_charge_kw=full_charge,
             max_discharge_kw=discharge,
             min_soc=min_soc, max_soc=max_soc, grid_charge=grid, import_limit_kw=float(s["import_limit_kw"]) if s.get("import_limit_kw") else None,
             quiet=frozenset(self.quiet_hours("battery")),
@@ -3004,7 +3010,8 @@ class Engine:
         except Exception:  # noqa: BLE001
             shared = ()
         return {"taper": [list(x) for x in (own or shared)], "shared": bool(shared and not own),
-                "cold": self.batt_learn.cold_share(2.0), "cool": self.batt_learn.cold_share(10.0), "temp": self.battery_temp()}
+                "cold": self.batt_learn.cold_share(2.0), "cool": self.batt_learn.cold_share(10.0), "temp": self.battery_temp(),
+                "bands": self.batt_learn.temp_info()}  # full-power charges seen per band, and why the share is 1
 
     def blend_info(self) -> dict[str, Any]:
         """Who decides now, and how well each one hits."""
