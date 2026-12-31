@@ -859,7 +859,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         from . import carlist
 
         car = carlist.car_in(overview.settings, "car")
-        if car is not None:  # more cars than chargers: ready, at most, target and trip belong to the car in it
+        if car is not None and not carlist.is_guest(car):  # more cars than chargers: ready, at most, target and trip belong to the car in it
             mine = {}
             if "ready" in body:
                 mine["ready"] = str(body.pop("ready"))[:5] or None
@@ -958,7 +958,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         from . import carlist
 
         car = carlist.car_in(overview.settings, f"car{int(body['n'])}")
-        if car is not None:  # the car's own settings go with the car, not the charger
+        if car is not None and not carlist.is_guest(car):  # the car's own settings go with the car, not the charger (a guest: the charger's)
             mine = {}
             if "ready" in body:
                 mine["ready"] = str(body.pop("ready"))[:5] if body.get("ready") else None
@@ -1010,6 +1010,8 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         part, want = str(body.get("part") or "car"), str(body.get("car") or "")
         lst = carlist.cars(overview.settings)
         car = next((c for c in lst if c["id"] == want), None) or next((c for c in lst if (c.get("name") or "") == want), None)
+        if car is None and lst and want == carlist.GUEST:
+            car = {"id": carlist.GUEST}  # a guest (#352): a car not on the list, until it is unplugged
         from .chargers import extras
 
         parts = ["car"] + [f"car{i + 2}" for i in range(len(extras(overview.settings)))]

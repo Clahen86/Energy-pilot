@@ -2714,8 +2714,8 @@ function manButtons(h) {
 // The car's own hour: always charge here, or never - Automatic gives it back to the plan. Each charger its own row.
 function carManButtons(h) {
   if (new Date(h.t).getTime() + 3600e3 <= Date.now()) return "";
-  const parts = [...(data.ev ? [{ part: "car", name: data.ev.car?.name || "" }] : []),
-    ...(data.cars || []).map((c) => ({ part: `car${c.n}`, name: c.name || "" }))];
+  const parts = [...(data.ev ? [{ part: "car", name: data.ev.car?.guest ? guestName() : data.ev.car?.name || "" }] : []),
+    ...(data.cars || []).map((c) => ({ part: `car${c.n}`, name: c.car?.guest ? guestName() : c.name || "" }))];
   const many = parts.length > 1;
   return parts.map(({ part, name }) => {
     const cur = (h.car_man || {})[part];
@@ -4091,10 +4091,10 @@ function readyDays(sel) {
 // The plan's hours add all cars together, so a card or a plan row asks these which car it was.
 function carSlots() {
   const e = data?.engine || {}, ev = data?.ev, k = T.chg || {};
-  const main = (ev?.car?.choices || []).find((c) => c.id === ev.car.id)?.name || ev?.name || "";
+  const main = ev?.car?.guest ? guestName() : (ev?.car?.choices || []).find((c) => c.id === ev.car.id)?.name || ev?.name || "";
   const one = (p, name) => ({ name, m: (p?.slot_min || e.car?.slot_min || 60) * 60000,
     ts: (p?.hours || []).map((t) => new Date(t).getTime()).sort((a, b) => a - b) });
-  return [one(e.car, main), ...(data?.flow?.cars || []).map((x, i) => one((e.cars || [])[i], x.name || `${k.car || ""} ${i + 2}`.trim()))];
+  return [one(e.car, main), ...(data?.flow?.cars || []).map((x, i) => one((e.cars || [])[i], data?.cars?.[i]?.car?.guest ? guestName() : x.name || `${k.car || ""} ${i + 2}`.trim()))];
 }
 // The night ahead on a car's card: prices as bars, this car's own slots in pink, a flag at "ready"
 function carNight(hrs, own, ready, C) {
@@ -4410,7 +4410,9 @@ function carCard(ev, f, X = null, K = null) {
     ev.ready != null ? `<div class="evrow"><div class="t"><b>${T.readyAt}</b><span>${T.xChargedBy}</span></div><div class="evpair"><select class="evtime" data-ev="readyday" aria-label="${esc((RDAY[L] || RDAY.en).day)}">${readyDays(ev.ready_day)}</select><input type="time" class="evtime rtn" data-ev="ready" value="${esc(String(ev.ready).slice(0, 5))}"></div></div>
       ${data.engine?.car?.waits ? `<div class="muted" style="margin:-4px 0 8px">${esc((RDAY[L] || RDAY.en).wait)}</div>` : ""}` : "",
     ev.soc_known ? evSocHtml(ev, true) : "",
-    ev.cap != null && !ev.soc_known ? evFullRow(ev, `data-ev="full"`, `<div class="range"><input type="range" min="0" max="${ev.cap_max || 100}" step="1" value="${ev.cap}" data-ev="cap"><b id="capv" class="rtn">${num(ev.cap, 0)} kWh</b></div>`) : ""].join("");
+    // never set (#451): an empty kWh field like the extra chargers' - not no field at all
+    ev.soc_known ? "" : evFullRow(ev, `data-ev="full"`, ev.cap != null ? `<div class="range"><input type="range" min="0" max="${ev.cap_max || 100}" step="1" value="${ev.cap}" data-ev="cap"><b id="capv" class="rtn">${num(ev.cap, 0)} kWh</b></div>`
+      : `<span class="unitin"><input class="numin" type="number" step="1" min="0" data-ev="cap" value="" placeholder="20"><i>kWh</i></span>`)].join("");
   const P = T_PAUSE[L] || T_PAUSE.en, stopIc = `<svg viewBox="0 0 24 24" width="16" height="16"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
   // "Stop" while it charges by plan or sun (#241) - until it is unplugged, or the plan is resumed
   const btn = ev.manual != null && !ev.manual && ev.paused ? `<div class="muted" style="margin:10px 0 0">${esc(P.paused)}</div><button class="evnow on" data-ev="pause" data-on="0">${esc(P.resume)}</button>`
@@ -4968,12 +4970,12 @@ function usesCard() {
   const when = (r) => r.start ? `${day(r.start)} ${hm2(r.start)}–${day(r.start) === day(r.end) ? "" : day(r.end) + " "}${hm2(r.end)}` : day(r.end);
   const rows = u.runs.map((r) => {
     const src = [r.sun >= 0.05 ? `${Math.round(r.sun * 100)} % ${x.sun}` : "", r.batt >= 0.05 ? `${Math.round(r.batt * 100)} % ${x.batt}` : ""].filter(Boolean).join(" · ");
-    return `<tr><td>${esc(when(r))}</td><td>${esc(r.kind === "car" ? (r.name || x.car) : (r.name || "–"))}</td><td>${num(r.kwh, 1)} kWh</td><td>${kr(r.cost)}${r.avg != null ? `<br><span class="muted">${kr(r.avg)}/kWh</span>` : ""}</td><td class="muted">${esc(src)}</td></tr>`;
+    return `<tr><td>${esc(when(r))}</td><td>${esc(r.kind === "car" ? (carNameOf(r.name) || x.car) : (r.name || "–"))}</td><td>${num(r.kwh, 1)} kWh</td><td>${kr(r.cost)}${r.avg != null ? `<br><span class="muted">${kr(r.avg)}/kWh</span>` : ""}</td><td class="muted">${esc(src)}</td></tr>`;
   }).join("");
   const month = cm?.n ? `<div style="margin:6px 0"><b>${esc(x2.m.replace("{n}", cm.n).replace("{k}", num(cm.kwh, 1)).replace("{c}", kr(cm.cost)).replace("{a}", cm.avg != null ? kr(cm.avg) : "–"))}</b></div>` : "";
   // two cars or more (#274): each its own month - charges, kWh, cost and the average price
   const byCar = cm?.by && Object.keys(cm.by).length > 1 ? `<div class="muted" style="margin:2px 0 6px">${Object.entries(cm.by).map(([n, v]) =>
-    `<div><b>${esc(n)}</b>: ${v.n} × · ${num(v.kwh, 1)} kWh · ${kr(v.cost)}${v.avg != null ? ` · ${kr(v.avg)}/kWh` : ""}</div>`).join("")}</div>` : "";
+    `<div><b>${esc(carNameOf(n))}</b>: ${v.n} × · ${num(v.kwh, 1)} kWh · ${kr(v.cost)}${v.avg != null ? ` · ${kr(v.avg)}/kWh` : ""}</div>`).join("")}</div>` : "";
   return `<div class="card fade"><details class="more" style="margin-left:0" data-adv="uses" ${advOpen.has("uses") ? "open" : ""}><summary>${esc(x.t)}</summary>
     ${month}${byCar}<div class="muted" style="margin:6px 0">${esc(x.tot.replace("{k}", num(u.kwh, 1)).replace("{c}", kr(u.cost)))} · ${esc(x.h)}</div>
     <div style="overflow-x:auto"><table class="ptable">${rows}</table></div>
@@ -5979,12 +5981,16 @@ function carSeen(x, k) {
 /** Which car is in a charger ("car", "car2" …): found by itself or picked - one tap to change it. */
 // No car's own sensor says it's the one (#119): the picker asks instead of quietly taking the last car
 const T_CARU = {"da": ["Hvilken bil er sat i?", "Ingen af bilernes egne sensorer siger, at de er sat i – vælg bilen, så planen bruger den rigtige."], "en": ["Which car is plugged in?", "None of the cars' own sensors says it is plugged in – pick the car, so the plan uses the right one."], "pl": ["Które auto jest podłączone?", "Żaden czujnik aut nie zgłasza podłączenia – wybierz auto, które plan ma uwzględnić."], "de": ["Welches Auto ist eingesteckt?", "Kein eigener Sensor der Autos meldet eingesteckt – wähle das Auto, damit der Plan das richtige nimmt."], "fr": ["Quelle voiture est branchée ?", "Aucun capteur des voitures ne dit qu'elle est branchée – choisissez la voiture pour que le plan utilise la bonne."], "nl": ["Welke auto is aangesloten?", "Geen van de eigen sensoren van de auto's zegt dat hij aangesloten is – kies de auto, zodat het plan de juiste gebruikt."], "sv": ["Vilken bil är inkopplad?", "Ingen av bilarnas egna sensorer säger att den är inkopplad – välj bilen så att planen använder rätt."], "nb": ["Hvilken bil er koblet til?", "Ingen av bilenes egne sensorer sier at den er koblet til – velg bilen, så planen bruker riktig."], "it": ["Quale auto è collegata?", "Nessun sensore delle auto dice che è collegata – scegli l'auto, così il piano usa quella giusta."]};
+// A car not on the list (#352): "guest" - the charger's own "at most", counted as Gæst, forgotten when unplugged
+const T_GUEST = {"da": "Gæst", "en": "Guest", "pl": "Gość", "de": "Gast", "fr": "Invité", "nl": "Gast", "sv": "Gäst", "nb": "Gjest", "it": "Ospite"};
+const guestName = () => T_GUEST[L] || T_GUEST.en;
+const carNameOf = (n) => n === "Gæst" ? guestName() : n;  // the backend counts a guest's charges as "Gæst"
 function carPick(part, cv, cls = "ctl") {
   if (!cv?.choices?.length) return "";
   const k = T_CARS[L] || T_CARS.en;
   const u = cv.unsure ? (T_CARU[L] || T_CARU.en) : null;
   return `<div class="${cls}"><div class="t"><b${u ? ' style="color:var(--warn)"' : ""}>${esc(u ? u[0] : k.which)}</b><span>${esc(u ? u[1] : cv.manual ? k.hand : k.auto)}</span></div>
-    <select data-carin="${part}">${cv.choices.map((c, i) => `<option value="${esc(c.id)}" ${c.id === cv.id ? "selected" : ""}>${esc(c.name || k.n.replace("{n}", i + 1))}</option>`).join("")}</select></div>`;
+    <select data-carin="${part}">${cv.choices.map((c, i) => `<option value="${esc(c.id)}" ${c.id === cv.id ? "selected" : ""}>${esc(c.name || k.n.replace("{n}", i + 1))}</option>`).join("")}<option value="guest" ${cv.guest ? "selected" : ""}>${esc(guestName())}</option></select></div>`;
 }
 // The car card, or the one car it is set to show (#382)
 function carLocked(d, f) {
@@ -7236,8 +7242,8 @@ function wire() {
 document.querySelectorAll("[data-evsun]").forEach((b) => b.onclick = async () => { await api("/api/ev", { sun_target: Number(b.dataset.evsun) }); await load(); render(); });
   $("[data-evtrip]")?.addEventListener("click", async (e) => { const b = e.currentTarget, on = !b.classList.contains("on"); b.classList.toggle("on", on); await api("/api/ev", { trip: on }); await load(); render(); });
   const cap = $("[data-ev=cap]");
-  cap?.addEventListener("input", () => ($("#capv").textContent = `${cap.value} kWh`));
-  cap?.addEventListener("change", () => evSet({ cap: Number(cap.value) }));
+  cap?.addEventListener("input", () => { const v = $("#capv"); if (v) v.textContent = `${cap.value} kWh`; });
+  cap?.addEventListener("change", () => { if (cap.value !== "") evSet({ cap: Number(cap.value) }); });
 }
 let lastOk = 0;  // when the numbers last came: older than 15 s is said under them
 async function load() {

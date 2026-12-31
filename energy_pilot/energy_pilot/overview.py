@@ -1739,6 +1739,9 @@ class Overview:
         from . import carlist, chargers
 
         car = carlist.car_in(self.settings, "car")
+        guest = carlist.is_guest(car)
+        if guest:  # a guest (#352): the charger's own ready time and "at most", as without a list of cars
+            car = None
         # Without helpers of its own, the car's buttons are Energy Pilot's (its settings); with a list of cars, the
         # ready time and "at most" are the car's in the charger.
         return {"manual": val("ev_manual") == "on" if r["ev_manual"] else bool(self.settings.get("ev_now")),
@@ -1757,7 +1760,7 @@ class Overview:
                                                 (self.settings.get("plug_marks") or {}).get(r["ev_plug"] or "")),
                 **self._ev_soc(), "charge": self._ev_charge(), "today": self._ev_today(),
                 # the card's title without a car picked: the device the car's level comes from ("Polestar 4", #274)
-                "name": self._device_name(r["ev_soc"]),
+                "name": carlist.GUEST_NAME if guest else self._device_name(r["ev_soc"]),
                 **self._full_view("car", None),
                 "entities": {k: r[k] for k in ("ev_manual", "ev_ready", "ev_cap", "ev_soc")}}
 

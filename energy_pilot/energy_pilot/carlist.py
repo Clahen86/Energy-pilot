@@ -15,6 +15,12 @@ Which car is in a charger ("car" = charger 1, "car2", "car3" …), settings["car
   (3.7 kW against 11 kW, say);
 - else the same car as last time (else the first car that can be in it).
 
+A guest (#352): a car not on the list ("guest"). Picked by hand ("Gæst" in the picker), or found by itself when every
+car on the list has a signal of its own (its plug sensor, its location) and each one surely is elsewhere - its plug
+sensor off, or away from home, or surely in another charger. A car without such a signal could be the one: then the
+charger takes a car of the list as before. A guest has no known level: it charges the charger's own "at most" (else
+until the car is full), at the charger's own ready time, and is counted as "Gæst". Unplugged, it is forgotten.
+
 With a car in it, the charger takes the car's level, target, trip, ready time and "at most"; without the list
 nothing changes (the charger's own settings, as before).
 """
@@ -41,12 +47,47 @@ def new_id() -> str:
     return uuid.uuid4().hex[:8]
 
 
+GUEST = "guest"
+GUEST_NAME = "Gæst"  # the name it is counted under (uselog: "car_month.by"); the panel shows it in its own language
+
+
+def is_guest(car: dict[str, Any] | None) -> bool:
+    return bool(car) and car.get("id") == GUEST
+
+
+def _charger_conf(settings: dict[str, Any], part: str) -> dict[str, Any]:
+    """An extra charger's own settings (car2 = the first extra), {} if it isn't there."""
+    from .chargers import extras
+
+    try:
+        return extras(settings)[int(part[3:]) - 2]
+    except (ValueError, IndexError):
+        return {}
+
+
+def guest(settings: dict[str, Any], part: str) -> dict[str, Any]:
+    """The guest car in this charger: no level, no size - the charger's own "at most" and ready time (else until it is
+    full)."""
+    if part == "car":
+        cap = settings.get("ev_need_kwh")
+        has_cap = cap is not None or bool((settings.get("roles") or {}).get("ev_cap"))
+        ready, full = settings.get("ev_ready_own") or settings.get("ev_ready"), settings.get("ev_need_full")
+    else:
+        conf = _charger_conf(settings, part)
+        cap, ready, full = conf.get("need_kwh"), conf.get("ready"), conf.get("need_full")
+        has_cap = cap is not None
+    return {"id": GUEST, "name": GUEST_NAME, "guest": True, "soc": None, "plug": None, "car_kwh": None, "target": None,
+            "trip": False, "ready": ready or None, "need_kwh": cap, "need_full": bool(full) or not has_cap}
+
+
 def car_in(settings: dict[str, Any], part: str) -> dict[str, Any] | None:
     """The car in this charger (None without a list of cars)."""
     lst = cars(settings)
     if not lst:
         return None
     cid = (settings.get("car_in") or {}).get(part)
+    if cid == GUEST:
+        return guest(settings, part)
     return next((c for c in lst if c["id"] == cid), None) or lst[0]
 
 
@@ -55,6 +96,9 @@ def merged(settings: dict[str, Any], part: str, conf: dict[str, Any]) -> dict[st
     car = car_in(settings, part)
     if car is None:
         return conf
+    if is_guest(car):  # the charger's own ready time and "at most", but no level or size of a car on the list
+        return {**conf, "soc": None, "car_kwh": None, "target": None, "trip": False, "need_full": car["need_full"],
+                "car_id": GUEST, "car_name": GUEST_NAME}
     return {**conf, **{k: car.get(k) for k in CAR_FIELDS}, "car_id": car["id"], "car_name": car.get("name") or ""}
 
 
@@ -135,7 +179,7 @@ def learn(settings: dict[str, Any], done: dict[str, float]) -> dict[str, Any] | 
     changed = False
     for part, kw in done.items():
         car = car_in(settings, part)
-        if car is None or not sure.get(part) or not 1 <= kw <= 50:
+        if car is None or is_guest(car) or not sure.get(part) or not 1 <= kw <= 50:
             continue
         lst = [{**c, "kw_seen": ([*(c.get("kw_seen") or []), kw])[-6:]} if c.get("id") == car["id"] else c for c in lst]
         changed = True
@@ -173,9 +217,10 @@ def _soc(states: dict[str, Any], car: dict[str, Any]) -> float | None:
 
 def assign(settings: dict[str, Any], states: dict[str, Any], plugged: dict[str, bool],
            kw_now: dict[str, float | None] | None = None, kwh_now: dict[str, float] | None = None,
-           at: float | None = None) -> dict[str, Any] | None:
-    """Which car is in each charger now (plugged: charger part -> a car in it; kw_now: what it takes this charge).
-    The settings to save, or None."""
+           at: float | None = None, home: dict[str, bool | None] | None = None) -> dict[str, Any] | None:
+    """Which car is in each charger now (plugged: charger part -> a car in it; kw_now: what it takes this charge;
+    home: car id -> at home (True), away (False) or not known (None), from the car's own location). The settings to
+    save, or None."""
     lst = cars(settings)
     if not lst:
         return None
@@ -187,23 +232,43 @@ def assign(settings: dict[str, Any], states: dict[str, Any], plugged: dict[str, 
     was_soc0 = {p: dict(v) for p, v in (settings.get("car_soc0") or {}).items()}
     soc0 = {p: dict(v) for p, v in was_soc0.items()}
     say = {c["id"]: _plugged(states.get(c["plug"]), c["plug"]) if c.get("plug") else None for c in lst}
+    home = home or {}
     taken: set[str] = set()
+    taken_sure: set[str] = set()  # cars surely in another charger (picked by hand, or told by their own sensor)
     for part in sorted(plugged, key=lambda p: (not man.get(p), p)):  # hand-picked first: their car is taken
         if not plugged[part]:
             man.pop(part, None)  # unplugged: the next car is found again
             sure_of.pop(part, None)
             unsure.pop(part, None)
             soc0.pop(part, None)
+            if now.get(part) == GUEST:
+                now.pop(part)  # a guest is forgotten: the next car is found again (#352)
             continue
+        if man.get(part) and now.get(part) == GUEST:
+            unsure.pop(part, None)
+            continue  # a guest picked by hand: until it is unplugged
         if part not in soc0 and not man.get(part):  # every car's level at the plug-in: the one that rises charges here
             if levels := {c["id"]: v for c in lst if (v := _soc(states, c)) is not None}:
                 # (a car already charging somewhere else is left out: "x" marks it)
                 soc0[part] = {cid: ("x" if _rising_before(cid, at) else v) for cid, v in levels.items()}
         if man.get(part) and now.get(part):
             taken.add(now[part])
+            taken_sure.add(now[part])
             unsure.pop(part, None)
             continue
         sure = [c["id"] for c in lst if say[c["id"]] is True and c["id"] not in taken]
+
+        def elsewhere(c: dict[str, Any]) -> bool | None:
+            """Surely not in this charger (True), could be (False) - None: the car has no signal of its own."""
+            if not c.get("plug") and home.get(c["id"]) is None and c["id"] not in taken_sure:
+                return None
+            return say[c["id"]] is False or home.get(c["id"]) is False or c["id"] in taken_sure
+
+        if not sure and all(elsewhere(c) for c in lst):  # every car on the list is somewhere else: a guest (#352)
+            now[part] = GUEST
+            sure_of.pop(part, None)
+            unsure.pop(part, None)
+            continue
         maybe = [c["id"] for c in lst if say[c["id"]] is not False and c["id"] not in taken]
         cand = [c for c in (sure or maybe)]
         given = (kwh_now or {}).get(part)
@@ -242,7 +307,9 @@ def assign(settings: dict[str, Any], states: dict[str, Any], plugged: dict[str, 
         if pick:
             now[part] = pick
             taken.add(pick)
-    ids = {c["id"] for c in lst}
+            if sure_of.get(part):
+                taken_sure.add(pick)
+    ids = {c["id"] for c in lst} | {GUEST}
     now = {p: c for p, c in now.items() if c in ids}
     _remember(states, lst, at)  # after the plug-in snapshot: a car's rise before it is told apart from one after
     soc0 = {p: v for p, v in soc0.items() if plugged.get(p)}
@@ -252,10 +319,18 @@ def assign(settings: dict[str, Any], states: dict[str, Any], plugged: dict[str, 
 
 
 def pick(settings: dict[str, Any], part: str, car_id: str) -> dict[str, Any]:
-    """A car picked by hand for a charger: it stays for this charge - and leaves any other charger it was "in"."""
-    now = {p: c for p, c in (settings.get("car_in") or {}).items() if c != car_id}
+    """A car picked by hand for a charger: it stays for this charge - and leaves any other charger it was "in" (a
+    guest can be in more than one: each charger its own guest)."""
+    now = {p: c for p, c in (settings.get("car_in") or {}).items() if c != car_id or car_id == GUEST}
     now[part] = car_id
     return {"car_in": now, "car_in_manual": {**(settings.get("car_in_manual") or {}), part: True}}
+
+
+def homes(settings: dict[str, Any], reg: dict[str, dict[str, Any]], states: dict[str, Any]) -> dict[str, bool | None]:
+    """Each car on the list: at home, away or not known - from its own location (carhome.py)."""
+    from . import carhome
+
+    return {c["id"]: carhome.is_home(c.get("home") or carhome.find(c.get("soc"), reg, states), states) for c in cars(settings)}
 
 
 def update_car(settings: dict[str, Any], car_id: str, fields: dict[str, Any]) -> dict[str, Any]:
@@ -267,7 +342,8 @@ def view(settings: dict[str, Any], part: str) -> dict[str, Any] | None:
     car = car_in(settings, part)
     if car is None:
         return None
-    return {"id": car["id"], "name": car.get("name") or "", "manual": bool((settings.get("car_in_manual") or {}).get(part)),
+    return {"id": car["id"], "name": car.get("name") or "", "guest": is_guest(car),
+            "manual": bool((settings.get("car_in_manual") or {}).get(part)),
             "unsure": bool((settings.get("car_in_unsure") or {}).get(part)) and not (settings.get("car_in_manual") or {}).get(part),
             "choices": [{"id": c["id"], "name": c.get("name") or ""} for c in cars(settings)]}
 
@@ -295,7 +371,7 @@ async def refresh_levels(ha: Any, settings: dict[str, Any], plugged: dict[str, b
         if part not in due:
             due[part] = [now + s for s in REFRESH_AFTER_S]
             continue
-        if sure.get(part) or not due[part] or now < due[part][0]:
+        if sure.get(part) or not due[part] or now < due[part][0] or (settings.get("car_in") or {}).get(part) == GUEST:
             continue
         due[part].pop(0)
         ids = sorted({c["soc"] for c in lst if c.get("soc")})

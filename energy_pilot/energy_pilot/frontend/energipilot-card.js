@@ -848,7 +848,7 @@ class EnergipilotCard extends HTMLElement {
     const ev = this._hass.states[SENSOR].attributes.ev, f = this._flow(), t = this.t;
     if (!ev) return "";
     const charging = (f.ev || 0) > 30, e = ev.entities || {};
-    return `<div class="${inline ? "sec" : "pad"}"><div class="eyebrow">${ic("car")} ${ev.car?.name ? esc(ev.car.name) : t.car}<span>${(ev.session_kwh ?? ev.charge?.kwh) != null ? `${this._n(ev.session_kwh ?? ev.charge?.kwh, 1)} kWh` : ""}</span></div>
+    return `<div class="${inline ? "sec" : "pad"}"><div class="eyebrow">${ic("car")} ${ev.car?.guest ? esc(guestName(this._hass)) : ev.car?.name ? esc(ev.car.name) : t.car}<span>${(ev.session_kwh ?? ev.charge?.kwh) != null ? `${this._n(ev.session_kwh ?? ev.charge?.kwh, 1)} kWh` : ""}</span></div>
       <div class="big" style="font-size:20px">${charging ? `${t.charging} ${this._split(f.ev).join(" ")}` : f.plug ? t.plugged : t.notPlugged}</div>
 ${this._carSel(1)}
       ${e.ev_manual ? `<div class="ctl"><b>${t.chargeNow}</b><button class="tg ${this._hass.states[e.ev_manual]?.state === "on" ? "on" : ""}" data-toggle="${e.ev_manual}"></button></div>` : ""}
@@ -901,7 +901,7 @@ ${this._carSel(1)}
       ? `<div class="big">${this._n(ev.soc, 0)}<small> %</small>${done && charging ? `<em>${c.done.replace("{t}", hm(done))}</em>` : ""}</div><div class="evb" style="margin-top:8px"><span style="width:${ev.soc}%"></span><i style="left:${ev.target}%"></i></div>`
       : `<div class="big" style="font-size:22px">${charging ? `${t.charging} ${e1} ${e2}` : state}${done && charging ? `<em>${c.done.replace("{t}", hm(done))}</em>` : ""}</div>`;
     const to = Object.keys(this._hass.states).find((x) => x.startsWith("number.") && x.endsWith("charge_to")), trip = Object.keys(this._hass.states).find((x) => x.startsWith("switch.") && x.endsWith("next_trip"));
-    return `<div class="pad"><div class="eyebrow">${ic("car")} ${ev.car?.name ? esc(ev.car.name) : t.car}<span>${esc(state)}${ready ? ` · ${esc(c.ready.replace("{t}", ready))}` : ""}</span></div>
+    return `<div class="pad"><div class="eyebrow">${ic("car")} ${ev.car?.guest ? esc(guestName(this._hass)) : ev.car?.name ? esc(ev.car.name) : t.car}<span>${esc(state)}${ready ? ` · ${esc(c.ready.replace("{t}", ready))}` : ""}</span></div>
       ${top}
       <div class="eyebrow" style="margin-top:14px">${c.from}</div>
       <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;overflow:visible">${lanes}${node}</svg>
@@ -951,7 +951,7 @@ ${this._carSel(1)}
       const top = cv.soc_known && cv.soc != null
         ? `<div class="big">${this._n(cv.soc, 0)}<small> %</small></div><div class="evb" style="margin-top:8px"><span style="width:${cv.soc}%"></span><i style="left:${cv.target}%"></i></div>`
         : `<div class="big" style="font-size:20px">${esc(state)}</div>`;
-      return `<div class="${inline ? "sec" : "pad"}"><div class="eyebrow">${ic("car")} ${esc(cv.car?.name || cv.name || t.car + " " + cv.n)}<span>${cv.soc_known && cv.soc != null ? esc(state) : (cv.session_kwh ?? cv.charge?.kwh) != null ? `${this._n(cv.session_kwh ?? cv.charge?.kwh, 1)} kWh` : ""}${cv.ready ? ` · ${esc(c.ready.replace("{t}", String(cv.ready).slice(0, 5)))}` : ""}</span></div>
+      return `<div class="${inline ? "sec" : "pad"}"><div class="eyebrow">${ic("car")} ${esc(cv.car?.guest ? guestName(this._hass) : cv.car?.name || cv.name || t.car + " " + cv.n)}<span>${cv.soc_known && cv.soc != null ? esc(state) : (cv.session_kwh ?? cv.charge?.kwh) != null ? `${this._n(cv.session_kwh ?? cv.charge?.kwh, 1)} kWh` : ""}${cv.ready ? ` · ${esc(c.ready.replace("{t}", String(cv.ready).slice(0, 5)))}` : ""}</span></div>
         ${top}
         ${cv.plug ? `<div class="eyebrow" style="margin-top:12px">${c.hours}<span>${esc(span)}</span></div>` : ""}
         ${this._carSel(cv.n)}
@@ -982,7 +982,8 @@ ${this._carSel(1)}
     let ni = -1;
     // the cars by name and each in its own colour (#274, report 20261228): the first charger's car (its own name, else
     // its level's device - "Polestar 4") and the extra chargers' - the same colours as the app's plan
-    const carName = (p) => (p === "car" ? a.ev?.car?.name || a.ev?.name : (a.cars || [])[Number(String(p).slice(3)) - 2]?.name) || "";
+    const carName = (p) => (p === "car" ? (a.ev?.car?.guest ? guestName(this._hass) : a.ev?.car?.name || a.ev?.name)
+      : (a.cars || [])[Number(String(p).slice(3)) - 2]?.car?.guest ? guestName(this._hass) : (a.cars || [])[Number(String(p).slice(3)) - 2]?.name) || "";
     const parts = [...new Set(hrs.flatMap((h) => Object.keys(h.car_by || {}).filter((k) => h.car_by[k] > 0)))]
       .sort((x, y) => (x === "car" ? -1 : y === "car" ? 1 : x.localeCompare(y, undefined, { numeric: true })));
     const CAR_COLS = ["var(--car)", "#fb923c", "#2dd4bf", "#a3e635"];
@@ -1161,6 +1162,9 @@ const CSS = `.muted2{opacity:.7;font-size:13px;margin:6px 0 10px}.chips2{display
   @media (prefers-reduced-motion: reduce) { .beam { animation:none; } }
 `;
 
+// A car not on the list (#352): shown as a guest, in the card's language
+const GUEST_T = { da: "Gæst", en: "Guest", de: "Gast", nl: "Gast", fr: "Invité", sv: "Gäst", nb: "Gjest", it: "Ospite", pl: "Gość" };
+const guestName = (h) => GUEST_T[lang(h)] || GUEST_T.en;
 const VIS_T = { da: ["Vis bil", "Alle biler"], en: ["Show car", "All cars"], de: ["Auto zeigen", "Alle Autos"], nl: ["Auto tonen", "Alle auto's"],
   sv: ["Visa bil", "Alla bilar"], nb: ["Vis bil", "Alle biler"], fr: ["Voiture", "Toutes"], it: ["Auto", "Tutte"], pl: ["Auto", "Wszystkie"] };
 class EnergipilotCardEditor extends HTMLElement {

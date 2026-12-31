@@ -20,22 +20,34 @@ async def async_setup_entry(hass, entry, add):
     add([CarInExtra(p, c) for c in cars(p) if c.get("car")])
 
 
-def _names(view: dict | None) -> list[str]:
-    return [c.get("name") or f"Car {i + 1}" for i, c in enumerate((view or {}).get("choices") or [])]
+# a car not on the list (#352): the charger's own "at most", counted as a guest - until it is unplugged
+GUEST = {"da": "Gæst", "nb": "Gjest", "sv": "Gäst", "de": "Gast", "nl": "Gast", "fr": "Invité", "it": "Ospite", "pl": "Gość"}
 
 
-def _current(view: dict | None) -> str | None:
+def _guest(hass) -> str:
+    lang = str(getattr(getattr(hass, "config", None), "language", "") or "en").split("-")[0].lower()
+    return GUEST.get(lang, "Guest")
+
+
+def _names(view: dict | None, hass=None) -> list[str]:
+    names = [c.get("name") or f"Car {i + 1}" for i, c in enumerate((view or {}).get("choices") or [])]
+    return names + [_guest(hass)] if names else names
+
+
+def _current(view: dict | None, hass=None) -> str | None:
+    if (view or {}).get("guest"):
+        return _guest(hass)
     for i, c in enumerate((view or {}).get("choices") or []):
         if c.get("id") == (view or {}).get("id"):
             return c.get("name") or f"Car {i + 1}"
     return None
 
 
-def _id(view: dict | None, option: str) -> str | None:
+def _id(view: dict | None, option: str, hass=None) -> str | None:
     for i, c in enumerate((view or {}).get("choices") or []):
         if (c.get("name") or f"Car {i + 1}") == option:
             return c.get("id")
-    return None
+    return "guest" if option == _guest(hass) else None
 
 
 class CarIn(PilotEntity, SelectEntity):
@@ -48,14 +60,14 @@ class CarIn(PilotEntity, SelectEntity):
 
     @property
     def options(self):
-        return _names((self.d.get("ev") or {}).get("car"))
+        return _names((self.d.get("ev") or {}).get("car"), self.hass)
 
     @property
     def current_option(self):
-        return _current((self.d.get("ev") or {}).get("car"))
+        return _current((self.d.get("ev") or {}).get("car"), self.hass)
 
     async def async_select_option(self, option: str) -> None:
-        await self.coordinator.post("/api/car_in", {"part": "car", "car": _id((self.d.get("ev") or {}).get("car"), option)})
+        await self.coordinator.post("/api/car_in", {"part": "car", "car": _id((self.d.get("ev") or {}).get("car"), option, self.hass)})
 
 
 class CarInExtra(CarEntity, SelectEntity):
@@ -66,14 +78,14 @@ class CarInExtra(CarEntity, SelectEntity):
 
     @property
     def options(self):
-        return _names(self.car.get("car"))
+        return _names(self.car.get("car"), self.hass)
 
     @property
     def current_option(self):
-        return _current(self.car.get("car"))
+        return _current(self.car.get("car"), self.hass)
 
     async def async_select_option(self, option: str) -> None:
-        await self.coordinator.post("/api/car_in", {"part": f"car{self.n}", "car": _id(self.car.get("car"), option)})
+        await self.coordinator.post("/api/car_in", {"part": f"car{self.n}", "car": _id(self.car.get("car"), option, self.hass)})
 
 
 class Style(PilotEntity, SelectEntity):
