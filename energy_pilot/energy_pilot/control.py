@@ -2399,6 +2399,9 @@ class Controller:
             if any("{charge_a}" in str(self.profile_steps(p) or {}) for p in ["battery", *self.bat_parts()]):
                 # Deye limits charging from the grid by a current: the planned power over the battery's voltage.
                 out["battery"]["ctx"]["charge_a"] = max(1, round(charge_kw * 1000 / self._battery_volt()))
+            if ref_w := adapters.rate_ref_w(self._profile_state("rate_ref")):
+                # Fronius: its % limits are of its own WChaMax, not of the battery's power typed in the app (#450)
+                out["battery"]["ctx"].update(rate=adapters.ref_rate(charge_kw, ref_w), rate_ref_w=ref_w)
             if "{sp_sensor}" in str(self.profile_steps() or {}):
                 # SolPlanet's schedule services work on this sensor (#277). None found: the call fails loudly, and
                 # "Custom mode" after it is never sent alone.

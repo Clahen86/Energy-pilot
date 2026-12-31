@@ -46,6 +46,9 @@ _FR_DIS = r"number\..*(battery_discharge_power_limit|tk_battery_discharge_power_
 _FR_CH_ON = r"switch\..*(battery_charge_power_limiting|tk_battery_charge_power_limit_enabled)$"
 _FR_DIS_ON = r"switch\..*(battery_discharge_power_limiting|tk_battery_discharge_power_limit_enabled)$"
 _FR_GRID = r"switch\..*(battery_grid_charging|tk_battery_grid_charging)$"
+# WChaMax, what both battery limits are a percentage of (HA 2026.12 "Battery power limit reference", #450) - not the
+# battery size the owner typed: 51 % of 9 kW sent to a 40960 W reference let the battery charge at its full ~8 kW
+_FR_REF = r"sensor\..*(battery_power_limit_reference|tk_battery_power_limit_reference)$"
 
 # Sigenergy local Modbus: the Remote EMS switch itself ("Remote EMS (controlled by Home Assistant)") - not its "power
 # limit global enable" beside it - and the ESS limits under their old and new names
@@ -1320,6 +1323,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "match": r"tk_battery_discharge_power_limit|battery_discharge_power_limit$",
         "source": "integration",
         "platform": "fronius",
+        "rate_ref": _FR_REF,  # {rate} in % of this sensor's power when it is there (control: rate_ref_w)
         "normal": [(_FR_CH, "number", "100"), (_FR_DIS, "number", "100"), (_FR_CH_ON, "on", None), (_FR_DIS_ON, "on", None),
                    (_FR_GRID, "off", None)],
         "hold": [(_FR_CH, "number", "100"), (_FR_DIS, "number", "0"), (_FR_CH_ON, "on", None), (_FR_DIS_ON, "on", None),
@@ -1521,6 +1525,34 @@ PROFILES: dict[str, dict[str, Any]] = {
         "export": [(r"select\..*rc_force_charge_discharge$", "select", "Solis RC Force Battery Discharge"),
                    (r"number\..*rc_force_battery_discharge_power$", "number", "{power_w}"),
                    (r"number\..*rc_timeout$", "number", "30")],
+    },
+    # Solis through SolisCloud (the "solis" integration with its control entities, #240): no remote control, only
+    # the Energy Storage Control Switch, the backup reserve and three timed charge and discharge slots (time + current)
+    # that its "Update timed charge/discharge" button sends. A grid charge is slot 1 over the plan's block (it ends by
+    # itself), selling is discharge slot 1; hold is Backup/Reserve at the level now. Through the cloud: slow, and not
+    # written again (nothing times out). Not yet tested on a real inverter - the self-test shows each step.
+    "solis_cloud": {
+        "name": "Solis (SolisCloud)",
+        "platform": "solis",
+        "match": r"update_timed_charge_discharge$",
+        "source": "integration",
+        "normal": [(r"select\..*energy_storage_control_switch$", "select", "re:self.?use.*no grid||^self.?use$||self.?use")],
+        "hold": [(r"number\..*backup_soc$", "number", "{soc_hold}"),
+                 (r"select\..*energy_storage_control_switch$", "select", "re:backup.*no grid||backup")],
+        # The slots first, then the button that sends them, the mode last: plain Self-Use runs the timed slots and may
+        # charge from the grid ("Self-Use - No Grid Charging" and "... No Timed Charge/Discharge" would block it)
+        "charge": [(r"number\..*timed_discharge_current_1$", "number", "0"),
+                   (r"time\..*timed_discharge_start_1$", "time", "{park2_from}"), (r"time\..*timed_discharge_end_1$", "time", "{park2_to}"),
+                   (r"time\..*timed_charge_start_1$", "time", "{lease_from}"), (r"time\..*timed_charge_end_1$", "time", "{lease_to}"),
+                   (r"number\..*timed_charge_current_1$", "number", "{charge_a}"),
+                   (r"button\..*update_timed_charge_discharge$", "press", None),
+                   (r"select\..*energy_storage_control_switch$", "select", "re:^self.?use$||self.?use(?!.*no (grid|timed))")],
+        "export": [(r"number\..*timed_charge_current_1$", "number", "0"),
+                   (r"time\..*timed_charge_start_1$", "time", "{park1_from}"), (r"time\..*timed_charge_end_1$", "time", "{park1_to}"),
+                   (r"time\..*timed_discharge_start_1$", "time", "{lease_from}"), (r"time\..*timed_discharge_end_1$", "time", "{lease_to}"),
+                   (r"number\..*timed_discharge_current_1$", "number", "{charge_a}"),
+                   (r"button\..*update_timed_charge_discharge$", "press", None),
+                   (r"select\..*energy_storage_control_switch$", "select", "re:^self.?use$||self.?use(?!.*no (grid|timed))")],
     },
     # GoodWe (Home Assistant's own goodwe integration, ET/EH/BT/BH hybrids): the inverter's operation mode, with the
     # eco mode power (% of the inverter's power) and the eco mode level (%) - written first, the mode reads them when it
@@ -1780,6 +1812,25 @@ def window_start(now: Any) -> Any:
 
     q = quarter(now)
     return max(q - timedelta(minutes=LEAD_MIN), q.replace(hour=0, minute=0))
+
+
+def rate_ref_w(state: dict[str, Any] | None) -> int | None:
+    """The power an inverter's % limits are taken of (a Fronius's WChaMax, #450), in W, from its sensor's state (W or
+    kW). None when missing or absurd (under 1 kW, over 200 kW): {rate} then stays a share of the battery's own power."""
+    st = state or {}
+    try:
+        v = float(st.get("state"))
+    except (TypeError, ValueError):
+        return None
+    if str((st.get("attributes") or {}).get("unit_of_measurement") or "W").strip().lower() == "kw":
+        v *= 1000
+    return round(v) if 1000 <= v <= 200000 else None
+
+
+def ref_rate(power_kw: float, ref_w: int) -> int:
+    """{rate} against the inverter's reference: 0-100, at least 1 % while it should move at all."""
+    r = 100 * power_kw * 1000 / ref_w
+    return max(1, min(100, round(r))) if power_kw > 0 else 0
 
 
 def alpha_windows(now: Any, start: Any = None, end: Any = None) -> dict[str, str]:

@@ -65,6 +65,7 @@ Made from Energy Pilot's own inverter profiles (`training/compat.py`) – every 
 | 🧪 | SolaX Gen4+ (Modbus, remote control) | – | ✓ | ✓ | ✓ | chosen by hand; orders sent again on time (the inverter forgets them) |
 | 🧪 | Solinteg (SolaX Modbus) | solax_modbus | ✓ | ✓ | ✓ |  |
 | 🧪 | Solis (Solis Modbus) | – | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
+| 🧪 | Solis (SolisCloud) | solis | ✓ | ✓ | ✓ |  |
 | 🧪 | Solis before FB00 (SolaX Modbus) | – | ✓ | ✓ | ✓ | orders sent again on time (the inverter forgets them) |
 | 🧪 | Solis FB00+ (SolaX Modbus) | – | ✓ | ✓ | ✓ |  |
 | 🧪 | Sungrow (Modbus) | – | ✓ | ✓ | ✓ |  |

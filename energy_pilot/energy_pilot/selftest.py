@@ -34,7 +34,7 @@ WAIT_S = {"local": 120, "slow": 300, "cloud": 600, "car": 180}  # a cloud (Alpha
 # Predbat gives every mode 5 minutes for the same reason ("cloud integrations can take minutes to report it").
 CLOUD = {"alphaess", "tesla", "ecoflow", "foxess", "growatt_server", "anker_solix", "ep_cube"}
 SLOW_CHARGERS = {"wallbox", "nexblue", "nexblue_hass", "easee", "zaptec", "ohme", "myenergi", "monta", "defa_power", "chargeamps"}
-SLOW = {"luxpower", "luxpython", "solplanet", "hanchu", "enphase_envoy", "solax_modbus_growatt", "growatt_modbus"}  # slow to act or read back: up to 5 minutes a step (#158, #277, #286; Enphase's reserve goes through its cloud, #341; Growatt VPP charged only after 2 minutes, #435; Growatt Modbus: 30 s between VPP writes, a Shine dongle, #444)
+SLOW = {"luxpower", "luxpython", "solplanet", "hanchu", "enphase_envoy", "solax_modbus_growatt", "growatt_modbus", "solis_cloud"}  # slow to act or read back: up to 5 minutes a step (#158, #277, #286; Enphase's reserve goes through its cloud, #341; Growatt VPP charged only after 2 minutes, #435; Growatt Modbus: 30 s between VPP writes, a Shine dongle, #444; SolisCloud: through its cloud, #240)
 READY_WAIT_S = 900  # an inverter waking up (a profile's "ready" sensor) gets this long before the clock starts
 WEEKDAY = re.compile(r"\b(mon|tues|wednes|thurs|fri|satur|sun)day\b", re.I)
 MAX_TRIES = 5  # other options tried for one step
@@ -1146,7 +1146,8 @@ def _limit(ctx: dict[str, Any], soc: float | None) -> dict[str, Any]:
     out["power_kw"] = round(out["power_w"] / 1000, 2)
     # The percent too (Growatt VPP's "vpp power", Sofar and others): it kept the plan's own - a hold hour's 8 % asked
     # for ~250 W, which the house's swings hide, and the charge step said "no reaction" (#419)
-    base = float(out.get("max_charge_w") or 0) or float(out.get("max_power_w") or 0)
+    # (a Fronius takes it of its own WChaMax, #450)
+    base = float(out.get("rate_ref_w") or 0) or float(out.get("max_charge_w") or 0) or float(out.get("max_power_w") or 0)
     if base > 0:
         out["rate"] = max(1, min(100, round(100 * out["power_w"] / base)))
     out["sell_cap_w"] = out["power_w"]  # the test sells little: the whole export held to it, as before
