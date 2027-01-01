@@ -305,10 +305,12 @@ class Overview:
             if isinstance(ls, dict):
                 ls["ev_grid"] = {}
                 ls.pop("grid_peak", None)
+        if "phase_sensors" in changes or "roles" in changes:
+            self.__dict__.pop("_phase_meters", None)  # the phases picked (or another grid meter): looked up at once
         for key, value in changes.items():
             if key == "roles":
                 self.settings.setdefault("roles", {}).update({k: v for k, v in value.items() if k in ROLES})
-            elif key in ("battery_kwh", "import_limit_kw", "fuse_a", "language", "setup_done", "style", "price_area", "tariff", "markup", "price_source", "tou", "vat", "battery_min_soc", "grid_charge",
+            elif key in ("battery_kwh", "import_limit_kw", "fuse_a", "phase_sensors", "language", "setup_done", "style", "price_area", "tariff", "markup", "price_source", "tou", "vat", "battery_min_soc", "grid_charge",
                          "sell", "sell_price", "sell_fee", "sell_market", "sell_extra", "price_mult", "sell_mult", "sell_vat", "price_hourly", "price_hourly_asked", "transfer", "sell_bonus_pct", "sell_bonus_from", "sell_bonus_to", "sell_bonus_sun", "sl_buy", "sl_sell", "sl_grid", "be_sell", "be_buy", "peak_reserve", "emma_tou", "emma_force", "sp_charge_limited", "refused_steps", "solar_value", "ev_in_house", "ev_in_grid", "battery_sign", "grid_sign", "grid_noise", "app_links", "ev_follow_sun", "ev_fuse_guard",
                          "battery_export", "nl_2027_ok", "zero_margin_w", "rival_from", "rival_skip", "bill_fixed_day", "battery_no_export_cheap", "scene_fx", "battery_wear", "battery_care", "battery_eff_pct", "price_fields_vat", "be_auto", "battery_type", "battery_price", "fuse_ok", "capacity_ok", "fuse_peak_ok", "limit_ok", "own_history", "things", "things_dismissed", "power_tariff_price", "power_tariff_kind", "power_tariff_hours", "power_tariff_cover", "power_tariff_area", "power_tariff_tiers", "power_tariff_source", "power_tariff_floor", "power_tariff_lookup", "power_tariff_price_off", "power_tariff_peaks", "power_tariff_night", "power_tariff_ref", "power_tariff_checked", "battery_grid_max", "export_limit_kw", "agile_region", "restore_values", "hand_back_due", "owner_settings", "owner_pending", "owner_last", "battery_control_device",
                          "offgrid", "reserve_soc", "emergency_soc", "gen_stop_soc", "gen_charge_kw", "gen_min_run_h",
@@ -530,14 +532,21 @@ class Overview:
         return v if 0 <= v < 100000 else None
 
     def phase_meters(self) -> list[str] | None:
-        """The grid meter's three phase currents, found by themselves (phases.py) - looked up again every 10 minutes."""
+        """The grid meter's three phase currents (phases.py): the three picked in Settings, else those on the grid
+        meter's own device, else found by name - looked up again every 10 minutes (at once when picked, #453)."""
         import time as _t
 
         from . import phases
 
         at, got = getattr(self, "_phase_meters", (0.0, None))
         if _t.time() - at > 600:
-            got = phases.find(self.ha.states)
+            ctl = getattr(self, "controller", None)
+            try:
+                grid = self.role("grid_power")
+            except Exception:  # noqa: BLE001 - no roles yet: found by name
+                grid = None
+            got = phases.find(self.ha.states, self.settings.get("phase_sensors"), grid,
+                              getattr(ctl, "_ent_reg", None) or None, getattr(ctl, "_devices", None) or None)
             self._phase_meters = (_t.time(), got)
         return got
 
@@ -1099,6 +1108,7 @@ class Overview:
             plug = True  # a plain switch (a smart plug) can't tell whether a car is in: taken as plugged in, or it never turns on
 
         cars = [chargers.read(st, c, self.settings.get("plug_marks")) for c in chargers.live(self.settings)] or None
+        ev_main = ev  # the first charger alone - the one a supplier (Intelligent Octopus Go) runs (#383)
         if cars and any(c["power"] is not None for c in cars):
             ev = (ev or 0.0) + sum(c["power"] or 0.0 for c in cars)  # all the chargers: shown and taken out of the house together
         ev_est, measured_grid_now, from_car = False, grid is not None, False
@@ -1131,7 +1141,7 @@ class Overview:
             house = max(0.0, (pv or 0) + (grid or 0) - (batt or 0) - (ev or 0) - wpow)  # what's left is the house
         return {
             "pv": pv, "sun": sun, "other": other, "house": house, "battery": batt, "soc": soc, "grid": grid, "ev": ev, "plug": plug,
-            "batteries": packs, "cars": cars, "grid_measured": measured_grid, "ev_est": ev_est, "watched": seen or None,
+            "ev_main": ev_main if cars else ev, "batteries": packs, "cars": cars, "grid_measured": measured_grid, "ev_est": ev_est, "watched": seen or None,
             "extra": self._extra_now(st), "ev_grid_added": ev_grid_added, "grid_raw": grid_raw,
             "ev_grid_learned": ev_grid_added and _evgrid.chosen(self.settings) is None, "mains": self.mains_power(st),
             "has": {"pv": pv is not None, "battery": soc is not None or batt is not None, "grid": grid is not None,

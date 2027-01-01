@@ -1054,7 +1054,8 @@ def supplier_car_w(states: dict[str, Any], flow: dict[str, Any], now: datetime) 
     """What the car Octopus runs takes now (W): its own meter when Home Assistant has one. With no meter for it at all
     (#345: the car and its charger only in Octopus' app), Octopus' dispatching sensor on inside one of its planned
     slots is taken as the car charging - else the cheap slot was always priced as the peak and never used."""
-    ev = float(flow.get("ev") or 0.0)
+    # (#383: the first charger only - an extra charger is never Octopus' own, its car charges at the price there is)
+    ev = float(flow.get("ev_main", flow.get("ev")) or 0.0)
     if ev >= CAR_CHARGING_W or (flow.get("has") or {}).get("ev"):
         return ev
     for e, s in states.items():

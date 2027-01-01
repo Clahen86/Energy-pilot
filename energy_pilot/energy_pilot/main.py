@@ -574,7 +574,10 @@ async def main() -> None:
                     engine.things.batt_temp = engine.battery_temps()  # a battery heater: how cold the battery is now
                     await engine.things.tick(ha, st, now, price, sell, f.get("grid"), act=any(controller.mode(p) == "control" for p in controller.parts()),
                                              flow=f, temp=((engine.weather.at(now) or {}).get("temp") if engine.weather else None),
-                                             has_bat=bool(overview.role("battery_soc") or overview.role("battery_power")))
+                                             has_bat=bool(overview.role("battery_soc") or overview.role("battery_power")),
+                                             # the cars' charging and the room on the busiest phase (#453): things wait
+                                             car_w=f.get("ev"),
+                                             room_a=overview.phase_room_a() if st.get("ev_fuse_guard", True) else None)
                     if engine.things.replan:  # a machine was just paused: its start time now
                         engine.things.replan = False
                         engine.run_soon()

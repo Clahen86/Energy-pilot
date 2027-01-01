@@ -27,6 +27,11 @@ its own temperature, the cabinet - is colder than its limit (5 °C: LFP charges 
 limit. How long it takes is learned from how fast it warms (60 min until then). A heater the owner's own thermostat or
 automation turned on is never switched off: their frost protection always wins.
 How much each thing takes and how long is learned from the runs seen (the median of the last ten, from three runs).
+While the car charges (#453): a thing set to wait for the car ("while_car": "wait") waits and goes on with its plan when
+the car is done; by itself ("auto"), any of them waits while the busiest phase is near the main fuse - before the car is
+turned down - and goes on when there is room again or the car is done. Never one set to keep going ("run"), one turned on
+by hand, "Start now", a machine's run under way, one that must go now to be done by its time - nor a water heater whose
+water is at its lowest, or that has been off as long as a tank may be without its temperature measured.
 """
 
 from __future__ import annotations
@@ -72,6 +77,18 @@ def _fresh(st: dict[str, Any]) -> bool:
         return (datetime.now(timezone.utc) - t.astimezone(timezone.utc)).total_seconds() < STALE_S
     except ValueError:
         return True
+
+
+# While the car charges (#453): a thing set to wait ("while_car": "wait") - or, by itself, any of them when a phase
+# comes near the main fuse - waits, and goes on with its plan when the car is done. Never one that must run now.
+CAR_ON_W = 1400  # the cars together draw more than this: charging
+CAR_OFF_W = 500  # ... and under this for CAR_DONE_S: done (a car that pauses a minute isn't done)
+CAR_DONE_S = 10 * 60
+PHASE_TIGHT_A = 2.0  # the busiest phase this close to the main fuse while the car charges: the things wait first
+PHASE_FREE_A = 2.0  # ... and go on when there is room for them and this much more, for PHASE_FREE_S
+PHASE_FREE_S = 10 * 60
+CAR_WAIT_MAX_H = 6.0  # a machine waits for the car at most this long, then starts anyway
+CAR_PHASE_V = 230  # a thing's current on one phase (the careful guess: all of it on the busiest phase)
 
 
 TEMP_WORDS = re.compile(r"(target|set_?point|setpoint|soll|onsket|ønsket|desired|set)_?(water_?)?temp", re.I)
@@ -120,6 +137,9 @@ class Things:
         self.hours_now: list[dict[str, Any]] = []  # the plan's hours, for the heat pump's cheap hours and measuring
         self.sun_held_w = 0.0  # the sun held back now, from the light sensor (sunpot.py, #221) - for the sun boost
         self.batt_temp: dict[str, float | None] = {}  # the house battery's own and its cabinet's temperature (engine)
+        self.car_on = False  # the cars are charging now (see_car)
+        self.room_a: float | None = None  # amps left on the busiest phase before the main fuse (phases.py), or None
+        self._car_quiet: datetime | None = None
 
     def st(self, tid: str) -> dict[str, Any]:
         return self.s.setdefault(tid, {"runs": []})
@@ -406,10 +426,13 @@ class Things:
 
     async def tick(self, ha: Any, settings: dict[str, Any], now: datetime, price: float | None, sell: float,
                    grid_w: float | None, dt_s: float = 30, act: bool = True, flow: dict[str, Any] | None = None,
-                   temp: float | None = None, has_bat: bool | None = None) -> None:
+                   temp: float | None = None, has_bat: bool | None = None, car_w: float | None = None,
+                   room_a: float | None = None) -> None:
         """Every half minute: switch the batteries, start the machines, measure what they use. act=False (shadow):
-        only plan, measure and learn - nothing is switched or started. A heat pump has its own shadow/control."""
+        only plan, measure and learn - nothing is switched or started. A heat pump has its own shadow/control.
+        car_w: what the cars draw now (W); room_a: amps left on the busiest phase before the main fuse (or None)."""
         self._flow, self._buy, self._sell = flow, price or 0.0, sell or 0.0
+        self.see_car(car_w, room_a, now)
         for t in self.items(settings):
             if isinstance(self.s.get(t.get("id")), dict):
                 self.s[t["id"]]["_name"] = t.get("name") or t.get("kind") or ""
@@ -451,6 +474,73 @@ class Things:
             if isinstance(s, dict) and s.get("bh_by_us") and s.get("bh_switch") and tid not in bhs:
                 if await self._switch(ha, s["bh_switch"], False, now):
                     s["bh_by_us"] = False
+
+    # ---------- while the car charges (#453) ----------
+
+    def see_car(self, car_w: float | None, room_a: float | None, now: datetime) -> None:
+        """Is a car charging now? At once when it draws CAR_ON_W; done once it has drawn less than CAR_OFF_W for
+        CAR_DONE_S (a car that pauses a minute, or turns down, isn't done)."""
+        self.room_a = room_a
+        if car_w is not None and car_w >= CAR_ON_W:
+            self.car_on, self._car_quiet = True, None
+        elif self.car_on:
+            if car_w is None or car_w < CAR_OFF_W:
+                self._car_quiet = self._car_quiet or now
+                if (now - self._car_quiet).total_seconds() >= CAR_DONE_S:
+                    self.car_on, self._car_quiet = False, None
+            else:
+                self._car_quiet = None
+
+    def _own_a(self, t: dict[str, Any], s: dict[str, Any]) -> float:
+        """A thing's current (A) when it runs - as if all of it were on the busiest phase."""
+        kw = float(s.get("kw_seen") or 0) or self.need(t)[2]
+        return kw * 1000 / CAR_PHASE_V
+
+    def _seen_kw(self, s: dict[str, Any], w: float | None) -> None:
+        if w is not None and w > RUN_W:
+            s["kw_seen"] = round(w / 1000, 3)
+
+    def car_wait(self, t: dict[str, Any], s: dict[str, Any], now: datetime, must: bool = False) -> str | None:
+        """Why the thing waits for the car now: "car" (set to wait while the car charges), "phase" (by itself: the
+        busiest phase is near the main fuse - the thing gives way before the car is turned down), or None. A thing
+        set to keep going ("while_car": "run") or one that must run now is never held."""
+        if not getattr(self, "car_on", False):
+            for k in ("car_wait", "phase_wait", "phase_free", "car_since", "car_hand", "car_cold", "car_go"):
+                s.pop(k, None)
+            return None
+        way = t.get("while_car") or "auto"
+        if must or way == "run":
+            s["car_wait"] = None
+            s.pop("phase_wait", None)
+            s.pop("phase_free", None)
+            return None
+        why = None
+        if way == "wait":
+            why = "car"
+        elif self.room_a is not None:
+            if s.get("phase_wait"):
+                if self.room_a >= self._own_a(t, s) + PHASE_FREE_A:
+                    free = s.get("phase_free") or now.isoformat()
+                    s["phase_free"] = free
+                    if (now - datetime.fromisoformat(free)).total_seconds() >= PHASE_FREE_S:
+                        s.pop("phase_wait", None)
+                        s.pop("phase_free", None)
+                else:
+                    s.pop("phase_free", None)
+            elif self.room_a < PHASE_TIGHT_A:
+                s["phase_wait"] = now.isoformat()
+            why = "phase" if s.get("phase_wait") else None
+        s["car_wait"] = why
+        if why:
+            s.setdefault("car_since", now.isoformat())
+        else:
+            s.pop("car_since", None)
+        return why
+
+    def _late(self, t: dict[str, Any], now: datetime, minutes_left: float) -> bool:
+        """It must start now to be done by its "done by" time."""
+        until = _hhmm(t.get("ready"), now)
+        return until is not None and now + timedelta(minutes=max(0.0, minutes_left) + 5) >= until
 
     @staticmethod
     def _price_now(price: float | None, sell: float, grid_w: float | None) -> float:
@@ -517,6 +607,7 @@ class Things:
         w = _num(ha.states.get(t["power"])) if t.get("power") else None
         _, minutes, kw = self.need(t)
         if on:
+            self._seen_kw(s, w)
             self._measure(s, w if w is not None else kw * 1000, now, self._price_now(price, sell, grid_w), dt_s)
         want = (self._in_hours(tid, now) or by_hand) and not self.full_today(tid, now)
         if on and w is not None and float(s.get("min_now") or 0) >= 5:
@@ -531,6 +622,13 @@ class Things:
         elif on and w is None and float(s.get("min_now") or 0) >= minutes:
             s["done"] = now.isoformat()  # no power sensor: charged for as long as it takes
             self._finish(s, now)
+            want = False
+        # While the car charges (#453): it waits - unless turned on by hand, or it must go on to be full by its time
+        kwh = self.need(t)[0]
+        rest_min = max(0.0, kwh - float(s.get("kwh_now") or 0)) / max(kw, 0.02) * 60
+        cw = self.car_wait(t, s, now, by_hand or self._late(t, now, rest_min))
+        s["held"] = cw if want else None
+        if cw:
             want = False
         if not act:
             return  # shadow: the plan is shown, nothing is switched
@@ -562,6 +660,13 @@ class Things:
         if done and not (s.get("done") or "").startswith(day):
             s["done"] = now.isoformat()
         want = by_hand or (self._in_hours(tid, now) and not done)
+        # While the car charges (#453): it waits - unless turned on by hand, or today's hours no longer fit otherwise
+        midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        short = self.pump_hours(t) * 60 - self.ran_today(tid, now) >= (midnight - now).total_seconds() / 60 - 5
+        cw = self.car_wait(t, s, now, by_hand or short)
+        s["held"] = cw if want else None
+        if cw:
+            want = False
         if not act:
             return  # shadow: the plan is shown, nothing is switched
         if await self._switch(ha, sw, want, now) and want:
@@ -581,6 +686,8 @@ class Things:
         on = (ha.states.get(sw) or {}).get("state") == "on"
         temp = self.water_temp(t, ha.states)
         s["temp"] = round(temp, 1) if temp is not None else None
+        if on and t.get("power"):
+            self._seen_kw(s, _num(ha.states.get(t["power"])))  # its current, for the room on the phase
         if temp is not None:
             self._learn_cooling(s, temp, now, resting=bool(s.get("off_by_us")) and not on)
         if not rest:
@@ -591,16 +698,46 @@ class Things:
             s["cold"] = True  # the water got too cold: heated again at once, until the rest is over
         if rest and temp is None and s.get("cool") and self._rested_h(tid, now) > HEATER_OFF_H:
             s["cold"] = True  # a long rest counted on the temperature, and it can't be read now: no longer than before
+        # While the car charges (#453): it waits, unless it must heat now - turned on by hand meanwhile, the water at
+        # its lowest, off as long as a tank may be without its temperature, or it must heat to be hot by its time
+        if s.get("car_off") and on:
+            s["car_hand"] = True  # switched on while it waited for the car: someone wants hot water now
+        if temp is not None and temp <= float(s.get("min_c") or MIN_C):
+            s["car_cold"] = True  # (heats until the car is done - not on and off around the limit)
+        off_h = (now - datetime.fromisoformat(s["off_t0"])).total_seconds() / 3600 if s.get("off_t0") else 0.0
+        if temp is None and off_h >= HEATER_OFF_H:
+            s["car_cold"] = True  # not measured: never off longer in a row than a dear-hours rest may be
+        car_on = bool(getattr(self, "car_on", False))
+        must = bool(s.get("car_hand") or s.get("car_cold")) or (car_on and self._late(t, now, self.need(t)[1]))
+        cw = self.car_wait(t, s, now, must)
+        if not car_on:
+            s.pop("car_off", None)
         if not act:
             # Energy Pilot let go (shadow) while the tank rested by its order: switched on again, not left off
             if s.get("off_by_us") and not on and await self._switch(ha, sw, True, now):
                 s["off_by_us"] = False
+            s.pop("car_off", None)
+            s.pop("off_t0", None)
+            s["held"] = None
             return
         want = not rest or bool(s.get("by_hand")) or bool(s.get("cold"))
-        if await self._switch(ha, sw, want, now):
+        s["held"] = cw if want else None
+        held = bool(want and cw)
+        if held:
+            want = False
+        else:
+            s.pop("car_off", None)
+        sent = await self._switch(ha, sw, want, now)
+        if sent:
             s["off_by_us"] = not want
         elif want:
             s["off_by_us"] = False
+        if held and (sent or not on):
+            s["car_off"] = True  # off for the car: switched on again meanwhile is someone's wish (not a send held back)
+        if not want and (s.get("off_by_us") or not on):
+            s.setdefault("off_t0", now.isoformat())  # off by its order since: how long the tank has been without heat
+        elif on or want:
+            s.pop("off_t0", None)
 
     def off_budget(self, tid: str) -> float:
         """How long the tank may rest: from the last measured temperature and how fast it was seen to cool (°C an
@@ -798,8 +935,18 @@ class Things:
         go_now = bool(s.get("go_now"))
         if go_now and s.get("armed") and not s.get("running") and not s.get("start_sent"):
             p = {**p, "start": now.isoformat()}  # "Start now" (#226): not waiting for the plan's time
-        if s.get("armed") and not s.get("running") and not s.get("start_sent") and p.get("start") \
-                and datetime.fromisoformat(p["start"]) <= now:
+        # While the car charges (#453): its start waits - never a run under way, "Start now", one that must start now
+        # to be done by its time, or one that has waited CAR_WAIT_MAX_H already
+        due = bool(s.get("armed") and not s.get("running") and not s.get("start_sent") and p.get("start")
+                   and datetime.fromisoformat(p["start"]) <= now)
+        if s.get("car_since") and (now - datetime.fromisoformat(s["car_since"])).total_seconds() >= CAR_WAIT_MAX_H * 3600:
+            s["car_go"] = True  # waited long enough: it starts, until the car is done
+        cw = self.car_wait(t, s, now, go_now or bool(s.get("running")) or bool(s.get("start_sent")) or bool(s.get("car_go"))
+                           or self._late(t, now, self.need(t)[1]))
+        s["held"] = cw if due else None
+        if not due:
+            s.pop("car_since", None)  # (the wait for the car counts from the start time on)
+        if due and not cw:
             s["start_sent"] = now.isoformat()
             if resume and s.get("paused"):  # the plug on again: the machine goes on where it was
                 self._sent[t["switch"]] = now
@@ -933,6 +1080,9 @@ class Things:
                         "minutes": round(minutes), "learned": self.learned(tid), "last": s.get("last"),
                         "done_at": s.get("done"), "armed": bool(s.get("armed")), "paused": bool(s.get("paused")), "go_now": bool(s.get("go_now")),
                         "remote": bool(t.get("start")),
+                        # waiting for the car now (#453): "car" (set so) or "phase" (a phase near the main fuse)
+                        "car_wait": (s.get("held") or None) if getattr(self, "car_on", False) and t.get("kind") in ("battery", None, "pump", "heater", "machine") else None,
+                        "while_car": t.get("while_car") or "auto",
                         "resume": bool(t.get("resume") and t.get("switch") and t.get("power")), "off": p.get("off") or [],
                         "hp": hp if t.get("kind") == "heatpump" else None,
                         "run_h": round(self.ran_today(tid, now) / 60, 1), "temp": s.get("temp") if t.get("kind") in ("heater", "battery_heater") else None, "need_h": self.pump_hours(t) if t.get("kind") == "pump" else None,

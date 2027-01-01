@@ -1768,7 +1768,7 @@ function priceNow() {
   const q = Array.isArray(slot.q) && slot.q.length > 1 ? slot.q[Math.min(slot.q.length - 1, Math.floor(new Date().getMinutes() / (60 / slot.q.length)))] : null;
   const v = q ?? slot.price, x = pl.price_max > pl.price_min ? (v - pl.price_min) / (pl.price_max - pl.price_min) : null;
   const col = x == null ? "#f5b544" : x < 0.34 ? "#3ddc97" : x > 0.66 ? "#ff6b6b" : "#f5b544", k = T_PNOW[L] || T_PNOW.en;
-  return { v, x, col, unit: `${SYM()}/kWh`, lbl: k[0], cap: x == null ? "" : x < 0.34 ? k[1] : x > 0.66 ? k[3] : k[2] };
+  return { v, q: q != null, x, col, unit: `${SYM()}/kWh`, lbl: k[0], cap: x == null ? "" : x < 0.34 ? k[1] : x > 0.66 ? k[3] : k[2] };
 }
 function priceCorner() {
   const p = priceNow();
@@ -2229,6 +2229,18 @@ const T_PUMP = {  // a pool pump: runs its hours every day, on the sun first
   it: { kind: "Pompa piscina", hours: "Ore al giorno", hoursH: "Funziona queste ore ogni giorno – prima col sole, il resto nelle ore più economiche prima di mezzanotte", of: "{a} di {b} h oggi", always: "Fa le sue ore ogni giorno, con o senza sole. Se la accendi tu, resta accesa – il tempo conta." },
 };
 const TH_P = T_PUMP[L] || T_PUMP.en;
+const T_CARW = {  // while the car charges (#453): a thing waits for the car - by itself when a phase nears the main fuse
+  da: { t: "Mens bilen lader", h: "Auto: venter kun, når en fase nærmer sig hovedsikringen", hw: "Venter og fortsætter, når bilen er færdig – kører alligevel, hvis den skal nå sin tid", auto: "Auto", wait: "Vent", run: "Kør videre", car: "venter på bilen", phase: "venter – fase tæt på sikringen" },
+  en: { t: "While the car charges", h: "Auto: waits only when a phase nears the main fuse", hw: "Waits and goes on when the car is done – runs anyway if it must to be ready in time", auto: "Auto", wait: "Wait", run: "Keep going", car: "waits for the car", phase: "waits – phase near the fuse" },
+  pl: { t: "Gdy auto się ładuje", h: "Auto: czeka tylko, gdy faza zbliża się do limitu bezpiecznika", hw: "Czeka i rusza, gdy auto skończy – działa mimo to, jeśli musi zdążyć na czas", auto: "Auto", wait: "Czekaj", run: "Działaj dalej", car: "czeka na auto", phase: "czeka – faza blisko bezpiecznika" },
+  de: { t: "Während das Auto lädt", h: "Auto: wartet nur, wenn eine Phase der Hauptsicherung nahe kommt", hw: "Wartet und macht weiter, wenn das Auto fertig ist – läuft trotzdem, wenn es sonst nicht rechtzeitig fertig wird", auto: "Auto", wait: "Warten", run: "Weiterlaufen", car: "wartet auf das Auto", phase: "wartet – Phase nahe der Sicherung" },
+  fr: { t: "Pendant la charge de la voiture", h: "Auto : attend seulement quand une phase approche du disjoncteur", hw: "Attend et reprend quand la voiture a fini – tourne quand même s'il le faut pour être prêt à temps", auto: "Auto", wait: "Attendre", run: "Continuer", car: "attend la voiture", phase: "attend – phase près du disjoncteur" },
+  nl: { t: "Terwijl de auto laadt", h: "Auto: wacht alleen als een fase de hoofdzekering nadert", hw: "Wacht en gaat verder als de auto klaar is – draait toch als het anders niet op tijd klaar is", auto: "Auto", wait: "Wachten", run: "Doorgaan", car: "wacht op de auto", phase: "wacht – fase dicht bij de zekering" },
+  sv: { t: "Medan bilen laddar", h: "Auto: väntar bara när en fas närmar sig huvudsäkringen", hw: "Väntar och fortsätter när bilen är klar – kör ändå om den måste för att hinna", auto: "Auto", wait: "Vänta", run: "Kör vidare", car: "väntar på bilen", phase: "väntar – fas nära säkringen" },
+  nb: { t: "Mens bilen lader", h: "Auto: venter bare når en fase nærmer seg hovedsikringen", hw: "Venter og fortsetter når bilen er ferdig – går likevel hvis den må for å bli ferdig i tide", auto: "Auto", wait: "Vent", run: "Kjør videre", car: "venter på bilen", phase: "venter – fase nær sikringen" },
+  it: { t: "Mentre l'auto carica", h: "Auto: aspetta solo quando una fase si avvicina al fusibile principale", hw: "Aspetta e riprende quando l'auto ha finito – funziona comunque se deve essere pronto in tempo", auto: "Auto", wait: "Aspetta", run: "Continua", car: "aspetta l'auto", phase: "aspetta – fase vicina al fusibile" },
+};
+const TH_C = T_CARW[L] || T_CARW.en;
 TH.kinds.pump = TH_P.kind;
 TH.kinds.heater = TH_H.kind; TH.st.heat = TH_H.heat; TH.st.pause = TH_H.pause; TH.st.sun_boost = TH_H.sunBoost;
 TH.st.pre_heat = TH_H.preHeat; TH.st.cold = TH_H.cold;
@@ -2320,6 +2332,7 @@ let thOpen = (() => { try { return localStorage.getItem("ep_things_open") === "1
 const thMin = (m) => m >= 60 ? `${Math.floor(m / 60)} ${({ da: "t", nb: "t", de: "Std.", nl: "u" })[L] || "h"} ${String(Math.round(m % 60)).padStart(2, "0")}` : `${Math.round(m)} min`;
 function thStatus(x) {
   const s = TH.st, first = x.hours[0] ? clock(x.hours[0]) : "";
+  if (x.car_wait) return TH_C[x.car_wait] || TH_C.car;  // waiting for the car (#453)
   if (x.kind === "pump") return x.status === "planned" ? s.plannedM.replace("{x}", first) : s[x.status] || s.idle;
   if (x.kind === "heater") return (x.status === "heat" && x.off?.length ? TH_H.pauseAt.replace("{x}", clock(x.off[0])) : s[x.status] || s.idle)
     + (x.temp != null ? ` · ${num(x.temp, 0)} °C` : "");
@@ -2402,7 +2415,8 @@ function thingsSection(v, row) {
       ${kind === "heater" ? `<div class="muted" style="margin-top:6px">${TH_H.always}</div>` : `<div class="ctl" style="display:block"><div class="t"><b>${TH.mode}</b></div><div class="thmodes">${[["sun_cheap", "☀️"], ["sun", "🌞"], ["cheap", "💸"]].map(([k, e]) =>
         `<button class="${(x.mode || "sun_cheap") === k ? "on" : ""}" data-thmode="${i}:${k}"><span>${e}</span>${TH.modes[k]}</button>`).join("")}</div></div>`}
       ${kind === "pump" ? `<div class="muted" style="margin-top:6px">${TH_P.always}</div>` : ""}
-      ${["heater", "pump"].includes(kind) ? "" : row(TH.readyBy, TH.readyByH, `<input type="time" data-tht="${i}:ready" value="${esc(x.ready || "")}">`)}
+      ${row(TH_C.t, (x.while_car || "auto") === "wait" ? TH_C.hw : (x.while_car || "auto") === "auto" ? TH_C.h : "", `<div class="seg mini">${["auto", "wait", "run"].map((k) => `<button class="${(x.while_car || "auto") === k ? "on" : ""}" data-thcar="${i}:${k}">${TH_C[k]}</button>`).join("")}</div>`)}
+      ${kind === "pump" || kind === "heater" && x.while_car !== "wait" ? "" : row(TH.readyBy, TH.readyByH, `<input type="time" data-tht="${i}:ready" value="${esc(x.ready || "")}">`)}
       ${["heater", "pump"].includes(kind) ? "" : row(TH.kwh, lr ? TH.learned.replace("{n}", lr.n).replace("{t}", `${num(lr.kwh, 2)} kWh, ${thMin(lr.min)}`) : TH.kwhH, `<span class="unitin"><input class="numin" type="number" inputmode="decimal" step="0.1" data-thn="${i}:kwh" value="${x.kwh ?? ""}" placeholder="${kind === "machine" ? "1.0" : "0.5"}"><i>kWh</i></span>`)}
       ${kind === "machine" ? row(TH.res, TH.resH, `<div class="seg mini">${[[1, TH.on], [0, TH.off]].map(([k, l]) => `<button class="${!!x.resume === !!k ? "on" : ""}" data-thres="${i}:${k}">${l}</button>`).join("")}</div>`) : ""}
       ${kind === "machine" && x.resume ? row(TH.plug, TH.plugH, sel(i, "switch", o.switches, (o.all_switches || []).filter((s) => !s.entity_id.startsWith("button.")), x.switch)) : ""}
@@ -2435,6 +2449,7 @@ function wireThings() {
   document.querySelectorAll("[data-thkind]").forEach((b) => b.onclick = () => set(b.dataset.thkind, (x, v) => { x.kind = v; if (v === "heatpump") { x.confirmed = false; x.live = false; x.lever = "sg"; x.icon = "heatpump"; } if (v === "battery_heater" && !x.icon) x.icon = "heater"; }));
   document.querySelectorAll("[data-thmode]").forEach((b) => b.onclick = () => set(b.dataset.thmode, (x, v) => { x.mode = v; }));
   document.querySelectorAll("[data-thres]").forEach((b) => b.onclick = () => set(b.dataset.thres, (x, v) => { x.resume = v === "1"; }));
+  document.querySelectorAll("[data-thcar]").forEach((b) => b.onclick = () => set(b.dataset.thcar, (x, v) => { if (v === "auto") delete x.while_car; else x.while_car = v; }));
   const hpSet = async (id, fn, clear) => { const l = ths(), x = l.find((t) => t.id === id); if (!x) return; fn(x); if (clear) await api("/api/things/arm", { id, armed: true }); save(l); };
   document.querySelectorAll("[data-hpok]").forEach((b) => b.onclick = () => hpSet(b.dataset.hpok, (x) => { x.confirmed = true; }, true));
   document.querySelectorAll("[data-hpswap]").forEach((b) => b.onclick = () => hpSet(b.dataset.hpswap, (x) => { [x.switch, x.lock] = [x.lock, x.switch]; x.confirmed = true; x.live = false; x.auto_off_ok = false; x.lockout = false; }, true));
@@ -3126,6 +3141,10 @@ function home() {
   const d = data, f = d.flow, dec = d.decision;
   const blk = dec?.blocked ? (T_BLK[L] || T_BLK.en) : null;
   const vlim = blk && (d.engine?.selfcheck || []).some((c) => c.key === "victron_limit") ? " " + ({ ...TF.chk, ...T.chk }.victron_limit || "") : "";
+  // (#442: the price sensor can lag a whole hour behind 15-minute prices - the plan's price for this quarter then wins,
+  // so this tile and the price corner in the picture always show the same number)
+  const pq = priceNow();
+  if (pq && pq.q && d.price.now != null) d.price.now = pq.v;
   const lv = level(d.price.now, d.plan);
   // "Power is dear now" only when the price tile says dear too - else the plan's own reason in plain words (#101)
   const empty = dec?.kind === "discharge" && !!d.runtime?.empty && !((f.battery ?? 0) < -100);  // not while it does give power
@@ -4629,15 +4648,27 @@ const T_GRIDCAP = {
 function gridCapT() { return T_GRIDCAP[L] || T_GRIDCAP.en; }
 function fuseAmps(v) { const kw = Number(v.import_limit_kw); return kw > 0 ? String(Math.round(kw * 1000 / 690)) : ""; }
 const T_FUSEPH = {
-  da: { t: "Hovedsikring pr. fase", h: "Din måler viser hver fase: batteri og bil skruer ned, før en fase når sikringen" },
-  en: { t: "Main fuse per phase", h: "Your meter shows each phase: the battery and the car turn down before a phase reaches the fuse" }, pl: { t: "Główne zabezpieczenie na fazę", h: "Licznik mierzy każdą fazę osobno: magazyn i ładowarka auta zmniejszają moc, zanim prąd na którejkolwiek fazie osiągnie limit bezpiecznika" },
-  de: { t: "Hauptsicherung pro Phase", h: "Dein Zähler zeigt jede Phase: Batterie und Auto regeln herunter, bevor eine Phase die Sicherung erreicht" },
-  fr: { t: "Disjoncteur par phase", h: "Votre compteur montre chaque phase : la batterie et la voiture baissent avant qu'une phase atteigne le disjoncteur" },
-  nl: { t: "Hoofdzekering per fase", h: "Je meter toont elke fase: batterij en auto schakelen terug voordat een fase de zekering bereikt" },
-  sv: { t: "Huvudsäkring per fas", h: "Din mätare visar varje fas: batteriet och bilen drar ner innan en fas når säkringen" },
-  nb: { t: "Hovedsikring per fase", h: "Måleren din viser hver fase: batteriet og bilen skrur ned før en fase når sikringen" },
-  it: { t: "Fusibile principale per fase", h: "Il tuo contatore mostra ogni fase: batteria e auto riducono prima che una fase raggiunga il fusibile" },
+  da: { t: "Hovedsikring pr. fase", h: "Din måler viser hver fase: batteri og bil skruer ned, før en fase når sikringen", pickH: "Vælg din elmålers tre fase-strømme, så skruer batteri og bil ned, før en fase når sikringen", reads: "Læser {x}", change: "Vælg andre", auto: "Find selv", none: "– vælg –" },
+  en: { t: "Main fuse per phase", h: "Your meter shows each phase: the battery and the car turn down before a phase reaches the fuse", pickH: "Pick your grid meter's three phase currents: the battery and the car then turn down before a phase reaches the fuse", reads: "Reads {x}", change: "Choose others", auto: "Find by itself", none: "– pick –" },
+  pl: { t: "Główne zabezpieczenie na fazę", h: "Licznik mierzy każdą fazę osobno: magazyn i ładowarka auta zmniejszają moc, zanim prąd na którejkolwiek fazie osiągnie limit bezpiecznika", pickH: "Wybierz trzy prądy fazowe licznika sieci: magazyn i auto zmniejszą moc, zanim faza osiągnie limit bezpiecznika", reads: "Odczyt: {x}", change: "Wybierz inne", auto: "Znajdź samo", none: "– wybierz –" },
+  de: { t: "Hauptsicherung pro Phase", h: "Dein Zähler zeigt jede Phase: Batterie und Auto regeln herunter, bevor eine Phase die Sicherung erreicht", pickH: "Wähle die drei Phasenströme deines Netzzählers: Batterie und Auto regeln dann herunter, bevor eine Phase die Sicherung erreicht", reads: "Liest {x}", change: "Andere wählen", auto: "Selbst finden", none: "– wählen –" },
+  fr: { t: "Disjoncteur par phase", h: "Votre compteur montre chaque phase : la batterie et la voiture baissent avant qu'une phase atteigne le disjoncteur", pickH: "Choisissez les trois courants de phase de votre compteur : la batterie et la voiture baissent alors avant qu'une phase atteigne le disjoncteur", reads: "Lit {x}", change: "En choisir d'autres", auto: "Trouver tout seul", none: "– choisir –" },
+  nl: { t: "Hoofdzekering per fase", h: "Je meter toont elke fase: batterij en auto schakelen terug voordat een fase de zekering bereikt", pickH: "Kies de drie fasestromen van je netmeter: batterij en auto schakelen dan terug voordat een fase de zekering bereikt", reads: "Leest {x}", change: "Andere kiezen", auto: "Zelf zoeken", none: "– kies –" },
+  sv: { t: "Huvudsäkring per fas", h: "Din mätare visar varje fas: batteriet och bilen drar ner innan en fas når säkringen", pickH: "Välj elmätarens tre fasströmmar: batteriet och bilen drar då ner innan en fas når säkringen", reads: "Läser {x}", change: "Välj andra", auto: "Hitta själv", none: "– välj –" },
+  nb: { t: "Hovedsikring per fase", h: "Måleren din viser hver fase: batteriet og bilen skrur ned før en fase når sikringen", pickH: "Velg strømmålerens tre fasestrømmer: batteriet og bilen skrur da ned før en fase når sikringen", reads: "Leser {x}", change: "Velg andre", auto: "Finn selv", none: "– velg –" },
+  it: { t: "Fusibile principale per fase", h: "Il tuo contatore mostra ogni fase: batteria e auto riducono prima che una fase raggiunga il fusibile", pickH: "Scegli le tre correnti di fase del contatore di rete: batteria e auto riducono prima che una fase raggiunga il fusibile", reads: "Legge {x}", change: "Scegline altre", auto: "Trova da solo", none: "– scegli –" },
 };
+// The main fuse per phase (#453): always there; the three phase currents picked when no meter was found by itself
+let phPick = false;
+function fusePhRows(v, row, numIn) {
+  const k = T_FUSEPH[L] || T_FUSEPH.en, pm = settings.phase_meters, ps = Array.isArray(v.phase_sensors) ? v.phase_sensors : [], opts = settings.phase_options || [];
+  const picked = ps.some(Boolean), name = (e) => opts.find((x) => x.entity_id === e)?.name || e;
+  const fuse = row(k.t, pm ? k.h : k.pickH, numIn("fuse_a", 25, "1", "A"));
+  if (pm && !picked && !phPick) return fuse + `<div class="muted" style="font-size:12px;margin-top:4px">${esc(k.reads.replace("{x}", pm.map(name).join(", ")))} <button class="link" data-phpick>${esc(k.change)}</button></div>`;
+  if (!pm && !picked && !v.fuse_a && !phPick || !opts.length) return fuse;  // the fuse first: then the phases to read it on
+  const sel = (n) => `<select data-phsel="${n}"><option value="">${esc(k.none)}</option>${opts.map((x) => `<option value="${esc(x.entity_id)}" ${ps[n] === x.entity_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
+  return fuse + [0, 1, 2].map((n) => row(`L${n + 1}`, "", sel(n))).join("") + (picked || phPick ? `<button class="link" data-phauto>${esc(k.auto)}</button>` : "");
+}
 // Why the inverter's registers couldn't stand in for the missing controls (registers.py) - unread, its serial, a value
 const T_REGWHY = {
   da: { t: "Registrene blev ikke brugt: {w}", unread: "de kunne ikke læses", serial: "serienummeret passer ikke", values: "en værdi passer ikke", type: "typen passer ikke" },
@@ -6318,7 +6349,7 @@ function styleView() {
         ${roleRows(["generator_switch", "generator_running"])}` : ""}`)}
     ${alertSection(section, row, v)}
     ${section("grid", y.secGrid, y.secGridH, `${row(y.fuse, y.fuseH + (fuseAmps(v) ? ` · ${esc(gridCapT().amps.replace("{a}", fuseAmps(v)).replace("{x}", num(v.import_limit_kw, 0)))}` : ""), numIn("import_limit_kw", 10, "1", "kW"))}
-      ${settings.phase_meters ? row((T_FUSEPH[L] || T_FUSEPH.en).t, (T_FUSEPH[L] || T_FUSEPH.en).h, numIn("fuse_a", 25, "1", "A")) : ""}
+      ${fusePhRows(v, row, numIn)}
       ${ptOffer()}
       ${!PT_NONE.includes(settings.country) || v.power_tariff_price || v.power_tariff_tiers?.length || settings.pt_offer || settings.pt_areas
         ? row(T.pt.title, ptHint() + ptStale(), numIn("power_tariff_price", "", "0.5", SYM() + "/kW")) : ""}
@@ -7001,6 +7032,14 @@ function wire() {
   document.querySelectorAll("[data-btt]").forEach((i) => i.onchange = () => { const a = bts(); if (a[+i.dataset.btt]) a[+i.dataset.btt].time = i.value; saveSet({ battery_targets: a }); });
   document.querySelectorAll("[data-bts]").forEach((i) => i.onchange = () => { const a = bts(); if (a[+i.dataset.bts]) a[+i.dataset.bts].soc = Math.min(100, Math.max(5, Number(i.value) || 80)); saveSet({ battery_targets: a }); });
   document.querySelectorAll("[data-text]").forEach((i) => i.onchange = () => saveSet({ [i.dataset.text]: i.value || null }));
+  $("[data-phpick]")?.addEventListener("click", () => { phPick = true; render(); });
+  $("[data-phauto]")?.addEventListener("click", () => { phPick = false; saveSet({ phase_sensors: null }); });
+  document.querySelectorAll("[data-phsel]").forEach((i) => i.onchange = () => {
+    const cur = Array.isArray(settings?.settings?.phase_sensors) ? [...settings.settings.phase_sensors] : ["", "", ""];
+    while (cur.length < 3) cur.push("");
+    cur[+i.dataset.phsel] = i.value || "";
+    saveSet({ phase_sensors: cur.some(Boolean) ? cur : null });
+  });
   document.querySelectorAll("[data-sldeal]").forEach((i) => i.onchange = () => saveSet({ [i.dataset.sldeal]: i.value || null, ...((i.dataset.sldeal === "sl_sell" || i.dataset.sldeal === "be_sell") && i.value ? { sell: true } : {}) }));
   document.querySelectorAll("[data-range]").forEach((i) => { i.oninput = () => ($("#r-" + i.dataset.range).textContent = `${i.value} %`); i.onchange = () => {
     if (i._scroll) { i.value = i.defaultValue; $("#r-" + i.dataset.range).textContent = `${i.value} %`; return; }  // a scroll, not a choice

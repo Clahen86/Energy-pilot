@@ -607,7 +607,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                                   "link": ({"name": _req["link"].get("name"), "control": bool(_req["link"].get("control"))}
                                            if "link" in _req else None),
                                   "roles": overview.roles(), "capacity_guess": guess, "area_guess": area,
-                                  "zones": ZONES.get(country, []), "tou_presets": __import__("energy_pilot.sources", fromlist=["TOU_PRESETS"]).TOU_PRESETS, "country": country, "currency": runner.ha.config.get("currency"), "bare_spot": overview.bare_spot(), "free_best": overview.free_best(), "phase_meters": overview.phase_meters(), "night_update_ok": __import__("energy_pilot.nightupdate", fromlist=["possible"]).possible(),
+                                  "zones": ZONES.get(country, []), "tou_presets": __import__("energy_pilot.sources", fromlist=["TOU_PRESETS"]).TOU_PRESETS, "country": country, "currency": runner.ha.config.get("currency"), "bare_spot": overview.bare_spot(), "free_best": overview.free_best(), "phase_meters": overview.phase_meters(), "phase_options": once_a_minute("phase_options", lambda: __import__("energy_pilot.phases", fromlist=["options"]).options(runner.ha.states)), "night_update_ok": __import__("energy_pilot.nightupdate", fromlist=["possible"]).possible(),
                                   "sources": {r: overview.source(r) for r in overview.roles()},
                                   # what each sensor in use reads now (#255): a wrong or stuck one is seen at once
                                   "values": _role_values(overview),
@@ -775,6 +775,9 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
             if not body:
                 overview.engine.run_soon()
                 return web.json_response({"ok": True})
+        if "phase_sensors" in body:  # the main fuse's three phases picked (#453): three ids or nothing
+            ps = body["phase_sensors"]
+            body["phase_sensors"] = [str(e or "") for e in ps][:3] if isinstance(ps, list) and any(ps) else None
         if "cars" in body and not isinstance(body["cars"], list):
             body.pop("cars")  # never wipe the car list with a null (quick taps on the car colours, #225)
         if isinstance(body.get("cars"), list):  # a new car gets its id here
