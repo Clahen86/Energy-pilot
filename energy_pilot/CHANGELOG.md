@@ -6,6 +6,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.71.0 – 2027-01-01
+- Tibber Prices (HACS): your own quarter-hour prices are now read straight from the sensor, in cents too. Before, Energy Pilot used market prices plus your surcharge, which could be a few cents off (#455)
+- Growatt over SolaX Modbus (VPP): "VPP Status" is turned on when it is off or unknown, for example after a restart. Before, commands looked confirmed but the battery didn't follow (#455)
+- When Energy Pilot lets go of the battery, it no longer writes over a setting you change yourself meanwhile, such as a charge time. On SolaX Gen2/Gen3 it kept doing that again and again (#454)
+- Extra batteries: the device you pick for battery 2 and 3 on the Control tab is now saved on the right battery, and you are not asked when it was found by itself (#242)
+- Self-test: a command that is refused never shows as working any more. With "Off-grid" turned on the battery test says why it can't run, and you get a warning if the house is buying from the grid (#456)
+
 ## 1.70.0 – 2027-01-01
 - "Runs cheaply" devices can wait while the car charges: Auto, Wait or Keep going per device. Auto pauses a device only when a phase gets close to the main fuse. A water heater still heats when the water gets too cold, and a device that must be done by a set time still runs (#453)
 - Main fuse per phase: the phase currents are now taken from your grid meter's own device, and you can pick the three sensors yourself. The fuse field is always shown (#453)
