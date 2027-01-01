@@ -4099,11 +4099,18 @@ const RDAY = {
   it: { day: "Giorno", next: "Prossima volta", wait: "Aspetta i prezzi di quel giorno (verso le 13:00 del giorno prima) – fino ad allora carica solo il sole." },
   fr: { day: "Jour", next: "Prochaine fois", wait: "Attend les prix de ce jour (vers 13h00 la veille) – d'ici là, seul le soleil la charge." },
 };
-function readyDays(sel) {
-  const out = [`<option value="">${esc((RDAY[L] || RDAY.en).next)}</option>`];
-  for (let i = 2; i <= 6; i++) {
-    const d = new Date(); d.setDate(d.getDate() + i);
+/** The days to pick: "next time" with the day it means, then the days after it - tomorrow too while the time is still to
+ * come today (#243: 13:00 set at 12:35 could only mean today). sel: the day chosen, at: the time ("13:00"). */
+function readyDays(sel, at, now = new Date()) {
+  const hm = /^(\d{1,2}):(\d{2})/.exec(at || ""), timed = hm && !/^00:00/.test(at);  // (00:00 is a helper left empty)
+  const today = timed && Number(hm[1]) * 60 + Number(hm[2]) > now.getHours() * 60 + now.getMinutes();
+  let when = "";
+  try { if (timed) when = ` (${new Intl.RelativeTimeFormat(L, { numeric: "auto" }).format(today ? 0 : 1, "day")})`; } catch (e) { /* without the day */ }
+  const out = [`<option value="">${esc((RDAY[L] || RDAY.en).next + when)}</option>`];
+  for (let i = 1; i <= 6; i++) {
+    const d = new Date(now); d.setDate(d.getDate() + i);
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (i === 1 && !today && sel !== iso) continue;  // "next time" is tomorrow already
     let name = iso;
     try { name = d.toLocaleDateString(L, { weekday: "short", day: "numeric" }); } catch (e) { /* keep the date */ }
     out.push(`<option value="${iso}" ${sel === iso ? "selected" : ""}>${esc(name)}</option>`);
@@ -4430,7 +4437,7 @@ function carCard(ev, f, X = null, K = null) {
   const rows = [
     K ? "" : carPick("car", ev.car, "evrow"),
     `<div class="evrow"><div class="t"><b>${esc(T.y?.carMode || "")}</b></div><div class="seg mini evseg">${["cheapest", "solar"].map((m) => `<button class="${mode === m ? "on" : ""}" data-evmode="${m}">${esc(modes[m])}</button>`).join("")}</div></div>`,
-    ev.ready != null ? `<div class="evrow"><div class="t"><b>${T.readyAt}</b><span>${T.xChargedBy}</span></div><div class="evpair"><select class="evtime" data-ev="readyday" aria-label="${esc((RDAY[L] || RDAY.en).day)}">${readyDays(ev.ready_day)}</select><input type="time" class="evtime rtn" data-ev="ready" value="${esc(String(ev.ready).slice(0, 5))}"></div></div>
+    ev.ready != null ? `<div class="evrow"><div class="t"><b>${T.readyAt}</b><span>${T.xChargedBy}</span></div><div class="evpair"><select class="evtime" data-ev="readyday" aria-label="${esc((RDAY[L] || RDAY.en).day)}">${readyDays(ev.ready_day, String(ev.ready))}</select><input type="time" class="evtime rtn" data-ev="ready" value="${esc(String(ev.ready).slice(0, 5))}"></div></div>
       ${data.engine?.car?.waits ? `<div class="muted" style="margin:-4px 0 8px">${esc((RDAY[L] || RDAY.en).wait)}</div>` : ""}` : "",
     ev.soc_known ? evSocHtml(ev, true) : "",
     // never set (#451): an empty kWh field like the extra chargers' - not no field at all
