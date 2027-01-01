@@ -3467,6 +3467,8 @@ class Controller:
                     async with self._lock():
                         if self._leaves(part):
                             continue  # shadow was chosen while this round waited: the hand-back has the last word
+                        if await self._ensure_on(part, prof, want["intent"]):
+                            force = True  # what was written while it was off may not have counted
                         entry["result"] = await self._send_kept(prof, calls, force, part)
                 else:
                     if self._leaves(part):
@@ -3736,6 +3738,8 @@ class Controller:
             if down:
                 continue  # nothing can be written while it's away
             why = "back" if back else "unknown" if blank else "due" if now_t - prev["t"] > prof["reassert_s"] else None
+            if prev.get("intent") != "normal" and self._needs_on(part, prof):
+                why = why if why in ("back", "unknown") else "off"  # its main switch went off: on, and all of it again
             if not why:
                 continue
             self._gone[part] = set()
@@ -3747,6 +3751,7 @@ class Controller:
                 if why == "due":
                     prev["result"] = await self._send_kept(prof, prev["calls"], self._forced(prof), part)
                 else:
+                    await self._ensure_on(part, prof, prev.get("intent"))
                     prev["result"] = await self._send(prev["calls"], force=True, part=part)
                 if prev["result"] == "ok" and getattr(self, "last_confirm", None):
                     prev["confirm"] = self.last_confirm
@@ -3763,6 +3768,52 @@ class Controller:
         else:
             self._sp_charge = (blk, pw)
         ctx.update(power_w=pw, power_kw=round(pw / 1000, 2))
+
+    ON_GAP_S, ON_TRIES, ON_REST_S = 600, 3, 24 * 3600  # (EEPROM: three tries, then once a day until it is seen on)
+
+    def _needs_on(self, part: str, prof: dict[str, Any]) -> str | None:
+        """The profile's main switch (Growatt's "VPP Status", #455) when it isn't on and may be written now."""
+        need = prof.get("needs_on")
+        if not need:
+            return None
+        model = (getattr(self, "bat_info", None) or {}).get(part, {}).get("model") if part != "battery" else self.model
+        if re.search(need["not_models"], str(model or ""), re.I):
+            return None
+        e = adapters._find(need["control"], self._pool(part))
+        st = (self.ha.states.get(e) or {}).get("state") if e else None
+        tries = self.__dict__.setdefault("_on_tries", {})
+        if st == need["option"]:
+            if part in tries:
+                tries[part] = (tries[part][0], 0)  # seen on: the count starts over, the pause stays
+            return None
+        if st in (None, "", "unavailable"):
+            return None
+        at, n = tries.get(part, (0.0, 0))
+        return e if time.time() - at >= (self.ON_GAP_S if n < self.ON_TRIES else self.ON_REST_S) else None
+
+    async def _ensure_on(self, part: str, prof: dict[str, Any], intent: str | None) -> bool:
+        """Turn the main switch on before a command, only when it isn't. Never holds the command back: one that can't
+        be read (still "unknown") or is refused is tried again later. An owner's "Disabled" is put back on letting go."""
+        e = self._needs_on(part, prof) if intent not in (None, "normal") and not self._leaves(part) else None
+        if not e:
+            return False
+        was = str((self.ha.states.get(e) or {}).get("state"))
+        self._on_tries[part] = (time.time(), self._on_tries.get(part, (0.0, 0))[1] + 1)
+        snaps = dict(self.ov.settings.get("owner_settings") or {})
+        snap = snaps.get(part)
+        if was != "unknown" and snap and e not in (snap.get("values") or {}):
+            values = {**(snap.get("values") or {}), e: was}
+            order = [*(snap.get("order") or [k for k in values if k != e] + [f"reg:{a}" for a in snap.get("regs") or {}]), e]
+            snaps[part] = {**snap, "values": values, "order": order}
+            self.ov.save({"owner_settings": snaps})
+        try:
+            await self.ha.call_service("select", "select_option", {"entity_id": e, "option": prof["needs_on"]["option"]})
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("%s (%s) could not be turned on: %s", e, was, err)
+            return False
+        _LOGGER.info("%s was %s - turned on", e, was)
+        await asyncio.sleep(1.5)  # inverters take one change at a time
+        return True
 
     async def _send_kept(self, prof: dict[str, Any], calls: list[dict[str, Any]], force: bool, part: str | None = None) -> str:
         """Forced writes limited to the profile's "keepalive_only" (SolarEdge: the timer and the command) - the rest sits

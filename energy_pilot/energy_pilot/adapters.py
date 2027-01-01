@@ -1221,6 +1221,11 @@ PROFILES: dict[str, dict[str, Any]] = {
         "export": [(r"select\..*vpp_allow_ac_charging$", "select", "Disabled"), (r"number\..*vpp_power$", "number", "-{rate}"),
                    (r"number\..*vpp_time$", "number", "60"), (r"select\..*vpp_remote_control$", "select", "Enabled")],
         "optional": [r"number\..*vpp_ac_charge_max_power_2$", r"select\..*vpp_allow_ac_charging$"],
+        # "VPP Status" (register 30100) is the inverter's VPP controller itself: off - or "unknown" after a restart -
+        # every command above is taken and read back, and nothing happens (#455). Its own step, not one of the
+        # commands: those are written again every 25 minutes, and 30100 is EEPROM on a WIT. Not on a WIT: there it puts
+        # the inverter in VPP standby when remote control is off (the grid carries the house).
+        "needs_on": {"control": r"select\..*vpp_status$", "option": "Enabled", "not_models": r"\bWIT\b"},
     },
     # Growatt WIT (its "Mode (VPP)" and cut-off SOC controls are WIT-only) through 0xAHA's Growatt Modbus (HACS, domain
     # growatt_modbus), checked in its source (2.0.11, #444). Charging and selling go through its own action growatt_modbus.set_battery_mode: it
