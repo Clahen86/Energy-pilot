@@ -1179,6 +1179,9 @@ PROFILES: dict[str, dict[str, Any]] = {
                    (r"button\..*grid_export$", "press", None)],
         "optional": [r"select\..*lock_state$", r"select\..*export_duration$", r"number\..*forcetime_period_1_max_capacity$",
                      r"number\..*battery_minimum_capacity_grid_?tied$"],
+        # A sale's order, not a setting: the inverter shows its own changing value there (-244, later -43). Put back as
+        # the owner's it was never confirmed, and all of the owner's settings were written again for a day (#454)
+        "not_owned": [r"number\..*grid_export_limit$"],
     },
     # Growatt through SolaX Modbus' Growatt plugin: VPP remote control (power in % of the rate, a timer in minutes that
     # runs out by itself). The non-persistent AC charge power (_2) spares the EEPROM.

@@ -336,7 +336,16 @@ class Controller:
             if part == "car" and (tm := getattr(self, "car_timer", None)):
                 # The car's own timer (cartimer.py): its times and whether it was on go back as the owner had them
                 out.update({tm["start"]: "time", tm["end"]: "time", tm["switch"]: "on"})
-        return list(out.items())
+        return [(e, k) for e, k in out.items() if not self._not_owned(part, e)]
+
+    def _not_owned(self, part: str, e: str) -> bool:
+        """A control of the profile that is an order, never a setting of the owner's (the profile's "not_owned")."""
+        prof = (adapters.PROFILES.get(self.profile_key(part) or "") or {}) if self.is_battery(part) else {}
+        return any(re.search(p, e) for p in prof.get("not_owned") or [])
+
+    def _mine(self, part: str, snap: dict[str, Any]) -> dict[str, Any]:
+        """The owner's values to put back - also from a snapshot an older version wrote down with too much in it."""
+        return {e: v for e, v in self._owner_values(snap).items() if not self._not_owned(part, e)}
 
     async def _owner_snapshot(self, part: str) -> None:
         """The owner's settings as they are now - before Energy Pilot's first command (and never again until it lets
@@ -432,7 +441,7 @@ class Controller:
         if not snap:
             return calls
         owner = self._clamp(self._owner_back(part))
-        mine = ({(c.get("data") or {}).get("entity_id") for c in owner} | set(self._owner_values(snap))) - {None}
+        mine = ({(c.get("data") or {}).get("entity_id") for c in owner} | set(self._mine(part, snap))) - {None}
         addrs = {(c.get("data") or {}).get("address", (c.get("data") or {}).get("register")) for c in owner if c.get("domain") == "solarman"}
         keep = [c for c in calls if (c.get("data") or {}).get("entity_id") not in mine
                 and not (c.get("domain") == "solarman" and (c.get("data") or {}).get("address", (c.get("data") or {}).get("register")) in addrs)]
@@ -447,7 +456,7 @@ class Controller:
         snap = (self.ov.settings.get("owner_settings") or {}).get(part)
         if not snap:
             return []
-        values, raw = self._owner_values(snap), dict(snap.get("regs") or {})
+        values, raw = self._mine(part, snap), dict(snap.get("regs") or {})
         regs = self.regs_for(part) if self.is_battery(part) else None
         if raw and (not snap.get("device") or not regs or regs.get("device") != snap["device"]):
             _LOGGER.warning("%s: the inverter changed since - its registers are not put back", part)
@@ -496,7 +505,7 @@ class Controller:
 
     OWNER_LAST_S = 7 * 24 * 3600  # what was put back, kept this long - for the report and the user (#358)
 
-    def _owner_done(self, part: str) -> None:
+    def _owner_done(self, part: str, left: list[str] | None = None) -> None:
         snaps = dict(self.ov.settings.get("owner_settings") or {})
         snap = snaps.pop(part, None)
         if snap is None:
@@ -506,7 +515,7 @@ class Controller:
         now = time.time()
         last = {k: v for k, v in (self.ov.settings.get("owner_last") or {}).items()
                 if isinstance(v, dict) and now - float(v.get("restored_at") or 0) < self.OWNER_LAST_S}
-        values = self._owner_values(snap)
+        values = {e: v for e, v in self._mine(part, snap).items() if e not in (left or [])}  # (left: changed by the owner meanwhile)
         last[part] = {"restored_at": now, "taken_at": snap.get("at"), "values": values}
         self.ov.save({"owner_settings": snaps, "owner_last": last})
         if values:
@@ -551,6 +560,7 @@ class Controller:
         calls = self._safe_back(calls)
         owner = self._safe_back(owner) if owner else owner
         normal_calls = calls
+        before = self._shown([*calls, *(owner or [])])
         res = await self._send(calls)
         if owner:
             # The owner's programme: every step, in its order - not only what differs now (a Growatt's mode change
@@ -562,7 +572,8 @@ class Controller:
         if res == "ok" and missing:
             # Normal is back, but one of the owner's own controls was away: kept, and put back when it returns
             _LOGGER.info("%s: back to normal - an owner setting waits for its control to be back", part)
-            self._due_set(part, {"calls": [], "owner_retry": True, "since": time.time(), "tries": 1, "next": time.time() + 60})
+            self._due_set(part, {"calls": [], "owner_retry": True, "since": time.time(), "tries": 1, "next": time.time() + 60,
+                                 "took": self._took_back(calls, before)})
         elif res == "ok":
             self._due_set(part, None)
             self._owner_done(part)  # put back: the next takeover writes down a fresh one
@@ -570,8 +581,31 @@ class Controller:
             _LOGGER.warning("%s: back to normal not confirmed (%s) - tried again every minute", part, res)
             # the owner's own settings are read again at each try - one away now is written when it is back
             self._due_set(part, {"calls": normal_calls, "owner_retry": bool(owner) or missing, "since": time.time(), "tries": 1,
-                                 "next": time.time() + 60})
+                                 "next": time.time() + 60, "took": self._took_back(calls, before)})
         return res
+
+    def _shown(self, calls: list[dict[str, Any]]) -> dict[str, str]:
+        """What each of these controls shows now - only what can be read."""
+        ids = {(c.get("data") or {}).get("entity_id") for c in calls}
+        now = {e: (self.ha.states.get(e) or {}).get("state") for e in ids if isinstance(e, str)}
+        return {e: str(v) for e, v in now.items() if v not in (None, "", "unknown", "unavailable")}
+
+    def _took_back(self, calls: list[dict[str, Any]], before: dict[str, str], old: dict[str, Any] | None = None) -> dict[str, Any]:
+        """The controls of a way back that took their value: {entity: what it showed before Energy Pilot wrote it}."""
+        took = dict(old or {})
+        for c in calls:
+            e = (c.get("data") or {}).get("entity_id")
+            if isinstance(e, str) and e not in took and self._matches(c) is True:
+                took[e] = before.get(e)
+        return took
+
+    def _changed_since(self, calls: list[dict[str, Any]], took: dict[str, Any]) -> list[str]:
+        """Controls the owner changed while the way back was still tried: one that had taken its value and now shows
+        another. Not one back at what it showed before the write - that is an inverter that didn't keep it, and it is
+        written again (never left charging or selling)."""
+        shown = self._shown(calls)
+        return [e for c in calls if (e := (c.get("data") or {}).get("entity_id")) in took and e in shown
+                and self._matches(c) is False and shown[e] != str(took[e])]
 
     async def finish_hand_back(self) -> None:
         """Every minute: a battery whose way back to normal wasn't confirmed gets it again - until it takes, Energy
@@ -593,16 +627,23 @@ class Controller:
                 if d.get("owner_retry"):
                     self.__dict__.setdefault("_owner_missing", set()).discard(part)
                     calls = calls + self._clamp(self._owner_back(part))  # read again: what is back now is written
+                # Changed by the owner since (a charge time set by hand, #454): theirs, never written over again
+                left = list(d.get("left") or [])
+                left += [e for e in self._changed_since(calls, d.get("took") or {}) if e not in left]
+                if left:
+                    calls = [c for c in calls if (c.get("data") or {}).get("entity_id") not in left]
+                    d = {**d, "left": left}
+                before = self._shown(calls)
                 res = await self._send(calls, force=bool(d.get("owner_retry"))) if calls else "ok"
                 if res == "ok" and part in self.__dict__.get("_owner_missing", set()):
                     res = "waiting"  # still a control away
                 if res == "ok":
                     _LOGGER.info("%s: back to normal now confirmed", part)
                     self._due_set(part, None)
-                    self._owner_done(part)
+                    self._owner_done(part, left)
                 else:
                     tries = int(d.get("tries") or 0) + 1
-                    self._due_set(part, {**d, "tries": tries, "next": time.time() + (60 if tries < 10 else 600)})
+                    self._due_set(part, {**d, "took": self._took_back(calls, before, d.get("took")), "tries": tries, "next": time.time() + (60 if tries < 10 else 600)})
 
     def _due_set(self, part: str, entry: dict[str, Any] | None) -> None:
         """Change one battery's entry only - the others are read fresh, so one battery never wipes another's."""

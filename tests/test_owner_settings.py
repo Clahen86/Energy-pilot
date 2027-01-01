@@ -185,6 +185,7 @@ def test_what_was_put_back_is_kept_a_week_and_said():
                "owner_last": {"car": {"restored_at": 0, "values": {}}}})  # one older than a week: dropped
     c.ha = SimpleNamespace(states={"switch.lxp_ac_charging": {"attributes": {"friendly_name": "AC charge enable"}}},
                            config={"language": "en"}, call_service=call_service)
+    c.profile_key = lambda part="battery": "luxpower"
 
     async def run():
         c._owner_done("battery")
