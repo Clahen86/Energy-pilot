@@ -2714,6 +2714,11 @@ class Engine:
         cur = state_price(s.get("state"))
         if cur is not None:
             out.setdefault(now.replace(minute=now.minute // 15 * 15, second=0, microsecond=0), cur)
+        if len(out) <= 1 and cur is not None:
+            from .pricefeed import feed_in_beside
+
+            # Zonneplan: the feed-in sensor has only the price now - each quarter's is in the buying price's list (#457)
+            out.update(feed_in_beside(self.ha.states, self.ov.role("price"), cur, self.tz, now))
         # A sensor with only the price now (no coming hours): its own value at each hour is remembered, and the coming
         # hours take what it was at the same hour (the last day it was seen) - not the price now all day (#85: a
         # price that swings from 0.20 to 0.40 read as 0.29 all day). The self-check says so (sell_now_only).

@@ -14,6 +14,7 @@ Safe by design:
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -35,6 +36,9 @@ WAIT_S = {"local": 120, "slow": 300, "cloud": 600, "car": 180}  # a cloud (Alpha
 CLOUD = {"alphaess", "tesla", "ecoflow", "foxess", "growatt_server", "anker_solix", "ep_cube"}
 SLOW_CHARGERS = {"wallbox", "nexblue", "nexblue_hass", "easee", "zaptec", "ohme", "myenergi", "monta", "defa_power", "chargeamps"}
 SLOW = {"luxpower", "luxpython", "solplanet", "hanchu", "enphase_envoy", "solax_modbus_growatt", "growatt_modbus", "solis_cloud"}  # slow to act or read back: up to 5 minutes a step (#158, #277, #286; Enphase's reserve goes through its cloud, #341; Growatt VPP charged only after 2 minutes, #435; Growatt Modbus: 30 s between VPP writes, a Shine dongle, #444; SolisCloud: through its cloud, #240)
+HOLD_MAX_S = 1200  # a battery may take this long down to the floor a hold set 2 % under its level (#460)
+HOLD_AFTER_S = 180  # ... and this long there to come to rest
+FOX_KEY = "fox_schedule"  # among the saved settings: the owner's own Mode Scheduler times
 READY_WAIT_S = 900  # an inverter waking up (a profile's "ready" sensor) gets this long before the clock starts
 WEEKDAY = re.compile(r"\b(mon|tues|wednes|thurs|fri|satur|sun)day\b", re.I)
 MAX_TRIES = 5  # other options tried for one step
@@ -80,6 +84,9 @@ def _expect(intent: str, f: dict[str, Any], base: dict[str, Any]) -> bool | None
     if intent == "hold":
         # not discharging (the sun may still charge it) - a trickle under a tenth of what the house uses is a hold too: a
         # Deye at its SOC target gives ~160 W of a 2 kW load (#184)
+        # ... and not charging from the grid: a "hold" that buys is no hold (#459: a Fox in Force Charge passed)
+        if b >= 500 and g is not None and g >= 500 and b > (f.get("pv") or 0) + 100:
+            return False
         if b >= -max(150.0, 0.1 * (_used(f) or 0.0)):
             return True
         # a small steady reading that was there before the step too is the sensor's own offset, not a discharge: an
@@ -95,6 +102,15 @@ def _expect(intent: str, f: dict[str, Any], base: dict[str, Any]) -> bool | None
     floor = max(20.0, float(base.get("min_soc") if base.get("min_soc") is not None else 10) + 5)
     idle_buying = -150 < b < 150 and (g or 0) > 300 and (soc is None or soc > floor)
     return not (b > 300 and (g or 0) > 300) and not (b < -300 and (g or 0) < -300) and not idle_buying
+
+
+def _charges_backwards(f: dict[str, Any]) -> bool:
+    """Told to charge, the sensor says the battery gives - but the grid delivers the house's use and the charge on top:
+    it charges, its sensor counts the other way (#461: a Zappi clamp, minus while charging)."""
+    b, g, h = f.get("battery"), f.get("grid"), f.get("house")
+    if b is None or g is None or h is None or b > -300:
+        return False
+    return g >= 300 and g - max(0.0, h - (f.get("pv") or 0)) >= 0.5 * -b
 
 
 def _used(f: dict[str, Any]) -> float | None:
@@ -208,7 +224,11 @@ class SelfTest:
 
     def fixes_list(self) -> list[dict[str, Any]]:
         fx = self.ov.settings.get("profile_fixes") or {}
-        return [{"part": p, "intent": i, "entity": e, **v} for p, by in fx.items() for i, ents in by.items() for e, v in ents.items()]
+        from .control import safe_shared_fix
+
+        # (one saved by an older version that is no longer used isn't shown as in use)
+        return [{"part": p, "intent": i, "entity": e, **v} for p, by in fx.items() for i, ents in by.items() for e, v in ents.items()
+                if safe_shared_fix(i, str(v.get("from")), str(v.get("to")))]
 
     # ---------- start / stop ----------
     def start(self, parts: list[str]) -> bool:
@@ -311,6 +331,7 @@ class SelfTest:
                     pass
             snap = self._snapshot(parts + extra)
             snap.update(await self._reg_snapshot(parts))
+            snap.update(self._fox_snapshot(parts))
             self._mem = snap  # kept here too: put back even if the file can't hold it
             self._save(saved=snap)
             if snap and self.state.get("saved") != snap:
@@ -372,6 +393,27 @@ class SelfTest:
                 if e.split(".")[0] in ("select", "number", "switch", "time") and v not in (None, "unavailable", "unknown"):
                     out[e] = v
         return out
+
+    def _fox_snapshot(self, parts: list[str]) -> dict[str, str]:
+        """Fox ESS' cloud: the owner's own Mode Scheduler times, which the charge step writes over (#461)."""
+        fox = self.ctl.fox_schedule("battery") if "battery" in parts and hasattr(self.ctl, "fox_schedule") else None
+        return {FOX_KEY: json.dumps(fox)} if fox and fox["groups"] else {}
+
+    async def _fox_restore(self, saved: dict[str, str]) -> list[dict[str, str]]:
+        """The owner's own times back before their switch. Times that can't be put back: the scheduler is left off - on,
+        it would charge every day at the test's times - and the owner is told. -> what is left to set by hand."""
+        raw = saved.pop(FOX_KEY, None)
+        sw = next((e for e in saved if e.startswith("switch.") and e.endswith("_mode_scheduler")), None)
+        if not sw or not hasattr(self.ctl, "fox_schedule") or self.ctl.profile_key("battery") != "foxess":
+            return []
+        fox = json.loads(raw) if raw else None
+        now = self.ctl.fox_schedule("battery")
+        if fox and now and now["groups"] == fox["groups"]:
+            return []  # the test never wrote it (stopped before the charge)
+        if fox and await self.ctl._send([self.ctl.fox_schedule_call(fox)], force=True) == "ok":
+            return []
+        was, saved[sw] = saved.get(sw), "off"
+        return [{"entity": sw, "value": "on"}] if was == "on" else []
 
     async def _reg_snapshot(self, parts: list[str]) -> dict[str, str]:
         """The registers the test may write straight to the inverter (a Sofar ME's timed program), read now - put back
@@ -457,6 +499,7 @@ class SelfTest:
         emma_tou = [e for e, v in saved.items() if re.search(r"emma_ess_control_mode$", e) and re.search(r"time.?of.?use", str(v), re.I)]
         for e in emma_tou:
             saved.pop(e)
+        fox_left = await self._fox_restore(saved)
         calls = self._restore_calls(saved)
         result = await self._put_back(calls)
         left = [c["data"]["entity_id"] for c in calls if self.ctl._matches(c) is False]
@@ -466,7 +509,7 @@ class SelfTest:
         regs_left = [{"entity": f"register 0x{int(k.split(':')[3]):04X}", "value": v} for k, v in saved.items()
                      if k.startswith("reg:") and str(result).startswith("failed")]  # said, never silently dropped
         self._mem = {}
-        self._save(saved={}, restored={"result": result, "left": [{"entity": e, "value": saved[e]} for e in left] + regs_left,
+        self._save(saved={}, restored={"result": result, "left": [{"entity": e, "value": saved[e]} for e in left] + regs_left + fox_left,
                                        "pending": pending or None, "pending_since": time.time() if pending else None,
                                        "emma_tou": bool(emma_tou) or None})
 
@@ -483,7 +526,9 @@ class SelfTest:
                 pass
         result = "ok"
         for c in calls:
-            r = await self.ctl._send([c])
+            # (the scheduler's switch always: writing its times may have turned it on before Home Assistant shows it)
+            r = await self.ctl._send([c], force=True) if str((c.get("data") or {}).get("entity_id")).endswith("_mode_scheduler") \
+                else await self.ctl._send([c])
             if r != "ok" and result == "ok":
                 result = r
         return result
@@ -510,11 +555,24 @@ class SelfTest:
         self._save(restored={**r, "result": "ok" if not left else result, "left": left, "pending": still or None})
 
     async def _watch(self, check: Any, wait_s: int, base: dict[str, Any]) -> tuple[bool | None, dict[str, Any]]:
-        """Look every 10 s; right for 30 s in a row and at least a minute after the command = passed."""
+        """Look every 10 s; right for 30 s in a row and at least a minute after the command = passed.
+        A hold that is a floor a little under the level (base "hold_to"): the battery runs on down to it first, so it is
+        given the time (HOLD_MAX_S) and HOLD_AFTER_S more there (#460). A charge read as a discharge is said at once:
+        the battery may be at the test's level, and stand still, long before the wait is over (#461)."""
         t0, good_since, seen, last = time.time(), None, False, {}
-        while time.time() - t0 < wait_s and not self._stop:
+        back_since, limit, hold_to = None, wait_s, base.get("hold_to")
+        while time.time() - t0 < limit and not self._stop:
             await asyncio.sleep(SAMPLE_S)
             last = self._own(self.ov.flow())
+            if hold_to is not None:
+                if (last.get("soc") or 0) > hold_to:
+                    limit = max(wait_s, HOLD_MAX_S)
+                elif limit > wait_s:
+                    limit, hold_to = max(wait_s, time.time() - t0 + HOLD_AFTER_S), None
+            if base.get("charging"):
+                back_since = (back_since or time.time()) if _charges_backwards(last) else None
+                if back_since and time.time() - back_since >= STEADY_S and time.time() - t0 >= MIN_S:
+                    return False, last
             ok = check(last, base)
             if ok is None:
                 good_since = None
@@ -598,6 +656,12 @@ class SelfTest:
             self._result(part, intent, "ok", secs=secs, **split)
             return
         if self._stop:
+            return
+        # Still above the floor the hold set: it may run down to there, and nothing can be told - no fault, and no other
+        # mode is tried (that is how a Fox's hold became "Force Charge", #459)
+        if part == "battery" and intent == "hold" and not reg_refused and not errored and base.get("hold_to") is not None \
+                and f and (f.get("soc") or 0) > base["hold_to"]:
+            self._result(part, intent, "skipped", why="hold_level", seen={k: f.get(k) for k in ("battery", "grid", "soc")})
             return
         # The battery did the opposite of what was asked, at about the asked power: its sensor counts the other way
         # (Marstek's "+ discharging", #110) - turned round, and the step watched again; kept only if it then passes.
@@ -880,7 +944,12 @@ class SelfTest:
                     calls = calls + self.ctl._restore("battery", intent)
                 except Exception:  # noqa: BLE001
                     pass
-            await self._step("battery", intent, calls, lambda fl, b, i=intent: _expect(i, fl, b), wait_s, base)
+            b2 = dict(base)
+            if intent == "hold" and "{soc_hold}" in str(steps.get("hold")) and soc is not None and soc > c["soc_hold"]:
+                b2["hold_to"] = c["soc_hold"]
+            if intent == "charge" and not (hasattr(self.ov, "battery_pair") and self.ov.battery_pair()):
+                b2["charging"] = True
+            await self._step("battery", intent, calls, lambda fl, b, i=intent: _expect(i, fl, b), wait_s, b2)
 
     def _car_soc(self) -> float | None:
         """The car's own level (%), when Home Assistant knows it."""
@@ -1181,6 +1250,7 @@ def _limit(ctx: dict[str, Any], soc: float | None) -> dict[str, Any]:
     if soc is not None:
         out["soc"] = round(soc)
         out["soc_floor"] = int(soc)
+        out["soc_hold"] = int(max(float(out.get("min_soc") or 0), int(soc) - 2))  # (as control.HOLD_BELOW)
         out["target"] = round(min(100, soc + 5))
     out["_export_target"] = round(max(float(out.get("min_soc") if out.get("min_soc") is not None else 10), (soc or 50) - 5))
     return out

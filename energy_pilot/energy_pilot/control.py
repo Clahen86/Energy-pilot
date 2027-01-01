@@ -145,6 +145,10 @@ def safe_shared_fix(intent: str, frm: str, to: str) -> bool:
         return False
     if intent in ("export", "stop") and _IN.search(to) and not _IN.search(frm):
         return False
+    # Nor a hold (or normal) into a charge: "Force Charge" never discharges, so it passed as a hold - a Fox ESS then
+    # bought 5 kW at the day's price every time it was to rest, for a week (#459). One saved before is ignored too.
+    if intent in ("hold", "normal") and _IN.search(to) and not _IN.search(frm):
+        return False
     # A forced charge (or sale) turned into a plain mode is no fix: it only looked right because the sun charged the
     # battery (or sold) by itself - Sigenergy's "Command Charging" -> "Maximum Self-consumption" left it never grid
     # charging (#316)
@@ -383,8 +387,32 @@ class Controller:
                         order.append(key)
             order += [k for k in [*values, *(f"reg:{a}" for a in raw)] if k not in order]
             snaps[part] = {"at": time.time(), "values": values, "regs": raw, "order": order, "device": (regs or {}).get("device")}
+            if (fox := self.fox_schedule(part)) and fox["groups"]:
+                snaps[part]["schedule"] = fox
             _LOGGER.info("%s: the owner's own settings written down (%d)", part, len(values) + len(raw))
         self.ov.save({"owner_settings": snaps, "owner_pending": pending})
+
+    def fox_schedule(self, part: str = "battery") -> dict[str, Any] | None:
+        """Fox ESS' cloud Mode Scheduler as it is now: {entity, sn, groups}. A charge or a sale writes one group of its
+        own over the owner's (foxess.set_schedule), so the switch alone put back ran Energy Pilot's times (#461). None
+        when it can't be read, or for another inverter."""
+        if part != "battery" or self.profile_key(part) != "foxess":
+            return None
+        e = adapters._find(r"switch\..*_mode_scheduler$", self._pool(part))
+        groups = ((self.ha.states.get(e) or {}).get("attributes") or {}).get("scheduler_groups") if e else None
+        sn = getattr(self, "battery_serial", "") or ""
+        if not sn or not isinstance(groups, list):
+            return None
+        # (the cloud fills up to 8 with empty ones, 00:00-00:00: not sent back)
+        used = [dict(g) for g in groups if isinstance(g, dict)
+                and (g.get("startHour"), g.get("startMinute")) != (g.get("endHour"), g.get("endMinute"))]
+        return {"entity": e, "sn": sn, "groups": used[:8]}
+
+    @staticmethod
+    def fox_schedule_call(s: dict[str, Any]) -> dict[str, Any]:
+        """The owner's own groups written back. The switch is set after it: writing the groups may turn it on."""
+        return {"domain": "foxess", "service": "set_schedule",
+                "data": {"device_sn": s["sn"], "enable": False, "is_default": False, "groups": s["groups"]}}
 
     async def _read_now(self, dev: str, addrs: list[int]) -> dict[int, int]:
         """Registers read at this moment (never the half-hour-old ones)."""
@@ -499,6 +527,9 @@ class Controller:
                 calls.append({"domain": "time", "service": "set_value", "data": {"entity_id": e, "time": v}})
             elif dom in ("switch", "input_boolean") and v in ("on", "off"):
                 calls.append({"domain": dom, "service": f"turn_{v}", "data": {"entity_id": e}})
+        if (fox := snap.get("schedule")) and (self.fox_schedule(part) or {}).get("groups") != fox.get("groups"):
+            calls.insert(0, self.fox_schedule_call(fox))  # the owner's own times first, then their switch (#461)
+            differs = True
         if calls and regs and regs.get("block"):  # put back as the inverter takes it: its block in one write
             calls = registers.merge(calls, regs["block"], {int(a): int(w) for a, w in raw.items()}, field)
         return calls if differs else []
@@ -2044,10 +2075,42 @@ class Controller:
         if (getattr(self.ov, "settings", None) or {}).get("car_not_battery"):
             # The owner's choice: the home battery never charges a car - Energy Pilot's own car neither (#145)
             foreign = max(0.0, float(f.get("ev") or 0.0) - extra) + extra
+            foreign = max(foreign, self._car_starting_w())  # told to charge a moment ago: held before it draws (#462)
         was = bool(getattr(self, "car_hold", False))
         if foreign < (500.0 if was else 1000.0):
             return False
         return float(f.get("pv") or 0.0) < float(f.get("house") or 0.0) + foreign + (500.0 if was else 0.0)
+
+    def _car_starting_w(self) -> float:
+        """The power a car Energy Pilot told to start within the last minutes will take - before its meter shows it. A
+        full car that never starts lets the battery go again after CAR_START_S."""
+        total = 0.0
+        for part, t in (self.__dict__.get("_car_go") or {}).items():
+            last = (getattr(self, "last", None) or {}).get(part) or {}
+            if last.get("intent") != "charge" or last.get("mode") != "control" or time.time() - t >= CAR_START_S:
+                continue
+            try:
+                kw = float(self.ov.settings.get("charger_kw") or 7.4)
+                if part != "car":
+                    kw = float((self.ov.settings.get("chargers") or [])[int(part[3:]) - 2].get("charger_kw") or 7.4)
+                amps = float((last.get("ctx") or {}).get("current") or 0)
+            except (AttributeError, IndexError, TypeError, ValueError):
+                kw, amps = 7.4, 0.0
+            total += min(kw * 1000, amps * 230 * 3) if amps > 0 else kw * 1000
+        return total
+
+    def car_changed(self, f: dict[str, Any]) -> bool:
+        """A car the battery mustn't feed started or stopped since the battery's last round. Against what that round
+        knew - not car_hold: every look at the orders (the timeline, a report) sets that, and the start was missed
+        until the next 5-minute round (#462)."""
+        return self._foreign_car(f) != bool(self.__dict__.get("_car_told", getattr(self, "car_hold", False)))
+
+    def car_draws_changed(self, f: dict[str, Any]) -> bool:
+        """Such a car began or stopped drawing since the last look: a new plan with it in - once, not every minute it
+        charges beside a battery that charges too (#244)."""
+        now, was = float(f.get("ev") or 0.0) >= 500 and self._foreign_car(f), bool(self.__dict__.get("_car_drew", False))
+        self._car_drew = now
+        return now != was
 
     WATCH_BUY_W = 100.0  # the house buying more than this ...
     WATCH_BUY_S = 90.0  # ... for this long: a held watched battery giving a fixed power no longer keeps ours waiting (#227)
@@ -3371,6 +3434,18 @@ class Controller:
         with measure("control_tick"):
             async with lock:
                 await self._tick(parts)
+                if parts is not None and "battery" not in parts:
+                    await self._battery_for_car()
+
+    async def _battery_for_car(self) -> None:
+        """Right after the chargers' round: a car started or stopped - the battery's order now, not at its own round."""
+        try:
+            if self.mode("battery") != "control" or not self.car_changed(self.ov.flow() or {}):
+                return
+        except Exception:  # noqa: BLE001 - the battery's own round does it then
+            _LOGGER.debug("car check failed", exc_info=True)
+            return
+        await self._tick(("battery", *self.bat_parts()))
 
     async def _tick(self, parts: tuple[str, ...] | None = None) -> None:
         self._note_reconnect()
@@ -3384,7 +3459,13 @@ class Controller:
             self._plug_ents = self._plug_entities()  # the plug sensors listened to (watch_plugs)
         except Exception:  # noqa: BLE001
             pass
-        for part, want in self.intents().items():
+        wants = self.intents()
+        if parts is None or "battery" in parts:
+            try:
+                self._car_told = self._foreign_car(self.ov.flow() or {})  # what the battery's order knows of the cars
+            except Exception:  # noqa: BLE001
+                self._car_told = bool(getattr(self, "car_hold", False))
+        for part, want in wants.items():
             if part in testing or (part.startswith("car") and "car" in testing):
                 continue  # the test drives it now (selftest.py)
             if time.time() < getattr(self, "safe_until", {}).get(part, 0) and want.get("intent") not in (None, "normal"):
@@ -3541,6 +3622,12 @@ class Controller:
             elif mode == "control":
                 entry["blocked"] = self.blocked(part) or ("grid_event" if self.axle_hold(part) else None)
                 self.__dict__.get("_resync", set()).discard(part)  # blocked: its own way, nothing of ours to write again
+            if part.startswith("car"):
+                go = self.__dict__.setdefault("_car_go", {})
+                if want["intent"] != "charge":
+                    go.pop(part, None)
+                elif prev is not None and prev["intent"] != "charge":
+                    go[part] = entry["t"]  # just told to start
             self.last[part] = entry
             if changed:
                 self.log.setdefault(part, deque(maxlen=60)).appendleft(entry)
@@ -3875,7 +3962,9 @@ class Controller:
         # on while it charges is a remote start the charger refuses (#88), and an on/off already there changes nothing
         # (Wallbox's pause_resume is "on" while it waits for the car too: its resume is sent when forced)
         todo = [c for c in calls if not (c.get("service") in ("turn_on", "turn_off") and self._matches(c) is True
-                                         and not (c["service"] == "turn_on" and str(c["data"].get("entity_id")).endswith("_pause_resume")))] if force \
+                                         and not (c["service"] == "turn_on" and str(c["data"].get("entity_id")).endswith("_pause_resume"))
+                                         # (Fox's scheduler: writing its times may turn it on before it shows, #461)
+                                         and not str(c["data"].get("entity_id")).endswith("_mode_scheduler"))] if force \
             else [c for c in calls if not self._matches(c)]
         # A charger's current that may not be changed yet (refused a moment ago, or a cloud that takes few changes -
         # Zaptec, #162): left as it is, the rest (start, stop) still sent

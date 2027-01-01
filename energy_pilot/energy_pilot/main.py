@@ -245,7 +245,8 @@ async def main() -> None:
                 # A car that starts (or stops) charging where the battery mustn't feed it (#189: "car not from the
                 # battery", or a charger Energy Pilot doesn't control): the battery's round now, not up to 5 minutes
                 # later - the battery gave 2.5 kW to the car until the next round.
-                if controller.mode("battery") == "control" and controller._foreign_car(overview.flow() or {}) != bool(controller.car_hold):
+                # (its order it got in the chargers' round above; this makes the plan that counts the car in - once)
+                if controller.mode("battery") == "control" and controller.car_draws_changed(overview.flow() or {}):
                     replan.wake.set()
             except Exception as err:  # noqa: BLE001
                 seen = getattr(run_car, "_seen", set())

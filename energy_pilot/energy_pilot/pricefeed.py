@@ -141,6 +141,23 @@ def parse(attrs: dict[str, Any], tz: ZoneInfo, day0: datetime) -> dict[datetime,
     return out
 
 
+def feed_in_beside(states: dict[str, dict], price: str | None, cur: float, tz: ZoneInfo, now: datetime) -> dict[datetime, float]:
+    """The feed-in price of each quarter, kept in the buying price's own list (Zonneplan: "return_price" beside
+    "price_tax_included", #457). Only when that list's price now is the chosen feed-in sensor's - so it is the same price,
+    in the same unit. (A minute after the quarter the sensor may still show the one before.)"""
+    items = ((states.get(price or "") or {}).get("attributes") or {}).get("forecast")
+    for field in ("return_price", "return_price_base"):
+        got: dict[datetime, float] = {}
+        for it in items if isinstance(items, list) else []:
+            v, start = (it.get(field), _when(it.get("start_date"), tz)) if isinstance(it, dict) else (None, None)
+            if start is not None and isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)):
+                got[_key(start, tz)] = float(v)
+        begun = sorted(t for t in got if t <= now)[-2:]
+        if begun and now - begun[-1] < timedelta(hours=1) and any(abs(got[t] - cur) < 0.0006 for t in begun):
+            return got
+    return {}
+
+
 def companions(states: dict[str, dict], entity_id: str) -> list[str]:
     """The price entity and its "tomorrow" companion from the same integration - only one, of the same kind.
 
