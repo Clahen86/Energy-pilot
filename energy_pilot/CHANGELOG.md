@@ -6,6 +6,15 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.72.0 – 2027-01-01
+- **Important:** "Hold" can never become grid charging any more. On a Fox ESS the self-test could save "Force Charge" as the way to hold, and the battery then bought power at the day's price. A fix like that saved by an older version is no longer used (#459)
+- "Charge now" with "the car doesn't charge from the home battery": the battery now holds as soon as Energy Pilot starts the car, instead of up to a few minutes later (#462)
+- Self-test: a battery sensor that counts the wrong way round is now found while the battery charges (#461)
+- Fox ESS cloud: your own Mode Scheduler times are saved first and put back after the self-test, and when Energy Pilot lets go of the battery (#461)
+- Self-test on Growatt and others that hold a little under the current level: the battery gets time to reach it. If it doesn't, the test says so and doesn't call it a fault. The text when nothing was sold now also says the inverter may not have followed the command (#460)
+- Zonneplan: the feed-in price now follows each quarter-hour, instead of using the price right now for the whole day (#457)
+- A new plan is no longer made every minute while a car and the battery charge at the same time (#244)
+
 ## 1.71.1 – 2027-01-01
 - Car "Ready by": tomorrow is on the day list when the chosen time is still to come today, and "Next time" shows which day it means, like "Next time (today)" (#243)
 
