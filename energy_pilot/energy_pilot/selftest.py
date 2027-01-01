@@ -195,6 +195,8 @@ class SelfTest:
             out["battery"] = None if f.get("battery") is not None else "no_power"
             if supplier_runs_battery(self.ctl.ha.states) and not self.ov.settings.get("supplier_ok"):  # (#149: not linked)
                 out["battery"] = "supplier"  # Octopus Intelligent Flux runs it: no test that would fight it
+            if self.ov.settings.get("offgrid"):
+                out["battery"] = "offgrid"  # no plan for the battery, and never steered: nothing to test (#456)
         else:
             out["battery"] = "no_battery"
         if self.ctl.entities.get("car") or self.ctl.platforms.get("car"):
@@ -548,6 +550,9 @@ class SelfTest:
             self._save(step={"part": part, "step": intent, "since": t0, "waiting": "inverter_start"})
             await asyncio.sleep(SAMPLE_S)
 
+    def _errored(self, sent: Any) -> bool:
+        return str(sent).startswith("failed") and not re.search(r"time(d)?[ _-]?out", str(getattr(self.ctl, "last_send_error", None) or ""), re.I)
+
     async def _step(self, part: str, intent: str, calls: list[dict[str, Any]], check: Any, wait_s: int,
                     base: dict[str, Any]) -> None:
         self._save(step={"part": part, "step": intent, "since": time.time()})
@@ -579,7 +584,10 @@ class SelfTest:
         # battery that was resting anyway - #79)
         reg_refused = str(sent).startswith("failed: solarman.") or (
             sent == "not_confirmed" and all(c.get("domain") == "solarman" for c in calls))  # read back twice: not taken
-        if reg_refused:
+        # Any other command that errored: never "works", whatever the battery does by itself - a Growatt WIT that got no
+        # command at all passed hold and charge on the sun (#456). (One with no answer in time may still have worked.)
+        errored = self._errored(sent)
+        if reg_refused or errored:
             ok, f = False, self.ov.flow() or {}
         else:
             await self._wake(part, intent)
@@ -594,7 +602,7 @@ class SelfTest:
         # The battery did the opposite of what was asked, at about the asked power: its sensor counts the other way
         # (Marstek's "+ discharging", #110) - turned round, and the step watched again; kept only if it then passes.
         bw = (f or {}).get("battery") or 0
-        if part == "battery" and intent in ("charge", "export") and not reg_refused and f \
+        if part == "battery" and intent in ("charge", "export") and not reg_refused and not errored and f \
                 and (bw <= -300 if intent == "charge" else bw >= 300) \
                 and not (hasattr(self.ov, "battery_pair") and self.ov.battery_pair()):
             # also a direction set by hand: kept turned only when the step then passes - a Growatt MIN charged 1317 W
@@ -610,7 +618,7 @@ class SelfTest:
                 return
         # The battery already discharged but nothing was sold: the control worked, selling is limited in the inverter
         # (zero export). Said at once - other modes would only take 5 more minutes each and tell no more (#287).
-        if part == "battery" and intent == "export" and not reg_refused and ok is False and _discharged_only(f):
+        if part == "battery" and intent == "export" and not reg_refused and not errored and ok is False and _discharged_only(f):
             self._result(part, intent, "skipped", why="export_limited", seen={k: f.get(k) for k in ("battery", "grid")})
             return
         # Not right: try the control's other options, one at a time.
@@ -622,7 +630,8 @@ class SelfTest:
                 return
             self._save(step={"part": part, "step": intent, "since": time.time(), "trying": {"entity": c["data"]["entity_id"], "option": opt}})
             tried = [x if x is not c else {**c, "data": {**c["data"], "option": opt}} for x in calls]
-            await self.ctl._send(tried, force=True)
+            if self._errored(await self.ctl._send(tried, force=True)):
+                continue
             ok, f = await self._watch(check, wait_s, base)
             if ok:
                 e = c["data"]["entity_id"]
@@ -776,6 +785,20 @@ class SelfTest:
                 pass
         return out
 
+    def _no_plan_ctx(self) -> dict[str, Any]:
+        """What the commands need besides the plan: the inverter's device (an action without it fails: "Device not
+        found", #456) and the battery's real power - 1 kW is a few percent of it, not 100 %. The plan's own, when
+        there is one, go over these."""
+        out: dict[str, Any] = {"device_id": getattr(self.ctl, "service_device", None) or getattr(self.ctl, "battery_device", None) or "",
+                               "serial": getattr(self.ctl, "battery_serial", "") or ""}
+        try:
+            b = self.ctl.engine.settings()
+            out.update(max_charge_w=round(b.max_charge_kw * 1000), max_charge_kw=round(b.max_charge_kw, 2),
+                       max_power_w=round(b.max_discharge_kw * 1000), max_power_kw=round(b.max_discharge_kw, 2), min_soc=round(b.min_soc))
+        except Exception:  # noqa: BLE001 - not known yet: the defaults
+            pass
+        return out
+
     async def _battery(self) -> None:
         f = self.ov.flow()
         soc = f.get("soc")
@@ -787,7 +810,7 @@ class SelfTest:
         # 11:30 is over at 14:22 - the inverter then did nothing (#289)
         from datetime import datetime
 
-        ctx = {**_ctx_defaults(), **want["ctx"], **_adapters().alpha_windows(datetime.now())}
+        ctx = {**_ctx_defaults(), **self._no_plan_ctx(), **want["ctx"], **_adapters().alpha_windows(datetime.now())}
         ctx = _limit(ctx, soc)
         ctx.update(self._own_limits_ctx())
         from .control import out_w

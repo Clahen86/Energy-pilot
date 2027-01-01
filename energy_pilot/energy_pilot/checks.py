@@ -134,6 +134,11 @@ def run(engine: Any, hours: list, b: Any, plan: Any, end_value: float) -> list[d
         out.append({"key": "fuse_default", "level": "info", "vals": {"kw": usual[0], "fuse": usual[1]},
                     "fix": {"import_limit_kw": usual[0]}, "dismiss": {"fuse_ok": True}, "goto": "grid"})
 
+    # Off-grid is on, but the house buys from a grid (#456: taken for something else, and the battery was never steered).
+    # Not with a generator set up: its power shows on the same sensor.
+    if st.get("offgrid") and not st.get("offgrid_ok") and (f.get("grid") or 0) > 300 and not (st.get("roles") or {}).get("generator_switch"):
+        out.append({"key": "offgrid_grid", "level": "warn", "vals": {}, "fix": {"offgrid": False}, "dismiss": {"offgrid_ok": True}, "goto": "grid"})
+
     # 2. Battery size: the usable kWh it has measured differs from what's set.
     from . import batteries
 
