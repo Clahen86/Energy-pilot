@@ -5,6 +5,7 @@ Price integrations keep the coming prices in different places and shapes:
 - Nord Pool: "raw_today" / "raw_tomorrow" [{start, end, value}]
 - Energi Data Service: "raw_today" / "raw_tomorrow" / "forecast" [{hour, price}]
 - Belgian prices (be_electricity_prices): "today" / "tomorrow" [{start, energy, network, taxes, all_in}] or {start, injection}
+- Tibber Prices (jpawlowski, HACS): "outlook_quarters" {start, minutes, prices: [numbers]} in the sensor's own unit (#455)
 - Tibber / Octopus and others: "today" / "tomorrow", lists of numbers or of {startsAt, total}
 All of it is read, from the price sensor and from its "tomorrow" companions of the same integration. Hours still
 missing (tomorrow's prices not in the integration) are filled from Energy Pilot's own spot prices, moved to the level of
@@ -64,6 +65,33 @@ def _key(dt: datetime, tz: ZoneInfo) -> datetime:
     return loc.replace(tzinfo=timezone(loc.utcoffset() or timedelta(0)))
 
 
+def outlook(attrs: dict[str, Any], tz: ZoneInfo, day0: datetime) -> dict[datetime, float]:
+    """Tibber Prices' "outlook_quarters": one start and the prices after it, from the evening two days back - those
+    before today are left out. In the unit of the sensor itself (outlook_scale)."""
+    o = attrs.get("outlook_quarters")
+    if not isinstance(o, dict) or not isinstance(o.get("prices"), list) or (start := _when(o.get("start"), tz)) is None:
+        return {}
+    minutes = o.get("minutes", 15)
+    if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or not 5 <= minutes <= 60:
+        return {}
+    first = start.astimezone(timezone.utc)
+    out = {}
+    for i, v in enumerate(o["prices"]):
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)):
+            k = _key(first + timedelta(minutes=minutes * i), tz)
+            if k >= day0:
+                out[k] = float(v)
+    return out
+
+
+def outlook_scale(attrs: dict[str, Any] | None) -> float | None:
+    """0.01 when Tibber Prices says it shows cents/øre: known at once, not first after a day of prices 100 times too
+    high. None for any other sensor."""
+    a = attrs or {}
+    units = a.get("outlook_units")
+    return 0.01 if isinstance(a.get("outlook_quarters"), dict) and isinstance(units, dict) and units.get("display") == "subunit" else None
+
+
 def parse(attrs: dict[str, Any], tz: ZoneInfo, day0: datetime) -> dict[datetime, float]:
     """{start: price per kWh} from one entity's attributes, whatever the shape."""
     per_mwh = str(attrs.get("unit_of_measurement") or "").lower().endswith("/mwh")
@@ -99,6 +127,8 @@ def parse(attrs: dict[str, Any], tz: ZoneInfo, day0: datetime) -> dict[datetime,
             elif used == "electricity_price" and abs(value) > 100:
                 value = value / 10_000_000  # Zonneplan gives tenths of a micro-euro
             out[_key(start, tz)] = float(value) / (1000 if per_mwh else 1)
+    if not out:
+        out = outlook(attrs, tz, day0 if day0.tzinfo else day0.replace(tzinfo=tz))
     if not out:
         # Each hour its own attribute, the time as the name: {"2026-12-01 07:00:00+01:00": 0.279, …} (pun_sensor, #85).
         timed = {}

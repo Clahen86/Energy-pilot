@@ -599,7 +599,11 @@ class Overview:
 
     def price_scale(self) -> float:
         """1, or 0.01 when the price sensor gives øre/cents (found by autofix.py)."""
-        return float(self.settings.get("price_scale") or 1.0)
+        if (known := self.settings.get("price_scale")):
+            return float(known)
+        from .pricefeed import outlook_scale
+
+        return outlook_scale((self.ha.states.get(self.role("price") or "") or {}).get("attributes")) or 1.0
 
     def spot_factor(self) -> float:
         """On a bare spot price sensor outside Denmark: the factor on the market price (a Belgian deal's "EPEX x 1.12",
