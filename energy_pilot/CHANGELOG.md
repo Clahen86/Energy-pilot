@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.71.1 – 2027-01-01
+- Car "Ready by": tomorrow is on the day list when the chosen time is still to come today, and "Next time" shows which day it means, like "Next time (today)" (#243)
+
 ## 1.71.0 – 2027-01-01
 - Tibber Prices (HACS): your own quarter-hour prices are now read straight from the sensor, in cents too. Before, Energy Pilot used market prices plus your surcharge, which could be a few cents off (#455)
 - Growatt over SolaX Modbus (VPP): "VPP Status" is turned on when it is off or unknown, for example after a restart. Before, commands looked confirmed but the battery didn't follow (#455)
