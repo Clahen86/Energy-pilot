@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.70.0 – 2027-01-01
+- "Runs cheaply" devices can wait while the car charges: Auto, Wait or Keep going per device. Auto pauses a device only when a phase gets close to the main fuse. A water heater still heats when the water gets too cold, and a device that must be done by a set time still runs (#453)
+- Main fuse per phase: the phase currents are now taken from your grid meter's own device, and you can pick the three sensors yourself. The fuse field is always shown (#453)
+- The price tile and the price in the picture now show the same number when prices change every 15 minutes (#442)
+- Intelligent Octopus Go: only the charger Octopus runs counts as its cheap slot. A second charger charging a car no longer makes the home battery charge from the grid at the peak rate (#383)
+
 ## 1.69.0 – 2026-12-31
 - Cold batteries: Energy Pilot learned its own slow charging as "the battery is cold" and then planned only a fifth of the charge power, so a battery could run empty in the evening. It now only learns from charges at full power, and the wrong values are cleared (#452)
 - Guest car: when none of your registered cars is in the charger, it counts as a guest, so "Charge now" works. You can also pick "Guest" yourself. It charges to the charger's "at most", or until full (#352)
