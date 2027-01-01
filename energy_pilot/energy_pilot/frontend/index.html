@@ -5053,7 +5053,24 @@ function describe(part, want) {
   return want.intent === "charge" ? c.batCharge.replace("{t}", want.ctx.target).replace("{p}", num(want.ctx.power_w / 1000, 1))
     : want.intent === "hold" ? c.batHold.replace("{s}", want.ctx.soc) : c.batNormal.replace("{m}", want.ctx.min_soc);
 }
-function checkView(pr = control.profile) {
+/** An extra battery's device under its part (#242): found by itself = a plain line saying which, asked only when none
+ * was found. Battery 1's picker (data-ctldev) is another setting - this one is saved on the battery's own entry. */
+function batDevPick(part, pr) {
+  const ds = pr.devices || [];
+  if (ds.length < 2) return "";
+  const cur = ds.some((d) => d.id === pr.device_chosen) ? pr.device_chosen : "";
+  const own = ds.find((d) => d.id === pr.device) || ds.find((d) => d.found);
+  return `<div class="${cur || own ? "devrow" : "help-miss"}">${esc(cur || own ? TBP.dev : TBP.devH)}<br><select data-batdev="${esc(part)}"><option value="">${esc(cur ? TBP.auto : own ? `${TBP.auto}: ${own.name}` : "–")}</option>${ds.map((d) => `<option value="${esc(d.id)}" ${cur === d.id ? "selected" : ""}>${esc(d.name)} (${d.n})</option>`).join("")}</select></div>`;
+}
+/** The batteries list with one part's device changed: bat2, bat3 … count only those with a level sensor that aren't
+ * just watched (batteries.extras), so the place in the list isn't the part's number. */
+function withBatDevice(list, part, dev) {
+  const l = JSON.parse(JSON.stringify(list || [])), x = l.filter((b) => b && b.soc && !b.watch)[Number(part.slice(3)) - 2];
+  if (!x) return null;
+  x.control_device = dev || null;
+  return l;
+}
+function checkView(pr = control.profile, part = null) {
   const c = T.ctl;
   if ((!pr?.check || !Object.keys(pr.check).length) && pr?.help) {  // no profile to check yet: still what to do
     return `<div class="help-miss">${esc(c.helpLooks.replace("{name}", pr.help.name).replace("{list}", pr.help.missing.join(", ")))}${pr.help.definition ? `<br>${esc(c.helpSolarman.replace("{def}", pr.help.definition))}` : ""}${regWhy(pr.help.why)}</div>`;
@@ -5063,7 +5080,7 @@ function checkView(pr = control.profile) {
   const row = (x, ok) => `<tr><td>${ok ? "✓" : "✗"}</td><td>${esc(x.entity || x.control)}${x.optional && !x.entity ? ` <span class="muted">(${c.optional})</span>` : ""}</td></tr>`;
   // chosen: a plain line to change it, not the yellow question any more (#339)
   const picked = pr.device_chosen && (pr.devices || []).some((d) => d.id === pr.device_chosen);
-  const devs = (pr.devices || []).length > 1 ? `<div class="${picked ? "devrow" : "help-miss"}">${esc(picked ? (T_DEVSEL[L] || T_DEVSEL.en) : c.devPick)}<br><select data-ctldev><option value="">${esc(c.devAll)}</option>${pr.devices.map((d) => `<option value="${esc(d.id)}" ${pr.device_chosen === d.id ? "selected" : ""}>${esc(d.name)} (${d.n})${d.soc ? " – " + esc(c.devSoc) : ""}</option>`).join("")}</select></div>` : "";
+  const devs = part ? batDevPick(part, pr) : (pr.devices || []).length > 1 ? `<div class="${picked ? "devrow" : "help-miss"}">${esc(picked ? (T_DEVSEL[L] || T_DEVSEL.en) : c.devPick)}<br><select data-ctldev><option value="">${esc(c.devAll)}</option>${pr.devices.map((d) => `<option value="${esc(d.id)}" ${pr.device_chosen === d.id ? "selected" : ""}>${esc(d.name)} (${d.n})${d.soc ? " – " + esc(c.devSoc) : ""}</option>`).join("")}</select></div>` : "";
   const hints = (pr.hints || []).map((k) => (c.hints || {})[k]).filter(Boolean).map((t) => `<div class="help-miss">${esc(t)}</div>`).join("");
   return `${devs}${hints}<details class="more chk ${miss ? "bad" : "good"}" ${miss ? "open" : ""}><summary>${miss ? c.checkMissing.replace("{n}", miss) : c.checkOk}</summary>
     ${pr.model ? `<div class="muted">${c.model}: ${esc(pr.model)}</div>` : ""}
@@ -5122,7 +5139,7 @@ function controlView() {
     </div>`;
   };
   return `<div class="eyebrow" style="margin-top:18px"><span>${c.title}</span>${control.profile?.name ? `<span>${esc(control.profile.name)}${control.profile.community?.ok ? ` · ${TF.testedBy.replace("{n}", control.profile.community.ok)}` : ""}</span>` : ""}</div>
-    <div class="muted" style="margin-bottom:6px">${c.hint}</div>${part("battery", (control.bat_parts || []).length ? T.bat.n.replace("{n}", 1) + (settings?.settings?.battery_name ? ` · ${esc(settings.settings.battery_name)}` : "") : T.y.secBattery, "battery")}${checkView()}${(control.bat_parts || []).map((k, i) => part(k, `${T.bat.n.replace("{n}", i + 2)}${control[k]?.name ? ` · ${esc(control[k].name)}` : ""}`, "battery") + checkView(control[k]?.profile)).join("")}${part("car", T.y.secCar, "car")}${(control.car_parts || []).map((k, i) => part(k, `${T.chg.n.replace("{n}", i + 2)}${control[k]?.name ? ` · ${esc(control[k].name)}` : ""}`, "car")).join("")}${part("generator", T.gen.title, "bolt")}`;
+    <div class="muted" style="margin-bottom:6px">${c.hint}</div>${part("battery", (control.bat_parts || []).length ? T.bat.n.replace("{n}", 1) + (settings?.settings?.battery_name ? ` · ${esc(settings.settings.battery_name)}` : "") : T.y.secBattery, "battery")}${checkView()}${(control.bat_parts || []).map((k, i) => part(k, `${T.bat.n.replace("{n}", i + 2)}${control[k]?.name ? ` · ${esc(control[k].name)}` : ""}`, "battery") + checkView(control[k]?.profile, k)).join("")}${part("car", T.y.secCar, "car")}${(control.car_parts || []).map((k, i) => part(k, `${T.chg.n.replace("{n}", i + 2)}${control[k]?.name ? ` · ${esc(control[k].name)}` : ""}`, "car")).join("")}${part("generator", T.gen.title, "bolt")}`;
 }
 const T_TEST = {
   da: { auto: "Test selv om natten", autoH: "Nye eller rettede profiler testes automatisk kl. 2–5, når Energipilot ikke styrer batteriet. Højst 1 kW, alt sættes tilbage.", title: "Test dit system", sub: "Ca. 10 min · højst 1 kW · alt sættes tilbage bagefter", battery: "Husbatteri", car: "Ladeboks",
@@ -6923,6 +6940,12 @@ function wire() {
     const c = await api("/api/control", { part: b.dataset.cpart, mode: b.dataset.cmode }).catch(() => (toast(TT.off, false), null));
     if (!c || c.error) { undo(); return; }
     control = c; await load(); render();
+  });
+  document.querySelectorAll("[data-batdev]").forEach((x) => x.onchange = async () => {
+    settings = await api("/api/settings");  // the list as it is now: the whole list is saved
+    const l = withBatDevice(settings.settings.batteries, x.dataset.batdev, x.value);
+    if (l) { await api("/api/settings", { batteries: l }); settings = await api("/api/settings"); }
+    control = await api("/api/control").catch(() => control); render();
   });
   $("[data-ctldev]")?.addEventListener("change", async (e) => { await api("/api/settings", { battery_control_device: e.target.value || null }); settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); render(); });
   $("[data-iprof]")?.addEventListener("change", async (e) => { await api("/api/settings", { inverter_profile: e.target.value || null }); settings = await api("/api/settings"); control = await api("/api/control").catch(() => control); render(); });
