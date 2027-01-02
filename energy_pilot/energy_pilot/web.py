@@ -569,11 +569,9 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         ctl = overview.controller
         if not ctl:
             return {}
-        from .adapters import phase_control
-
         out = {}
         for part in ["car", *getattr(ctl, "car_parts", lambda: [])()]:
-            pc = phase_control((getattr(ctl, "entities", None) or {}).get(part) or [], runner.ha.states)
+            pc = ctl.phase_ctl(part)
             out[part] = pc["entity"] if pc else None
         return out
 
@@ -743,6 +741,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
                 "native": {p: c.platforms.get(p) in adapters.CHARGER_SERVICES for p in parts},
                 # the current control (#233): what can set it, and what each charger uses now (picked or found)
                 "current_options": getattr(c, "current_options", None) or [],
+                "phase_options": getattr(c, "phase_options", None) or [],
                 "current_used": {p: c.current_used(p) for p in parts},
                 "devices": {p: (getattr(c, "car_device", None) if p == "car" else (getattr(c, "car_devices", None) or {}).get(p)) for p in parts},
                 "evcc": c.platforms.get("car") == "evcc_intg",
@@ -825,7 +824,7 @@ def make_app(runner: Runner, overview: Overview, password: str | None = None) ->
         overview.save(body, "home_assistant" if "HomeAssistant" in ua or "aiohttp" in ua.lower() else "app")
         # "batteries": a second battery's controls are found at once - else only in the hourly round, and it stayed in
         # shadow, untested, for up to an hour (#176)
-        if overview.controller and ("ev_switch" in body or "ev_relay" in body or "ev_current" in body or "chargers" in body or "things" in body or "things_dismissed" in body
+        if overview.controller and ("ev_switch" in body or "ev_relay" in body or "ev_current" in body or "ev_phase_ctl" in body or "chargers" in body or "things" in body or "things_dismissed" in body
                                     or "roles" in body or "battery_control_device" in body or "batteries" in body):
             try:
                 await overview.controller.discover()  # the chosen switch - or a charger picked by its sensors - is used at once

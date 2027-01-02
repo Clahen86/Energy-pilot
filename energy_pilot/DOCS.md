@@ -15,7 +15,7 @@ Every card has a small ⓘ: tap it for what the card shows, where its numbers co
 
 **Energy flow**
 - *What it is:* Where the power goes right now: sun, grid, battery, house and car. The lines move the way the power flows.
-- *Where it comes from:* Measured – the sensors chosen under Settings → What you have, updated every few seconds.
+- *Where it comes from:* Measured – the sensors chosen under Settings, updated every few seconds.
 - *What it does:* Nothing by itself – it shows the plan at work.
 
 **What it does now**

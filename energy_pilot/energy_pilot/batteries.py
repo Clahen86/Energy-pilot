@@ -2,7 +2,7 @@
 
 The plan sees them as one battery - the capacities and powers added up, the level weighted by size. That keeps the
 plan fast and is close to right; how the work is shared between them is the controller's job (shadow only for now).
-Battery 1 is the one set up as before (its sensors under "What you have"); the others live in settings["batteries"].
+Battery 1 is the one set up as before (its sensors in the same part of Settings); the others live in settings["batteries"].
 """
 
 from __future__ import annotations

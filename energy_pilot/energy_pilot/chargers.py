@@ -1,6 +1,6 @@
 """More than one charger (two KEBA boxes, say) - each car planned on its own, all within the main fuse.
 
-Charger 1 is the one set up as before (its sensors under "What you have", its buttons on the car card); the others
+Charger 1 is the one set up as before (its sensors in the same part of Settings, its buttons on the car card); the others
 live in settings["chargers"]: sensors, charger power, and the car's own "charge now", "ready at" and "at most" - or,
 with the car's battery level picked ("soc"), a target in % ("target", 100 % for the next trip: "trip") and the car's
 battery size ("car_kwh").
@@ -309,6 +309,25 @@ def current_options(registry: list[dict[str, Any]], states: dict[str, Any], char
             continue
         out.append({"entity_id": eid, "name": name, "device": dev, "why": why})
     return sorted(out, key=lambda r: (r["why"] != "charger", r["name"].lower()))
+
+
+def phase_options(registry: list[dict[str, Any]], states: dict[str, Any], charger_devs: set[str]) -> list[dict[str, Any]]:
+    """What can set a charger to 1 or 3 phases (Settings → Car → 1 or 3 phases, #233): a list with an option for each, or
+    a "force 1 phase" switch - only those Energy Pilot can read back. The charger's own first."""
+    from .adapters import phase_control
+
+    regs = {e["entity_id"]: e for e in registry if not e.get("disabled_by") and e.get("platform") != "energy_pilot"}
+    out = []
+    for eid, st in states.items():  # (a YAML package's entity without a unique id is in no registry)
+        if not eid.startswith(("select.", "input_select.", "switch.")):
+            continue
+        r = regs.get(eid) or {}
+        name = str((st.get("attributes") or {}).get("friendly_name") or eid)
+        own = bool(r.get("device_id")) and r["device_id"] in charger_devs
+        if not re.search(r"phas|fase|faz", f"{eid} {name}", re.I) or not phase_control([eid], states, picked=True):
+            continue
+        out.append({"entity_id": eid, "name": name, "device": r.get("device_id") or "", "why": "charger" if own else "phase"})
+    return sorted(out, key=lambda x: (x["why"] != "charger", x["name"].lower()))
 
 
 def switch_options(registry: list[dict[str, Any]], devices: dict[str, dict[str, Any]], states: dict[str, Any],

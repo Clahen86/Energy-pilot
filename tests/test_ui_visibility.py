@@ -38,3 +38,14 @@ def test_shown_where_it_belongs(seen):
     assert seen["dkPtSet"]["pt"]  # typed in: always shown
     assert seen["curtailOnNoSun"]["curtail"]  # switched on: always shown
     assert seen["carFound"]["car"] and not seen["carFound"]["evSessionFolded"]  # found: not folded
+
+
+def test_one_price_choice(seen):
+    """What is used today is what the one choice shows (#217) - nobody's price changes by opening the page."""
+    assert seen["modes"] == {"sensor": "sensor", "spot": "deal", "deal": "deal", "auto": "deal", "dk": "deal", "tou": "own",
+                             "touAuto": "own", "none": "sensor", "offer": "deal", "gone": "sensor"}
+
+
+def test_show_goes_to_the_part_it_is_about(seen):
+    assert seen["gotos"] == {"no_soc": "battery", "sell_high": "bolt", "ev_power_other": "car", "balance_off": "grid", "solar": "sun",
+                             "role_unfit:sell_price": "bolt", "role_unfit:ev_plug": "car"}

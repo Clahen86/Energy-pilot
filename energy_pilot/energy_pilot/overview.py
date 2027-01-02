@@ -323,7 +323,7 @@ class Overview:
                          "away",
                          # a run Home Assistant starts by itself, told by energy_pilot.planned_run (plannedrun.py, #228)
                          "planned_runs",
-                         "control", "inverter_profile", "custom_profile", "battery_takeover", "ev_now", "ev_relay", "ev_target", "ev_limit", "ev_sun_target", "ev_trip", "ev_battery_kwh", "charger_phases", "ev_ready", "ev_ready_day", "ev_pause", "chargers_one", "car_not_battery", "supplier_ok", "supplier_car_ok", "not_twins", "ev_switch", "ev_phase_switch", "ev_current", "ev_car_max_kw",
+                         "control", "inverter_profile", "custom_profile", "battery_takeover", "ev_now", "ev_relay", "ev_target", "ev_limit", "ev_sun_target", "ev_trip", "ev_battery_kwh", "charger_phases", "ev_ready", "ev_ready_day", "ev_pause", "chargers_one", "car_not_battery", "supplier_ok", "supplier_car_ok", "not_twins", "ev_switch", "ev_phase_switch", "ev_current", "ev_phase_ctl", "ev_car_max_kw",
                          "batteries", "battery_dismissed", "chargers", "charger_dismissed", "battery_targets", "manual", "car_manual", "tariff_current", "tariff_show",
                          # the user's own fixed contract in the comparison (tariffs.own_fixed, #236)
                          "tariff_own_price", "tariff_own_monthly",
@@ -813,7 +813,7 @@ class Overview:
             pick = (self.settings.get("roles") or {}).get("price", None)
             if (pick is None or (isinstance(pick, str) and "tempo" in pick)) and (t := tempo.current(self.ha.states)):
                 return pick if pick in self.ha.states else t
-        if name == "price" and (src == "spot" or (src == "tou" and self.settings.get("tou"))):
+        if name == "price" and (src in ("spot", "deal") or (src == "tou" and self.settings.get("tou"))):
             return None  # the user picked Energy Pilot's own prices
         # ("Own tariff" tapped but never filled in: no prices at all - the chosen price sensor still counts. A user in
         # New Zealand had no plan for weeks this way, and the shadow days never started.)
@@ -1418,7 +1418,7 @@ class Overview:
             if self.settings.get("offgrid"):
                 return prices
             down = memo.entity in (self.ha.states or {}) and (self.ha.states[memo.entity] or {}).get("state") in ("unavailable", "unknown", None)
-            if not down and self.role("price") is None and self.settings.get("price_source") not in ("spot", "tou"):
+            if not down and self.role("price") is None and self.settings.get("price_source") not in ("spot", "deal", "tou"):
                 # no price in use and the one remembered isn't down (removed, or working but not picked): say that no
                 # price is chosen - "isn't answering" sent a user to reload a working integration (#439)
                 self.price_info["unchosen"] = True

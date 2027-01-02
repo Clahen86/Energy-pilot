@@ -2212,10 +2212,11 @@ def _amp_option(options: list[str], current: float) -> str | None:
     return max(under)[1] if under else min(vals)[1]
 
 
-def phase_control(entities: list[str], states: dict[str, Any] | None) -> dict[str, Any] | None:
+def phase_control(entities: list[str], states: dict[str, Any] | None, picked: bool = False) -> dict[str, Any] | None:
     """The charger's own 1/3-phase choice, when it has one Energy Pilot can read back: a select named for phases
     (evcc "phases_configured", go-e "phase_switch_mode" ...) with one option for 1 phase and one for 3 -
-    {"entity", "1": option, "3": option, "now": 1 | 3 | None}. Chargers without it are never switched."""
+    {"entity", "1": option, "3": option, "now": 1 | 3 | None}. Chargers without it are never switched.
+    picked: chosen by the owner (#233) - its name needn't say "phase", its options must still be readable."""
     one = re.compile(r"(^|[^0-9])1([^0-9]|$)|single|one|^en|1p", re.I)
     three = re.compile(r"(^|[^0-9])3([^0-9]|$)|three|^tre|3p", re.I)
     # A switch "force 1 phase" (Peblar's force_single_phase, Dutch "dwing_enkelvoudige_fase_af"): on = 1, off = 3.
@@ -2224,7 +2225,7 @@ def phase_control(entities: list[str], states: dict[str, Any] | None) -> dict[st
             cur = ((states or {}).get(e) or {}).get("state")
             return {"entity": e, "switch": True, "1": "on", "3": "off", "now": 1 if cur == "on" else 3 if cur == "off" else None}
     for e in entities or []:
-        if not e.startswith("select.") or not re.search(r"phas|fase", e, re.I):
+        if not e.startswith(("select.", "input_select.")) or not (picked or re.search(r"phas|fase", e, re.I)):
             continue
         st = (states or {}).get(e) or {}
         opts = [str(o) for o in (st.get("attributes") or {}).get("options") or []]

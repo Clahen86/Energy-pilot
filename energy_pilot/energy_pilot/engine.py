@@ -1584,7 +1584,7 @@ class Engine:
         return _temp_of(self.ha.states, self.battery_temp_entity())
 
     def battery_temp_entity(self) -> str | None:
-        """The chosen battery temperature ("What you have → Battery"), else found_battery_temp(). Switched off by the
+        """The chosen battery temperature (Settings → House battery), else found_battery_temp(). Switched off by the
         user ("None"): no temperature."""
         chosen = ((getattr(self.ov, "settings", None) or {}).get("roles") or {}).get("battery_temp")
         if isinstance(chosen, str):

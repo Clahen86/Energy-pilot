@@ -228,6 +228,7 @@ class Controller:
         self.chosen: dict[str, str] = {}  # the switch picked for a charger in the settings
         self.currents: dict[str, str] = {}  # the current control picked for a charger in the settings (#233)
         self.current_options: list[dict[str, Any]] = []
+        self.phase_options: list[dict[str, Any]] = []  # what can set a charger to 1 or 3 phases (#233)
         self.relays: dict[str, str] = {}  # a relay that powers a charger (its contactor): on before it starts, off after it stops
         self.switch_options: list[dict[str, Any]] = []
         self._devices: dict[str, dict[str, Any]] = {}
@@ -1210,6 +1211,7 @@ class Controller:
         more = chargers.extras(self.ov.settings)
         devs = {"car": getattr(self, "car_device", None)} | {p: (getattr(self, "car_devices", None) or {}).get(p) for p in self.car_parts()}
         self.current_options = chargers.current_options(entities, self.ha.states, {d for d in devs.values() if d}, skip)
+        self.phase_options = chargers.phase_options(entities, self.ha.states, {d for d in devs.values() if d})
         picked = {"car": self.ov.settings.get("ev_current")} | {p: c.get("current") for p, c in zip(self.car_parts(), more)}
         self.currents = {}
         gone = [p for p, e in picked.items() if isinstance(e, str) and e and by_id
@@ -3089,11 +3091,29 @@ class Controller:
         except Exception:  # noqa: BLE001 - never worth the car's round
             return 0.0
 
+    def phase_picked(self, part: str) -> str | None:
+        """The 1/3-phase control picked for this charger in the settings (#233)."""
+        from . import chargers
+
+        st = getattr(getattr(self, "ov", None), "settings", None)
+        st = st if isinstance(st, dict) else {}
+        if part == "car":
+            e = st.get("ev_phase_ctl")
+        else:
+            e = dict(zip(self.car_parts(), chargers.extras(st))).get(part, {}).get("phase_ctl")
+        return e if isinstance(e, str) and e in self.ha.states else None
+
+    def phase_ctl(self, part: str) -> dict[str, Any] | None:
+        """This charger's 1/3-phase control: the one picked, else found among its own controls."""
+        if e := self.phase_picked(part):
+            return adapters.phase_control([e], self.ha.states, picked=True)
+        return adapters.phase_control((getattr(self, "entities", None) or {}).get(part) or [], self.ha.states)
+
     def _phase_settings(self, part: str, st: dict[str, Any]) -> dict[str, Any]:
         """What decide() needs to switch phases - only with the setting on and a phase choice on the charger."""
         if not st.get("ev_phase_switch"):
             return {}
-        pc = adapters.phase_control(self.entities.get(part, []), self.ha.states)
+        pc = self.phase_ctl(part)
         if not pc:
             return {}
         held = time.time() - self._phase_at.get(part, 0) < self.PHASE_HOLD_S or self._phase_refused_now(part)
@@ -3112,7 +3132,7 @@ class Controller:
         ph = (want.get("ctx") or {}).get("phases")
         if want.get("intent") != "charge" or ph not in (1, 3):
             return []
-        pc = adapters.phase_control(self.entities.get(part, []), self.ha.states)
+        pc = self.phase_ctl(part)
         if not pc:
             return []
         # Already on those phases: nothing sent - each write counted as a switch on a NexBlue (6 per session), and once
