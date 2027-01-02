@@ -159,7 +159,15 @@ SMALL_CHARGED = r"(e_?)?bike|bicycle|cykel|fiets|fahrrad|velo(_|$)|scooter|mower
 # CTs (ct1-ct6, "power ct grid") and an Eddi's "internal load" measure the house or the water heater, not the car.
 # (Peblar's "limit source" is an enum that names "charging_cable" among what limits the current - no plug, #423)
 CHARGER_NOT_PLUG = re.compile(r"lock_when|when_locked|lock_when_plugged|limit_source|_source$", re.I)
-CHARGER_NOT_POWER = re.compile(r"_ct_?\d|power_ct|_grid(_|$)|internal_load|eddi|active_export|_offered|reactive", re.I)  # OCPP: export/offered are not what the car takes (#235)
+CHARGER_NOT_POWER = re.compile(r"_ct_?\d|power_ct|_grid(_|$)|internal_load|eddi|active_export|_offered|reactive|"
+                               r"power_(export|import|generation|battery)|home_consumption", re.I)  # OCPP: export/offered are not what the car takes (#235)
+ZAPPI_POWER = re.compile(r"zappi.*internal_load", re.I)  # a Zappi's own "internal load" is what it gives the car (#461)
+
+
+def not_car_power(entity_id: str) -> bool:
+    return bool(CHARGER_NOT_POWER.search(entity_id)) and not ZAPPI_POWER.search(entity_id)
+
+
 NOT_EV_POWER = re.compile(r"air_?con|klima|heat_?pump|varmepumpe|warmtepomp|w(?:ä|ae)rmepumpe|dryer|t(?:ø|oe)rretumbler|washer|"
                           r"washing|vaskemaskine|dishwasher|opvask|\boven\b|fridge|freezer|fryser|k(?:ø|oe)leskab|boiler|pool|sauna|"
                           r"dehumid|affugter|" + SMALL_CHARGED, re.I)
@@ -246,7 +254,7 @@ async def detect(ha: Any, shared: dict[str, Any] | None = None) -> dict[str, dic
     dev_names = {d["id"]: (d.get("name_by_user") or d.get("name") or "") for d in devices}
     makers = {d["id"]: f"{d.get('manufacturer') or ''} {d.get('model') or ''}" for d in devices}
     states = ha.states
-    from .chargers import state_plug  # (chargers imports this module: here, not at the top)
+    from .chargers import state_plug, text_plug  # (chargers imports this module: here, not at the top)
 
     def on_car(entity_id: str) -> bool:
         """On a device a car maker made - a car through MQTT (TeslaMate) or a data service, not only a car integration.
@@ -341,13 +349,15 @@ async def detect(ha: Any, shared: dict[str, Any] | None = None) -> dict[str, dic
             elif re.search(r"forecast_tomorrow$|energy_production_tomorrow$|production_tomorrow$", eid):
                 put("solar_tomorrow", eid, f"integration:{platform}")
         elif platform in CHARGERS:
-            if eid.startswith("sensor.") and a.get("device_class") == "power" and not EXCLUDE.search(eid) and not CHARGER_NOT_POWER.search(eid):
+            if eid.startswith("sensor.") and a.get("device_class") == "power" and not EXCLUDE.search(eid) and not not_car_power(eid):
                 put("ev_power", eid, f"integration:{platform}")
             elif eid.startswith("binary_sensor.") and (a.get("device_class") == "plug" or re.search(r"plug|cable|stik", eid)) \
                     and not CHARGER_NOT_PLUG.search(eid):
                 put("ev_plug", eid, f"integration:{platform}")
             elif eid.startswith("sensor.") and state_plug(a) and not CHARGER_NOT_PLUG.search(eid):
                 put("ev_plug", eid, f"integration:{platform}")  # its status list: Peblar's "State" (no_ev_connected …, #423)
+            elif "plug_status" in eid and text_plug(eid, states.get(eid)):
+                put("ev_plug", eid, f"integration:{platform}")  # a Zappi's "EV Connected", "Charging" … as text (#461)
             elif eid.startswith("sensor.") and re.search(r"session_energy|session|energy_charged|added_energy", eid) \
                     and str(a.get("unit_of_measurement") or "").lower() in ("kwh", "wh"):  # (OCPP's "time session" is minutes)
                 put("ev_session", eid, f"integration:{platform}")
@@ -473,7 +483,7 @@ def charger_devices(entities: list[dict[str, Any]], devices: dict[str, Any], sta
         a = lambda x: (states.get(x) or {}).get("attributes") or {}  # noqa: E731
         unit = lambda x: str(a(x).get("unit_of_measurement") or "").lower()  # noqa: E731
         powers = [x for x in ids if x.startswith("sensor.") and (a(x).get("device_class") == "power" or unit(x) in ("w", "kw"))
-                  and not EXCLUDE.search(x) and not CHARGER_NOT_POWER.search(x)]
+                  and not EXCLUDE.search(x) and not not_car_power(x)]
         power = next((x for x in powers if re.search(r"charg", x)), powers[0] if powers else None)
         plug = next((x for x in ids if x.startswith("binary_sensor.") and (a(x).get("device_class") == "plug" or CHARGER_PLUG.search(x))
                      and not CHARGER_NOT_PLUG.search(x)), None)

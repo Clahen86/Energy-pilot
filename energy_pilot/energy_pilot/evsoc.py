@@ -14,7 +14,10 @@ from typing import Any
 
 DEFAULT_TARGET = 80
 DEFAULT_KWH = 60.0  # until it's learned or set - a middle-sized car
-LOSS = 0.9  # what reaches the battery of what the charger gives
+LOSS = 0.9  # what reaches the battery of what the charger gives, when its power isn't known
+# ... and by its power (kW): the car's own electronics take about the same all along, so a slow charge loses more.
+# Measured by ADAC on a Model Y (#467).
+LOSS_AT = ((2.3, 0.873), (4.1, 0.906), (11.0, 0.939))
 MIN_KWH = 4.0  # the smallest car battery learned: a plug-in hybrid has 8-20 kWh
 
 
@@ -75,9 +78,21 @@ def charger_kw(settings: dict[str, Any], learned: float | None) -> float:
     return kw or 7.4
 
 
-def need_kwh(soc: float, goal: float, car_kwh: float) -> float:
+def loss(kw: float | None) -> float:
+    """What reaches the car's battery of each kWh from the charger, at this power."""
+    if not kw or kw <= 0:
+        return LOSS
+    if kw <= LOSS_AT[0][0]:
+        return LOSS_AT[0][1]
+    for (k0, v0), (k1, v1) in zip(LOSS_AT, LOSS_AT[1:]):
+        if kw <= k1:
+            return v0 + (v1 - v0) * (kw - k0) / (k1 - k0)
+    return LOSS_AT[-1][1]
+
+
+def need_kwh(soc: float, goal: float, car_kwh: float, kw: float | None = None) -> float:
     """What the charger must give to bring the car from soc to goal."""
-    return max(0.0, goal - soc) / 100 * car_kwh / LOSS
+    return max(0.0, goal - soc) / 100 * car_kwh / loss(kw)
 
 
 def num(state: dict[str, Any] | None) -> float | None:
@@ -132,7 +147,7 @@ class CarSize:
             return
         s0, k0 = self._start
         if soc - s0 >= 15 and session_kwh - k0 >= 3:
-            size = (session_kwh - k0) * LOSS / (soc - s0) * 100
+            size = (session_kwh - k0) * loss(median(self._kw) if self._kw else None) / (soc - s0) * 100
             if MIN_KWH <= size <= 220:
                 seen = (self.state.setdefault("ev_kwh_seen", []) + [round(size, 1)])[-6:]
                 self.state["ev_kwh_seen"] = seen
@@ -251,7 +266,8 @@ class SocCarry:
     def __init__(self) -> None:
         self.base: dict[str, tuple[float, float]] = {}  # entity -> (level the car gave, session kWh then)
 
-    def soc(self, entity: str, soc: float | None, session_kwh: float | None, car_kwh: float | None) -> float | None:
+    def soc(self, entity: str, soc: float | None, session_kwh: float | None, car_kwh: float | None,
+            kw: float | None = None) -> float | None:
         if soc is None or session_kwh is None or not car_kwh:
             self.base.pop(entity, None)
             return soc
@@ -259,5 +275,36 @@ class SocCarry:
         if b is None or abs(b[0] - soc) >= 0.5 or session_kwh < b[1] - 0.5:  # a new level, or a new session
             self.base[entity] = (soc, session_kwh)
             return soc
-        est = b[0] + (session_kwh - b[1]) * LOSS / car_kwh * 100
+        est = b[0] + (session_kwh - b[1]) * loss(kw) / car_kwh * 100
         return round(min(100.0, max(soc, est)), 1)
+
+
+LAST_FRESH_S = 12 * 3600  # a level given before the car was plugged in counts this long: it parks, sleeps, is plugged in
+
+
+def last_known(kept: dict[str, Any], entity: str, raw: float | None, soc: float | None, session_kwh: float | None,
+               car_kwh: float | None, plug: bool | None, now: float, kw: float | None = None) -> float | None:
+    """A car asleep gives no level (a Tesla through its cloud, #466): the last one it gave, with what was charged since
+    added. Only while it stays plugged in, or when it gave it within 12 hours before it was plugged in - a car that has
+    been out for longer has used some. kept is saved with the learning, so a restart doesn't forget it."""
+    b = kept.get(entity)
+    if raw is not None:
+        # soc already has the kWh added while the car's own level stands still: that is the level now
+        if not (b and b["soc"] == soc and b.get("kwh") == session_kwh and b["in"] == (plug is not False) and now - b["t"] < 600):
+            kept[entity] = {"soc": soc, "kwh": session_kwh, "t": now, "in": plug is not False}
+        return soc
+    if not b:
+        return None
+    if plug is False:
+        b["in"] = False
+        return None
+    if not b["in"]:
+        if now - b["t"] > LAST_FRESH_S:
+            return None
+        b["in"] = True
+    if session_kwh is not None:
+        if b.get("kwh") is None or session_kwh < b["kwh"] - 0.5:
+            b["kwh"] = 0.0 if b.get("kwh") is not None else session_kwh  # a new session, counted from nothing
+        if car_kwh:
+            return round(min(100.0, b["soc"] + max(0.0, session_kwh - b["kwh"]) * loss(kw) / car_kwh * 100), 1)
+    return b["soc"]

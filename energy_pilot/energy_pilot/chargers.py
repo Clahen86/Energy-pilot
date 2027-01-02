@@ -63,7 +63,8 @@ def state_plug(attrs: dict[str, Any]) -> bool:
 # A charger's status as plain text (OCPP's "Status Connector": Available, Preparing, Charging, SuspendedEV …, #256)
 _STATUS_NAME = re.compile(r"status|state", re.I)
 _STATUS_WORDS = ("available", "preparing", "charging", "suspendedev", "suspendedevse", "finishing", "faulted", "occupied",
-                 "charger_free", "charger_wait", "charger_charging", "plugged", "connected", "disconnected", "waiting")
+                 "charger_free", "charger_wait", "charger_charging", "plugged", "connected", "disconnected", "waiting",
+                 "ev_connected", "ev_disconnected", "waiting_for_ev", "ev_ready_to_charge")  # (the last four: a Zappi)
 
 
 def text_plug(entity_id: str, st: dict[str, Any] | None) -> bool:
@@ -212,13 +213,13 @@ def car_kwh(c: dict[str, Any]) -> float:
     return v if 2 <= v <= 220 else DEFAULT_KWH
 
 
-def need(c: dict[str, Any], now_c: dict[str, Any], full_left: float | None = None) -> float:
+def need(c: dict[str, Any], now_c: dict[str, Any], full_left: float | None = None, kw: float | None = None) -> float:
     """What this car still needs (kWh from the charger): up to its target when its level is known, else "at most"
     less what this session has given. full_left: "Full" is on - what is left of a full charge (carfull.py)."""
     from .evsoc import need_kwh
 
     if now_c.get("soc") is not None:
-        return need_kwh(now_c["soc"], target(c), car_kwh(c))
+        return need_kwh(now_c["soc"], target(c), car_kwh(c), kw)
     if full_left is not None:
         return max(0.0, float(full_left))
     return max(0.0, at_most(c) - float(now_c.get("session_kwh") or 0))

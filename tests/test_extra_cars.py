@@ -40,5 +40,5 @@ def test_plan_uses_the_level():
     settings = {"chargers": [{"power": "x", "charger_kw": 7.4, "need_kwh": 50, "soc": "sensor.lvl", "target": 80, "car_kwh": 18}]}
     eng = SimpleNamespace(ov=SimpleNamespace(settings=settings), quiet_hours=lambda w: [])
     out = Engine._more_cars(eng, hours, T0, {"cars": [{"plug": True, "session_kwh": 0, "soc": 60.0}]}, None, 60)
-    assert out[0]["need_kwh"] == 4.0  # 20 % of 18 kWh / 0.9 - not the 50 kWh "at most"
+    assert out[0]["need_kwh"] == 3.9  # 20 % of 18 kWh / 0.92 (the loss at 7.4 kW, #467) - not the 50 kWh "at most"
     assert [datetime.fromisoformat(t) for t in out[0]["hours"]] == [hours[3].start]

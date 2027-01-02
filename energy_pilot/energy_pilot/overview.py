@@ -1129,6 +1129,7 @@ class Overview:
             if (guess := self._ev_from_car(st, r["ev_plug"], (pv or 0) + grid - (batt or 0))) is not None:
                 ev, ev_est, from_car = guess, True, True
         # Positive battery = charging (Growatt reports discharge as negative). Grid: positive = buying.
+        house_raw = house
         if house is not None and ev and self.engine and (self.engine.ev_in_house()
                                                          or (from_car and self.settings.get("ev_in_house") is None)):
             house = max(0.0, house - ev)  # the car is in the house's sensor: it is shown (and planned) on its own
@@ -1146,7 +1147,7 @@ class Overview:
         return {
             "pv": pv, "sun": sun, "other": other, "house": house, "battery": batt, "soc": soc, "grid": grid, "ev": ev, "plug": plug,
             "ev_main": ev_main if cars else ev, "batteries": packs, "cars": cars, "grid_measured": measured_grid, "ev_est": ev_est, "watched": seen or None,
-            "extra": self._extra_now(st), "ev_grid_added": ev_grid_added, "grid_raw": grid_raw,
+            "extra": self._extra_now(st), "ev_grid_added": ev_grid_added, "grid_raw": grid_raw, "house_raw": house_raw,
             "ev_grid_learned": ev_grid_added and _evgrid.chosen(self.settings) is None, "mains": self.mains_power(st),
             "has": {"pv": pv is not None, "battery": soc is not None or batt is not None, "grid": grid is not None,
                     "ev": r["ev_power"] is not None or r["ev_plug"] is not None},
@@ -1862,6 +1863,14 @@ class Overview:
         except Exception:  # noqa: BLE001
             return None
 
+    def _car_kw(self) -> float | None:
+        """The power the car charges with, for its charging loss (evsoc.loss)."""
+        from . import evsoc
+
+        size = getattr(self.engine, "car_size", None)
+        seen = size.charge_kw() if size is not None and hasattr(size, "charge_kw") else None
+        return evsoc.charger_kw(self.settings, seen) if seen or self.settings.get("charger_kw") else None
+
     def _ev_soc(self) -> dict[str, Any]:
         """The car's own level and the target it charges to (see evsoc.py)."""
         from . import evsoc
@@ -1884,7 +1893,13 @@ class Overview:
             r = self.roles()
             kwh = chargers.session(self.ha.states, r["ev_session"], r["ev_plug"], (self.settings.get("plug_marks") or {}).get(r["ev_plug"] or ""))
             carry = self.__dict__.setdefault("_soc_carry", evsoc.SocCarry())
-            soc = carry.soc(e, soc, kwh, size[0])
+            plug = chargers.is_plugged(plug_v) if (plug_v := chargers.plug_value(self.ha.states.get(r["ev_plug"] or ""))) is not None else None
+            if soc is not None:
+                soc = carry.soc(e, soc, kwh, size[0], self._car_kw())
+            # a car asleep gives no level: the last one it gave, and what was charged since (#466)
+            kept = getattr(getattr(self.engine, "learning", None), "state", None)
+            if isinstance(kept, dict):
+                soc = evsoc.last_known(kept.setdefault("soc_last", {}), e, raw, soc, kwh, size[0], plug, __import__("time").time(), self._car_kw())
         return {"soc": soc, "soc_raw": raw, "soc_known": e is not None, "target": evsoc.target(st), "trip": bool(st.get("ev_trip")),
                 "sun_target": evsoc.sun_target(st), "sun_target_set": bool(self.settings.get("ev_sun_target")),
                 "has_sun": bool(self.role("pv_power")),

@@ -15,7 +15,7 @@ def _c(profile="sigen_mqtt", pv=3500, house=600, ev_w=0.0, soc=57, target=80, st
     c.ov.settings = {"inverter_profile": profile, "style": style, "ev_mode": ev_mode, "charger_kw": 7.4}
     c.ov.ev = lambda: {"soc": soc, "target": target}
     c.mode = lambda part: "control" if part == "car" else "control"
-    c.onoff = lambda part: False
+    c.onoff = lambda part: True  # as a Zappi is (#468)
     c.min_amps = lambda part: 6
     c.platforms, c.entities = {"car": "myenergi"}, {"car": ["select.zappi_charge_mode"]}
     return c

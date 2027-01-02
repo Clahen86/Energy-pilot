@@ -1784,7 +1784,8 @@ class Controller:
               and bool(f.get("plug")) and ("{max_charge_w}" in step or "{max_charge_kw}" in step)
               and not (soc is not None and target is not None and float(soc) >= top) and now >= s["rest"]
               and f.get("pv") is not None and f.get("house") is not None)
-        least = carspeed.car_min_w({**st, "onoff": self.onoff("car"), "min_a": self.min_amps("car")})
+        least = carspeed.car_min_w({**st, "onoff": False, "min_a": self.min_amps("car")})
+        # (never "onoff": in its own surplus mode a Zappi goes down to 6 A by itself, #468)
         surplus = float(f["pv"]) - float(f["house"]) + max(0.0, float(f.get("ev") or 0.0)) if ok else 0.0
         # on above the car's least and a margin, off only below it less the margin: no flapping on a passing cloud
         ok = ok and surplus >= least + (-carspeed.MARGIN_W if s["on"] else carspeed.MARGIN_W)
@@ -1857,7 +1858,7 @@ class Controller:
             emma = p["behind_emma"]
             src = emma["force"] if self.ov.settings.get("emma_force") else emma  # the TOU refused: the timed charge
             return {i: src[i] for i in ("normal", "hold", "charge")}
-        steps = {i: p[i] for i in ("normal", "hold", "hold_sun", "hold_car_sun", "charge", "export", "normal_nocharge") if i in p}
+        steps = {i: p[i] for i in ("normal", "hold", "hold_sun", "hold_car_sun", "charge", "export", "normal_nocharge", "normal_house") if i in p}
         gone = set((getattr(self.ov, "settings", None) or {}).get("refused_steps") or []) & set(p.get("may_refuse") or [])
         svc = getattr(self, "services", None)
         if svc is not None:  # an action the profile may do without that this Home Assistant hasn't got (older, #429)
@@ -2164,7 +2165,10 @@ class Controller:
             steps = self.profile_steps() or {}
         except Exception:  # noqa: BLE001
             return False
-        return "{max_power_w}" in str(steps.get("normal") or "") and not self.bat_parts()
+        if self.bat_parts():
+            return False
+        return "{max_power_w}" in str(steps.get("normal") or "") or bool(
+            steps.get("normal_house") and adapters.rate_ref_w(self._profile_state("rate_ref")))
 
     PEAK_MARGIN_W = 200  # under the month's peak by this much: the battery steps in before the peak is passed
     PEAK_HOLD_S = 180  # and keeps covering the house this long after, so a peak that comes and goes isn't chased
@@ -2425,6 +2429,8 @@ class Controller:
                 # The plan counted on what the house was expected to use; the oven and the kettle on at once can take
                 # the house over the import limit (the main fuse, a contract's cap) while the battery charges. The
                 # charge gives way to what the house really uses now - the car's charging does the same (carspeed.py).
+                from .evsplit import has_car
+
                 ev_apart = float(f.get("ev") or 0.0)  # flow() takes the car out of the house's sensor: always added
                 # A car just told to charge that isn't drawing yet: its room is kept for it, so the battery doesn't fill
                 # the fuse first and get the car stopped again (#241). Only for its first minutes - a full car that never
@@ -2433,6 +2439,8 @@ class Controller:
                 if (self.mode("car") == "control" and car.get("intent") == "charge" and time.time() - float(car.get("t") or 0) < CAR_START_S
                         and ev_apart < 500):
                     ev_apart = max(ev_apart, float((getattr(self.ov, "settings", None) or {}).get("charger_kw") or 7.4) * 1000)
+                if has_car(f) and float(f.get("house") or 0.0) >= float(f.get("house_raw") or 0.0):
+                    ev_apart = 0.0  # the house's sensor has the car in it and that isn't taken out yet (#465)
                 use_kw = max(0.0, float(f.get("house") or 0.0) + ev_apart - float(f.get("pv") or 0.0)) / 1000
                 if f.get("mains") is not None:
                     # the house's main meter (a Linky) sees it all: what it shows, less what the battery takes now
@@ -2506,6 +2514,8 @@ class Controller:
             if ref_w := adapters.rate_ref_w(self._profile_state("rate_ref")):
                 # Fronius: its % limits are of its own WChaMax, not of the battery's power typed in the app (#450)
                 out["battery"]["ctx"].update(rate=adapters.ref_rate(charge_kw, ref_w), rate_ref_w=ref_w)
+                if house_cap and intent == "normal":  # only the house while a car charges, in whole % of it (#462)
+                    out["battery"]["ctx"]["house_rate"] = adapters.ref_rate(min(bat.max_discharge_kw, house_cap / 1000), ref_w)
             if "{sp_sensor}" in str(self.profile_steps() or {}):
                 # SolPlanet's schedule services work on this sensor (#277). None found: the call fails loudly, and
                 # "Custom mode" after it is never sent alone.
@@ -3183,6 +3193,8 @@ class Controller:
                 key = "normal"  # a Huawei EMMA in another mode than maximum self-consumption: no forcible charge
             if key == "normal" and want["ctx"].get("no_charge") and steps.get("normal_nocharge"):
                 key = "normal_nocharge"
+            if key == "normal" and want["ctx"].get("house_rate") and steps.get("normal_house"):
+                key = "normal_house"
             if key == "normal" and self.follow_wanted(part):
                 # Energy Pilot covers the house itself (follow.py): a forced discharge, its power set by follow_tick -
                 # while it already follows, the power it has is left alone (a 30-minute re-send would zero it)
@@ -4771,6 +4783,21 @@ class Controller:
         """The integration asked in with the guard on within the last two minutes."""
         return time.time() - float(getattr(self, "guard_seen", 0) or 0) < 120
 
+    def _car_obeys(self, part: str, last: dict[str, Any]) -> bool:
+        """A charger told through an action (Easee's pause/resume) has nothing to read back - but the car's own power
+        shows that it did as told (#463)."""
+        if last.get("result") != "ok" or not (last.get("confirm") or {}).get("unseen"):
+            return False
+        try:
+            f = self.ov.flow()
+            cars = f.get("cars") or []
+            w = f.get("ev_main", f.get("ev")) if part == "car" else cars[int(part[3:]) - 2].get("power")
+            if w is None or f.get("ev_est"):
+                return False
+        except Exception:  # noqa: BLE001 - only what is shown
+            return False
+        return float(w) >= 300 if last.get("intent") == "charge" else float(w) < 100
+
     def status(self) -> dict[str, Any]:
         wants = self.intents()
         out = {}
@@ -4787,6 +4814,9 @@ class Controller:
             if (cur := self.last.get(part)) and "result" in cur:
                 # the command as it stands now - its latest send, also a repeated one (the log only keeps changes)
                 out[part]["last"] = {k: cur.get(k) for k in ("t", "result", "confirm", "intent")}
+                if not self.is_battery(part) and self._car_obeys(part, out[part]["last"]):
+                    c = out[part]["last"]["confirm"]
+                    out[part]["last"]["confirm"] = {"confirmed": c.get("confirmed", 0) + c["unseen"], "unseen": 0}
             if (snap := (self.ov.settings.get("owner_settings") or {}).get(part)):
                 # What is put back when Energy Pilot lets go (shown under the part, folded)
                 out[part]["owner"] = {"at": snap.get("at"), "values": snap.get("values") or {},

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from statistics import median
+from typing import Any
 
 
 def detect(house: list[tuple[datetime, float]], ev: list[tuple[datetime, float]]) -> bool | None:
@@ -29,6 +30,35 @@ def detect(house: list[tuple[datetime, float]], ev: list[tuple[datetime, float]]
     if len(ratios) < 3:
         return None
     return median(ratios) > 0.6  # the house rose by most of what the car took
+
+
+def has_car(f: dict[str, Any]) -> bool | None:
+    """Live, from the energy balance (#465): what comes in from sun, grid and battery is all that is used at home. While
+    the car draws, a house sensor showing all of that has the car in it; one showing all but the car hasn't.
+    None: can't tell (no meter, the car hardly draws, the grid meter doesn't see the car, sensors out of step)."""
+    ev, house, grid = f.get("ev"), f.get("house_raw"), f.get("grid")
+    if None in (ev, house, grid) or not f.get("grid_measured") or f.get("ev_est") or f.get("ev_grid_added") or float(ev) < 1500:
+        return None
+    ev, house = float(ev), float(house)
+    watched = sum(float(x.get("power") or 0.0) for x in f.get("watched") or [])
+    used = float(f.get("pv") or 0.0) + float(grid) - float(f.get("battery") or 0.0) - watched
+    tol = max(300.0, 0.15 * ev)
+    if abs(house - used) < tol and house >= 0.9 * ev and used >= 0.9 * ev:
+        return True
+    return False if abs(house + ev - used) < tol else None
+
+
+LIVE_EVERY_S = 120.0  # one vote every 2 minutes ...
+LIVE_CLEAR = 4  # ... and this many more for than against before the car is taken out of the house
+
+
+def watch(votes: dict[str, Any], f: dict[str, Any], now: float) -> bool:
+    """Votes from has_car(), so the first charge tells and not only the daily look at the hours. True: clearly in it."""
+    seen = has_car(f)
+    if seen is not None and not 0 <= now - float(votes.get("t") or 0.0) < LIVE_EVERY_S:
+        votes["n"] = max(-LIVE_CLEAR, min(2 * LIVE_CLEAR, int(votes.get("n") or 0) + (1 if seen else -1)))
+        votes["t"] = now
+    return int(votes.get("n") or 0) >= LIVE_CLEAR
 
 
 def subtract(house: list[tuple[datetime, float]], ev: list[tuple[datetime, float]]) -> list[tuple[datetime, float]]:

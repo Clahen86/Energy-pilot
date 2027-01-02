@@ -412,8 +412,10 @@ async def main() -> None:
                         batteries_mod.watch_sign(engine.learning.state.setdefault("battery_signs", {}), engine.__dict__.setdefault("_signs_prev", {}),
                                                  x["power"], batteries_mod._watts(bs2), batteries_mod._num(ha.states.get(x.get("soc") or "")))
                 f = overview.flow()
-                from . import evgrid as evgrid_mod
+                from . import evgrid as evgrid_mod, evsplit as evsplit_mod
 
+                if st.get("ev_in_house") is None and evsplit_mod.watch(engine.learning.state.setdefault("ev_house", {}), f, __import__("time").time()):
+                    engine.ev_detected = True  # the house's sensor has the car in it: not counted twice (#465)
                 votes = engine.learning.state.setdefault("ev_grid", {})
                 was_out = votes.get("side") == "out"
                 evgrid_mod.watch(votes, f, __import__("time").time())  # #346

@@ -51,7 +51,7 @@ def test_plan_has_no_overlap(monkeypatch):
         e.ov = SimpleNamespace(settings={"charger_kw": 11, "chargers": [c2], "chargers_one": one}, role=lambda r: None)
         e.quiet_hours = lambda part: set()
         monkeypatch.setattr(chargers, "live", lambda st: [c2])
-        monkeypatch.setattr(chargers, "need", lambda c, n: 7.4)
+        monkeypatch.setattr(chargers, "need", lambda c, n, *a, **k: 7.4)
         monkeypatch.setattr(chargers, "ready_at", lambda c, n: None)
         first = {"set": {hours[3].start, hours[4].start}}
         out = e._more_cars(hours, now, {"cars": [{"plug": True}]}, first, 60)
@@ -72,7 +72,7 @@ def test_shadow_comparison_has_no_overlap(monkeypatch):
     hours = [Hour(now + timedelta(hours=i), 1.0 + (0.5 if i < 3 else 0.0) + 0.01 * i, 0.0, 0.5, 0.0) for i in range(12)]
     c2 = {"power": "x", "charger_kw": 3.7}
     monkeypatch.setattr(chargers, "live", lambda st: [c2])
-    monkeypatch.setattr(chargers, "need", lambda c, n: 7.4)
+    monkeypatch.setattr(chargers, "need", lambda c, n, *a, **k: 7.4)
     monkeypatch.setattr(chargers, "ready_at", lambda c, n: None)
     first = [hours[3].start, hours[4].start]
     for one in (False, True):
@@ -101,7 +101,7 @@ def test_the_faster_car_gets_the_cheapest_quarters(monkeypatch):
     hours = [Hour(now + timedelta(hours=i), 1.0 + (0.5 if i < 3 else 0.0) + 0.01 * i, 0.0, 0.5, 0.0) for i in range(12)]
     c2 = {"power": "x", "charger_kw": 3.7}
     monkeypatch.setattr(chargers, "live", lambda st: [c2])
-    monkeypatch.setattr(chargers, "need", lambda c, n: 3.7)
+    monkeypatch.setattr(chargers, "need", lambda c, n, *a, **k: 3.7)
     monkeypatch.setattr(chargers, "ready_at", lambda c, n: None)
     e = Engine.__new__(Engine)
     e.ov = SimpleNamespace(settings={"charger_kw": 11, "chargers": [c2], "chargers_one": True, "ev_need_kwh": 22}, controller=None,

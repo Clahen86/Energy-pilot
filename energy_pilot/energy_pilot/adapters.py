@@ -1334,6 +1334,9 @@ PROFILES: dict[str, dict[str, Any]] = {
         "rate_ref": _FR_REF,  # {rate} in % of this sensor's power when it is there (control: rate_ref_w)
         "normal": [(_FR_CH, "number", "100"), (_FR_DIS, "number", "100"), (_FR_CH_ON, "on", None), (_FR_DIS_ON, "on", None),
                    (_FR_GRID, "off", None)],
+        # normal, but the battery gives no more than the house uses (a car charging that it mustn't feed, #462)
+        "normal_house": [(_FR_CH, "number", "100"), (_FR_DIS, "number", "{house_rate}"), (_FR_CH_ON, "on", None), (_FR_DIS_ON, "on", None),
+                         (_FR_GRID, "off", None)],
         "hold": [(_FR_CH, "number", "100"), (_FR_DIS, "number", "0"), (_FR_CH_ON, "on", None), (_FR_DIS_ON, "on", None),
                  (_FR_GRID, "off", None)],
         "charge": [(_FR_CH, "number", "100"), (_FR_DIS, "number", "-{rate}"), (_FR_CH_ON, "on", None), (_FR_DIS_ON, "on", None),

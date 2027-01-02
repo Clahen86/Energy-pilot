@@ -2228,6 +2228,8 @@ class Engine:
 
                 ev_rows = await self._hourly_kw(ev_e, 60)
                 self.ev_detected = evsplit.detect(rows, ev_rows)
+                if int((self.learning.state.get("ev_house") or {}).get("n") or 0) >= evsplit.LIVE_CLEAR:
+                    self.ev_detected = True  # seen live while it charged (#465)
                 if self.ev_in_house():
                     rows = evsplit.subtract(rows, list((await self._all_cars(60)).items()))  # the cars are planned on their own
             rows = await self._minus_extra(rows, 60)  # the heat pump too, when it has its own meter
@@ -3462,7 +3464,7 @@ class Engine:
             # The car says how full it is: what's missing up to the target (100 % before a long trip).
             from . import evsoc
 
-            need = evsoc.need_kwh(ev["soc"], ev["target"], ev["car_kwh"])
+            need = evsoc.need_kwh(ev["soc"], ev["target"], ev["car_kwh"], car_kw(self))
         ready = None
         if (hm := ready_time(ev.get("ready"), now)) is not None:
             ready = now.replace(hour=hm[0], minute=hm[1], second=0, microsecond=0)
@@ -3567,7 +3569,7 @@ class Engine:
                 if ev.get("soc") is not None and ev.get("car_kwh"):
                     from . import evsoc
 
-                    need = evsoc.need_kwh(ev["soc"], ev["target"], ev["car_kwh"])
+                    need = evsoc.need_kwh(ev["soc"], ev["target"], ev["car_kwh"], car_kw(self))
                 ready = None
                 if (hm := ready_time(ev.get("ready"), now)) is not None:
                     ready = now.replace(hour=hm[0], minute=hm[1], second=0, microsecond=0)
@@ -3580,7 +3582,7 @@ class Engine:
                     need = left  # "Full": a whole full charge, as at plug-in
                 now_c = extra_now[int(part[3:]) - 2] if len(extra_now) > int(part[3:]) - 2 else {}
                 if now_c.get("soc") is not None:
-                    need = chargers.need(c, now_c)
+                    need = chargers.need(c, now_c, kw=kw)
                 ready, mode = chargers.ready_at(c, now), c.get("mode")
             skip = {h.start for h in hours if h.start.hour in quiet}
             if st.get("chargers_one"):  # one charger at a time (#150): not the slots another charger's comparison has
@@ -3621,7 +3623,7 @@ class Engine:
             part = f"car{more.index(c) + 2}"
             kw = extra_kw(self, c, part)
             left = _full_left(self, part, c, now_c.get("session_kwh"))
-            need = chargers.need(c, now_c) if left is None else chargers.need(c, now_c, left)
+            need = chargers.need(c, now_c, left, kw)
             if c.get("now"):
                 return kw, need, now + timedelta(hours=need / kw + 0.25)  # charge now: straight away, whatever the price
             return kw, need, chargers.ready_at(c, now)
