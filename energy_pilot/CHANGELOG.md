@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.74.0 – 2027-01-02
+- Settings tidied up: "What you have" is gone. Each part – solar, house battery, grid and car – now has its own sensors at the top. Everything you already picked is kept (#217)
+- Electricity price in one place, with one choice: your own sensor, a contract, or prices you type in. What you get for selling is there too (#217)
+- Charger: pick what sets it to 1 or 3 phases yourself, when Energy Pilot doesn't find it on the charger, e.g. an Alfen with your own entities. Not tried on a real charger yet (#233)
+- The plug now belongs to the charger and the battery level to the car. The charger only asks for the car's level when it knows it itself, like evcc (#233)
+
 ## 1.73.0 – 2027-01-02
 - The car is no longer counted twice when the house sensor already includes it. Energy Pilot now sees it while the car charges, so the battery isn't stopped by an import limit that was never reached (#465)
 - "Car first" with a Zappi on Eco+: the battery now leaves room for the car from its real minimum (about 1.4 kW on one phase), not from full power (#468)
