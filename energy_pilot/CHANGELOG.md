@@ -6,6 +6,15 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 1.73.0 – 2027-01-02
+- The car is no longer counted twice when the house sensor already includes it. Energy Pilot now sees it while the car charges, so the battery isn't stopped by an import limit that was never reached (#465)
+- "Car first" with a Zappi on Eco+: the battery now leaves room for the car from its real minimum (about 1.4 kW on one phase), not from full power (#468)
+- Zappi: its own power sensor and plug status are now found by themselves, and the myenergi hub's export is no longer taken for the car (#461)
+- A car that is asleep: its last known battery level is used, plus what was charged since, also after a restart. First car only for now (#466)
+- Fronius with "the car doesn't charge from the home battery": the battery can now keep covering the house while the car charges, instead of stopping completely. Needs the inverter's power limit reference sensor (#462)
+- Easee and other chargers controlled by an action: the last command shows as confirmed when the car's power matches it (#463)
+- The car's charging loss now follows the power: about 13 % at 2.3 kW and 6 % at 11 kW, instead of always 10 % (#467)
+
 ## 1.72.0 – 2027-01-01
 - **Important:** "Hold" can never become grid charging any more. On a Fox ESS the self-test could save "Force Charge" as the way to hold, and the battery then bought power at the day's price. A fix like that saved by an older version is no longer used (#459)
 - "Charge now" with "the car doesn't charge from the home battery": the battery now holds as soon as Energy Pilot starts the car, instead of up to a few minutes later (#462)
